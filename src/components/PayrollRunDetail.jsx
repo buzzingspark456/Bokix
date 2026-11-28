@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { calcCarBenefit, CAR_BENEFIT_YEARS } from '../utils/carBenefit';
+import { calcPerDiem } from '../utils/perDiem';
 import {
   Check, ChevronDown, ChevronUp, AlertTriangle, Download, ChevronLeft, Loader2, ExternalLink, RefreshCw, Trash2,
   Upload, Send,
@@ -177,6 +178,42 @@ function CarBenefitCalc({ line, year, onApply }) {
   );
 }
 
+// Traktamente som räknas ut (2026-11-28): resans tider och fri mat ger det
+// skattefria beloppet enligt Skatteverket (utils/perDiem.js). Fyller i raden
+// som 1 × beloppet med en anteckning om dagarna.
+function PerDiemCalc({ line, onApply }) {
+  const trip = line.trip || {};
+  const set = (patch) => {
+    const next = { ...trip, ...patch };
+    const r = calcPerDiem(next);
+    const note = r.ok ? `${r.fullDays} hela och ${r.halfDays} halva dagar${r.mealDeduction ? `, fri mat −${r.mealDeduction} kr` : ''}${r.night ? `, nattraktamente ${r.night} kr` : ''}` : line.note;
+    onApply({ trip: next, ...(r.ok ? { rate: r.total, quantity: 1, note } : {}) });
+  };
+  const r = calcPerDiem(trip);
+  const inp = { width: '100%', padding: '6px 8px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit', boxSizing: 'border-box' };
+  const lbl = { display: 'grid', gap: '3px', fontSize: '11.5px', color: 'var(--text-secondary)' };
+  const num = (k, label) => <label style={lbl}>{label}<input type="number" min="0" value={trip[k] ?? ''} onChange={e => set({ [k]: e.target.value })} style={inp} /></label>;
+  return (
+    <div style={{ marginTop: '10px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '8px' }}>
+      <label style={lbl}>Avresa<input type="date" value={trip.departDate || ''} onChange={e => set({ departDate: e.target.value })} style={inp} /></label>
+      <label style={lbl}>Klockan<input type="time" value={trip.departTime || '08:00'} onChange={e => set({ departTime: e.target.value })} style={inp} /></label>
+      <label style={lbl}>Hemkomst<input type="date" value={trip.returnDate || ''} onChange={e => set({ returnDate: e.target.value })} style={inp} /></label>
+      <label style={lbl}>Klockan<input type="time" value={trip.returnTime || '17:00'} onChange={e => set({ returnTime: e.target.value })} style={inp} /></label>
+      {num('breakfasts', 'Fria frukostar')}
+      {num('lunches', 'Fria luncher')}
+      {num('dinners', 'Fria middagar')}
+      {num('nightsWithoutLodging', 'Nätter utan betald logi')}
+      <div style={{ gridColumn: '1 / -1', fontSize: '12px', color: r.ok ? 'var(--text-secondary)' : 'var(--status-amber-text)' }}>
+        {r.ok
+          ? `Skattefritt: ${fmt(r.total)} kr (${r.fullDays} hela dagar à ${fmt(r.max)} kr, ${r.halfDays} halva${r.mealDeduction ? `, fri mat −${fmt(r.mealDeduction)} kr` : ''}${r.night ? `, nattraktamente ${fmt(r.night)} kr` : ''}). Gäller resor med övernattning minst 50 km från bostad och arbetsplats.`
+          : r.reason === 'overnight' ? 'Skattefritt traktamente kräver övernattning minst 50 km från både bostaden och den vanliga arbetsplatsen.'
+          : r.reason === 'year' ? 'Skatteverkets belopp för året finns inte inlagda än.'
+          : 'Fyll i avresa och hemkomst.'}
+      </div>
+    </div>
+  );
+}
+
 function PayLinesEditor({ row, computed, onUpdateRow, locked, pendingOutlays = [] }) {
   const employee = row.employeeSnapshot;
   const lines = row.lines || [];
@@ -298,6 +335,9 @@ function PayLinesEditor({ row, computed, onUpdateRow, locked, pendingOutlays = [
                 <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '6px', lineHeight: 1.5 }}>
                   {type.unit} {tr('ui.pris_3')} {type.help}
                 </div>
+                {line.payTypeId === 'per_diem' && !locked && (
+                  <PerDiemCalc line={line} onApply={(patch) => patchLine(line.id, patch)} />
+                )}
                 {line.payTypeId === 'car_benefit' && !locked && (
                   <CarBenefitCalc line={line} year={Number(String(row.period || '').slice(0, 4))} onApply={(patch) => patchLine(line.id, patch)} />
                 )}
