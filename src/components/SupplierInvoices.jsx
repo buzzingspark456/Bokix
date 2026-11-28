@@ -3,7 +3,9 @@ import DateField from './shared/DateField';
 import { DocumentPane } from './shared/DocumentViewer';
 import { isReverseChargePurchaseAccount } from '../utils/reverseCharge';
 import {
-  Plus, Check, X, AlertCircle, Landmark, CreditCard, UploadCloud, FileText, Inbox, Trash2, Search, RefreshCw, Printer, Eye, Paperclip } from './icons';
+  Plus, Check, X, AlertCircle, Landmark, CreditCard, UploadCloud, FileText, Inbox, Trash2, Search, RefreshCw, Printer, Eye, Paperclip, Download } from './icons';
+import { supplierPaymentTarget, downloadSupplierPaymentFile } from '../utils/supplierPaymentFile';
+import { getDebtorAccountError } from '../utils/salaryPaymentFile';
 import { AccountSearch, ProjectSearch } from './shared/SearchInputs';
 import ListPageHeader, { listHeaderButtonStyle, listSearchInputStyle, listFilterFieldStyle, PAGE_SIZE_OPTIONS } from './shared/ListPageHeader';
 import RowActionMenu from './shared/RowActionMenu';
@@ -29,6 +31,7 @@ const formatDate = (d) => {
 // formatSEK ovan, som avrundar till hel krona och lägger till "kr" — de
 // visar summeringens FÄRDIGA, avrundade totalsumma, inte enskilda rader).
 const fmtNum = (n) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n || 0);
+const fmtKr = (n) => `${fmtNum(n)} kr`;
 
 function SupplierInvoiceAttachment({ url, name, isImage, isPdf }) {
   const activeUrl = useSignedUrl(url);
@@ -858,14 +861,87 @@ function PaySupplierInvoiceModal({ invoice, contacts, onNavigate, onConfirm, onC
 // hel sida med eget sidhuvud, sökfält och lista, precis som Kundfaktura.
 // "Ny leverantörsfaktura" och klick på en rad ersätter listan med formulär
 // respektive läsläge i SAMMA komponent — aldrig en route-navigering. ──
+// Betalfil för leverantörsfakturor (2026-11-28): välj obetalda fakturor och
+// ladda ner en fil (pain.001) att ladda upp i internetbanken.
+function SupplierPaymentFileModal({ invoices, contacts, company, onClose, onNavigate }) {
+  const rows = invoices.map(inv => {
+    const supplier = contacts.find(c => c.id === inv.supplierId) || { name: inv.supplier };
+    return { inv, supplier, target: supplierPaymentTarget(supplier) };
+  });
+  const [picked, setPicked] = useState(() => new Set(rows.filter(r => r.target.kind).map(r => r.inv.id)));
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(null);
+  const debtorError = getDebtorAccountError(company);
+  const chosen = rows.filter(r => picked.has(r.inv.id));
+  const sum = chosen.reduce((s, r) => s + Number(r.inv.amount || 0), 0);
+  const toggle = (id) => setPicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const download = () => {
+    setError('');
+    try {
+      const res = downloadSupplierPaymentFile({ company, invoices: chosen.map(r => ({ ...r.inv, supplier: r.supplier })) });
+      setDone(res);
+    } catch (e) { setError(e.message); }
+  };
+  const reasonText = (r) => (r === 'plusgiro' ? 'Plusgiro, betala i banken' : 'Bankgiro eller IBAN saknas på leverantören');
+  useEffect(() => {
+    const onEsc = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [onClose]);
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 620 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+          <h2 className="modal-title" style={{ margin: 0 }}>Betalfil till banken</h2>
+          <button className="modal-close" onClick={onClose} aria-label={t('ui.stang')}><X size={18} /></button>
+        </div>
+        <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--text-secondary)' }}>Välj fakturorna, ladda ner filen och ladda upp den i internetbanken. Varje faktura betalas på förfallodagen, eller i dag om den har förfallit. Markera fakturorna som betalda när banken har betalat.</p>
+        {debtorError && (
+          <div style={{ padding: '10px 12px', marginBottom: 14, borderRadius: 8, background: 'var(--status-amber-bg)', color: 'var(--status-amber-text)', fontSize: 13 }}>
+            {debtorError} {onNavigate && <button type="button" onClick={() => { onClose(); onNavigate('settings'); }} style={{ background: 'none', border: 0, padding: 0, color: 'inherit', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer' }}>Öppna Inställningar</button>}
+          </div>
+        )}
+        {rows.length === 0 ? (
+          <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Inga obetalda leverantörsfakturor.</p>
+        ) : (
+          <div style={{ maxHeight: 340, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 10 }}>
+            {rows.map(({ inv, supplier, target }) => (
+              <label key={inv.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderBottom: '1px solid var(--border-light)', cursor: target.kind ? 'pointer' : 'default', opacity: target.kind ? 1 : 0.6 }}>
+                <input type="checkbox" checked={picked.has(inv.id)} disabled={!target.kind} onChange={() => toggle(inv.id)} />
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'block', fontWeight: 600, fontSize: 14, color: 'var(--text-main)' }}>{supplier.name || t('ui.okand_leverantor')}</span>
+                  <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-muted)' }}>
+                    {target.kind ? `${target.kind === 'bankgiro' ? 'Bankgiro' : 'IBAN'} · ${inv.ocrNumber ? 'OCR ' + inv.ocrNumber : 'Faktura ' + (inv.invoiceNumber || '')}${inv.dueDate ? ' · förfaller ' + inv.dueDate : ''}` : reasonText(target.reason)}
+                  </span>
+                </span>
+                <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-main)', whiteSpace: 'nowrap' }}>{fmtKr(inv.amount)}</span>
+              </label>
+            ))}
+          </div>
+        )}
+        {error && <p style={{ color: 'var(--status-red-text)', fontSize: 13, margin: '12px 0 0' }}>{error}</p>}
+        {done && <p style={{ color: 'var(--status-green-text)', fontSize: 13, margin: '12px 0 0', fontWeight: 600 }}>Filen är nedladdad: {done.included.length} {done.included.length === 1 ? 'betalning' : 'betalningar'} på {fmtKr(done.ctrlSum)}. Ladda upp den i internetbanken.</p>}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 16, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>{chosen.length} valda · <b style={{ color: 'var(--text-main)' }}>{fmtKr(sum)}</b></span>
+          <span style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="btn btn-secondary" onClick={onClose}>{t('ui.stang')}</button>
+            <button type="button" className="btn btn-primary" onClick={download} disabled={!chosen.length || Boolean(debtorError)}><Download size={14} /> Ladda ner betalfil</button>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function SupplierInvoices({
   expenses = [], accounts = [], contacts = [], setContacts, projects = [], user,
   onAddSupplierInvoice, onMarkSupplierInvoicePaid, onUnmarkSupplierInvoicePaid, onFixExpenseAccount,
-  verifications = [], onAttachSupplierFile,
+  verifications = [], onAttachSupplierFile, company = null,
   globalAction, clearGlobalAction, onNavigate, headerTabs,
   uploadFn = uploadFileToStorage,
 }) {
   const [showForm, setShowForm] = useState(false);
+  const [showPayFile, setShowPayFile] = useState(false);
   const [viewingInvoice, setViewingInvoice] = useState(null);
   const [search, setSearch] = useState('');
   const [optimisticPaid, setOptimisticPaid] = useState({});
@@ -996,7 +1072,10 @@ export default function SupplierInvoices({
         subtitle={t('ui.fakturor_du_fatt_fran_leverantorer_och_ska_betal')}
         tabs={headerTabs}
         onSettings={adminList ? () => setSettingsOpen(true) : null}
-        actions={adminList ? [{ key: 'new', label: t('ui.ny_leverantorsfaktura'), icon: Plus, onClick: () => setShowForm(true), variant: 'primary' }] : []}
+        actions={[
+          { key: 'payfile', label: 'Betalfil', icon: Download, onClick: () => setShowPayFile(true) },
+          ...(adminList ? [{ key: 'new', label: t('ui.ny_leverantorsfaktura'), icon: Plus, onClick: () => setShowForm(true), variant: 'primary' }] : []),
+        ]}
       />
       {adminList && (
         <ListSettings
@@ -1247,6 +1326,15 @@ export default function SupplierInvoices({
   return (
     <>
       {mainContent}
+      {showPayFile && (
+        <SupplierPaymentFileModal
+          invoices={list.filter(inv => inv.status !== 'paid')}
+          contacts={contacts}
+          company={company}
+          onNavigate={onNavigate}
+          onClose={() => setShowPayFile(false)}
+        />
+      )}
       {payingInvoiceId && (
         <PaySupplierInvoiceModal
           invoice={list.find(inv => inv.id === payingInvoiceId)}
