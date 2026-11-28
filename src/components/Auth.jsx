@@ -184,17 +184,19 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
       throw new Error(`${translateSupabaseAuthError('captcha verification process failed')} (cloudflare: ${e?.message || 'okänt'})`);
     }
   };
-  // Captcha är avstängd i Supabase sedan 2026-10-29 (Cloudflare tog ibland
-  // 15 s, login_slow). Anropet görs därför direkt med en token bara om den
-  // redan är klar. Slås captchan på igen och Supabase avvisar anropet väntar
-  // vi in den token som redan är på väg (högst `waitMs`) och provar igen.
-  const withCaptcha = async (ref, call, waitMs = 45000) => {
+  // Captcha är påslagen i Supabase igen sedan 2026-11-28 (Cloudflare
+  // Turnstile). Vi väntar in token:en en kort stund (oftast är den redan klar,
+  // rutan körs när sidan öppnas) och skickar då EN gång, i stället för att
+  // först göra ett försök som Supabase ändå nekar. Kommer ingen token inom
+  // `firstWaitMs` provar vi utan (fungerar om captchan stängs av igen) och
+  // väntar annars in den som är på väg (högst `waitMs`).
+  const withCaptcha = async (ref, call, waitMs = 45000, firstWaitMs = 6000) => {
     const pending = Promise.race([
       runCaptcha(ref),
       new Promise((_, reject) => setTimeout(() => reject(new Error(`${translateSupabaseAuthError('captcha verification process failed')} (cloudflare: timeout)`)), waitMs)),
     ]);
     pending.catch(() => {});
-    const ready = await Promise.race([pending.catch(() => null), new Promise(r => setTimeout(() => r(null), 0))]);
+    const ready = await Promise.race([pending.catch(() => null), new Promise(r => setTimeout(() => r(null), firstWaitMs))]);
     const res = await call(ready);
     if (!res?.error || ready || !/captcha/i.test(res.error.message || '')) return res;
     return call(await pending);
