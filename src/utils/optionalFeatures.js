@@ -19,6 +19,8 @@ export const OPTIONAL_FEATURES = [
   // semesterlöneskulden, så ett företag med lön har den kvar.
   { id: 'accruals', navIds: ['accruals'], hasData: (c) => (c?.company?.accruals || []).length > 0 || (c?.payrollRuns || []).length > 0 },
   { id: 'fixed_assets', navIds: ['fixed_assets'], hasData: (c) => (c?.company?.fixedAssets || []).length > 0 },
+  // Lån (2026-11-28), flik under Bokföring.
+  { id: 'loans', navIds: ['loans'], hasData: (c) => (c?.company?.loans || []).length > 0 },
 ];
 
 /** Är funktionen påslagen för företaget? `companyData` är hela företagsgrenen. */

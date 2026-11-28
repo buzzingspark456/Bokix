@@ -4525,6 +4525,7 @@ export default function Settings({
                     { id: 'projects', label: tr('ui.funktion_projekt'), description: tr('ui.funktion_projekt_desc') },
                     { id: 'accruals', label: tr('ui.funktion_periodiseringar'), description: tr('ui.funktion_periodiseringar_desc') },
                     { id: 'fixed_assets', label: tr('ui.funktion_anlaggningstillgangar'), description: tr('ui.funktion_anlaggningstillgangar_desc') },
+                    { id: 'loans', label: 'Lån', description: 'Banklån och lån från ägaren, med ränta och amortering som bokförs varje månad.' },
                   ].map((row, i, all) => (
                     <SettingRow key={row.id} label={row.label} description={row.description} last={i === all.length - 1}>
                       <ToggleSwitch

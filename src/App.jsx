@@ -406,6 +406,7 @@ const FixedAssets = lazy(loadFixedAssets);
 const BookkeepingCheckBar = lazy(() => import('./components/BookkeepingCheck').then(m => ({ default: m.BookkeepingCheckBar })));
 const BookkeepingCheckButton = lazy(() => import('./components/BookkeepingCheck').then(m => ({ default: m.BookkeepingCheckButton })));
 const Accruals = lazy(loadAccruals);
+const Loans = lazy(() => import('./components/Loans'));
 const AccrualsLegacy = lazy(() => import('./components/AccrualsLegacy'));
 const FixedAssetsLegacy = lazy(() => import('./components/FixedAssetsLegacy'));
 // Alla ANDRA marknads-/juridiksidor (FeaturesPage/PricingPage/AboutPage/
@@ -1149,6 +1150,7 @@ const tabAliases = {
   // Periodiseringar och Anläggningstillgångar är flikar på Bokföring-sidan.
   accruals:         'verifications',
   fixed_assets:     'verifications',
+  loans:            'verifications',
   revenue:          'invoices',
   expense_overview: 'expenses',
   receipts:         'expenses',
@@ -1318,7 +1320,7 @@ function App() {
       if (!hash) return;
       setActiveTab(resolveTab(hash));
       const base = hash.split(/[/?]/)[0];
-      if (['verifications', 'accounts', 'accruals', 'fixed_assets'].includes(base)) setVerificationsInitialTab(base);
+      if (['verifications', 'accounts', 'accruals', 'fixed_assets', 'loans'].includes(base)) setVerificationsInitialTab(base);
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
@@ -1779,12 +1781,12 @@ function App() {
   // 'verifications' innan switchen körs) — borttagen tillsammans med sin
   // lazy-import av <Accounts>, se den filens kommentar om varför filen
   // ändå får ligga kvar orörd.
-  const verificationsSectionAliases = { verifications: 'verifications', accounts: 'accounts', accruals: 'accruals', fixed_assets: 'fixed_assets' };
+  const verificationsSectionAliases = { verifications: 'verifications', accounts: 'accounts', accruals: 'accruals', fixed_assets: 'fixed_assets', loans: 'loans' };
   // Läses också ur adressen, så att en omladdning på #accounts, #accruals
   // eller #fixed_assets landar på rätt flik.
   const [verificationsInitialTab, setVerificationsInitialTab] = useState(() => {
     const base = typeof window !== 'undefined' ? window.location.hash.replace('#', '').split(/[/?]/)[0] : '';
-    return ['accounts', 'accruals', 'fixed_assets'].includes(base) ? base : 'verifications';
+    return ['accounts', 'accruals', 'fixed_assets', 'loans'].includes(base) ? base : 'verifications';
   });
 
   // Samma "vilken flik inuti sidan"-mönster som verificationsInitialTab
@@ -6645,6 +6647,7 @@ function App() {
             extraTabs={isUfCompany(company) ? [] : [
               { id: 'accruals', label: tr('ui.periodiseringar'), content: <AccrualsView company={company} accounts={accounts} verifications={verifications} employees={employees} payrollRuns={payrollRuns} onAddVerification={handleAddVerification} setCompanyInfo={setCompanyInfo} /> },
               { id: 'fixed_assets', label: tr('ui.tillgangar'), content: <FixedAssetsView company={company} accounts={accounts} verifications={verifications} onAddVerification={handleAddVerification} setCompanyInfo={setCompanyInfo} /> },
+              { id: 'loans', label: 'Lån', content: <Loans company={company} accounts={accounts} verifications={verifications} onAddVerification={handleAddVerification} setCompanyInfo={setCompanyInfo} /> },
             // Gömda funktioner (utils/optionalFeatures.js) visas inte, utom när
             // man kommer dit via en länk (t.ex. bokslutets checklista).
             ].filter(tab => isFeatureOn(currentCompany, tab.id) || verificationsInitialTab === tab.id)}
