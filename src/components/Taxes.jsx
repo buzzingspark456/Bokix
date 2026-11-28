@@ -7,6 +7,7 @@ import TaxOverview from './TaxOverview';
 import AuthorityPackageModal from './AuthorityPackageModal';
 import Partners from './Partners';
 import Dividend from './Dividend';
+import ShareRegister from './ShareRegister';
 import AnnualReport from './AnnualReport';
 import EcSalesList from './EcSalesList';
 import { computeEcSalesList, ecPeriod, ecDeadline } from '../utils/ecSalesList';
@@ -845,6 +846,8 @@ export default function Taxes({
     // Inkomstdeklaration 4 (bilagorna INK4R/INK4S/INK4DU), bara HB/KB.
     ...(isTradingPartnership ? [{ id: 'ink4', label: tr('ink4.tab') }] : []),
     ...(orgType === 'Aktiebolag (AB)' ? [{ id: 'dividend', label: tr('ui.utdelning') }] : []),
+    // Aktiebok (2026-11-28), under Översikt eftersom den inte är ett bokslutssteg.
+    ...(orgType === 'Aktiebolag (AB)' ? [{ id: 'shares', label: 'Aktiebok' }] : []),
     // Återbäring till medlemmarna, bara ekonomisk förening. Före INK2 eftersom avdraget hamnar där.
     ...(orgType === 'Ekonomisk förening' ? [{ id: 'refund', label: tr('refund.tab') }] : []),
   ].filter(tab => !isUfCompany(company) || UF_TAX_SECTION_IDS.includes(tab.id));
@@ -854,7 +857,7 @@ export default function Taxes({
   // delar. Årsavslut visar stegen i den ordning de görs, och bara de som
   // gäller för bolagsformen (sectionTabs ovan avgör det).
   const TAX_GROUPS = [
-    { id: 'g_overview', label: tr('ui.oversikt'), sections: ['dates'] },
+    { id: 'g_overview', label: tr('ui.oversikt'), sections: ['dates', 'shares'] },
     { id: 'g_vat', label: tr('ui.moms'), sections: ['vat', 'ecsales'] },
     { id: 'g_payroll', label: tr('ui.skatt_lon'), sections: ['agi', 'ku'] },
     { id: 'g_yearend', label: tr('ui.bokslut'), sections: ['yearend', 'annual', 'partners', 'dividend', 'refund', 'ink2', 'ink3', 'ink4', 'ne'], numbered: true },
@@ -1268,6 +1271,10 @@ export default function Taxes({
 
           {activeSection === 'annual' && (orgType === 'Aktiebolag (AB)' || orgType === 'Ekonomisk förening') && (
             <AnnualReport company={company} verifications={verifications} accounts={accounts} payrollRuns={payrollRuns} setCompanyInfo={setCompanyInfo} orgType={orgType} />
+          )}
+
+          {activeSection === 'shares' && orgType === 'Aktiebolag (AB)' && (
+            <ShareRegister company={company} setCompanyInfo={setCompanyInfo} />
           )}
 
           {activeSection === 'dividend' && orgType === 'Aktiebolag (AB)' && (
