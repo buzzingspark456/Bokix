@@ -55,6 +55,7 @@ export default function YearEndWizard({
           <>
             <h3 className="stepflow-h">{step.title} {statusPill(step.status)}</h3>
             {step.hint && <p className="stepflow-text">{step.hint}</p>}
+            {step.content}
             <div className="fp-actions">
               {step.kind === 'manual' && !isLocked && (
                 step.status === 'Klar'

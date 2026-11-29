@@ -34,7 +34,7 @@ function splitNumber(number) {
 const SYSTEM_SOURCES = new Set([
   'invoice', 'invoice_payment', 'payroll', 'payroll_reversal', 'vat_declaration',
   'stripe', 'stripe_ledger', 'zettle', 'zettle_ledger', 'rotrut_import', 'rotrut_payout', 'rotrut_rejected',
-  'accrual', 'depreciation', 'asset_disposal', 'dividend', 'year_end_close', 'year_open_transfer',
+  'accrual', 'depreciation', 'asset_disposal', 'dividend', 'year_end_close', 'year_open_transfer', 'corporate_tax', 'tax_allocation',
   'equity_reclass', 'partner_allocation', 'patronage_refund', 'inventory', 'skattekonto_import',
   'bank_import', 'expense_reversal', 'supplier_invoice_payment', 'sie_import',
   'invoice_payment_reversal', 'supplier_invoice_payment_reversal', 'accrual_spread', 'asset_reclass',

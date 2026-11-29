@@ -63,6 +63,13 @@ describe('årsredovisning K2', () => {
     expect(Math.round(r.balance.totalAssets)).toBe(Math.round(r.balance.totalEqLiab));
   });
 
+  it('ett bokslut bokfört för hand (8999 mot 2099) gör inte förra årets resultat till noll', () => {
+    // A5 saknar source: 'year_end_close', som ett bokslut från en SIE-import.
+    const prev = report.income.keyFigures['Årets resultat'].previous;
+    expect(prev).toBe(30000);
+    expect(report.income.lines.find(l => l.label === 'Övriga bokslutsdispositioner')).toBeUndefined();
+  });
+
   it('varnar för utdelning större än fritt eget kapital', () => {
     const r = computeAnnualReport({ verifications, accounts: DEFAULT_ACCOUNTS, company: {}, fy, details: { boardMembers: 'A', dividend: 100000 } });
     expect(r.warnings.join(' ')).toMatch(/fria egna kapitalet/);

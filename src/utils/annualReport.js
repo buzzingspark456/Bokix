@@ -295,6 +295,17 @@ const ASSET_NOTE_GROUPS = [
 ];
 
 function assetNote(verifications, fy, group) {
+  const n = assetMovements(verifications, fy, (code) => { const x = Number(code); return x >= group.from && x <= group.to; });
+  return n && { title: group.title, ...n };
+}
+
+/**
+ * Anskaffningsvärden och avskrivningar under räkenskapsåret för de konton
+ * som inGroup(kontonummer) släpper igenom. Konton som slutar på 8 eller 9
+ * räknas som ackumulerade av- och nedskrivningar. Null om gruppen är tom.
+ * Används för noterna här och i iXBRL-filen (annualReportIxbrl.js).
+ */
+export function assetMovements(verifications, fy, inGroup) {
   const dayBefore = new Date(`${fy.start}T12:00:00`);
   dayBefore.setDate(dayBefore.getDate() - 1);
   const openDate = iso(dayBefore);
@@ -303,8 +314,7 @@ function assetNote(verifications, fy, group) {
     if (!isBooked(v) || !v.date || v.date > fy.end) continue;
     const inYear = v.date >= fy.start;
     for (const r of v.rows || []) {
-      const n = Number(r.account);
-      if (!(n >= group.from && n <= group.to)) continue;
+      if (!inGroup(String(r.account))) continue;
       const net = getDebet(r) - getKredit(r);
       const isDep = String(r.account).endsWith('9') || String(r.account).endsWith('8');
       if (isDep) {
@@ -319,7 +329,7 @@ function assetNote(verifications, fy, group) {
   if (openDate < fy.start && [acc.costOpen, acc.costIn, acc.costOut, acc.depOpen, acc.depYear].every(x => Math.abs(x) < 0.5)) return null;
   const costClose = acc.costOpen + acc.costIn + acc.costOut;
   const depClose = acc.depOpen + acc.depYear + acc.depOut;
-  return { title: group.title, ...acc, costClose, depClose, bookValue: costClose + depClose };
+  return { ...acc, costClose, depClose, bookValue: costClose + depClose };
 }
 
 /**
@@ -367,7 +377,7 @@ export function computeAnnualReport({ verifications = [], accounts = [], company
     const untaxed = (rows.get('2.29') || 0) + (rows.get('2.30') || 0) + (rows.get('2.31') || 0);
     const total = br.totalAssets;
     const solidity = total > 0 ? (eqY.total + untaxed * (1 - CORPORATE_TAX_RATE)) / total * 100 : null;
-    return { label: y.label, netSales: inc.netSales.current, resultAfterFinancial: inc.keyFigures['Resultat efter finansiella poster']?.current || 0, solidity };
+    return { label: y.label, start: y.start, end: y.end, netSales: inc.netSales.current, resultAfterFinancial: inc.keyFigures['Resultat efter finansiella poster']?.current || 0, solidity };
   });
 
   const dividend = Math.max(0, Number(details.dividend) || 0);
@@ -405,6 +415,8 @@ export function computeAnnualReport({ verifications = [], accounts = [], company
       ? Number(details.employeesAverage) : (employeesAverage ?? 0),
     notes,
     warnings,
+    // Kontona bakom balansräkningens rader, för iXBRL-filen.
+    ink2r: { current: curBr, previous: hasPrevious ? prevBr : null },
   };
 }
 

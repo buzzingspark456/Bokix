@@ -80,7 +80,7 @@ await go('review', 'granskning');
 await go('invoices', 'kundfakturor');
 await go('invoices', 'ny-faktura', () => click('Skapa faktura'));
 await go('taxes', 'skatt-moms', () => click('Moms'));
-await go('taxes', 'skatt-arsavslut', () => click('Årsavslut'));
+await go('taxes', 'skatt-arsavslut', () => click('Bokslut'));
 await go('payroll', 'lon');
 await go('bank', 'bank');
 await go('settings/security', 'inst-sakerhet');

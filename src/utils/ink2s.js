@@ -1,5 +1,5 @@
 import { getDebet, getKredit } from './verificationAmounts';
-import { isBooked } from './reportCalculations';
+import { isBooked, isClosingEntry } from './reportCalculations';
 /**
  * INK2S — Skattemässiga justeringar (rad 4.1–4.16) av Skatteverkets
  * Inkomstdeklaration 2. Till skillnad från INK2R (ink2r.js/
@@ -100,11 +100,19 @@ export const INK2S_SRU = {
   '4.14a': '7763', '4.14b': '7671', '4.14c': '7672',
   '4.15': '7670', '4.16': '7770',
 };
-export const INK2_MAIN_SRU = { overskott: '7104', underskott: '7114' };
+export const INK2_MAIN_SRU = { overskott: '7104', underskott: '7114', slpBase: '7132' };
+
+// Övriga uppgifter (4.20, 4.21) och frågorna om konsult och revision. Ur
+// fältnamnstabellen INK2S_SKV2002-34-01-26-04 (paketet 2026P4): 8026, 8022
+// och 8040/8041, 8044/8045 med värdet X. Påverkar inte över-/underskottet.
+export const INK2S_INFO_ROWS = [
+  { key: '4.20', label: 'Lån från aktieägare (fysisk person) vid räkenskapsårets utgång', fieldCode: '8026' },
+  { key: '4.21', label: 'Pensionskostnader (som ingår i p. 3.8)', fieldCode: '8022' },
+];
 
 /** Raderna som [fältkod, belopp] för SRU-filen: årets resultat, varje
  * ifylld justering och över- eller underskottet. Hela kronor. */
-export function ink2sSruRows(ink2s) {
+export function ink2sSruRows(ink2s, { info = {}, answers = {} } = {}) {
   const out = [];
   const push = (code, amount) => { const v = Math.round(Math.abs(amount)); if (v) out.push([code, v]); };
   if (ink2s.arsResultatVinst) push(INK2S_SRU['4.1'], ink2s.arsResultatVinst);
@@ -117,6 +125,9 @@ export function ink2sSruRows(ink2s) {
   }
   if (ink2s.overskott) push(INK2S_SRU['4.15'], ink2s.overskott);
   if (ink2s.underskott) push(INK2S_SRU['4.16'], ink2s.underskott);
+  for (const def of INK2S_INFO_ROWS) push(def.fieldCode, Number(info[def.key]) || 0);
+  if (answers.consultant === true) out.push(['8040', 'X']); else if (answers.consultant === false) out.push(['8041', 'X']);
+  if (answers.audited === true) out.push(['8044', 'X']); else if (answers.audited === false) out.push(['8045', 'X']);
   return out;
 }
 
@@ -148,7 +159,10 @@ export function suggestInk2s({ verifications, fy, previousUnderskott = 0, adjust
     accounts.set(key, list);
   };
   for (const v of verifications || []) {
-    if (!isBooked(v) || !v.date) continue;
+    // Bokslutstransaktionen nollställer alla resultatkonton. Räknades den
+    // med blev skatten, de ej avdragsgilla kostnaderna och de skattefria
+    // intäkterna noll så fort året var låst (vilket deklarationen kräver).
+    if (!isBooked(v) || !v.date || isClosingEntry(v)) continue;
     const inYear = v.date >= fy.start && v.date <= fy.end;
     // Ingående balans: allt före året, plus IB-verifikationer på första dagen.
     const opening = v.date < fy.start || (v.date === fy.start && (v.isOpeningBalance || /ingående balans/i.test(v.description || '')));

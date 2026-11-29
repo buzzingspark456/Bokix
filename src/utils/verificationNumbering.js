@@ -39,6 +39,8 @@ const SOURCE_SERIES = {
   asset_reclass: 'H',
   depreciation: 'H',
   year_end_close: 'I',
+  corporate_tax: 'I',
+  tax_allocation: 'I',
   year_open_transfer: 'I',
   equity_reclass: 'I',
   dividend: 'I',

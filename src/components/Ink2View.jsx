@@ -1,12 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Download, ExternalLink, FileText, AlertTriangle } from './icons';
-import { INK2S_ROWS, computeInk2s, suggestInk2s, resolveInk2sValues } from '../utils/ink2s';
-import { computeInk2rResultat } from '../utils/ink2rResultat';
+import { INK2S_ROWS, INK2S_INFO_ROWS, computeInk2s, suggestInk2s, resolveInk2sValues } from '../utils/ink2s';
 import { downloadInk2rSru } from '../utils/sruExport';
 import { previewInk2Pdf } from '../utils/ink2Pdf';
 import { downloadFilledSkv2002 } from '../utils/skvBlankett';
-import { previousFiscalYear } from '../utils/annualReport';
-import { refundInk2sAdjustments, coopDividendDeduction } from '../utils/patronageRefund';
+import { coopDividendDeduction } from '../utils/patronageRefund';
+import { ink2sAdjustmentsFor, previousUnderskottFor, computeCorporateTax, paysCorporateTax, pensionCostsFor } from '../utils/corporateTax';
 import { incomeDeclarationDueDate, daysFromToday } from '../utils/declarationDeadlines';
 import { detectOrgType } from '../utils/orgType';
 import { t, dateLocale } from '../i18n';
@@ -22,18 +21,6 @@ const daysText = (n) => (n < 0 ? t('ui.forsenad') : n === 0 ? t('ui.idag_2') : n
 // med i SRU-filen (sruExport.js). Sparas per räkenskapsår i company.ink2s,
 // "kontrollerad" i company.ink2Checked och "inlämnad" i taxFilings (ink:år),
 // samma nyckel som Översikten.
-// Avdrag som inte syns på kontona för en ekonomisk förening: återbäring
-// (Återbäring-fliken) och utdelning på insatser som föreslås i
-// årsredovisningen (IL 39 kap. 23 §), båda det år beslutet avser.
-function associationAdjustments(company, verifications, year) {
-  const out = { ...refundInk2sAdjustments({ refunds: company?.patronageRefunds, verifications, fy: year }) };
-  if (detectOrgType(company?.orgNr) === 'Ekonomisk förening') {
-    const div = coopDividendDeduction({ dividend: company?.annualReports?.[year.key]?.dividend, ...(company?.coopDividend?.[year.key] || {}) });
-    if (div.deductible > 0) out['4.4b'] = (out['4.4b'] || 0) + div.deductible;
-  }
-  return out;
-}
-
 export default function Ink2View({
   company, fy, verifications = [], ink2r, ink2rResultat, isLocked, sruMissing = [], warnings = [],
   setCompanyInfo, onNavigateToTab, onOpenYearEnd, scheduleDetails,
@@ -43,18 +30,10 @@ export default function Ink2View({
   const fyKey = fy.key;
 
   // Förra årets underskott (4.16) blir årets 4.14a, om det deklarerades i Bokix.
-  const previousUnderskott = useMemo(() => {
-    const prev = previousFiscalYear(fy, company);
-    const hasPrev = verifications.some(v => v.date >= prev.start && v.date <= prev.end);
-    if (!hasPrev) return 0;
-    const prevResult = computeInk2rResultat(verifications, { start: prev.start, end: prev.end }).total;
-    const prevAdjustments = associationAdjustments(company, verifications, prev);
-    const prevSuggest = suggestInk2s({ verifications, fy: prev, adjustments: prevAdjustments }).suggestions;
-    return computeInk2s(resolveInk2sValues(company?.ink2s?.[prev.key], prevSuggest), prevResult).underskott;
-  }, [verifications, fy, company]);
+  const previousUnderskott = useMemo(() => previousUnderskottFor(company, verifications, fy), [verifications, fy, company]);
 
   const refundAdjustments = useMemo(
-    () => associationAdjustments(company, verifications, fy),
+    () => ink2sAdjustmentsFor(company, verifications, fy),
     [company, verifications, fy],
   );
   // Utdelning på insatser, föreslagen i årsredovisningen för året.
@@ -66,9 +45,34 @@ export default function Ink2View({
   const saved = company?.ink2s?.[fyKey] || {};
   const values = resolveInk2sValues(saved, suggestion.suggestions);
   const ink2s = computeInk2s(values, ink2rResultat.total);
+  // Skatten enligt deklarationen ska vara den som bokförts i bokslutet.
+  // Har en justering ändrats efteråt, eller 4.3a skrivits in för hand,
+  // stämmer de inte längre och det sägs här.
+  const taxCheck = useMemo(() => (paysCorporateTax(detectOrgType(company?.orgNr)) ? computeCorporateTax({ company, verifications, fy }) : null), [company, verifications, fy]);
+  const taxWarnings = [
+    ...(taxCheck && Math.abs(taxCheck.toBook) >= 1 ? [t(isLocked ? 'corpTax.ink2MismatchLocked' : 'corpTax.ink2Mismatch', { tax: kr(taxCheck.tax), booked: kr(taxCheck.bookedTax) })] : []),
+    ...(taxCheck && taxCheck.manual4_3aMismatch !== null ? [t('corpTax.ink2Manual43a', { value: kr(taxCheck.manual4_3aMismatch), booked: kr(taxCheck.bookedTax) })] : []),
+  ];
+  const allWarnings = [...warnings, ...taxWarnings];
 
   const update = (patch) => setCompanyInfo?.(prev => ({ ...prev, ...patch(prev) }));
   const setValue = (key, raw) => update(prev => ({ ink2s: { ...(prev.ink2s || {}), [fyKey]: { ...(prev.ink2s?.[fyKey] || {}), [key]: raw } } }));
+  // Övriga uppgifter (1.4, 4.20, 4.21) och svaren om konsult och revision,
+  // sparade per år i company.ink2Info. Pensionskostnaderna föreslås ur 7410–7419.
+  const ink2Info = company?.ink2Info?.[fyKey] || {};
+  const answers = ink2Info.answers || {};
+  const pensionCosts = useMemo(() => pensionCostsFor(verifications, fy), [verifications, fy]);
+  const setInfo = (part, key, value) => update(prev => {
+    const cur = prev.ink2Info?.[fyKey] || {};
+    const next = part ? { ...cur, [part]: { ...(cur[part] || {}), [key]: value } } : { ...cur, [key]: value };
+    return { ink2Info: { ...(prev.ink2Info || {}), [fyKey]: next } };
+  });
+  const pick = (own, sug) => (own === undefined || own === null || own === '' ? sug : Number(own) || 0);
+  const ink2Extra = {
+    info: Object.fromEntries(INK2S_INFO_ROWS.map(def => [def.key, pick(ink2Info.info?.[def.key], def.key === '4.21' ? pensionCosts : 0)])),
+    answers,
+    slpBase: pick(ink2Info.slpBase, pensionCosts),
+  };
   const setCoop = (key, value) => update(prev => ({ coopDividend: { ...(prev.coopDividend || {}), [fyKey]: { ...(prev.coopDividend?.[fyKey] || {}), [key]: value } } }));
   const taxChecked = Boolean(company?.ink2Checked?.[fyKey]);
   const setChecked = (on) => update(prev => ({ ink2Checked: { ...(prev.ink2Checked || {}), [fyKey]: on ? new Date().toISOString() : undefined } }));
@@ -98,14 +102,14 @@ export default function Ink2View({
     : t('ink2Ui.stLeft', { n: left });
   const tone = filedAt || allReady ? 'done' : daysLeft != null && daysLeft < 0 ? 'late' : 'warn';
 
-  const downloadSru = () => downloadInk2rSru(company, ink2r, ink2rResultat.rows, { start: fy.start, end: fy.end }, ink2s);
+  const downloadSru = () => downloadInk2rSru(company, ink2r, ink2rResultat.rows, { start: fy.start, end: fy.end }, ink2s, ink2Extra);
   const previewPdf = () => previewInk2Pdf({ company, fyLabel: fy.label, ink2r, resultRows: ink2rResultat.rows, ink2s });
   // Skatteverkets egen blankett, ifylld (utils/skvBlankett.js).
   const [officialBusy, setOfficialBusy] = useState(false);
   const [officialError, setOfficialError] = useState('');
   const downloadOfficial = async () => {
     setOfficialBusy(true); setOfficialError('');
-    try { await downloadFilledSkv2002({ company, fy, ink2r, resultRows: ink2rResultat.rows, ink2s }); }
+    try { await downloadFilledSkv2002({ company, fy, ink2r, resultRows: ink2rResultat.rows, ink2s, extra: ink2Extra }); }
     catch (err) { setOfficialError(err.message || t('ink2Ui.officialError')); }
     finally { setOfficialBusy(false); }
   };
@@ -152,9 +156,9 @@ export default function Ink2View({
         </div>
       </section>
 
-      {warnings.length > 0 && (
+      {allWarnings.length > 0 && (
         <div className="fp-warn" role="status">
-          {warnings.map(w => <div key={w}><AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '2px' }} /> <span>{w}</span></div>)}
+          {allWarnings.map(w => <div key={w}><AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '2px' }} /> <span>{w}</span></div>)}
         </div>
       )}
 
@@ -288,6 +292,55 @@ export default function Ink2View({
             <span className="ink2v-label">{t('ink2Ui.taxableResult')}: {ink2s.underskott ? t('ink2Ui.underskott') : t('ink2Ui.overskott')}</span>
             <span className="ink2v-sign" aria-hidden="true">=</span>
             <span className="ink2v-amount">{kr(ink2s.underskott || ink2s.overskott)}</span>
+          </div>
+
+          {/* Övriga uppgifter: 1.4, 4.20, 4.21 och frågorna om konsult och
+              revision (sida 4). Påverkar inte skatten men följer med i
+              SRU-filen och på Skatteverkets blankett. */}
+          <div className="ink2v-group">
+            <div className="ink2v-group-title">{t('ink2Info.title')}</div>
+            {[
+              { key: 'slpBase', row: '1.4', label: t('ink2Info.slpBase').replace(/^1\.4 /, ''), sug: pensionCosts },
+              ...INK2S_INFO_ROWS.map(def => ({ key: def.key, row: def.key, label: def.label, sug: def.key === '4.21' ? pensionCosts : null, info: true })),
+            ].map(r => {
+              const own = r.info ? ink2Info.info?.[r.key] : ink2Info.slpBase;
+              const usingSuggestion = r.sug > 0 && (own === undefined || own === null || own === '');
+              const shown = usingSuggestion ? r.sug : (own ?? '');
+              return (
+                <div key={r.key} className={`ink2v-row${Number(shown) ? ' filled' : ''}`}>
+                  <span className="ink2v-no">{r.row}</span>
+                  <span className="ink2v-label">
+                    {r.label}
+                    {r.sug > 0 && (
+                      <small className="ink2v-sug">
+                        {usingSuggestion ? t('ink2Info.fromPension') : <button type="button" className="ink2v-link" onClick={() => setInfo(r.info ? 'info' : null, r.key, '')}>{t('ink2Ui.useSuggestion')} ({kr(r.sug)})</button>}
+                      </small>
+                    )}
+                  </span>
+                  <span className="ink2v-sign" aria-hidden="true" />
+                  <span className="ink2v-amount">
+                    <input
+                      type="number" inputMode="decimal" step="1" min={0}
+                      className={`fp-input ink2v-input${usingSuggestion ? ' suggested' : ''}`}
+                      value={shown} placeholder="–" disabled={Boolean(filedAt)}
+                      onChange={e => setInfo(r.info ? 'info' : null, r.key, e.target.value)}
+                      aria-label={`${r.row} ${r.label}`}
+                    />
+                  </span>
+                </div>
+              );
+            })}
+            {[['consultant', t('ink2Info.qConsultant')], ['audited', t('ink2Info.qAudited')]].map(([key, label]) => (
+              <div key={key} className="ink2v-coop-q">
+                <span>{label}</span>
+                <span style={{ display: 'inline-flex', gap: 6 }}>
+                  {[[true, t('ink4.yes')], [false, t('ink4.no')]].map(([val, text]) => (
+                    <button key={text} type="button" disabled={Boolean(filedAt)} className={answers[key] === val ? 'agi-btn primary' : 'agi-btn'} aria-pressed={answers[key] === val} onClick={() => setInfo('answers', key, val)}>{text}</button>
+                  ))}
+                </span>
+              </div>
+            ))}
+            {(answers.consultant === undefined || answers.audited === undefined) && <div className="fp-hint" style={{ marginTop: 4 }}>{t('ink2Info.answersMissing')}</div>}
           </div>
 
           <div className="fp-foot" style={{ justifyContent: 'center' }}>

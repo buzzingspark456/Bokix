@@ -83,7 +83,7 @@ await page.route('**/api/**', r => r.fulfill({ json: {} }));
 await page.goto(BASE + '/?app=1#taxes');
 await page.waitForSelector('.list-page-header', { timeout: 25000 });
 await page.waitForTimeout(1500);
-await page.getByText('Årsavslut', { exact: true }).first().click();
+await page.getByText('Bokslut', { exact: true }).first().click();
 await page.waitForTimeout(800);
 await page.locator('button', { hasText: 'NE-bilaga' }).first().click({ force: true });
 await page.waitForTimeout(1200);

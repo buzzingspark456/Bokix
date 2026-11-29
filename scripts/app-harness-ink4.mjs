@@ -69,7 +69,7 @@ const shot = async (name) => { await page.waitForTimeout(700); await page.screen
 await page.goto(BASE + '/?app=1#taxes');
 await page.waitForSelector('.list-page-header', { timeout: 25000 });
 await page.waitForTimeout(1500);
-await page.locator('text="Årsavslut" >> visible=true').first().click();
+await page.locator('text="Bokslut" >> visible=true').first().click();
 await page.waitForTimeout(1000);
 const tab = page.locator('button:visible, [role=tab]:visible', { hasText: 'Inkomstdeklaration 4' }).first();
 const hasTab = await tab.count() > 0;

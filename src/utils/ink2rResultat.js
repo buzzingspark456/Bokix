@@ -102,16 +102,20 @@ const SIGN_SPLIT_RANGES = [
 // ovan) för det fåtal konton kopplingstabellen inte nämner: 4800-4899 och
 // 4921-4929 (obetydliga luckor inom varulager/handelsvaror-intervallet),
 // samt 8500-8809 och 8812-8818 (odokumenterat intervall mellan koncern-
-// bidrag och periodiseringsfond) och 8990-8999 (kontot som konceptuellt
-// ÄR "Årets resultat" — normalt bara en bokslutsteknisk motpost, aldrig
-// ett konto man bokför på direkt, men fångas upp ändå om det förekommer)
-// — "Övriga bokslutsdispositioner" är den rimligaste hemvisten för dessa.
+// bidrag och periodiseringsfond) — "Övriga bokslutsdispositioner" är den
+// rimligaste hemvisten för dessa.
 const FALLBACK_RANGES = [
   [4000, 4999, '3.6'],
   [8500, 8809, '3.24'],
   [8812, 8818, '3.24'],
-  [8990, 8999, '3.24'],
 ];
+
+// 8990-8999 ÄR årets resultat: motposten när resultatet förs över till
+// eget kapital (8999 mot 2099). Bokix eget bokslut hoppas över med
+// isClosingEntry, men ett bokslut som bokförts för hand eller kommit med en
+// SIE-import från ett annat program har inte den märkningen. Räknades
+// kontot som en bokslutsdisposition blev årets resultat noll.
+const RESULT_TRANSFER = (n) => n >= 8990 && n <= 8999;
 
 function findRow(code, ranges) {
   const n = Number(code);
@@ -147,6 +151,7 @@ export function computeInk2rResultat(verifications, year) {
   for (const [code, rawNet] of rawByAccount.entries()) {
     if (Math.abs(rawNet) < 0.5) continue;
     const n = Number(code);
+    if (RESULT_TRANSFER(n)) continue;
     const split = SIGN_SPLIT_RANGES.find(s => n >= s.from && n <= s.to);
     const rowId = split
       ? (rawNet < 0 ? split.positive : split.negative) // rawNet<0 = kreditnormalt = intäktsliknande

@@ -110,7 +110,7 @@ function checkReceipts(verifications) {
 }
 
 // 7. Samma händelse bokförd två gånger: samma dag, samma belopp, samma text.
-const AUTO_SOURCES = new Set(['payroll', 'depreciation', 'accrual', 'vat_declaration', 'year_end_close', 'year_open_transfer']);
+const AUTO_SOURCES = new Set(['payroll', 'depreciation', 'accrual', 'vat_declaration', 'year_end_close', 'year_open_transfer', 'corporate_tax', 'tax_allocation']);
 function checkDuplicates(verifications) {
   const groups = new Map();
   for (const v of verifications || []) {

@@ -257,10 +257,22 @@ export function generateAnnualReportPdf({ company, report, details = {} }) {
     amountRow('Redovisat värde', n.bookValue, null, { bold: true });
   }
 
+  // Ställda säkerheter och eventualförpliktelser (ÅRL 5 kap. 16 §): Inga
+  // om fälten lämnats tomma.
+  y += 6;
+  h2(`Not ${++noteNo}  Ställda säkerheter och eventualförpliktelser`);
+  para(`Ställda säkerheter: ${String(details.pledges || '').trim() || 'Inga'}`);
+  para(`Eventualförpliktelser: ${String(details.contingent || '').trim() || 'Inga'}`);
+  if (String(details.eventsAfter || '').trim()) {
+    y += 6;
+    h2(`Not ${++noteNo}  Väsentliga händelser efter räkenskapsårets slut`);
+    para(details.eventsAfter);
+  }
+
   // ── Underskrifter ──
   y += 16;
   h2('Underskrifter');
-  para(`${details.signPlace || '______________________'}, den ______________________`);
+  para(`${details.signPlace || '______________________'}, den ${details.signDate || '______________________'}`);
   y += 24;
   const members = String(details.boardMembers || '').split('\n').map(s => s.trim()).filter(Boolean);
   (members.length ? members : ['', '']).forEach(name => {

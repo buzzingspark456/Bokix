@@ -12624,3 +12624,92 @@ table th.fit-gap, table td.fit-gap { padding-left: 32px !important; }
 .ocr-topup-small { margin-top: 10px !important; font-size: 12.5px !important; color: var(--text-muted) !important; }
 .ocr-topup-ok { margin-top: 8px !important; color: var(--status-green-text) !important; font-weight: 600; }
 .ocr-topup-err { margin-top: 8px !important; color: var(--status-red-text, #b42318) !important; font-weight: 600; }
+
+/* ── Skatt och bokslut: delarna i en flik (2026-11-29) ──
+   En centrerad rad med lika breda delar i ett lugnt spår, i stället för
+   småpiller tätt ihop längst till vänster. Den valda delen lyfts upp som
+   ett kort. Bokslutets steg har siffran i en rund bricka. */
+.tax-subnav {
+  padding: 12px 20px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+}
+.tax-subnav__track {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--tax-subnav-n, 2), minmax(0, 1fr));
+  gap: 4px;
+  max-width: calc(var(--tax-subnav-n, 2) * 210px);
+  margin: 0 auto;
+  padding: 4px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+}
+.tax-subnav__item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 14px;
+  font: 500 13.5px/1.2 var(--font-sans);
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition), box-shadow var(--transition);
+}
+.tax-subnav__item:hover { color: var(--text-main); }
+.tax-subnav__item:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; }
+.tax-subnav__item.is-active {
+  color: var(--text-main);
+  font-weight: 600;
+  background: var(--bg-card);
+  border-color: var(--border);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+.tax-subnav__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tax-subnav__num {
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+.tax-subnav__item.is-active .tax-subnav__num {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+:root[data-theme="dark"] .tax-subnav__item.is-active { background: #24402b; border-color: #335239; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
+:root[data-theme="dark"] .tax-subnav__item.is-active .tax-subnav__num { color: #0f1a13; background: var(--accent-text); border-color: var(--accent-text); }
+/* Smalt fönster: raden går att svepa i sidled i stället för att klämmas. */
+@media (max-width: 720px) {
+  .tax-subnav { padding: 10px 12px; }
+  .tax-subnav__track {
+    display: flex;
+    max-width: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tax-subnav__track::-webkit-scrollbar { display: none; }
+  .tax-subnav__item { flex: 1 0 auto; }
+}
+
+/* Årsbokslut → Beräkna bolagsskatt: uträkningen som en enkel tabell. */
+.ctax-table { max-width: 520px; margin: 4px 0 14px; border-top: 1px solid var(--border-light); }
+.ctax-row { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; font-size: 13.5px; color: var(--text-main); border-bottom: 1px solid var(--border-light); }
+.ctax-row > span:first-child { color: var(--text-secondary); }
+.ctax-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ctax-row.strong, .ctax-row.strong > span:first-child { font-weight: 600; color: var(--text-main); }
+.ctax-fund { max-width: 620px; margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--border-light); border-radius: 10px; background: var(--bg-muted); }
+.ctax-fund-title { font-weight: 600; font-size: 13.5px; color: var(--text-main); }
+.ctax-fund-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }

@@ -51,7 +51,7 @@ const LETTER = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5 };
 const SPLIT_ROWS = new Set(['3.2', '3.12', '3.13', '3.14', '3.15', '3.23', '3.24', '4.9', '4.10', '4.13']);
 
 /** Raderna att fylla i, ur räkenskapsschemat och de skattemässiga justeringarna. */
-export function skvRowsFromBokix({ ink2r, resultRows, ink2s }) {
+export function skvRowsFromBokix({ ink2r, resultRows, ink2s, extra = {} }) {
   const rows = [];
   for (const r of ink2r?.rows || []) rows.push({ row: r.row, value: r.amount });
   for (const r of resultRows || []) {
@@ -72,6 +72,9 @@ export function skvRowsFromBokix({ ink2r, resultRows, ink2s }) {
     if (ink2s.overskott) { rows.push({ row: '4.15', value: ink2s.overskott }); rows.push({ row: '1.1', value: ink2s.overskott }); }
     if (ink2s.underskott) { rows.push({ row: '4.16', value: ink2s.underskott }); rows.push({ row: '1.2', value: ink2s.underskott }); }
   }
+  // Övriga uppgifter och 1.4 Underlag för särskild löneskatt.
+  for (const key of ['4.20', '4.21']) if (Number(extra.info?.[key])) rows.push({ row: key, value: Number(extra.info[key]) });
+  if (Number(extra.slpBase) > 0) rows.push({ row: '1.4', value: Number(extra.slpBase) });
   return rows;
 }
 
@@ -79,7 +82,7 @@ export function skvRowsFromBokix({ ink2r, resultRows, ink2s }) {
 const FROM_DATE_POSITIONS = [[0, 402.2, 749.6], [2, 121.4, 743.6], [3, 121.4, 779.6], [4, 121.4, 743.6]];
 
 /** Hämtar blanketten, fyller i den och laddar ner den. */
-export async function downloadFilledSkv2002({ company, fy, ink2r, resultRows, ink2s }) {
+export async function downloadFilledSkv2002({ company, fy, ink2r, resultRows, ink2s, extra = {} }) {
   const res = await fetch(`/api/skv-blankett?dattom=${fy.end}`);
   if (!res.ok) {
     let msg = 'Kunde inte hämta blanketten från Skatteverket just nu.';
@@ -103,7 +106,7 @@ export async function downloadFilledSkv2002({ company, fy, ink2r, resultRows, in
     address: company?.address || '',
     postalLine: [company?.postalCode, company?.city].filter(Boolean).join(' '),
     date: `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`,
-    rows: skvRowsFromBokix({ ink2r, resultRows, ink2s }),
+    rows: skvRowsFromBokix({ ink2r, resultRows, ink2s, extra }),
   });
   for (const f of fields) {
     const v = values[f.getName()];
@@ -113,6 +116,16 @@ export async function downloadFilledSkv2002({ company, fy, ink2r, resultRows, in
       if (typeof f.getMaxLength === 'function' && f.getMaxLength() && v.length > f.getMaxLength()) f.setMaxLength(undefined);
       f.setText(v);
     } catch { /* fält som inte går att fylla hoppas över */ }
+  }
+  // Frågorna om konsult och revision (kryssrutor Ja/Nej).
+  const answers = extra.answers || {};
+  for (const f of fields) {
+    const n = f.getName();
+    const want = /krsUppdragJa[0]$/.test(n) ? answers.consultant === true
+      : /krsUppdragNej[0]$/.test(n) ? answers.consultant === false
+        : /krsArsredovisningJa[0]$/.test(n) ? answers.audited === true
+          : /krsArsredovisningNej[0]$/.test(n) ? answers.audited === false : null;
+    if (want && typeof f.check === 'function') { try { f.check(); } catch { /* hoppas över */ } }
   }
   // Räkenskapsårets första dag. Skatteverket trycker bara slutdagen
   // (T.o.m.) och fr.o.m.-rutan är inget fält, så den skrivs på samma höjd

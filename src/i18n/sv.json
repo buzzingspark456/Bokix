@@ -4660,7 +4660,6 @@
     "setFactFiles": "Varje bilaga blir ett underlag som läses av.",
     "setFactBody": "Ett mejl utan bilaga sparas som PDF.",
     "setFactSenders": "Du bestämmer vilka som får mejla in under",
-    "setForwardTitle": "Vidarebefordra automatiskt",
     "pvNoFile": "Ingen fil är sparad för det här underlaget.",
     "progressShort": "{{done}} av {{total}} klara",
     "progressLeft": "{{n}} kvar att göra i {{month}}",
@@ -5233,7 +5232,8 @@
     "decisions": "Beslut",
     "empty": "Inga utdelningsbeslut än.",
     "ku31": "Kontrolluppgift (KU31) för utdelning {{year}} lämnas till Skatteverket senast {{date}}.",
-    "divNoYear": "Utdelning kan beslutas när det första räkenskapsårets balansräkning har fastställts på årsstämman."
+    "divNoYear": "Utdelning kan beslutas när det första räkenskapsårets balansräkning har fastställts på årsstämman.",
+    "divFromProposal": "Utdelning enligt årsstämmans beslut, räkenskapsåret {{label}}"
   },
   "ink2Ui": {
     "title": "Inkomstdeklaration 2 för {{label}}",
@@ -5339,7 +5339,8 @@
       "send": "Skicka",
       "schema": "Räkenskaper",
       "adjust": "Justeringar",
-      "partners": "Delägare"
+      "partners": "Delägare",
+      "tax": "Skatt"
     }
   },
   "yearEndWizard": {
@@ -6761,5 +6762,62 @@
     "save": "Du sparar {{amount}} kr per år",
     "soon": "Kommer snart",
     "choose": "Välj {{name}}"
+  },
+  "arIxbrl": {
+    "title": "Digital inlämning (förberedd)",
+    "text": "Filen är årsredovisningen i iXBRL, formatet Bolagsverket tar emot digitalt. Bokix kan inte skicka in den än – det kräver ett avtal med Bolagsverket.",
+    "signDate": "Datum för underskrift",
+    "certificateDate": "Datum för fastställelseintyget",
+    "download": "Ladda ner iXBRL-fil",
+    "ready": "Inget saknas i filen.",
+    "check": "Bör kontrolleras"
+  },
+  "corpTax": {
+    "stepTitle": "Beräkna bolagsskatt",
+    "hint": "Bokix räknar ut skatten ur resultatet och deklarationens skattemässiga justeringar och bokför den på 8910 mot 2512. Då stämmer årets resultat i årsredovisningen och skatteskulden i balansräkningen.",
+    "resultBeforeTax": "Resultat före skatt",
+    "surplus": "Skattepliktigt överskott",
+    "deficit": "Underskott",
+    "base": "Avrundat nedåt till hela hundratal",
+    "tax": "Bolagsskatt {{rate}} %",
+    "booked": "Redan bokförd skatt",
+    "toBook": "Att bokföra",
+    "toReverse": "För mycket bokfört, att återföra",
+    "deficitText": "Ingen skatt i år. Underskottet på {{amount}} sparas i deklarationen och dras av nästa år.",
+    "notEnded": "Räkenskapsåret är inte slut än. Skatten räknas om när mer bokförs, och skillnaden bokförs här.",
+    "isBooked": "Skatten är bokförd",
+    "noTax": "Ingen skatt att bokföra",
+    "bookBtn": "Bokför skatt {{amount}}",
+    "reverseBtn": "Återför {{amount}}",
+    "adjust": "Justeringar i Inkomstdeklaration 2",
+    "footnote": "Ej avdragsgilla kostnader, skattefria intäkter, schablonintäkt på periodiseringsfonder, förra årets underskott och särskild löneskatt på pensionspremier tas med automatiskt. Andra justeringar görs i Inkomstdeklaration 2, och skatten räknas då om här.",
+    "ink2Mismatch": "Skatten enligt deklarationen är {{tax}} men bokförd skatt är {{booked}}. Bokför skillnaden i årsbokslutet (Beräkna bolagsskatt) så att deklarationen och årsredovisningen stämmer.",
+    "ink2Manual43a": "Rad 4.3 a är ifylld för hand med {{value}}, men bokförd skatt är {{booked}}. Töm fältet så används den bokförda skatten.",
+    "ink2MismatchLocked": "Skatten enligt deklarationen är {{tax}} men bokförd skatt är {{booked}}. Året är låst, så skillnaden kan inte bokföras här. Kontrollera justeringarna, eller rätta skatten med en verifikation i nästa år.",
+    "slpBase": "Pensionspremier (7410–7419), underlag för särskild löneskatt",
+    "slpTax": "Särskild löneskatt {{rate}} %",
+    "slpBooked": "Redan bokförd särskild löneskatt",
+    "fundTitle": "Periodiseringsfond (frivilligt)",
+    "fundBooked": "I år har {{amount}} satts av på {{account}}.",
+    "fundText": "Du kan skjuta upp skatt genom att sätta av upp till {{amount}} till. Avsättningen sänker årets skatt men återförs senast efter sex år, och varje år läggs en schablonintäkt på i deklarationen.",
+    "fundMax": "Högsta belopp",
+    "fundBtn": "Sätt av {{amount}}"
+  },
+  "ink2Info": {
+    "title": "Övriga uppgifter",
+    "slpBase": "1.4 Underlag för särskild löneskatt på pensionskostnader",
+    "fromPension": "Förslag ur pensionspremierna (7410–7419)",
+    "qConsultant": "Har en uppdragstagare (t.ex. redovisningskonsult) biträtt vid upprättandet av årsredovisningen?",
+    "qAudited": "Har årsredovisningen varit föremål för revision?",
+    "answersMissing": "Svara på frågorna om konsult och revision under Övriga uppgifter. De står på deklarationens sida 4."
+  },
+  "arTax": {
+    "notBooked": "Bolagsskatten för året är inte bokförd ({{amount}}). Bokför den i årsbokslutet (Beräkna bolagsskatt) så att årets resultat och skatteskulden stämmer.",
+    "pledges": "Ställda säkerheter",
+    "contingent": "Eventualförpliktelser",
+    "noneHint": "Lämna tomt om bolaget inte har några. Då står Inga i årsredovisningen.",
+    "afterYear": "Väsentliga händelser efter räkenskapsårets slut (valfritt)",
+    "signDate": "Datum för underskrift (valfritt)",
+    "none": "Inga"
   }
 }

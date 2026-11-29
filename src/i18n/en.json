@@ -4660,7 +4660,6 @@
     "setFactFiles": "Each attachment becomes a document that is read.",
     "setFactBody": "An email without attachments is saved as a PDF.",
     "setFactSenders": "You decide who may email in under",
-    "setForwardTitle": "Forward automatically",
     "pvNoFile": "No file is saved for this document.",
     "progressShort": "{{done}} of {{total}} done",
     "progressLeft": "{{n}} left in {{month}}",
@@ -5233,7 +5232,8 @@
     "decisions": "Decisions",
     "empty": "No dividend decisions yet.",
     "ku31": "Statement (KU31) for dividends {{year}} is filed with the Tax Agency by {{date}}.",
-    "divNoYear": "Dividends can be decided once the first financial year's balance sheet has been adopted at the AGM."
+    "divNoYear": "Dividends can be decided once the first financial year's balance sheet has been adopted at the AGM.",
+    "divFromProposal": "Dividend as decided by the AGM, financial year {{label}}"
   },
   "ink2Ui": {
     "title": "Income tax return 2 for {{label}}",
@@ -5339,7 +5339,8 @@
       "send": "Send",
       "schema": "Accounts",
       "adjust": "Adjustments",
-      "partners": "Partners"
+      "partners": "Partners",
+      "tax": "Tax"
     }
   },
   "yearEndWizard": {
@@ -6761,5 +6762,62 @@
     "save": "You save {{amount}} kr a year",
     "soon": "Coming soon",
     "choose": "Choose {{name}}"
+  },
+  "arIxbrl": {
+    "title": "Digital filing (prepared)",
+    "text": "This file is the annual report in iXBRL, the format the Swedish Companies Registration Office accepts digitally. Bokix cannot submit it yet – that requires an agreement with Bolagsverket.",
+    "signDate": "Date signed",
+    "certificateDate": "Date of the certificate of adoption",
+    "download": "Download iXBRL file",
+    "ready": "Nothing is missing from the file.",
+    "check": "Should be checked"
+  },
+  "corpTax": {
+    "stepTitle": "Calculate corporate tax",
+    "hint": "Bokix calculates the tax from the result and the tax adjustments in the income tax return and books it on 8910 against 2512. The year result in the annual report and the tax liability in the balance sheet are then correct.",
+    "resultBeforeTax": "Result before tax",
+    "surplus": "Taxable surplus",
+    "deficit": "Deficit",
+    "base": "Rounded down to whole hundreds",
+    "tax": "Corporate tax {{rate}} %",
+    "booked": "Tax already booked",
+    "toBook": "To book",
+    "toReverse": "Booked too much, to reverse",
+    "deficitText": "No tax this year. The deficit of {{amount}} is saved in the return and deducted next year.",
+    "notEnded": "The financial year has not ended yet. The tax is recalculated as more is booked, and the difference is booked here.",
+    "isBooked": "The tax is booked",
+    "noTax": "No tax to book",
+    "bookBtn": "Book tax {{amount}}",
+    "reverseBtn": "Reverse {{amount}}",
+    "adjust": "Adjustments in Income tax return 2",
+    "footnote": "Non-deductible costs, tax-free income, the standard income on tax allocation reserves, last year’s deficit and special payroll tax on pension premiums are included automatically. Other adjustments are made in Income tax return 2, and the tax is then recalculated here.",
+    "ink2Mismatch": "The tax according to the return is {{tax}} but the booked tax is {{booked}}. Book the difference in the year-end closing (Calculate corporate tax) so the return and the annual report match.",
+    "ink2Manual43a": "Row 4.3 a is filled in by hand with {{value}}, but the booked tax is {{booked}}. Clear the field to use the booked tax.",
+    "ink2MismatchLocked": "The tax according to the return is {{tax}} but the booked tax is {{booked}}. The year is locked, so the difference cannot be booked here. Check the adjustments, or correct the tax with a verification next year.",
+    "slpBase": "Pension premiums (7410–7419), basis for special payroll tax",
+    "slpTax": "Special payroll tax {{rate}} %",
+    "slpBooked": "Special payroll tax already booked",
+    "fundTitle": "Tax allocation reserve (optional)",
+    "fundBooked": "This year {{amount}} has been allocated to {{account}}.",
+    "fundText": "You can defer tax by allocating up to {{amount}} more. The allocation lowers this year’s tax but is reversed after six years at the latest, and a standard income is added in the return each year.",
+    "fundMax": "Maximum amount",
+    "fundBtn": "Allocate {{amount}}"
+  },
+  "ink2Info": {
+    "title": "Other information",
+    "slpBase": "1.4 Basis for special payroll tax on pension costs",
+    "fromPension": "Suggested from the pension premiums (7410–7419)",
+    "qConsultant": "Has an assignee (e.g. an accounting consultant) assisted in preparing the annual report?",
+    "qAudited": "Has the annual report been audited?",
+    "answersMissing": "Answer the questions about consultant and audit under Other information. They are on page 4 of the return."
+  },
+  "arTax": {
+    "notBooked": "The corporate tax for the year is not booked ({{amount}}). Book it in the year-end closing (Calculate corporate tax) so the year result and the tax liability are correct.",
+    "pledges": "Pledged assets",
+    "contingent": "Contingent liabilities",
+    "noneHint": "Leave empty if the company has none. The annual report then says None.",
+    "afterYear": "Significant events after the end of the financial year (optional)",
+    "signDate": "Date signed (optional)",
+    "none": "None"
   }
 }

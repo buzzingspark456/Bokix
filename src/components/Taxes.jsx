@@ -23,6 +23,8 @@ import { summarizeAnnualPayrollByEmployee, neededTaxTableKeysForYear, downloadKu
 import { downloadAgiPdf } from '../utils/agiExport';
 import AgiYearView from './AgiYearView';
 import YearEndWizard from './YearEndWizard';
+import CorporateTaxStep from './CorporateTaxStep';
+import { computeCorporateTax, buildCorporateTaxVerification, buildFundVerification, paysCorporateTax } from '../utils/corporateTax';
 import Ink2View from './Ink2View';
 import Ink4View from './Ink4View';
 import Ink3View from './Ink3View';
@@ -682,6 +684,43 @@ export default function Taxes({
     }));
   };
 
+  // Bolagsskatten för året, för skattesteget nedan. Bara aktiebolag och
+  // ekonomisk förening betalar den (inte UF-företag, som inte är bolag).
+  const corpTax = useMemo(
+    () => (paysCorporateTax(orgType) && !isUfCompany(company) ? computeCorporateTax({ company, verifications, fy }) : null),
+    [orgType, company, verifications, fy],
+  );
+  const todayIso = new Date().toISOString().slice(0, 10);
+  // Kontona som skattesteget bokför på måste finnas i företagets kontoplan,
+  // annars syns de inte i balansräkningen (computeBalanceSheet går på den).
+  const ensureAccounts = (rows) => {
+    if (!setAccounts) return;
+    const names = { 8910: 'Skatt som belastar årets resultat', 2512: 'Beräknad inkomstskatt', 7533: 'Särskild löneskatt för pensionskostnader', 2514: 'Beräknad särskild löneskatt på pensionskostnader', 8811: 'Avsättning till periodiseringsfond' };
+    const missing = [...new Set(rows.map(r => String(r.account)))].filter(code => !accounts.some(a => a.code === code));
+    if (missing.length === 0) return;
+    setAccounts(prev => {
+      const add = missing.filter(code => !prev.some(a => a.code === code)).map(code => ({
+        code, name: names[code] || (/^212\d$/.test(code) ? `Periodiseringsfond ${fy.end.slice(0, 4)}` : code),
+        type: /^[12]/.test(code) ? 'skuld_kapital' : 'kostnad',
+      }));
+      return add.length ? [...prev, ...add].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })) : prev;
+    });
+  };
+  const handleBookTax = () => {
+    if (!corpTax || isLocked) return;
+    const verification = buildCorporateTaxVerification({ fy, amount: corpTax.toBook, slpAmount: corpTax.slp.toBook });
+    if (!verification) return;
+    ensureAccounts(verification.rows);
+    onAddVerification(verification);
+  };
+  const handleBookFund = (amount) => {
+    if (!corpTax || isLocked || !(amount > 0) || amount > corpTax.fund.available) return;
+    const verification = buildFundVerification({ fy, amount });
+    if (!verification) return;
+    ensureAccounts(verification.rows);
+    onAddVerification(verification);
+  };
+
   const allSteps = [
     {
       id: 1, short: tr('stepFlow.short.bank'), kind: 'manual', key: 'bankRecon', title: tr('ui.avstamning_bankkonto'),
@@ -729,6 +768,25 @@ export default function Taxes({
       hint: tr('ui.rakna_och_vardera_varulagret_per_bokslutsdagen_u'),
       tab: 'articles',
     },
+    // Bolagsskatten (2026-11-29). Förut fanns inget steg för den: skatten
+    // bokfördes bara om användaren gjorde det för hand, och annars blev årets
+    // resultat i årsredovisningen för högt och skatteskulden saknades.
+    // Räknas ur deklarationens justeringar (utils/corporateTax.js).
+    ...(corpTax ? [{
+      id: 7.5, short: tr('stepFlow.short.tax'), kind: 'tax', title: tr('corpTax.stepTitle'),
+      status: corpTax.done ? 'Klar' : corpTax.bookedTax || corpTax.slp.booked ? 'Pågår' : tr('ui.ej_paborjad'),
+      hint: tr('corpTax.hint'),
+      content: (
+        <CorporateTaxStep
+          calc={corpTax}
+          isLocked={isLocked}
+          yearEnded={fy.end < todayIso}
+          onBook={handleBookTax}
+          onBookFund={handleBookFund}
+          onOpenInk2={() => setActiveSection('ink2')}
+        />
+      ),
+    }] : []),
     {
       id: 8, short: tr('stepFlow.short.result'), kind: 'auto', title: tr('ui.berakna_och_bokfor_arets_resultat'),
       status: isLocked ? 'Klar' : tr('ui.ej_paborjad'),
@@ -1150,19 +1208,37 @@ export default function Taxes({
         }}
       />
       {activeGroup && activeGroup.sections.length > 1 && (
-        <div className="filter-pills tax-steps" role="tablist" style={{ padding: '10px 20px', background: 'var(--bg-card)', borderBottom: '1px solid var(--border)', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-          {activeGroup.sections.map((id, i) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={activeSection === id}
-              className={'filter-pill' + (activeSection === id ? ' active' : '')}
-              onClick={() => setActiveSection(id)}
-            >
-              {activeGroup.numbered ? `${i + 1}. ${sectionLabel(id)}` : sectionLabel(id)}
-            </button>
-          ))}
+        // Delarna i fliken som en centrerad, jämnt fördelad rad (2026-11-29):
+        // småpillren längst till vänster låg för tätt. Bokslut visar
+        // ordningen med en siffra i en rund bricka.
+        <div className="tax-subnav">
+          <div
+            className="tax-steps tax-subnav__track"
+            role="tablist"
+            style={{ '--tax-subnav-n': activeGroup.sections.length }}
+            // På telefon går raden att svepa: vald del skrollas fram om den
+            // ligger utanför (t.ex. när Översikten öppnar steg 4 direkt).
+            ref={(el) => {
+              const a = el?.querySelector('.is-active');
+              if (!a || el.scrollWidth <= el.clientWidth) return;
+              if (a.offsetLeft < el.scrollLeft) el.scrollLeft = a.offsetLeft - 8;
+              else if (a.offsetLeft + a.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = a.offsetLeft + a.offsetWidth - el.clientWidth + 8;
+            }}
+          >
+            {activeGroup.sections.map((id, i) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={activeSection === id}
+                className={'tax-subnav__item' + (activeSection === id ? ' is-active' : '')}
+                onClick={() => setActiveSection(id)}
+              >
+                {activeGroup.numbered && <span className="tax-subnav__num" aria-hidden="true">{i + 1}</span>}
+                <span className="tax-subnav__label">{sectionLabel(id)}</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
 

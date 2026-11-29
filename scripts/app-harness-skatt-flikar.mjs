@@ -1,6 +1,6 @@
 // Kör: npx vite --port 5199, sedan node scripts/app-harness-skatt-flikar.mjs
-// Skatt och bokslut: fyra flikar (Översikt, Moms, Lön, Årsavslut) och bara
-// de steg under Årsavslut som gäller för bolagsformen.
+// Skatt och bokslut: fyra flikar (Översikt, Moms, Lön, Bokslut) och bara
+// de steg under Bokslut som gäller för bolagsformen.
 import { chromium } from '@playwright/test';
 import fs from 'fs';
 
@@ -17,11 +17,11 @@ let tick = 0;
 const newTs = () => new Date(Date.UTC(2026, 9, 10, 12, 0, 0) + (++tick) * 1000).toISOString().replace('Z', '+00:00');
 
 const CASES = [
-  { name: 'Aktiebolag', orgNr: '556677-8899', payroll: true, tabs: ['Översikt', 'Moms', 'Lön', 'Årsavslut'], steps: ['1. Årsbokslut', '2. Årsredovisning', '3. Inkomstdeklaration', '4. Utdelning'] },
-  { name: 'Enskild firma', orgNr: '850315-1234', payroll: false, tabs: ['Översikt', 'Moms', 'Årsavslut'], steps: ['1. Årsbokslut', '2. NE-bilaga'] },
-  { name: 'Handelsbolag', orgNr: '969712-3456', payroll: false, tabs: ['Översikt', 'Moms', 'Årsavslut'], steps: ['1. Årsbokslut', '2. Delägare', '3. Inkomstdeklaration 4'] },
-  { name: 'Ekonomisk förening', orgNr: '769612-3456', payroll: false, tabs: ['Översikt', 'Moms', 'Årsavslut'], steps: ['1. Årsbokslut', '2. Årsredovisning', '3. Inkomstdeklaration'] },
-  { name: 'Ideell förening', orgNr: '802412-3456', payroll: false, tabs: ['Översikt', 'Moms', 'Årsavslut'], steps: [] },
+  { name: 'Aktiebolag', orgNr: '556677-8899', payroll: true, tax: true, tabs: ['Översikt', 'Moms', 'Lön', 'Bokslut'], steps: ['1. Årsbokslut', '2. Årsredovisning', '3. Utdelning', '4. Inkomstdeklaration 2'] },
+  { name: 'Enskild firma', orgNr: '850315-1234', payroll: false, tabs: ['Översikt', 'Moms', 'Bokslut'], steps: ['1. Årsbokslut', '2. NE-bilaga'] },
+  { name: 'Handelsbolag', orgNr: '969712-3456', payroll: false, tabs: ['Översikt', 'Moms', 'Bokslut'], steps: ['1. Årsbokslut', '2. Delägare', '3. Inkomstdeklaration 4'] },
+  { name: 'Ekonomisk förening', orgNr: '769612-3456', payroll: false, tax: true, tabs: ['Översikt', 'Moms', 'Bokslut'], steps: ['1. Årsbokslut', '2. Årsredovisning', '3. Återbäring', '4. Inkomstdeklaration 2'] },
+  { name: 'Ideell förening', orgNr: '802412-3456', payroll: false, tabs: ['Översikt', 'Moms', 'Bokslut'], steps: ['1. Årsbokslut', '2. Inkomstdeklaration 3'] },
 ];
 
 const browser = await chromium.launch();
@@ -70,14 +70,16 @@ for (const c of CASES) {
   await page.goto(BASE + '/?app=1#taxes');
   await page.waitForSelector('.list-page-header', { timeout: 25000 });
   await page.waitForTimeout(1200);
-  const tabs = await page.evaluate(() => [...document.querySelectorAll('.list-page-header [aria-current], .list-page-header button')].map(b => b.innerText.trim()).filter(t => ['Översikt', 'Moms', 'Lön', 'Årsavslut'].includes(t)));
-  await page.locator('.list-page-header button', { hasText: 'Årsavslut' }).first().click();
+  const tabs = await page.evaluate(() => [...document.querySelectorAll('.list-page-header [aria-current], .list-page-header button')].map(b => b.innerText.trim()).filter(t => ['Översikt', 'Moms', 'Lön', 'Bokslut'].includes(t)));
+  await page.locator('.list-page-header button', { hasText: 'Bokslut' }).first().click();
   await page.waitForTimeout(800);
-  const steps = await page.evaluate(() => [...document.querySelectorAll('.tax-steps button')].map(b => b.innerText.trim()));
-  const checklist = await page.evaluate(() => document.body.innerText.includes('Gör årets sista lönekörning'));
+  const steps = await page.evaluate(() => [...document.querySelectorAll('.tax-steps button')].map((b, i) => `${i + 1}. ${b.querySelector('.tax-subnav__label')?.innerText.trim() || b.innerText.trim()}`));
+  const wizard = await page.evaluate(() => [...document.querySelectorAll('.stepflow-step')].map(li => li.innerText.trim().split(/\n/).pop()));
+  const checklist = wizard.includes('Lön');
+  const taxStep = wizard.includes('Skatt');
   await page.screenshot({ path: `test-results/skatt-${c.name.replace(/\s+/g, '-').toLowerCase()}.png` });
-  const ok = checklist === c.payroll && JSON.stringify(tabs) === JSON.stringify(c.tabs) && JSON.stringify(steps) === JSON.stringify(c.steps) && errors.length === 0;
-  console.log(`[${c.name}] flikar ${JSON.stringify(tabs)} | Årsavslut ${JSON.stringify(steps)} | lönesteg i bokslutet: ${checklist} ${ok ? 'OK' : 'FEL'}`, errors.length ? errors : '');
+  const ok = checklist === c.payroll && taxStep === Boolean(c.tax) && JSON.stringify(tabs) === JSON.stringify(c.tabs) && JSON.stringify(steps) === JSON.stringify(c.steps) && errors.length === 0;
+  console.log(`[${c.name}] flikar ${JSON.stringify(tabs)} | Bokslut ${JSON.stringify(steps)} | lönesteg: ${checklist} skattesteg: ${taxStep} ${ok ? 'OK' : 'FEL'}`, errors.length ? errors : '');
   if (!ok) failed = true;
   await ctx.close();
 }

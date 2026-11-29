@@ -60,8 +60,16 @@ export default function Dividend({ company, accounts = [], verifications = [], o
     }
   };
 
+  // Förslaget i årsredovisningen för året vars balansräkning stämman
+  // fastställer: beloppet och stämmans datum fylls i, så att beslutet
+  // stämmer med det som föreslogs. Bara om det inte redan bokförts.
+  const proposal = company?.annualReports?.[baseYear.key] || {};
+  const proposedAmount = Number(proposal.dividend) || 0;
+  const proposalBooked = proposedAmount > 0 && dividends.some(d => d.date > baseYear.end && Math.abs(Number(d.amount) - proposedAmount) < 0.005);
   const startNew = () => {
-    setForm({ date: today, amount: '', sourceAccount: '2091', shares: '', note: '' });
+    const usePropose = proposedAmount > 0 && !proposalBooked;
+    const date = usePropose && proposal.agmDate && proposal.agmDate > baseYear.end ? proposal.agmDate : today;
+    setForm({ date, amount: usePropose ? String(proposedAmount) : '', sourceAccount: '2091', shares: '', note: usePropose ? t('yearEndUi.divFromProposal', { label: baseYear.label }) : '' });
     setError('');
   };
 

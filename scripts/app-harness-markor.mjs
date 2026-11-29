@@ -67,7 +67,7 @@ await page.route('**/api/**', r => r.fulfill({ json: {} }));
 await page.goto(BASE + '/?app=1#taxes');
 await page.waitForSelector('.list-page-header', { timeout: 25000 });
 await page.waitForTimeout(1200);
-await page.locator('.list-page-header button >> visible=true', { hasText: 'Årsavslut' }).first().click();
+await page.locator('.list-page-header button >> visible=true', { hasText: 'Bokslut' }).first().click();
 await page.waitForTimeout(600);
 await page.locator('.tax-steps button', { hasText: 'Årsredovisning' }).first().click();
 await page.waitForTimeout(900);

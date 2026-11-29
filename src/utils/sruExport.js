@@ -119,17 +119,20 @@ const schemaRows = (rows) => (rows || [])
  * @param period   { start: 'ÅÅÅÅ-MM-DD', end: 'ÅÅÅÅ-MM-DD' } eller bara slutdatumet
  * @param now      framställningstidpunkt (för tester)
  */
-export function generateInk2rSru(company, ink2r, resultRows, period, now = new Date(), ink2s = null) {
+export function generateInk2rSru(company, ink2r, resultRows, period, now = new Date(), ink2s = null, extra = {}) {
   const { L, infoSru, block, period7011 } = sruContext(company, period, now);
   const amountRows = schemaRows([...(ink2r?.rows || []), ...(resultRows || [])]);
 
   const result = (resultRows || []).find(r => r.row === '3.26' || r.row === '3.27');
   const ink2sRows = ink2s
-    ? ink2sSruRows(ink2s)
+    ? ink2sSruRows(ink2s, extra)
     : (result ? [[result.row === '3.26' ? '7650' : '7750', Math.round(Math.abs(result.amount))]] : []);
   const mainRows = ink2s
     ? [...(ink2s.overskott ? [[INK2_MAIN_SRU.overskott, Math.round(ink2s.overskott)]] : []), ...(ink2s.underskott ? [[INK2_MAIN_SRU.underskott, Math.round(ink2s.underskott)]] : [])]
     : [];
+  // 1.4 Underlag för särskild löneskatt på pensionskostnader.
+  const slpBase = Math.round(Number(extra.slpBase) || 0);
+  if (slpBase > 0) mainRows.push([INK2_MAIN_SRU.slpBase, slpBase]);
 
   let blankettSru = '';
   blankettSru += block('INK2', [...period7011, ...mainRows]);
@@ -264,8 +267,8 @@ export function encodeWindows1252(str) {
 /** Laddar ner INFO.SRU och BLANKETTER.SRU i EN zip-fil. Två nedladdningar i
  * rad stoppas ofta av webbläsaren; packa upp och ladda upp båda filerna
  * hos Skatteverket. */
-export function downloadInk2rSru(company, ink2r, resultRows, period, ink2s = null) {
-  const { infoSru, blankettSru } = generateInk2rSru(company, ink2r, resultRows, period, new Date(), ink2s);
+export function downloadInk2rSru(company, ink2r, resultRows, period, ink2s = null, extra = {}) {
+  const { infoSru, blankettSru } = generateInk2rSru(company, ink2r, resultRows, period, new Date(), ink2s, extra);
   const end = typeof period === 'string' ? period : period?.end;
   const zip = createZip([
     { name: 'INFO.SRU', data: encodeWindows1252(infoSru) },

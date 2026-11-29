@@ -2,6 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Download, AlertTriangle, CheckCircle2 } from './icons';
 import { computeAnnualReport, previousFiscalYear, annualReportDeadline, agmDeadline, averageEmployees, isAssociation } from '../utils/annualReport';
 import { formatKr, downloadAnnualReportPdf } from '../utils/annualReportPdf';
+import { generateAnnualReportIxbrl, downloadAnnualReportIxbrl } from '../utils/annualReportIxbrl';
+import { isAdminPreview } from '../utils/adminPreview';
+import { computeCorporateTax, paysCorporateTax } from '../utils/corporateTax';
+import { isUfCompany } from '../utils/ufMode';
 import { activeFiscalYear } from '../utils/fiscalYear';
 import { daysFromToday } from '../utils/declarationDeadlines';
 import { t, dateLocale } from '../i18n';
@@ -52,6 +56,13 @@ export default function AnnualReport({ company, verifications = [], accounts = [
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [verifications, accounts, company, fy.key, saved, suggestedEmployees, orgType],
   );
+  // Bolagsskatten ska vara bokförd innan årsredovisningen görs, annars blir
+  // årets resultat för högt och skatteskulden saknas (Beräkna bolagsskatt).
+  const corpTax = useMemo(
+    () => (paysCorporateTax(orgType) && !isUfCompany(company) ? computeCorporateTax({ company, verifications, fy }) : null),
+    [orgType, company, verifications, fy],
+  );
+  const taxWarning = corpTax && !corpTax.done ? t('arTax.notBooked', { amount: `${formatKr(corpTax.toBook + corpTax.slp.toBook)} kr` }) : null;
   const [busy, setBusy] = useState(false);
   // Valt steg i guiden; null = första steget som inte är klart.
   const [arStep, setArStep] = useState(null);
@@ -63,6 +74,18 @@ export default function AnnualReport({ company, verifications = [], accounts = [
       setBusy(false);
     }
   };
+
+  // iXBRL för digital inlämning: byggd i förväg, bara admin ser den tills
+  // Bokix har avtal med Bolagsverket. Bara aktiebolag (föreningar har en
+  // annan taxonomi).
+  const showIxbrl = !assoc && isAdminPreview();
+  const ixbrl = useMemo(
+    () => (showIxbrl ? generateAnnualReportIxbrl({ company, report, details, verifications }) : null),
+    // details byggs om varje rendering; saved är det som faktiskt ändras.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [showIxbrl, company, report, saved, verifications],
+  );
+  const downloadIxbrl = () => downloadAnnualReportIxbrl({ company, report, details, verifications });
 
   // Inskickad markeras här och i Översikten (samma nyckel i taxFilings).
   const filedKey = `ar:${fy.key}`;
@@ -101,7 +124,7 @@ export default function AnnualReport({ company, verifications = [], accounts = [
   const step = flow.find(s => s.id === (arStep || firstOpenStep)) || flow[0];
   const boardWarning = t('ui.fyll_i_styrelsens_ledamoter_de_skriver_under_ars');
   const dividendWarningStart = t('ui.foreslagen_utdelning_kr_ar_storre_an_det_fria_eg', { v0: '§§', v1: '§§' }).split('§§')[0];
-  const otherWarnings = report.warnings.filter(w => w !== boardWarning && !(dividendWarningStart && w.startsWith(dividendWarningStart)));
+  const otherWarnings = [...(taxWarning ? [taxWarning] : []), ...report.warnings.filter(w => w !== boardWarning && !(dividendWarningStart && w.startsWith(dividendWarningStart)))];
 
   return (
     <div className="fp-page">
@@ -176,6 +199,21 @@ export default function AnnualReport({ company, verifications = [], accounts = [
                 <label className="fp-label">{t('ui.vasentliga_handelser_under_aret_valfritt')}</label>
                 <textarea rows={2} className="fp-input" style={{ resize: 'vertical' }} value={details.events || ''} onChange={e => setField('events', e.target.value)} placeholder={t('ui.till_exempel_nya_kontor_stora_kunder_eller_foran')} />
               </div>
+              <div>
+                <label className="fp-label">{t('arTax.afterYear')}</label>
+                <textarea rows={2} className="fp-input" style={{ resize: 'vertical' }} value={details.eventsAfter || ''} onChange={e => setField('eventsAfter', e.target.value)} />
+              </div>
+              <div className="fp-grid-2">
+                <div>
+                  <label className="fp-label">{t('arTax.pledges')}</label>
+                  <input className="fp-input" value={details.pledges || ''} onChange={e => setField('pledges', e.target.value)} placeholder={t('arTax.none')} />
+                </div>
+                <div>
+                  <label className="fp-label">{t('arTax.contingent')}</label>
+                  <input className="fp-input" value={details.contingent || ''} onChange={e => setField('contingent', e.target.value)} placeholder={t('arTax.none')} />
+                </div>
+              </div>
+              <div className="fp-hint" style={{ marginTop: -4 }}>{t('arTax.noneHint')}</div>
             </div>
             <StepNav steps={flow} current={step.id} onSelect={setArStep} />
           </>
@@ -220,6 +258,10 @@ export default function AnnualReport({ company, verifications = [], accounts = [
                   <input className="fp-input" value={details.signPlace || ''} onChange={e => setField('signPlace', e.target.value)} placeholder={t('ui.stockholm')} />
                 </div>
                 <div>
+                  <label className="fp-label">{t('arTax.signDate')}</label>
+                  <input type="date" className="fp-input" value={details.signDate || ''} onChange={e => setField('signDate', e.target.value)} />
+                </div>
+                <div>
                   <label className="fp-label">{t('ui.arsstammans_datum')}</label>
                   <input type="date" className="fp-input" value={details.agmDate || ''} onChange={e => setField('agmDate', e.target.value)} />
                   <div className="fp-hint">{t(assoc ? 'arAssoc.agmBy' : 'arWizard.agmBy', { date: fmtDate(agmBy) })}</div>
@@ -262,6 +304,30 @@ export default function AnnualReport({ company, verifications = [], accounts = [
                 </button>
               )}
             </div>
+            {ixbrl && (
+              <div className="fp-fields" style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--border-light)' }}>
+                <h4 className="stepflow-h" style={{ fontSize: '1rem' }}>{t('arIxbrl.title')}</h4>
+                <p className="stepflow-text">{t('arIxbrl.text')}</p>
+                <div className="fp-grid-2">
+                  <div>
+                    <label className="fp-label">{t('arIxbrl.certificateDate')}</label>
+                    <input type="date" className="fp-input" value={details.certificateDate || ''} onChange={e => setField('certificateDate', e.target.value)} />
+                  </div>
+                </div>
+                {ixbrl.issues.length > 0 ? (
+                  <div className="fp-warn" role="status">
+                    {ixbrl.issues.map(i => (
+                      <div key={i.text}><AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '2px' }} /> <span>{i.blocking ? i.text : `${t('arIxbrl.check')}: ${i.text}`}</span></div>
+                    ))}
+                  </div>
+                ) : <p className="stepflow-text"><CheckCircle2 size={14} /> {t('arIxbrl.ready')}</p>}
+                <div className="fp-actions">
+                  <button type="button" className="agi-btn" onClick={downloadIxbrl}>
+                    <Download size={15} /> {t('arIxbrl.download')}
+                  </button>
+                </div>
+              </div>
+            )}
             <StepNav steps={flow} current={step.id} onSelect={setArStep} />
           </>
         )}

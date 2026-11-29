@@ -1,5 +1,5 @@
 // Kör: npx vite --port 5199, sedan node scripts/app-harness-aterbaring.mjs
-// Ekonomisk förening: Återbäring under Årsavslut, medlemmar ur kundfakturorna, beslut, INK2 och årsredovisningen.
+// Ekonomisk förening: Återbäring under Bokslut, medlemmar ur kundfakturorna, beslut, INK2 och årsredovisningen.
 import { chromium } from '@playwright/test';
 import fs from 'fs';
 
@@ -65,10 +65,10 @@ const year = new Date().getFullYear();
 await page.goto(BASE + '/?app=1#taxes');
 await page.waitForSelector('.list-page-header', { timeout: 25000 });
 await page.waitForTimeout(1500);
-await page.locator('text="Årsavslut" >> visible=true').first().click();
+await page.locator('text="Bokslut" >> visible=true').first().click();
 await page.waitForTimeout(1000);
-const steps = await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.offsetParent && /^\d\. /.test(b.innerText.trim())).map(b => b.innerText.trim()));
-await page.locator('button:visible', { hasText: /^\d\. Återbäring$/ }).first().click();
+const steps = await page.evaluate(() => [...document.querySelectorAll('.tax-steps button')].map((b, i) => `${i + 1}. ${b.querySelector('.tax-subnav__label')?.innerText.trim() || b.innerText.trim()}`));
+await page.locator('.tax-steps button', { hasText: 'Återbäring' }).first().click();
 await page.waitForTimeout(800);
 await page.locator('button:visible', { hasText: 'Ny återbäring' }).first().click();
 await page.waitForTimeout(400);
@@ -89,7 +89,7 @@ await page.waitForTimeout(400);
 await page.locator('button:visible', { hasText: 'Bekräfta' }).last().click();
 await page.waitForTimeout(1200);
 const afterBook = await page.evaluate(() => document.body.innerText);
-await page.locator('button:visible', { hasText: /^\d\. Inkomstdeklaration 2$/ }).first().click();
+await page.locator('.tax-steps button', { hasText: 'Inkomstdeklaration 2' }).first().click();
 await page.waitForTimeout(1200);
 await shot('ink2');
 const ink2 = await page.evaluate(() => document.body.innerText);
