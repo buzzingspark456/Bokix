@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Check, Copy, Info, Sparkles, AlertTriangle } from '../icons';
+import { ArrowRight, Check, Copy, Info, Sparkles, AlertTriangle, Link2, Mail } from '../icons';
 import { ProgramLogo } from '../shared/BrandLogos';
 import { BRAND } from '../../utils/brandColors';
 import MarketingLayout, { Reveal } from './MarketingLayout';
@@ -148,7 +148,7 @@ function DataTable({ block }) {
           </thead>
           <tbody>
             {block.rows.map((r, ri) => (
-              <tr key={ri}>{r.map((c, ci) => <td key={ci} style={numeric[ci] ? { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } : undefined}>{renderText(c)}</td>)}</tr>
+              <tr key={ri}>{r.map((c, ci) => <td key={ci} className={ci > 0 && plain(c).length <= 14 ? 'bxt-short' : undefined} style={numeric[ci] ? { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } : undefined}>{renderText(c)}</td>)}</tr>
             ))}
           </tbody>
         </table>
@@ -256,7 +256,7 @@ const CSS = `
   .bxp-crumbs { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 7px; font-size: 13.5px; color: ${MUTED}; margin-bottom: 22px; }
   .bxp-crumbs a { color: ${MUTED}; text-decoration: none; font-weight: 600; }
   .bxp-crumbs a:hover { color: ${INK}; text-decoration: underline; }
-  .bxp-cat { display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mkt-accent-green-fg); background: var(--mkt-accent-green-soft); padding: 5px 12px; border-radius: 999px; text-decoration: none; margin-bottom: 18px; }
+  .bxp-cat { display: inline-block; font-size: 13.5px; font-weight: 700; letter-spacing: 0; color: var(--mkt-accent-green-fg); background: var(--mkt-accent-green-soft); padding: 5px 12px; border-radius: 999px; text-decoration: none; margin-bottom: 18px; }
   .bxp-h1 { font-family: ${SERIF}; font-size: clamp(31px, 5vw, 50px); font-weight: 700; letter-spacing: -0.018em; color: ${INK}; margin: 0 0 18px; line-height: 1.1; }
   .bxp-lede { font-size: clamp(17px, 2.1vw, 20px); line-height: 1.6; color: ${INK_SOFT}; margin: 0 0 24px; }
   .bxp-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; font-size: 13.5px; color: ${MUTED}; font-weight: 500; }
@@ -266,7 +266,33 @@ const CSS = `
   .bxp-hero { max-width: 1040px; margin: 0 auto; padding: 36px 24px 0; }
   .bxp-hero img { width: 100%; height: auto; aspect-ratio: 1200 / 630; display: block; border-radius: 20px; border: 1px solid ${CARD_BORDER}; box-shadow: ${CARD_SHADOW}; background: var(--mkt-card-bg); }
 
-  .bxp-layout { max-width: 1040px; margin: 0 auto; padding: 40px 24px 24px; }
+  .bxp-layout { max-width: 1040px; margin: 0 auto; padding: 40px 24px 24px; display: grid; grid-template-columns: minmax(0, 720px) 250px; gap: 56px; justify-content: space-between; }
+  .bxp-side { position: relative; }
+  .bxp-side-in { position: sticky; top: 104px; display: flex; flex-direction: column; gap: 22px; }
+  .bxp-toc-h, .bxp-share-h { font-size: 13.5px; font-weight: 700; color: ${INK}; margin: 0 0 10px; }
+  .bxp-toc ol { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--mkt-border-soft); }
+  .bxp-toc a { display: block; padding: 6px 0 6px 14px; margin-left: -2px; border-left: 2px solid transparent; font-size: 14px; line-height: 1.35; color: ${MUTED}; text-decoration: none; }
+  .bxp-toc a:hover { color: ${INK}; }
+  .bxp-toc a.on { color: ${INK}; font-weight: 600; border-left-color: var(--mkt-accent-green-fg); }
+  .bxp-share-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .bxp-share-row a, .bxp-share-row button { display: inline-flex; align-items: center; gap: 7px; font: 600 13.5px/1 inherit; font-family: inherit; padding: 9px 14px; border-radius: 999px; border: 1px solid ${CARD_BORDER}; background: var(--mkt-card-bg); color: ${INK}; cursor: pointer; text-decoration: none; box-shadow: 0 1px 2px rgba(16, 24, 20, 0.06); transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease, background .18s ease; }
+  .bxp-share-row a:hover, .bxp-share-row button:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--mkt-accent-green-fg) 45%, ${CARD_BORDER}); box-shadow: 0 6px 16px -8px rgba(16, 24, 20, 0.35); }
+  .bxp-share-row a:focus-visible, .bxp-share-row button:focus-visible, .bxp-cta button:focus-visible { outline: 2px solid var(--mkt-accent-green-fg); outline-offset: 2px; }
+  .bxp-share-row button.is-done { color: var(--mkt-accent-green-fg); border-color: color-mix(in srgb, var(--mkt-accent-green-fg) 45%, ${CARD_BORDER}); }
+  .bxp-cta { padding: 20px; border-radius: 16px; background: var(--mkt-card-bg); border: 1px solid ${CARD_BORDER}; box-shadow: 0 1px 2px rgba(16,24,20,0.05), 0 18px 36px -24px rgba(16,24,20,0.35); }
+  .bxp-cta b { display: block; font-family: ${SERIF}; font-size: 18px; color: ${INK}; line-height: 1.25; margin-bottom: 6px; }
+  .bxp-cta p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: ${MUTED}; }
+  .bxp-cta button { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 13px 16px; border: none; border-radius: 12px; background: linear-gradient(180deg, #1a8a42 0%, ${BRAND.green} 100%); color: #fff; font: 700 14.5px/1 inherit; font-family: inherit; cursor: pointer; box-shadow: 0 1px 0 rgba(255,255,255,0.18) inset, 0 10px 22px -10px rgba(11, 99, 41, 0.75); transition: transform .18s ease, box-shadow .18s ease, filter .18s ease; }
+  .bxp-cta button:hover { transform: translateY(-1px); filter: brightness(1.06); box-shadow: 0 1px 0 rgba(255,255,255,0.2) inset, 0 14px 26px -10px rgba(11, 99, 41, 0.85); }
+  .bxp-cta button svg { transition: transform .18s ease; }
+  .bxp-cta button:hover svg { transform: translateX(2px); }
+  .bxp-sum { margin: 0 0 34px; padding: 20px 22px; border-radius: 14px; background: var(--mkt-accent-green-soft); border: 1px solid color-mix(in srgb, var(--mkt-accent-green-fg) 22%, transparent); }
+  .bxp-sum-h { font-size: 15px !important; font-weight: 700; color: ${INK}; margin: 0 0 8px !important; font-family: inherit !important; }
+  .bxp-sum ul { margin: 0 !important; padding-left: 20px !important; }
+  .bxp-sum li { margin: 6px 0 !important; font-size: 16px !important; line-height: 1.55 !important; color: ${INK} !important; }
+  .bxp-by { color: ${INK}; font-weight: 600; }
+  .bxp-after { display: none; }
+  @media (max-width: 1080px) { .bxp-layout { grid-template-columns: minmax(0, 1fr); } .bxp-side { display: none; } .bxp-after { display: grid; gap: 18px; margin-top: 24px; } }
   .bxp-main { max-width: 720px; min-width: 0; }
 
 
@@ -314,13 +340,21 @@ const CSS = `
   @media (max-width: 560px) { .bxc-notes { grid-template-columns: 1fr; } .bxc-notes dt { border-bottom: 0; padding-bottom: 0; } }
 
   .bxt { margin: 26px 0 30px; }
-  .bxt-cap { font-size: 12.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: ${MUTED}; margin: 0 2px 10px; }
+  .bxt-cap { font-size: 14px; font-weight: 600; letter-spacing: 0; color: ${MUTED}; margin: 0 2px 10px; }
   .bxt-wrap { overflow-x: auto; border: 1px solid ${CARD_BORDER}; border-radius: 14px; background: var(--mkt-card-bg); }
   .bxt table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.5; min-width: 460px; }
-  .bxt th { text-align: left; font-size: 12.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: ${MUTED}; padding: 12px 16px; background: var(--mkt-ivory); border-bottom: 1px solid ${CARD_BORDER}; white-space: nowrap; }
+  .bxt th { text-align: left; font-size: 13.5px; font-weight: 700; letter-spacing: 0; color: ${MUTED}; padding: 12px 16px; background: var(--mkt-ivory); border-bottom: 1px solid ${CARD_BORDER}; white-space: nowrap; }
   .bxt td { padding: 13px 16px; color: ${INK_SOFT}; border-bottom: 1px solid ${CARD_BORDER}; vertical-align: top; }
   .bxt tr:last-child td { border-bottom: 0; }
   .bxt td:first-child { color: ${INK}; font-weight: 600; min-width: 92px; }
+  @media (max-width: 600px) {
+    .bxt table { min-width: 0; font-size: 14px; }
+    .bxt th { white-space: normal; padding: 10px 12px; font-size: 13px; }
+    .bxt td { padding: 11px 12px; }
+    .bxt td:first-child { min-width: 0; }
+    .bxt td.bxt-short { white-space: nowrap; }
+    .bxt td:not(.bxt-short), .bxt th { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
+  }
 
   .bxg { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; margin: 22px 0 26px; }
   .bxg-card { border: 1px solid ${CARD_BORDER}; border-radius: 16px; background: var(--mkt-card-bg); padding: 18px 18px 8px; box-shadow: var(--mkt-card-shadow-sm); }
@@ -336,7 +370,13 @@ const CSS = `
   .bxp-rel a { display: block; text-decoration: none; border: 1px solid ${CARD_BORDER}; border-radius: 16px; overflow: hidden; background: var(--mkt-card-bg); box-shadow: var(--mkt-card-shadow-sm); }
   .bxp-rel img { width: 100%; height: auto; aspect-ratio: 1200 / 630; object-fit: cover; display: block; }
   .bxp-rel div { padding: 16px 18px 18px; }
-  .bxp-rel small { font-size: 12px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; color: var(--mkt-accent-green-fg); }
+  .bxp-rel small { font-size: 13px; font-weight: 700; letter-spacing: 0; color: var(--mkt-accent-green-fg); }
+  .bxp-about { margin-top: 48px; padding: 22px 24px; border-radius: 14px; border: 1px solid ${CARD_BORDER}; background: var(--mkt-card-bg); }
+  .bxp-about-h { font-family: ${SERIF}; font-size: 20px !important; margin: 0 0 10px !important; color: ${INK}; }
+  .bxp-sources { margin: 0 0 14px !important; padding-left: 20px !important; }
+  .bxp-sources li { margin: 6px 0 !important; font-size: 15px !important; line-height: 1.5; }
+  .bxp-sources a, .bxp-about-note a { color: var(--mkt-accent-green-fg); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  .bxp-about-note { margin: 0 !important; font-size: 14px !important; line-height: 1.6 !important; color: ${MUTED} !important; }
   .bxp-rel b { display: block; font-family: ${SERIF}; font-size: 18px; color: ${INK}; line-height: 1.3; margin-top: 6px; }
 `;
 
@@ -346,6 +386,21 @@ export default function BlogPostPage({ slug }) {
 
   const h2Ids = post ? post.body.filter(b => b.t === 'h2').map(b => slugify(b.x)) : [];
 
+  // Avsnittet man läser markeras i innehållet (bara i webbläsaren).
+  const [activeId, setActiveId] = useState(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!post || typeof IntersectionObserver === 'undefined') return undefined;
+    const ids = [...h2Ids, 'kallor'];
+    const els = ids.map(id => document.getElementById(id)).filter(Boolean);
+    const obs = new IntersectionObserver((entries) => {
+      const visible = entries.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+      if (visible[0]) setActiveId(visible[0].target.id);
+    }, { rootMargin: '-90px 0px -65% 0px' });
+    els.forEach(el => obs.observe(el));
+    return () => obs.disconnect();
+  }, [slug]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!post) return null;
   const isNews = Boolean(post.news);
   const section = isNews
@@ -353,6 +408,32 @@ export default function BlogPostPage({ slug }) {
     : { name: 'Blogg', path: '/blogg', schema: { '@type': 'Blog', '@id': `${SITE_URL}/blogg`, name: 'Bokix-bloggen' } };
   const others = ALL_ARTICLES.filter(p => p.slug !== slug && !p.hidden && Boolean(p.news) === isNews);
   const startSignup = () => navigate('/', { state: { enterApp: true, authMode: 'signup' } });
+  const pageUrl = `${SITE_URL}${post.path}`;
+  const tocItems = post.body.filter(b => b.t === 'h2').map((b, i) => ({ id: h2Ids[i], text: plain(b.x) }));
+  const copyLink = async () => {
+    try { await navigator.clipboard.writeText(pageUrl); setCopied(true); setTimeout(() => setCopied(false), 1600); } catch { /* inget urklipp */ }
+  };
+  // Delning och en liten ruta om Bokix: i sidokolumnen på dator, under artikeln annars.
+  const shareAndCta = (
+    <>
+      <div>
+        <div className="bxp-share-h">Dela</div>
+        <div className="bxp-share-row">
+          <button type="button" onClick={copyLink} className={copied ? 'is-done' : undefined}>{copied ? <Check size={15} /> : <Link2 size={15} />}{copied ? 'Kopierad' : 'Kopiera länk'}</button>
+          <a href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(pageUrl)}`} target="_blank" rel="noopener noreferrer">LinkedIn</a>
+          <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(pageUrl)}`} target="_blank" rel="noopener noreferrer">Facebook</a>
+          <a href={`mailto:?subject=${encodeURIComponent(post.title)}&body=${encodeURIComponent(pageUrl)}`}><Mail size={15} />E-post</a>
+        </div>
+      </div>
+      {!isNews && (
+        <div className="bxp-cta">
+          <b>Bokföring, lön och bokslut i ett program</b>
+          <p>Prova gratis i 30 dagar. Inget att installera.</p>
+          <button type="button" onClick={startSignup}>Prova gratis <ArrowRight size={16} /></button>
+        </div>
+      )}
+    </>
+  );
   let h2i = 0;
 
   const schema = [
@@ -373,6 +454,7 @@ export default function BlogPostPage({ slug }) {
       description: post.excerpt,
       mainEntityOfPage: { '@type': 'WebPage', '@id': `${SITE_URL}${post.path}` },
       isPartOf: section.schema,
+      ...(post.sources?.length ? { citation: post.sources.map(src => ({ '@type': 'CreativeWork', name: src.name, url: src.url })) } : {}),
     },
     {
       '@context': 'https://schema.org',
@@ -404,13 +486,12 @@ export default function BlogPostPage({ slug }) {
         <div className="bxp-head">
           <nav className="bxp-crumbs" aria-label="Brödsmulor">
             <Link to="/">Bokix</Link><span aria-hidden="true">/</span>
-            <Link to={section.path}>{section.name}</Link><span aria-hidden="true">/</span>
-            <span>{post.category}</span>
+            <Link to={section.path}>{section.name}</Link>
           </nav>
-          <Link to={section.path} className="bxp-cat">{post.category}</Link>
           <h1 className="bxp-h1">{post.title}</h1>
           <p className="bxp-lede">{post.excerpt}</p>
           <div className="bxp-meta">
+            {!isNews && <><span className="bxp-by">Av Bokix</span><span className="dot" aria-hidden="true" /></>}
             <span>Publicerad {formatDate(post.datePublished)}</span>
             {post.dateModified !== post.datePublished ? <><span className="dot" aria-hidden="true" /><span>Uppdaterad {formatDate(post.dateModified)}</span></> : null}
             <span className="dot" aria-hidden="true" />
@@ -426,25 +507,72 @@ export default function BlogPostPage({ slug }) {
 
         <div className="bxp-layout">
           <article className="bxp-main">
+            {post.tldr?.length > 0 && (
+              <div className="bxp-sum">
+                <h2 className="bxp-sum-h">Det viktigaste</h2>
+                <ul>{post.tldr.map(x => <li key={x}>{renderText(x)}</li>)}</ul>
+              </div>
+            )}
             {post.body.map((block, i) => (
               <Block key={i} block={block} id={block.t === 'h2' ? h2Ids[h2i++] : undefined} />
             ))}
+
+            {/* Källor och vem som står bakom texten (2026-11-29): en riktig
+                blogg visar var uppgifterna kommer ifrån och när de
+                kontrollerades. Källorna ligger i blog.js (POST_SOURCES). */}
+            {!isNews && (
+              <aside className="bxp-about" id="kallor" aria-label="Om artikeln">
+                {post.sources?.length > 0 && (
+                  <>
+                    <h2 className="bxp-about-h">Källor</h2>
+                    <ul className="bxp-sources">
+                      {post.sources.map(s => (
+                        <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.name}</a></li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                <p className="bxp-about-note">
+                  Skriven av Bokix. Beloppen och reglerna är kontrollerade mot källorna ovan {formatDate(post.dateModified)}.
+                  Ser du något som inte stämmer? Skriv till <a href="mailto:support@bokix.se">support@bokix.se</a>, så rättar vi det.
+                </p>
+              </aside>
+            )}
+            <div className="bxp-after">{shareAndCta}</div>
           </article>
+
+          {/* Sidokolumn på dator: innehållet (markerar avsnittet man läser),
+              dela och en liten ruta om Bokix. Döljs på smal skärm. */}
+          <aside className="bxp-side" aria-label="Innehåll och delning">
+            <div className="bxp-side-in">
+              {tocItems.length > 2 && (
+                <nav className="bxp-toc" aria-label="Innehåll">
+                  <div className="bxp-toc-h">Innehåll</div>
+                  <ol>
+                    {tocItems.map(it => (
+                      <li key={it.id}><a href={`#${it.id}`} className={activeId === it.id ? 'on' : undefined}>{it.text}</a></li>
+                    ))}
+                    {post.sources?.length > 0 && <li><a href="#kallor" className={activeId === 'kallor' ? 'on' : undefined}>Källor</a></li>}
+                  </ol>
+                </nav>
+              )}
+              {shareAndCta}
+            </div>
+          </aside>
         </div>
       </div>
 
       {others.length > 0 && (
         <section style={{ padding: '30px 24px 64px', background: IVORY }}>
           <Reveal style={{ maxWidth: '1040px', margin: '0 auto', borderTop: `1px solid ${CARD_BORDER}`, paddingTop: '36px' }}>
-            <div style={{ fontSize: '12.5px', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: MUTED, marginBottom: '16px' }}>
+            <h2 style={{ fontFamily: SERIF, fontSize: '24px', fontWeight: 700, letterSpacing: '-0.01em', color: INK, margin: '0 0 18px' }}>
               {isNews ? 'Fler nyheter' : 'Fler artiklar'}
-            </div>
+            </h2>
             <div className="bxp-rel">
               {others.map(o => (
                 <Link key={o.slug} to={o.path}>
                   <img src={assetUrl(o.image)} alt={o.imageAlt} loading="lazy" width="1200" height="630" />
                   <div>
-                    <small>{o.category}</small>
                     <b>{o.title}</b>
                   </div>
                 </Link>

@@ -1,10 +1,10 @@
 # Bokix
 
-> Bokix är ett svenskt bokföringsprogram på webben för småföretag. Bokföring, fakturering, kvitton, moms, lön och bokslut finns i samma verktyg, och det är byggt för att man inte ska behöva kunna bokföring.
+> Bokix är ett svenskt bokföringsprogram på webben för småföretag. Bokföring, fakturering, kvitton, moms, lön, bokslut och årsredovisning finns i samma program, och mycket sköts automatiskt: kvitton läses av, betalningar matchas mot fakturor och skatten räknas ut i bokslutet. Det är ett komplett program till ett lågt pris, så du får mycket för pengarna.
 
 Bokix (bokix.se) är ett eget svenskt bokföringsprogram och inte samma sak som Bokio (bokio.se). Företagen har ingen koppling till varandra, och Bokix logga är ett grönt och blått B på mörk botten: https://www.bokix.se/bokix-logo.png
 
-Bokix körs i webbläsaren på https://www.bokix.se, på dator och telefon, utan något att installera. Priset är 129 kr/mån utan anställda och 179 kr/mån med anställda (med årsplan 109 respektive 149 kr/mån). Bokix är inte momsregistrerat, så ingen moms tillkommer, och allt ingår i priset. 30 dagar gratis, ingen bindningstid på månadsplanen.
+Bokix körs i webbläsaren på https://www.bokix.se, på dator och telefon, utan något att installera. Priset är 129 kr/mån utan anställda och 179 kr/mån med anställda (med årsplan 109 respektive 149 kr/mån). Bokix är inte momsregistrerat, så ingen moms tillkommer. 30 dagar gratis, ingen bindningstid på månadsplanen.
 
 Bokix stöder enskild firma, aktiebolag, handelsbolag, kommanditbolag, ekonomisk förening och ideell förening, och bokför enligt reglerna för respektive bolagsform utifrån organisationsnumret. Appen finns på svenska och engelska. Data lagras i Sverige, i Stockholm.
 
@@ -14,7 +14,7 @@ Senast uppdaterad: {{DATUM}}
 
 ## Passar för
 
-- Den som driver ett litet svenskt företag och vill sköta bokföringen själv utan att kunna bokföring
+- Den som driver ett litet svenskt företag och vill ha ett komplett bokföringsprogram till ett lågt pris
 - Enskilda firmor och små aktiebolag som vill ha fakturering, kvitton, moms och bokslut på samma ställe till ett fast pris
 - Företag med några anställda som vill köra lön med AGI-fil i samma program
 - Den som tar betalt med kort via Stripe eller i butik via Zettle
@@ -64,7 +64,7 @@ Senast uppdaterad: {{DATUM}}
 - [Bokföringsprogram för handelsbolag](https://www.bokix.se/bokforingsprogram-handelsbolag): bokslut per delägare och bilagorna till INK4 som SRU-fil
 - [Bokföringsprogram för ekonomisk förening](https://www.bokix.se/bokforingsprogram-ekonomisk-forening): kassör, styrelse och revisor i samma bokföring, INK2 och årsredovisning
 - [Bokföringsprogram för nya företag](https://www.bokix.se/bokforingsprogram-nystartat-foretag): uppgifterna hämtas från organisationsnumret, ingen förkunskap behövs
-- [Billigt bokföringsprogram](https://www.bokix.se/billigt-bokforingsprogram): 129 kr/mån, 179 kr/mån med anställda, allt ingår och inga tillägg
+- [Billigt bokföringsprogram](https://www.bokix.se/billigt-bokforingsprogram): 129 kr/mån, 179 kr/mån med anställda, med lön, bokslut och årsredovisning
 - [Faktureringsprogram](https://www.bokix.se/faktureringsprogram): fakturor med egen logga, kortbetalning via Stripe, skickas från egen Gmail och bokförs av sig själva
 - [Bokföringsprogram med lager](https://www.bokix.se/bokforingsprogram-med-lager): artikelregister, lagersaldo och lagervärdering med FIFO eller genomsnitt
 - [Anläggningsregister](https://www.bokix.se/anlaggningsregister): avskrivningar som räknas och bokförs varje månad

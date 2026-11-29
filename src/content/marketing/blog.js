@@ -12,6 +12,203 @@
 // inte en ny mapp inläggen bor i.
 export const BLOG_POSTS = [
   {
+    slug: 'bolagsskatt-aktiebolag',
+    path: '/blogg/bolagsskatt-aktiebolag',
+    category: 'Bokslut',
+    title: 'Bolagsskatt i aktiebolag',
+    seoTitle: 'Bolagsskatt 2026: så räknar och bokför du skatten i aktiebolag',
+    seoDescription: 'Bolagsskatten är 20,6 procent av det skattepliktiga överskottet. Så räknar du ut den med skattemässiga justeringar, avrundar och bokför den på 8910 och 2512, med räkneexempel.',
+    excerpt: 'Från resultat till skatt, med justeringar, avrundning och bokföring.',
+    image: '/blog/bolagsskatt-hero.jpg',
+    imageAlt: 'Tecknade guldmynt i två högar bredvid en prislapp med ett procenttecken, på vinröd botten',
+    datePublished: '2026-11-29',
+    dateModified: '2026-11-29',
+    readTime: '~6 min läsning',
+    tldr: [
+      'Bolagsskatten är 20,6 procent av det skattepliktiga överskottet.',
+      'Överskottet är resultatet före skatt plus och minus de skattemässiga justeringarna, till exempel ej avdragsgill representation och skattefria intäkter.',
+      'Skatten bokförs i bokslutet på 8910 Skatt som belastar årets resultat mot 2512 Beräknad inkomstskatt.',
+    ],
+    body: [
+      { t: 'p', x: 'Ett aktiebolag betalar skatt på sitt överskott. Skattesatsen är 20,6 procent.' },
+      { t: 'p', x: 'Skatten räknas inte på resultatet rakt av. Först lägger du till det som inte får dras av och drar ifrån det som inte ska beskattas.' },
+
+      { t: 'h2', x: 'Resultatet före skatt är startpunkten' },
+      { t: 'p', x: 'Börja med årets resultat innan skatten är bokförd. Det är intäkterna minus alla kostnader, inklusive avskrivningar och räntor.' },
+      { t: 'p', x: 'Har du redan bokfört en skatt under året räknar du bort den först. Annars räknar du skatt på skatten.' },
+
+      { t: 'h2', x: 'Vissa kostnader läggs tillbaka' },
+      { t: 'p', x: 'En del kostnader är riktiga utgifter i bokföringen men får inte dras av i deklarationen. De läggs tillbaka på resultatet.' },
+      { t: 'ul', x: [
+        'Representation som inte är avdragsgill, till exempel den del av en kundmiddag som går över gränsen. Den brukar bokas på 6072.',
+        'Böter, förseningsavgifter och skattetillägg.',
+        'Kostnadsränta på skattekontot, på 8423.',
+        'Gåvor och bidrag som inte är avdragsgilla.',
+      ] },
+
+      { t: 'h2', x: 'Vissa intäkter dras ifrån' },
+      { t: 'p', x: 'Åt andra hållet finns intäkter som inte ska beskattas. Den vanligaste för ett litet bolag är ränta på skattekontot, som är skattefri och bokas på 8314.' },
+      { t: 'p', x: 'Har bolaget periodiseringsfonder läggs i stället en schablonintäkt till varje år. Läs mer i [periodiseringsfond](/blogg/periodiseringsfond).' },
+      { t: 'p', x: 'Ett underskott från förra året dras också av, så länge det inte är spärrat.' },
+
+      { t: 'h2', x: 'Ett räkneexempel' },
+      { t: 'table', caption: 'Från resultat till bolagsskatt', head: ['', 'Belopp'], rows: [
+        ['Resultat före skatt', '300 000 kr'],
+        ['+ ej avdragsgill representation', '4 000 kr'],
+        ['− skattefri ränta på skattekontot', '−1 000 kr'],
+        ['= skattepliktigt överskott', '303 000 kr'],
+        ['Bolagsskatt 20,6 %', '62 418 kr'],
+      ] },
+      { t: 'p', x: 'Överskottet avrundas nedåt till hela hundratal kronor innan skatten räknas. I exemplet är det redan jämnt.' },
+
+      { t: 'h2', x: 'Skatten bokförs i bokslutet' },
+      { t: 'p', x: 'Skatten hör till året och bokförs på räkenskapsårets sista dag, innan året stängs.' },
+      { t: 'table', caption: 'Bokföring av bolagsskatten i exemplet', head: ['Konto', 'Debet', 'Kredit'], rows: [
+        ['8910 Skatt som belastar årets resultat', '62 418 kr', ''],
+        ['2512 Beräknad inkomstskatt', '', '62 418 kr'],
+      ] },
+      { t: 'p', x: 'Då blir årets resultat efter skatt rätt i årsredovisningen, och skulden till Skatteverket syns i balansräkningen.' },
+
+      { t: 'h2', x: 'Under året betalar bolaget preliminärskatt' },
+      { t: 'p', x: 'Ett aktiebolag med F-skatt betalar preliminärskatt varje månad. Beloppet bygger på det resultat du har uppskattat i förväg.' },
+      { t: 'p', x: 'Betalningarna bokförs på 2518 Betald F-skatt mot skattekontot. När den slutliga skatten är klar kvittas 2512 mot 2518, och skillnaden blir kvarskatt eller pengar tillbaka.' },
+
+      { t: 'h2', x: 'En periodiseringsfond skjuter upp en del av skatten' },
+      { t: 'p', x: 'Ett aktiebolag får sätta av upp till 25 procent av överskottet till en periodiseringsfond. Det sänker årets skatt, och skatten betalas i stället när fonden återförs.' },
+
+      { t: 'h2', x: 'I Bokix räknas skatten ut i bokslutet' },
+      { t: 'p', x: 'Årsbokslutet i Bokix har ett steg som heter Beräkna bolagsskatt. Där syns hela uträkningen: resultatet, justeringarna, avrundningen och skatten.' },
+      { t: 'p', x: 'Ej avdragsgill representation, skattefri ränta, schablonintäkt och förra årets underskott tas med automatiskt. Du kan sätta av till periodiseringsfond i samma steg och bokföra skatten med ett klick.' },
+      { t: 'p', x: 'Samma siffror används sedan i [årsredovisningen](/blogg/arsredovisning-aktiebolag) och i Inkomstdeklaration 2. Se också [bokslut: checklista](/blogg/bokslut-checklista).' },
+    ],
+  },
+  {
+    slug: 'periodiseringsfond',
+    path: '/blogg/periodiseringsfond',
+    category: 'Bokslut',
+    title: 'Periodiseringsfond',
+    seoTitle: 'Periodiseringsfond 2026: så sätter du av, bokför och återför',
+    seoDescription: 'Med en periodiseringsfond skjuter du upp skatt till ett sämre år. Aktiebolag får sätta av 25 procent av överskottet och enskild firma 30 procent. Så bokför du avsättning och återföring.',
+    excerpt: 'Skjut upp skatten till ett sämre år. Regler, konton och exempel.',
+    image: '/blog/periodiseringsfond-hero.jpg',
+    imageAlt: 'Tecknad glasburk fylld med mynt och en etikett med 2026, bredvid ett kalenderblad med siffran 6',
+    datePublished: '2026-11-29',
+    dateModified: '2026-11-29',
+    readTime: '~5 min läsning',
+    tldr: [
+      'En periodiseringsfond flyttar skatt från ett bra år till ett senare år.',
+      'Aktiebolag får sätta av högst 25 procent av överskottet och enskild firma högst 30 procent.',
+      'Fonden ska återföras senast det sjätte året efter avsättningen. Ett aktiebolag tar dessutom upp en schablonintäkt varje år som fonden finns kvar.',
+    ],
+    body: [
+      { t: 'p', x: 'Ett bra år ger hög skatt. Med en periodiseringsfond kan du lägga undan en del av vinsten och skatta för den senare, när det går sämre eller när du behöver pengarna.' },
+      { t: 'p', x: 'Det är ingen skattebefrielse. Skatten skjuts upp, och fonden måste tas tillbaka inom sex år.' },
+
+      { t: 'h2', x: 'Hur mycket du får sätta av' },
+      { t: 'table', caption: 'Högsta avsättning till periodiseringsfond', head: ['Företagsform', 'Högst'], rows: [
+        ['Aktiebolag och ekonomisk förening', '25 % av överskottet'],
+        ['Enskild firma', '30 % av överskottet'],
+      ] },
+      { t: 'p', x: 'Överskottet räknas före avsättningen, men efter de andra skattemässiga justeringarna. Ett underskott ger ingen fond.' },
+
+      { t: 'h2', x: 'Ett exempel i aktiebolag' },
+      { t: 'p', x: 'Bolaget har ett skattepliktigt överskott på 200 000 kr. Det får sätta av 50 000 kr.' },
+      { t: 'table', caption: 'Skatt med och utan periodiseringsfond', head: ['', 'Utan fond', 'Med fond'], rows: [
+        ['Överskott', '200 000 kr', '200 000 kr'],
+        ['Avsättning', '0 kr', '−50 000 kr'],
+        ['Att beskatta', '200 000 kr', '150 000 kr'],
+        ['Bolagsskatt 20,6 %', '41 200 kr', '30 900 kr'],
+      ] },
+      { t: 'p', x: 'Skatten i år blir 10 300 kr lägre. De 50 000 kronorna beskattas det år fonden återförs.' },
+
+      { t: 'h2', x: 'Avsättningen bokförs i bokslutet' },
+      { t: 'p', x: 'I ett aktiebolag bokförs avsättningen som en bokslutsdisposition. Varje år har ett eget konto, så att det syns när fonden ska tillbaka.' },
+      { t: 'table', caption: 'Avsättning för beskattningsåret 2026', head: ['Konto', 'Debet', 'Kredit'], rows: [
+        ['8811 Avsättning till periodiseringsfond', '50 000 kr', ''],
+        ['2126 Periodiseringsfond 2026', '', '50 000 kr'],
+      ] },
+      { t: 'p', x: 'Bokför avsättningen före skatten. Då räknas skatten på det som är kvar.' },
+      { t: 'p', x: 'I balansräkningen står fonden under obeskattade reserver. Den är varken eget kapital eller en vanlig skuld.' },
+
+      { t: 'h2', x: 'Fonden ska tillbaka inom sex år' },
+      { t: 'p', x: 'En periodiseringsfond ska återföras senast det sjätte beskattningsåret efter det år den sattes av. En fond från 2026 ska alltså tillbaka senast 2032.' },
+      { t: 'p', x: 'Du får återföra tidigare om du vill, till exempel ett år med förlust. Den äldsta fonden återförs först.' },
+      { t: 'table', caption: 'Återföring av fonden från 2026', head: ['Konto', 'Debet', 'Kredit'], rows: [
+        ['2126 Periodiseringsfond 2026', '50 000 kr', ''],
+        ['8819 Återföring från periodiseringsfond', '', '50 000 kr'],
+      ] },
+
+      { t: 'h2', x: 'Aktiebolag betalar en schablonintäkt varje år' },
+      { t: 'p', x: 'Så länge fonden finns kvar tar ett aktiebolag upp en schablonintäkt i deklarationen. Den räknas på fonderna vid årets början gånger statslåneräntan den 30 november året innan.' },
+      { t: 'p', x: 'Schablonintäkten bokförs inte. Den läggs bara till i Inkomstdeklaration 2, på rad 4.6 a.' },
+
+      { t: 'h2', x: 'I enskild firma görs avsättningen i NE-bilagan' },
+      { t: 'p', x: 'För en enskild firma görs avsättningen i NE-bilagan när du deklarerar. Läs mer i [enskild firma: bokföring och NE-bilagan](/blogg/enskild-firma-bokforing-ne).' },
+
+      { t: 'h2', x: 'I Bokix sätter du av i skattesteget' },
+      { t: 'p', x: 'I årsbokslutet för aktiebolag visar steget Beräkna bolagsskatt hur mycket du får sätta av. Välj ett belopp eller högsta belopp, så bokförs avsättningen på rätt års konto och skatten räknas om direkt.' },
+      { t: 'p', x: 'Schablonintäkten på gamla fonder föreslås automatiskt i Inkomstdeklaration 2. Läs också [bolagsskatt i aktiebolag](/blogg/bolagsskatt-aktiebolag).' },
+    ],
+  },
+  {
+    slug: 'arsredovisning-aktiebolag',
+    path: '/blogg/arsredovisning-aktiebolag',
+    category: 'Bokslut',
+    title: 'Årsredovisning för aktiebolag',
+    seoTitle: 'Årsredovisning för aktiebolag (K2): delar, datum och inlämning',
+    seoDescription: 'Alla aktiebolag ska göra en årsredovisning. Så ser en K2-årsredovisning ut, vem som skriver under, när årsstämman ska hållas och när den ska vara hos Bolagsverket.',
+    excerpt: 'Vad den innehåller, vem som skriver under och när den ska in.',
+    image: '/blog/arsredovisning-ab-hero.jpg',
+    imageAlt: 'Tecknad inbunden rapport med en underskrift och en gul penna, på petroleumblå botten',
+    datePublished: '2026-11-29',
+    dateModified: '2026-11-29',
+    readTime: '~6 min läsning',
+    tldr: [
+      'Alla aktiebolag ska upprätta en årsredovisning. Mindre bolag använder oftast K2.',
+      'Den består av förvaltningsberättelse, resultaträkning, balansräkning och noter, och skrivs under av hela styrelsen och en eventuell vd.',
+      'Årsstämman ska hållas inom sex månader efter årets slut, och årsredovisningen ska vara hos Bolagsverket inom sju månader.',
+    ],
+    body: [
+      { t: 'p', x: 'Varje aktiebolag ska göra en årsredovisning när räkenskapsåret är slut. Den visar hur året gick och hur bolaget står, och den blir offentlig hos Bolagsverket.' },
+      { t: 'p', x: 'För de flesta små bolag är det inte så stort som det låter. Siffrorna kommer från bokslutet, och texten är några stycken.' },
+
+      { t: 'h2', x: 'K2 är regelverket för mindre bolag' },
+      { t: 'p', x: 'Bokföringsnämndens K2 är förenklade regler för mindre aktiebolag. De flesta små bolag använder K2, eftersom uppställningen är fast och det finns färre val att göra.' },
+      { t: 'p', x: 'Större bolag, eller bolag som vill göra egna bedömningar, använder K3.' },
+
+      { t: 'h2', x: 'Fyra delar och en underskrift' },
+      { t: 'table', caption: 'Delarna i en K2-årsredovisning', head: ['Del', 'Vad den visar'], rows: [
+        ['Förvaltningsberättelse', 'Vad bolaget gör, viktiga händelser, flerårsöversikt, förändringar i eget kapital och förslag till resultatdisposition'],
+        ['Resultaträkning', 'Intäkter, kostnader och årets resultat, jämfört med året innan'],
+        ['Balansräkning', 'Tillgångar, eget kapital och skulder på årets sista dag'],
+        ['Noter', 'Redovisningsprinciper, medelantal anställda, anläggningstillgångar och liknande upplysningar'],
+      ] },
+      { t: 'p', x: 'Förslaget till resultatdisposition säger vad som ska hända med vinsten: hur mycket som delas ut och hur mycket som balanseras i ny räkning.' },
+
+      { t: 'h2', x: 'Hela styrelsen skriver under' },
+      { t: 'p', x: 'Alla styrelseledamöter och en eventuell vd skriver under årsredovisningen. Har bolaget revisor gör revisorn sedan sin granskning och skriver revisionsberättelsen.' },
+      { t: 'p', x: 'Ett mindre bolag kan välja bort revisor. Det gäller så länge bolaget inte två år i rad överstiger mer än ett av gränsvärdena: tre anställda i snitt, 1,5 miljoner kronor i balansomslutning och 3 miljoner kronor i nettoomsättning.' },
+
+      { t: 'h2', x: 'Stämman inom sex månader, Bolagsverket inom sju' },
+      { t: 'steps', x: [
+        { h: 'Bokslutet blir klart', p: 'Skatten är bokförd och året är stängt.' },
+        { h: 'Årsredovisningen skrivs under', p: 'Av hela styrelsen och en eventuell vd.' },
+        { h: 'Årsstämman hålls', p: 'Senast sex månader efter årets slut. Stämman fastställer resultat- och balansräkningen och beslutar om vinsten.' },
+        { h: 'Den skickas till Bolagsverket', p: 'Senast sju månader efter årets slut, med ett fastställelseintyg.' },
+      ] },
+      { t: 'p', x: 'Fastställelseintyget är en kort text där en styrelseledamot intygar att stämman har fastställt räkningarna. Kommer årsredovisningen in för sent tar Bolagsverket ut en förseningsavgift.' },
+
+      { t: 'h2', x: 'Utdelningen beslutas på stämman' },
+      { t: 'p', x: 'Styrelsen föreslår utdelningen i årsredovisningen, men det är stämman som beslutar. Bolaget får bara dela ut fritt eget kapital, och styrelsen ska bedöma att utdelningen är försvarlig.' },
+      { t: 'p', x: 'Funderar du på hur mycket? Läs [lön eller utdelning i aktiebolag](/blogg/lon-eller-utdelning-ab) och prova [utdelningskalkylatorn](/verktyg/utdelning).' },
+
+      { t: 'h2', x: 'I Bokix görs årsredovisningen ur bokslutet' },
+      { t: 'p', x: 'När årsbokslutet är klart tar Bokix fram en K2-årsredovisning med förvaltningsberättelse, resultaträkning, balansräkning, noter, underskrifter och fastställelseintyg.' },
+      { t: 'p', x: 'Du fyller i verksamhetsbeskrivning, säte, styrelse och förslag till utdelning, och laddar ner en PDF att skriva under och skicka in. Bokix varnar om bolagsskatten inte är bokförd, så att resultatet stämmer.' },
+      { t: 'p', x: 'Läs också [bokslut: checklista](/blogg/bokslut-checklista) och [bolagsskatt i aktiebolag](/blogg/bolagsskatt-aktiebolag), eller prova [årsredovisningsverktyget](/verktyg/arsredovisning).' },
+    ],
+  },
+  {
     slug: 'bokfora-milersattning',
     path: '/blogg/bokfora-milersattning',
     category: 'Lön',
@@ -359,7 +556,7 @@ export const BLOG_POSTS = [
       { t: 'h2', x: 'Vad ett bokföringsprogram kostar' },
       { t: 'p', x: 'Priserna ligger ofta mellan ett hundratal och några hundra kronor i månaden. Men grundpriset säger lite, eftersom lön, fler användare eller kvitton kan kosta extra.' },
       { t: 'p', x: 'Räkna på det du faktiskt kommer att använda, och kolla om priset är med eller utan moms.' },
-      { t: 'p', x: 'Bokix kostar 129 kr/mån utan anställda och 179 kr/mån med anställda, med årsplan 109 respektive 149 kr/mån. Ingen moms tillkommer och allt ingår. Se [priser](/priser).' },
+      { t: 'p', x: 'Bokix kostar 129 kr/mån utan anställda och 179 kr/mån med anställda, med årsplan 109 respektive 149 kr/mån. Ingen moms tillkommer. Se [priser](/priser).' },
 
       { t: 'h2', x: 'Att byta program är enklare än det låter' },
       { t: 'p', x: 'Alla svenska bokföringsprogram kan spara bokföringen som en SIE4-fil. Den läser du in i det nya programmet, och då följer kontoplan, verifikationer och balanser med.' },
@@ -1048,3 +1245,45 @@ export const BLOG_POSTS = [
     ],
   },
 ];
+
+// ── Källor per artikel ──────────────────────────────────────────────────
+// Visas som "Källor" under varje artikel och som citation i schema.org
+// (BlogPostPage.jsx). En riktig blogg visar var uppgifterna kommer ifrån,
+// och AI-tjänster väger in källorna. Skatteverkets länkar är samma som i
+// utils/rulesRegistry.js (kontrollerade där); lagtexterna ligger hos
+// Riksdagen. Lägg till källor här när en artikel skrivs.
+const SKV = (path) => `https://www.skatteverket.se${path}`;
+const RIKSDAGEN = (slug) => `https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/${slug}/`;
+const SRC = {
+  belopp2026: { name: 'Skatteverket: Belopp och procent inkomstår 2026', url: SKV('/foretag/skatterochavdrag/beloppochprocent/2026.106.1522bf3f19aea8075ba3294.html') },
+  traktamente: { name: 'Skatteverket: Traktamente och bilersättning för arbetsgivare', url: SKV('/foretag/arbetsgivare/lonochersattning/traktamenteochbilersattning.4.361dc8c15312eff6fd1703e.html') },
+  representation: { name: 'Skatteverket: Avdrag för moms vid representation', url: SKV('/foretag/moms/kopavarorochtjanster/avdragformomsvidrepresentation.4.15532c7b1442f256baec84b.html') },
+  moms: { name: 'Skatteverket: Moms', url: SKV('/foretag/moms.4.18e1b10334ebe8bc80002497.html') },
+  momsXml: { name: 'Skatteverket: Schemalager (XML)', url: SKV('/foretag/etjansterochblanketter/allaetjanster/schemalagerxml.4.dfe345a107ebcc9baf80006452.html') },
+  avgifter: { name: 'Skatteverket: Arbetsgivaravgifter', url: SKV('/foretag/arbetsgivare/arbetsgivaravgifterochskatteavdrag/arbetsgivaravgifter.4.233f91f71260075abe8800020817.html') },
+  egenavgifter: { name: 'Skatteverket: Egenavgifter och särskild löneskatt', url: SKV('/foretag/drivaforetag/foretagsformer/enskildnaringsverksamhet/egenavgifterochsarskildloneskatt.4.361dc8c15312eff6fd1f678.html') },
+  sru: { name: 'Skatteverket: Teknisk information om filöverföring', url: SKV('/foretag/inkomstdeklaration/forredovisningsbyraer/tekniskinformationomfiloverforing.4.13948c0e18e810bfa0cca8.html') },
+  bas: { name: 'BAS-kontogruppen: Kontoplaner', url: 'https://www.bas.se/kontoplaner/' },
+  bfl: { name: 'Bokföringslag (1999:1078)', url: RIKSDAGEN('bokforingslag-19991078_sfs-1999-1078') },
+  arl: { name: 'Årsredovisningslag (1995:1554)', url: RIKSDAGEN('arsredovisningslag-19951554_sfs-1995-1554') },
+  abl: { name: 'Aktiebolagslag (2005:551)', url: RIKSDAGEN('aktiebolagslag-2005551_sfs-2005-551') },
+  il: { name: 'Inkomstskattelag (1999:1229)', url: RIKSDAGEN('inkomstskattelag-19991229_sfs-1999-1229') },
+};
+const POST_SOURCES = {
+  'bolagsskatt-aktiebolag': [SRC.belopp2026, SRC.il, SRC.bas],
+  'periodiseringsfond': [SRC.il, SRC.belopp2026, SRC.bas],
+  'arsredovisning-aktiebolag': [SRC.arl, SRC.abl],
+  'bokfora-milersattning': [SRC.traktamente, SRC.belopp2026, SRC.bas],
+  'bokfora-friskvard': [SRC.belopp2026, SRC.bas],
+  'bokfora-representation': [SRC.representation, SRC.bas],
+  'bokfora-stripe': [SRC.moms, SRC.bfl, SRC.bas],
+  'valja-bokforingsprogram': [SRC.bfl],
+  'enkel-bokforing': [SRC.bfl, SRC.bas],
+  'sie4-flytta-bokforing': [SRC.bfl],
+  'moms-deklaration-steg-for-steg': [SRC.moms, SRC.momsXml],
+  'spara-kvitton-bokforingslagen': [SRC.bfl],
+  'bokslut-checklista': [SRC.bfl, SRC.arl],
+  'lon-eller-utdelning-ab': [SRC.avgifter, SRC.belopp2026, SRC.abl],
+  'enskild-firma-bokforing-ne': [SRC.egenavgifter, SRC.belopp2026, SRC.sru],
+};
+for (const post of BLOG_POSTS) post.sources = POST_SOURCES[post.slug] || [];

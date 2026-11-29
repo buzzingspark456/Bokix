@@ -16,7 +16,7 @@
 //  - Ideell förening och stiftelse: bokföring, moms, lön, årsbokslut och
 //    bilagorna till INK3 (INK3R, INK3S, INK3SUF och INK3SUS) som SRU-fil.
 
-const PRICE = '129 kr/mån utan anställda och 179 kr/mån med anställda. Ingen moms tillkommer och allt ingår.';
+const PRICE = '129 kr/mån utan anställda och 179 kr/mån med anställda. Ingen moms tillkommer.';
 
 export const ORG_TYPE_PAGES = [
   {
@@ -129,7 +129,7 @@ export const ORG_TYPE_PAGES = [
     lead: 'Fakturor, lön och moms under året. INK2 och årsredovisning när året är slut.',
     highlights: ['Lön med AGI-fil', 'INK2 med SRU-fil', 'Årsredovisning enligt K2', 'Utdelning bokförd rätt'],
     included: [
-      'Löpande bokföring med BAS-kontoplanen, med ett enkelt läge för dig som inte kan debet och kredit.',
+      'Löpande bokföring med BAS-kontoplanen, huvudbok och rapporter.',
       'Kund- och leverantörsfakturor och offerter. Kortbetalning via Stripe finns om du vill.',
       'Lön med skattetabeller, arbetsgivaravgift efter ålder, lönebesked, AGI-fil och betalfil till banken.',
       'Momsdeklarationen per månad, kvartal eller år, som fil att lämna in hos Skatteverket.',
@@ -233,7 +233,7 @@ export const ORG_TYPE_PAGES = [
     lead: 'Bokföringen för hela bolaget, och underlaget till varje delägares deklaration.',
     highlights: ['Delägaren och revisorn ingår', 'INK4 som SRU-fil', 'Bokslut per delägare', 'Lön med AGI-fil'],
     included: [
-      'Löpande bokföring med BAS-kontoplanen, med ett enkelt läge utan debet och kredit.',
+      'Löpande bokföring med BAS-kontoplanen, huvudbok och rapporter.',
       'Kvitton läses av från ett foto, och fakturor och offerter skickas från Bokix.',
       'Momsdeklarationen per månad, kvartal eller år, som fil att lämna in hos Skatteverket.',
       'Lön med skattetabeller, lönebesked, AGI-fil och betalfil till banken.',
@@ -333,7 +333,7 @@ export const ORG_TYPE_PAGES = [
     lead: 'Kassör, styrelse och revisor i samma bokföring, ända fram till årsredovisningen.',
     highlights: ['Revisorn ingår gratis', 'INK2 med SRU-fil', 'Årsredovisning enligt K2', 'Rapporter till styrelsen'],
     included: [
-      'Löpande bokföring med BAS-kontoplanen, med ett enkelt läge utan debet och kredit.',
+      'Löpande bokföring med BAS-kontoplanen, huvudbok och rapporter.',
       'Fakturor och offerter, och kvitton som läses av från ett foto.',
       'Momsdeklarationen per månad, kvartal eller år, som fil att lämna in hos Skatteverket.',
       'Lön med skattetabeller, lönebesked, AGI-fil och betalfil till banken.',
@@ -439,7 +439,7 @@ ORG_TYPE_PAGES.push({
   eyebrow: 'Bokföringsprogram för ideell förening',
   title: 'Bokföringsprogram för ideell förening',
   lead: 'Kassören bokför, styrelsen ser hur det går och revisorn granskar samma bokföring.',
-  highlights: ['Revisorn ingår gratis', 'Enkelt läge utan debet och kredit', 'Med eller utan moms', 'Årsbokslut och INK3'],
+  highlights: ['Revisorn ingår gratis', 'Kvitton läses av automatiskt', 'Med eller utan moms', 'Årsbokslut och INK3'],
   included: [
     'Löpande bokföring med BAS-kontoplanen, med ett enkelt läge där du väljer vad som hänt i stället för konton.',
     'Kvitton läses av från ett foto, och underlaget sparas med verifikationen i sju år.',

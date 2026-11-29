@@ -236,6 +236,8 @@ const SITEMAP_MANIFEST = [
   ...ALL_ARTICLES.filter(post => post.body && !post.hidden).map(post => ({ path: post.path, changefreq: 'monthly', priority: '0.6', lastmod: post.dateModified || post.datePublished })),
   { path: '/vanliga-fragor', changefreq: 'monthly', priority: '0.6' },
   { path: '/integrationer', changefreq: 'monthly', priority: '0.6' },
+  // Logotyper och färger (2026-11-29: indexeras så att AI och sökmotorer hittar dem).
+  { path: '/logotyper', changefreq: 'yearly', priority: '0.4' },
   { path: '/sakerhet', changefreq: 'yearly', priority: '0.4' },
 ];
 

@@ -37,7 +37,6 @@ export default function LogosPage() {
         title="Bokix logotyper och färger"
         description="Bokix-symbolen, ordmärket och färgerna att ladda ner."
         path="/logotyper"
-        noindex
       />
       <main className="bxl">
         <style>{`

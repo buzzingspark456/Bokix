@@ -74,7 +74,7 @@ const fmtNum = (n) => Number(n).toLocaleString('sv-SE');
 const ALL = { kind: 'yes', text: 'Obegränsat', strong: true };
 const IN = { kind: 'yes', text: 'Ingår' };
 const NO = { kind: 'no' };
-const SOON = { kind: 'soon' };
+
 const COMPARE_BASE = [
   { group: 'Bokföring och fakturor' },
   { title: 'Bokföring', desc: 'Verifikationer, kontoplan och rapporter.', values: [ALL, ALL] },
@@ -104,11 +104,11 @@ const COMPARE_BASE = [
 const COMPARE = [
   ...COMPARE_BASE.map(r => (r.group ? r : { ...r, values: [...r.values, r.title === 'Kvittoavläsning' ? { kind: 'yes', text: `${fmtNum(PLAN_LIMITS.trade.ocrPerMonth)} per månad` } : r.title === 'Bjud in fler' ? { kind: 'yes', text: `${PLAN_LIMITS.trade.invites} personer` } : r.values[1]] })),
   { group: 'Handel' },
-  { title: 'Lager', desc: 'Saldo som dras automatiskt, lagervärde och inventering.', values: [NO, NO, SOON] },
-  { title: 'Order', desc: 'Order, delleverans och restorder.', values: [NO, NO, SOON] },
-  { title: 'Inköpsorder', desc: 'Beställ från leverantörer och ta emot varorna i lagret.', values: [NO, NO, SOON] },
-  { title: 'Prissättning', desc: 'Priser med marginalmål per artikel.', values: [NO, NO, SOON] },
-  { title: 'Orderbekräftelse och följesedel', desc: 'Skickas till kunden med din logga.', values: [NO, NO, SOON] },
+  { title: 'Lager', desc: 'Saldo som dras automatiskt, lagervärde och inventering.', values: [NO, NO, IN] },
+  { title: 'Order', desc: 'Order, delleverans och restorder.', values: [NO, NO, IN] },
+  { title: 'Inköpsorder', desc: 'Beställ från leverantörer och ta emot varorna i lagret.', values: [NO, NO, IN] },
+  { title: 'Prissättning', desc: 'Priser med marginalmål per artikel.', values: [NO, NO, IN] },
+  { title: 'Orderbekräftelse och följesedel', desc: 'Skickas till kunden med din logga.', values: [NO, NO, IN] },
 ];
 
 function Value({ v }) {
@@ -285,7 +285,6 @@ export default function PricingPage({ locale = 'sv' }) {
                 {t.featured && <span className="pp-badge">{c.popular}</span>}
                 <h2 className="pp-name">{t.name}</h2>
                 <div className="pp-tag">{t.subtitle}</div>
-                {t.comingSoon && <span className="pp-soon-tag"><i aria-hidden="true" />Kommer snart</span>}
                 <div className="pp-price">{plan.price} kr<small>/mån</small></div>
                 <div className="pp-vat">{interval === 'yearly' ? c.yearlySavingsNote(plan.savingPerYear) : c.noVat}</div>
                 <hr className="pp-hr" />

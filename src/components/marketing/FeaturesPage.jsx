@@ -78,7 +78,6 @@ export default function FeaturesPage() {
       <section className="pk-hero ft-hero">
         <Reveal className="pk-hero-text">
           <h1 className="pk-h1-wrap">
-            <span className="pk-eyebrow">Funktioner</span>
             <span className="kx-h1 pk-h1">Hela företagets ekonomi i ett program.</span>
           </h1>
           <p className="pk-hero-lead">Kvitton, fakturor, bank, lön, moms och bokslut. Det som går att bokföra av sig självt gör det, och det som är osäkert får du titta på.</p>
@@ -86,7 +85,7 @@ export default function FeaturesPage() {
             <PrimaryButton onClick={enterApp}>Prova gratis i 30 dagar</PrimaryButton>
             <GhostLink to="/priser">Se priser</GhostLink>
           </div>
-          <p className="pk-hero-note">Allt ingår, från 129 kr/mån. Bokföringen lagras i Sverige och sparas i sju år.</p>
+          <p className="pk-hero-note">Från 129 kr/mån. Bokföringen lagras i Sverige och sparas i sju år.</p>
         </Reveal>
         <Reveal delay={120} className="ft-hero-shot">
           <ProductShot name="start" alt="Startsidan i Bokix" eager />

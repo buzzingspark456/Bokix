@@ -15,7 +15,7 @@
 //  - Anläggningsregister (utils/fixedAssets.js): linjär avskrivning per
 //    månad, en verifikation per månad, försäljning/utrangering bokförs.
 
-const PRICE = '129 kr/mån utan anställda och 179 kr/mån med anställda. Ingen moms tillkommer och allt ingår.';
+const PRICE = '129 kr/mån utan anställda och 179 kr/mån med anställda. Ingen moms tillkommer.';
 
 export const FEATURE_PAGES = [
   {
@@ -241,17 +241,17 @@ export const FEATURE_PAGES = [
     short: 'Billigt bokföringsprogram',
     linkLabel: 'Pris och vad som ingår',
     ctaTitle: 'Prova Bokix gratis i 30 dagar',
-    seoTitle: 'Billigt bokföringsprogram: allt ingår, 129 kr/mån | Bokix',
-    seoDescription: 'Bokix är ett prisvärt bokföringsprogram där allt ingår: fakturor, lön, moms och bokslut. 129 kr/mån utan anställda, inga tillägg. 30 dagar gratis.',
+    seoTitle: 'Billigt bokföringsprogram: komplett från 129 kr/mån | Bokix',
+    seoDescription: 'Bokix är ett prisvärt och komplett bokföringsprogram: fakturor, kvitton, moms, bokslut och årsredovisning från 129 kr/mån, lön från 179 kr/mån. 30 dagar gratis.',
     eyebrow: 'Billigt bokföringsprogram',
-    title: 'Billigt bokföringsprogram där allt ingår',
-    lead: '129 kr i månaden, 179 kr med anställda. Inga tillägg.',
-    highlights: ['129 kr/mån utan anställda', 'Ingen moms tillkommer', 'Inga tillägg per funktion', 'Ingen bindningstid'],
+    title: 'Billigt bokföringsprogram som är komplett',
+    lead: '129 kr i månaden, 179 kr med anställda. Bokslut och årsredovisning ingår.',
+    highlights: ['129 kr/mån utan anställda', 'Ingen moms tillkommer', 'Bokslut och årsredovisning ingår', 'Ingen bindningstid'],
     factsTitle: 'Så jämför du priset på bokföringsprogram',
     factsLead: 'Månadspriset säger inte allt. Räkna på det du faktiskt kommer att använda under ett år.',
     includedTitle: 'Det här ingår i priset',
     included: [
-      'Löpande bokföring, med ett enkelt läge för dig som inte kan debet och kredit.',
+      'Löpande bokföring med BAS-kontoplanen, huvudbok och rapporter.',
       'Kvitton som läses av från ett foto och fakturor med egen logga, utan avgift per faktura.',
       'Lön med skattetabeller, AGI-fil och lönebesked (179 kr/mån med anställda).',
       'Momsdeklaration som fil, bokslut, NE-bilaga eller INK2 och årsredovisning enligt K2.',
@@ -397,16 +397,16 @@ export const FEATURE_PAGES = [
     linkLabel: 'Alternativ till Fortnox',
     ctaTitle: 'Prova Bokix bredvid det du har i dag',
     video: { title: 'Så flyttar du bokföringen till Bokix', description: 'En SIE4-fil från ditt nuvarande program läses in i Bokix, och konton, verifikationer och kunder följer med.' },
-    seoTitle: 'Alternativ till Fortnox: ett pris, allt ingår | Bokix',
-    seoDescription: 'Letar du efter ett alternativ till Fortnox? Bokix är ett enklare bokföringsprogram där allt ingår för 129 kr/mån. Flytta med en SIE4-fil. 30 dagar gratis.',
+    seoTitle: 'Alternativ till Fortnox: komplett och prisvärt | Bokix',
+    seoDescription: 'Letar du efter ett alternativ till Fortnox? Bokix är ett komplett bokföringsprogram med lön, bokslut och årsredovisning från 129 kr/mån. Flytta med en SIE4-fil. 30 dagar gratis.',
     eyebrow: 'Alternativ till Fortnox',
     title: 'Ett enklare alternativ till Fortnox',
-    lead: 'Ett pris där allt ingår, och en bokföring du klarar utan debet och kredit. Flytta med en SIE4-fil.',
+    lead: 'Ett komplett bokföringsprogram med lön, bokslut och årsredovisning från 129 kr/mån. Flytta med en SIE4-fil.',
     factsTitle: 'När passar vilket?',
     factsLead: 'Båda är bra program. Det avgör vad ditt företag behöver.',
     includedTitle: 'Det här får du i Bokix',
     included: [
-      'Ett pris: 129 kr/mån utan anställda och 179 kr/mån med. Ingen moms tillkommer och inga tillägg per funktion.',
+      'Ett pris: 129 kr/mån utan anställda och 179 kr/mån med. Ingen moms tillkommer.',
       'Ett enkelt läge där du väljer vad som hänt i stället för konton, och Debet och kredit när du vill.',
       'Kvitton som läses av från ett foto och fakturor som skickas från din egen Gmail.',
       'Moms, lön med AGI-fil, bokslut, INK2 eller NE och årsredovisning enligt K2 i samma program.',
@@ -418,8 +418,7 @@ export const FEATURE_PAGES = [
       lead: 'Uppgifterna om Fortnox är allmänna. Kolla alltid det aktuella på fortnox.se.',
       cols: ['Bokix', 'Fortnox'],
       rows: [
-        ['Pris', '129 kr/mån, 179 kr med anställda. Allt ingår.', 'Beror på vilket paket och vilka tillägg du väljer.'],
-        ['Bokföring utan debet och kredit', 'Ja, ett enkelt läge.', 'Bokföring med konton och mallar.'],
+        ['Pris', '129 kr/mån, 179 kr med anställda.', 'Beror på vilket paket och vilka tillägg du väljer.'],
         ['Banken', 'Kontoutdrag läses in som fil.', 'Direktkoppling till banken.'],
         ['E-faktura via Peppol', 'Inte än.', 'Ja.'],
         ['Integrationer', 'Stripe, Zettle, Gmail och SIE4.', 'En stor marknadsplats med integrationer.'],
@@ -432,7 +431,7 @@ export const FEATURE_PAGES = [
       { title: 'Prova sida vid sida', body: 'Kör Bokix i 30 dagar gratis innan du säger upp något.' },
     ],
     facts: [
-      { title: 'Bokix passar dig som', body: 'Har ett litet företag, vill ha ett fast pris där allt ingår och hellre väljer vad som hänt än konton.' },
+      { title: 'Bokix passar dig som', body: 'Har ett litet företag, vill ha ett komplett program till ett lågt pris.' },
       { title: 'Fortnox passar bättre om', body: 'Du behöver direkt bankkoppling, e-faktura via Peppol eller en särskild integration från deras marknadsplats.' },
       { title: 'Byt vid årsskiftet', body: 'Enklast är att byta när ett räkenskapsår börjar. Då tar du bara med de ingående balanserna, eller hela historiken om du vill.' },
     ],

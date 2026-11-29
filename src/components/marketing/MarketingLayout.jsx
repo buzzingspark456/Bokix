@@ -1323,10 +1323,10 @@ export function MarketingHeader({ onEnterApp, theme, onToggleTheme }) {
     <>
       <nav ref={navRef} style={{
         position: 'fixed', top: 0, left: 0, right: 0, zIndex: 1000,
-        background: scrolled ? 'var(--mkt-header-bg)' : 'color-mix(in srgb, var(--mkt-header-bg) 55%, transparent)',
-        backdropFilter: scrolled ? undefined : 'blur(14px)',
-        WebkitBackdropFilter: scrolled ? undefined : 'blur(14px)',
-        borderBottom: scrolled ? '1px solid var(--mkt-border-soft)' : 'none',
+        // 2026-11-29: alltid helt fylld (vit i ljust läge), även högst upp, så att
+        // hjältens bakgrund inte syns igenom menyn.
+        background: 'var(--mkt-header-bg)',
+        borderBottom: '1px solid var(--mkt-border-soft)',
         padding: '0 24px', transition: 'all 0.3s',
         boxShadow: scrolled ? '0 1px 20px rgba(0,0,0,0.06)' : 'none',
         transform: hidden ? 'translateY(-100%)' : 'none',

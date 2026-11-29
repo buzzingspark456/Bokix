@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Landmark } from '../icons';
 import { BRAND } from '../../utils/brandColors';
+import BokixLogoTile from './BokixLogoTile';
 import { INK, INK_SOFT, MUTED, CARD_BORDER } from './marketingTokens';
-import BokixWordmark from '../shared/BokixWordmark';
 import { BankLogo } from '../shared/BrandLogos';
 import { BANK_LOGOS } from '../../utils/bankSources';
 
@@ -134,7 +134,8 @@ export default function BankFlow({ note = true, ledger = true, otherTile = true 
           animation: bxBfPacketFade ${CYCLE_MS}ms linear infinite;
         }
 
-        .bx-bf-hub { position: relative; display: flex; align-items: center; justify-content: center; padding: clamp(12px, 3vw, 19px) clamp(13px, 3.6vw, 22px); border-radius: 16px; background: var(--mkt-card-bg); border: 1.5px solid ${BRAND.green}; box-shadow: var(--mkt-card-shadow); }
+        .bx-bf-hub { position: relative; display: flex; align-items: center; justify-content: center; width: clamp(66px, 9vw, 112px); height: clamp(66px, 9vw, 112px); border-radius: 22%; box-shadow: var(--mkt-card-shadow); }
+        
         /* Ringen kvitterar ANKOMSTEN och måste därför dela cykellängd med
            paketet — inte den delade .lp-hub-pulse, som har en egen längd
            och hade glidit ur fas. */
@@ -143,7 +144,7 @@ export default function BankFlow({ note = true, ledger = true, otherTile = true 
           86%     { transform: scale(1.09); opacity: 0.85; }
           100%    { transform: scale(1); opacity: 0.28; }
         }
-        .bx-bf-halo { position: absolute; inset: -6px; border-radius: 21px; border: 1.5px solid ${BRAND.green}; opacity: 0.28; pointer-events: none; animation: bxBfArrive ${CYCLE_MS}ms ease-in-out infinite; }
+        .bx-bf-halo { position: absolute; inset: -7px; border-radius: 26%; border: 1.5px solid ${BRAND.green}; opacity: 0.28; pointer-events: none; animation: bxBfArrive ${CYCLE_MS}ms ease-in-out infinite; }
 
         /* Akt 3: kontoutdraget som fylls på. */
         .bx-bf-ledger { width: 100%; max-width: min(94%, 620px); background: var(--mkt-card-bg); border: 1px solid var(--mkt-card-border); border-radius: 16px; box-shadow: var(--mkt-card-shadow); overflow: hidden; }
@@ -196,7 +197,7 @@ export default function BankFlow({ note = true, ledger = true, otherTile = true 
         @media (max-width: 480px) {
           .bx-bf-stage { gap: 9px; padding: 0 2px; }
           .bx-bf-tile { width: 96px; height: 58px; border-radius: 13px; }
-          .bx-bf-hub { padding: 12px 12px; }
+          .bx-bf-hub { width: 62px; height: 62px; }
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -229,7 +230,7 @@ export default function BankFlow({ note = true, ledger = true, otherTile = true 
         <div className="bx-bf-side">
           <span className="bx-bf-hub">
             <span className="bx-bf-halo" aria-hidden />
-            <BokixWordmark height="clamp(23px, 5.8vw, 30px)" />
+            <BokixLogoTile />
           </span>
           <span className="bx-bf-label" style={{ color: INK }}>Bokfört i Bokix</span>
         </div>

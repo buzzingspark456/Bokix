@@ -32,8 +32,8 @@ const STEPS = {
 };
 
 const FAQ = [
-  { q: 'Är det en riktig app?', a: 'Det är samma Bokix som på webben, men den får en egen ikon och öppnas i helskärm utan adressfält. Du behöver inte ladda ner något från App Store eller Google Play, och den uppdateras av sig själv.' },
-  { q: 'Måste jag logga in varje gång?', a: 'Nej. I appen på hemskärmen förblir du inloggad tills du själv loggar ut. Telefonen kan också spara din e-post och ditt lösenord, så att du slipper skriva dem nästa gång.' },
+  { q: 'Finns Bokix i App Store eller Google Play?', a: 'Nej. Bokix är ingen app i App Store eller Google Play. Du lägger den på hemskärmen från webbläsaren, och sedan ser den ut och fungerar som en app: egen ikon, helskärm utan adressfält och samma Bokix som på datorn. Den uppdateras av sig själv.' },
+  { q: 'Måste jag logga in varje gång?', a: 'Nej. Från hemskärmen förblir du inloggad tills du själv loggar ut. Telefonen kan också spara din e-post och ditt lösenord, så att du slipper skriva dem nästa gång.' },
   { q: 'Fungerar det i andra webbläsare?', a: 'Ja. På iPhone går det även från Chrome, via Dela-knappen. På Android fungerar det i de flesta webbläsare, till exempel Samsung Internet och Firefox, via webbläsarens meny.' },
   { q: 'Hur tar jag bort den?', a: 'Som vilken app som helst: håll fingret på ikonen och välj Ta bort. Ditt konto och din bokföring påverkas inte.' },
 ];
@@ -378,7 +378,7 @@ export default function HomeScreenPage() {
     <MarketingLayout>
       <PageMeta
         title="Lägg till Bokix på hemskärmen i iPhone och Android"
-        description="Så lägger du Bokix som en app på telefonens hemskärm, på iPhone och Android. Tar tio sekunder, inget att ladda ner, öppnas i helskärm."
+        description="Så lägger du Bokix på telefonens hemskärm, på iPhone och Android. Ingen app i App Store, men egen ikon och helskärm, precis som en app."
         path="/lagg-till-pa-hemskarmen"
       />
       {SCHEMA.map((s, i) => <JsonLd key={i} data={s} />)}
@@ -388,7 +388,7 @@ export default function HomeScreenPage() {
       <section className="hs-hero">
         <Reveal style={{ maxWidth: '660px', margin: '0 auto' }}>
           <h1 className="kx-h1">Bokix på hemskärmen</h1>
-          <p className="kx-lead" style={{ margin: '0 auto' }}>Lägg Bokix som en app på telefonen. Det tar tio sekunder, och du behöver inte ladda ner något.</p>
+          <p className="kx-lead" style={{ margin: '0 auto' }}>Lägg Bokix på hemskärmen. Det tar tio sekunder, och sedan har den en egen ikon och öppnas i helskärm, som en app.</p>
           <div className="hs-tabs" role="tablist" aria-label="Välj telefon">
             <button type="button" role="tab" aria-selected={platform === 'iphone'} onClick={() => pick('iphone')}>iPhone</button>
             <button type="button" role="tab" aria-selected={platform === 'android'} onClick={() => pick('android')}>Android</button>

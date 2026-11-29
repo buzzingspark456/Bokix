@@ -24,16 +24,12 @@
 // vilket program som skrev filen, parsern är en enda generell parser och
 // vet ingenting om avsändarprogrammet.
 //
-// Logotypfilerna ligger i public/logos/ (se ProgramLogo i
-// shared/BrandLogos.jsx för hur de renderas — samma "gör det inte
-// trivialt att dra ut bilden"-hantering som övriga tredjepartsloggor).
+// ProgramLogo i shared/BrandLogos.jsx visar en neutral ruta med initialen.
 
 export const MIGRATION_SOURCES = [
   {
     id: 'fortnox',
-    name: 'Fortnox',
-    logo: '/logos/fortnox.svg',
-    steps: [
+    name: 'Fortnox',    steps: [
       'Logga in på Fortnox och öppna Bokföring.',
       'Leta upp Arkiv eller Exportera (ofta under ett kugghjul/verktygsmeny i bokföringsvyn).',
       'Välj SIE-export och typ 4 (SIE4), välj räkenskapsår och spara filen.',
@@ -49,9 +45,7 @@ export const MIGRATION_SOURCES = [
   {
     id: 'spiris',
     name: 'Visma / Spiris',
-    note: 'Spiris hette tidigare Visma eEkonomi',
-    logo: '/logos/spiris.png',
-    steps: [
+    note: 'Spiris hette tidigare Visma eEkonomi',    steps: [
       'Logga in på Spiris (tidigare Visma eEkonomi) eller ditt Visma-program och öppna Bokföring/Redovisning.',
       'Leta upp Arkiv eller Import/Export i menyn.',
       'Välj SIE-export, typ 4, och spara filen.',
@@ -59,9 +53,7 @@ export const MIGRATION_SOURCES = [
   },
   {
     id: 'bokio',
-    name: 'Bokio',
-    logo: '/logos/bokio.png',
-    steps: [
+    name: 'Bokio',    steps: [
       'Logga in på Bokio och öppna Bokföring.',
       'Leta upp Inställningar eller Exportera i sidomenyn.',
       'Välj SIE-fil (SIE 4), spara filen.',
@@ -70,9 +62,7 @@ export const MIGRATION_SOURCES = [
   {
     id: 'bjornlunden',
     name: 'Björn Lundén',
-    note: 'BL Bokföring / BL Administration',
-    logo: '/logos/bjornlunden.png',
-    steps: [
+    note: 'BL Bokföring / BL Administration',    steps: [
       'Öppna BL-programmet och gå till det räkenskapsår du vill flytta med dig.',
       'Leta upp Arkiv eller Import/Export i menyn.',
       'Välj SIE-export, typ 4, och spara filen.',
@@ -80,9 +70,7 @@ export const MIGRATION_SOURCES = [
   },
   {
     id: 'wint',
-    name: 'Wint',
-    logo: '/logos/wint.png',
-    steps: [
+    name: 'Wint',    steps: [
       'Logga in på Wint och öppna bokföringen/rapporterna.',
       'Leta efter Exportera eller SIE under inställningar eller i bokföringsvyn.',
       'Hittar du ingen SIE-export själv: be Wints support om en SIE4-fil för räkenskapsåret. Bokföringen är din, oavsett vem som skött den.',
@@ -91,9 +79,7 @@ export const MIGRATION_SOURCES = [
   {
     id: 'speedledger',
     name: 'SpeedLedger',
-    note: 'e-bokföring',
-    logo: '/logos/speedledger.png',
-    steps: [
+    note: 'e-bokföring',    steps: [
       'Logga in på SpeedLedger e-bokföring.',
       'Öppna Inställningar eller Arkiv och leta upp Export/SIE.',
       'Välj SIE 4 och spara filen.',

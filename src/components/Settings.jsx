@@ -52,7 +52,6 @@ import SieImportModal from './SieImportModal';
 import Turnstile from './Turnstile';
 import SkattekontoImportModal from './SkattekontoImportModal';
 import SieAttachmentsModal from './SieAttachmentsModal';
-import { ProgramLogo } from './shared/BrandLogos';
 import { MIGRATION_SOURCES } from '../utils/migrationSources';
 import { VERIFICATION_SERIES, getMaxUsedNumber } from '../utils/verificationNumbering';
 import { DATE_FORMATS, getDateFormatPreference, setDateFormatPreference } from '../utils/dateFormat';
@@ -4628,7 +4627,7 @@ export default function Settings({
                   <span className="settings-link-chips">
                     {MIGRATION_SOURCES.map(p => (
                       <span key={p.id} className="settings-link-chip" title={p.note ? p.name + ' — ' + p.note : p.name}>
-                        <span className="settings-link-chip-logo"><ProgramLogo src={p.logo} alt="" size={14} /></span> {p.name}
+                        {p.name}
                       </span>
                     ))}
                   </span>

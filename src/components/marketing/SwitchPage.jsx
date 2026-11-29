@@ -185,7 +185,6 @@ export default function SwitchPage() {
       `}</style>
 
       <SubHero
-        eyebrow="Byt till Bokix"
         title="Ta med dig hela bokföringen"
         lead="Bokför du i Fortnox, Visma, Spiris, Bokio, Björn Lundén, Wint eller SpeedLedger i dag? Exportera en SIE4-fil därifrån och läs in den i Bokix. Konton, verifikationer och ingående balanser följer med."
         actions={<>

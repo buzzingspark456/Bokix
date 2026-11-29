@@ -329,28 +329,23 @@ export function BasLogo({ height = 18 }) {
   );
 }
 
-// ── Logotyp för ett ANNAT bokföringsprogram (det man byter FRÅN) ──
-// Egen, medvetet enklare komponent än de namngivna integrationsloggorna
-// ovan: de är en handfull fasta partners med var sin proveniens-
-// kommentar, det här är en datadriven lista (src/utils/migrationSources.js)
-// som ska kunna växa med en rad. Filerna ligger i public/logos/.
-//
-// Alla sju filerna är symbolmärken (ingen ordbild) i ungefär kvadratiskt
-// format, men INTE exakt samma proportion — därför en fast kvadratisk
-// ruta med objectFit: contain, så en aning bredare märke (Wint, 256×205)
-// inte blir högre eller bredare än de andra i samma rad. Vit platta
-// bakom (sätts av anropsstället, inte här): flera av bilderna har egen
-// vit bakgrund inbakad och skulle se ut som klistermärken mot en mörk yta.
-//
-// Samma NO_SAVE_PROPS som resten av filen — se kommentaren högst upp för
-// vad det gör (och inte gör).
-export function ProgramLogo({ src, alt, size = 26 }) {
+// ── Ett ANNAT bokföringsprogram (det man byter FRÅN) ──
+// 2026-11-29: Bokix visar inte andra bokföringsprograms logotyper (de är
+// deras varumärken och används inte utan lov). I stället en neutral ruta
+// med programmets initial; namnet står alltid bredvid eller under.
+// `src` tas emot men används inte, så anropsställena inte behöver ändras.
+// eslint-disable-next-line no-unused-vars
+export function ProgramLogo({ src, alt = '', size = 26 }) {
+  const initial = String(alt).trim().charAt(0).toUpperCase() || '?';
   return (
-    <img
-      src={src} alt={alt} width={size} height={size} loading="lazy"
-      style={noSaveStyle({ width: size, height: size, objectFit: 'contain', display: 'block' })}
-      {...NO_SAVE_PROPS}
-    />
+    <span
+      aria-hidden="true"
+      style={{
+        width: size, height: size, display: 'inline-grid', placeItems: 'center', flexShrink: 0,
+        borderRadius: Math.round(size * 0.26), background: 'rgba(28, 36, 32, 0.07)',
+        color: '#2f3b35', fontWeight: 700, fontSize: Math.round(size * 0.46), lineHeight: 1,
+      }}
+    >{initial}</span>
   );
 }
 

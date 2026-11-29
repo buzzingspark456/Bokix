@@ -119,12 +119,13 @@ export function ReasonRow({ items }) {
   );
 }
 
-/** Text på ena sidan, ett utsnitt ur appen på den andra. */
+/** Text på ena sidan, ett utsnitt ur appen på den andra. Den lilla
+ * versaletiketten ovanför rubriken (kicker) visas inte längre, den såg
+ * AI-gjord ut (2026-11-29); bildtexten tar etiketten om den finns. */
 export function FeatureBlock({ kicker, title, body, points, shot, alt, flip = false, link }) {
   return (
     <div className={'pk-feature' + (flip ? ' is-flip' : '')}>
       <Reveal className="pk-feature-text">
-        {kicker && <div className="pk-kicker">{kicker}</div>}
         <h3 className="pk-h3">{title}</h3>
         <p className="pk-body">{body}</p>
         {points?.length > 0 && (
@@ -207,10 +208,9 @@ export function CompareColumns({ cols, rows }) {
 }
 
 /** Rubrik för en centrerad sektion. */
-export function SectionHead({ kicker, title, lead }) {
+export function SectionHead({ title, lead }) {
   return (
     <Reveal className="pk-head">
-      {kicker && <div className="pk-kicker">{kicker}</div>}
       <h2 className="kx-h2 pk-h2">{title}</h2>
       {lead && <p className="pk-lead">{lead}</p>}
     </Reveal>
@@ -235,7 +235,7 @@ html[data-theme="dark"] #lp-root .pk-bar i { background: #2f4433; }
 .pk-hero { padding: 128px 24px 0; background: var(--mkt-page-bg); overflow: hidden; }
 .pk-hero-text { max-width: 1040px; margin: 0 auto; text-align: center; }
 .pk-h1-wrap { margin: 0 0 22px; font-weight: inherit; }
-.pk-eyebrow { display: block; font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--mkt-accent-green-fg); margin-bottom: 18px; font-family: inherit; }
+.pk-eyebrow { display: block; font-size: 18px; font-weight: 600; letter-spacing: -0.005em; color: var(--mkt-ink-soft); margin-bottom: 12px; font-family: inherit; }
 .pk-h1 { display: block; font-size: clamp(36px, 5.2vw, 62px); line-height: 1.06; letter-spacing: -0.03em; margin: 0; }
 .pk-hero-lead { font-size: 19px; line-height: 1.6; color: var(--mkt-ink-soft); max-width: 640px; margin: 0 auto 30px; text-wrap: pretty; }
 .pk-lead, .pk-body, .pk-reason p, .pk-price-text { text-wrap: pretty; }

@@ -64,7 +64,7 @@ export default function BokixFactsPage() {
         <SpecList items={BOKIX_FACTS} />
       </KitSection>
 
-      <KitSection title="Det här ingår" lead="Allt ingår i priset. Lönen ingår i priset för företag med anställda." alt>
+      <KitSection title="Det här ingår" lead="Det här ingår i planerna. Lön ingår i Team för företag med anställda." alt>
         <PointList items={BOKIX_FEATURES} />
       </KitSection>
 

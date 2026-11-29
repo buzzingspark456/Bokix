@@ -99,7 +99,6 @@ export default function SecurityPage() {
       `}</style>
 
       <SubHero
-        eyebrow="Säkerhet"
         title="Ingen annan kommer åt din bokföring"
         lead="Inte för att vi lovar det. För att databasen är byggd så: varje fråga bär din identitet, och databasen släpper bara igenom ditt eget företags rader."
         actions={<>

@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BRAND } from '../../utils/brandColors';
+import BokixLogoTile from './BokixLogoTile';
 import { INK, MUTED } from './marketingTokens';
-import BokixWordmark from '../shared/BokixWordmark';
-import { ProgramLogo } from '../shared/BrandLogos';
 import { MIGRATION_SOURCES } from '../../utils/migrationSources';
 
 // ── "Byt hit"-animationen: ditt nuvarande program → SIE4-filen → Bokix ──
@@ -111,19 +110,21 @@ export default function MigrationFlow({ note = true }) {
            ${SWAP_MS}ms) i stället för den delade .lp-hub-pulse — poängen är
            att den ska kvittera ANKOMSTEN, och en egen cykellängd hade
            glidit ur fas med filen som kommer in. */
-        .bx-mf-hub { position: relative; display: flex; align-items: center; justify-content: center; padding: clamp(11px, 3vw, 17px) clamp(13px, 3.6vw, 22px); border-radius: 16px; background: var(--mkt-card-bg); border: 1.5px solid ${BRAND.green}; box-shadow: var(--mkt-card-shadow); }
+        .bx-mf-hub { position: relative; display: flex; align-items: center; justify-content: center; width: clamp(66px, 9vw, 128px); height: clamp(66px, 9vw, 128px); border-radius: 22%; box-shadow: var(--mkt-card-shadow); }
+        
         @keyframes bxMfArrive {
           0%, 72% { transform: scale(1); opacity: 0.3; }
           88%     { transform: scale(1.09); opacity: 0.85; }
           100%    { transform: scale(1); opacity: 0.3; }
         }
-        .bx-mf-halo { position: absolute; inset: -6px; border-radius: 21px; border: 1.5px solid ${BRAND.green}; opacity: 0.3; pointer-events: none; animation: bxMfArrive ${SWAP_MS}ms ease-in-out infinite; }
+        .bx-mf-halo { position: absolute; inset: -7px; border-radius: 26%; border: 1.5px solid ${BRAND.green}; opacity: 0.3; pointer-events: none; animation: bxMfArrive ${SWAP_MS}ms ease-in-out infinite; }
 
         /* Bricksraden: max-width styr brytningen (4+3 på mobil, sju på en
            rad från 560px), aldrig en ensam överbliven bricka. */
-        .bx-mf-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 254px; }
-        .bx-mf-chip { width: 56px; height: 56px; border: 1px solid var(--mkt-card-border); border-radius: 15px; transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.35s, box-shadow 0.35s; }
-        .bx-mf-chip-on { transform: translateY(-4px) scale(1.09); border-color: ${BRAND.green}; box-shadow: 0 10px 20px -10px rgba(28,36,32,0.45); }
+        .bx-mf-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 320px; }
+        .bx-mf-name { padding: 0 10px; text-align: center; font-size: clamp(12px, 1.6vw, 17px); font-weight: 750; line-height: 1.2; color: #1c2420; }
+        .bx-mf-chip { height: 38px; padding: 0 14px; font-size: 13.5px; font-weight: 650; color: #1c2420; white-space: nowrap; border: 1px solid var(--mkt-card-border); border-radius: 999px; transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.35s, box-shadow 0.35s; }
+        .bx-mf-chip-on { transform: translateY(-3px) scale(1.05); border-color: ${BRAND.green}; box-shadow: 0 10px 20px -10px rgba(28,36,32,0.45); }
         @media (min-width: 560px) { .bx-mf-row { max-width: 470px; } }
         /* På riktigt breda skärmar får alla sju brickorna rymmas på en rad
            utan att raden i sig blir en smal remsa mitt i sektionen. */
@@ -138,7 +139,7 @@ export default function MigrationFlow({ note = true }) {
         @media (max-width: 480px) {
           .bx-mf-stage { gap: 10px; padding: 0 4px; }
           .bx-mf-tile-lg { width: 62px; height: 62px; border-radius: 14px; }
-          .bx-mf-hub { padding: 11px 13px; }
+          .bx-mf-hub { width: 62px; height: 62px; }
           .bx-mf-label { font-size: 11.5px; }
         }
 
@@ -155,9 +156,9 @@ export default function MigrationFlow({ note = true }) {
             .bx-mf-swap. */}
         <div className="bx-mf-side">
           <span key={active.id} className="bx-mf-tile bx-mf-tile-lg bx-mf-swap">
-            <ProgramLogo src={active.logo} alt={active.name} size={46} />
+            <span className="bx-mf-name">{active.name}</span>
           </span>
-          <span key={`${active.id}-name`} className="bx-mf-label bx-mf-swap" style={{ color: MUTED }}>{active.name}</span>
+          <span className="bx-mf-label" style={{ color: MUTED }}>Ditt program i dag</span>
         </div>
 
         <div className="bx-mf-pipe" aria-hidden>
@@ -170,7 +171,7 @@ export default function MigrationFlow({ note = true }) {
         <div className="bx-mf-side">
           <span className="bx-mf-hub">
             <span className="bx-mf-halo" aria-hidden />
-            <BokixWordmark height="clamp(23px, 5.8vw, 30px)" />
+            <BokixLogoTile />
           </span>
           <span className="bx-mf-label" style={{ color: INK }}>Din nya bokföring</span>
         </div>
@@ -188,7 +189,7 @@ export default function MigrationFlow({ note = true }) {
             onMouseLeave={() => { setHeld(null); setI(idx); }}
             className={`bx-mf-tile bx-mf-chip${idx === activeIndex ? ' bx-mf-chip-on' : ''}`}
           >
-            <ProgramLogo src={p.logo} alt={p.name} size={34} />
+            {p.name}
           </span>
         ))}
       </div>

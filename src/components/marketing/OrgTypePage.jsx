@@ -145,7 +145,7 @@ export default function OrgTypePage({ path }) {
         )}
         <HighlightStrip items={page.highlights} />
 
-        <KitSection title="Det här ingår" lead="Allt ingår i samma pris. Inga tillägg per funktion och inga avgifter per faktura eller kvitto." alt>
+        <KitSection title="Det här ingår" lead="Det här ingår i planen. Lön ingår i Team för 179 kr/mån." alt>
           <PointList items={page.included} />
         </KitSection>
 
@@ -198,7 +198,7 @@ export default function OrgTypePage({ path }) {
         <SpecList items={page.facts} />
       </KitSection>
 
-      <KitSection title={page.includedTitle || `Det här ingår för ${subject}`} lead="Allt ingår i samma pris. Inga tillägg per funktion och inga avgifter per faktura eller kvitto.">
+      <KitSection title={page.includedTitle || `Det här ingår för ${subject}`} lead="Det här ingår i planen. Lön ingår i Team för 179 kr/mån.">
         <PointList items={page.included} />
       </KitSection>
 

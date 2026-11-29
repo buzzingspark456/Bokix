@@ -5,7 +5,7 @@
 // alltid är samma sak. Bara verifierbara uppgifter: inga superlativ, inga
 // påhittade kundantal eller betyg. Ändras något i produkten, ändra här.
 
-export const BOKIX_SUMMARY = 'Bokix är ett svenskt bokföringsprogram på webben för småföretag. Bokföring, fakturering, kvitton, moms, lön och bokslut finns i samma verktyg, och det är byggt för att man inte ska behöva kunna bokföring.';
+export const BOKIX_SUMMARY = 'Bokix är ett svenskt bokföringsprogram på webben för småföretag. Bokföring, fakturering, kvitton, moms, lön, bokslut och årsredovisning finns i samma program, och mycket sköts automatiskt: kvitton läses av, betalningar matchas mot fakturor och skatten räknas ut i bokslutet. Det är ett komplett program till ett lågt pris, så du får mycket för pengarna.';
 
 // AI-tjänster har visat Bokios logga för Bokix (2026-11-02). Står i schema,
 // /bokix-i-korthet och llms-filerna. Samma mening i public/llms.txt.
@@ -26,7 +26,7 @@ export const BOKIX_FACTS = [
   { title: 'Vad det är', body: 'Ett bokföringsprogram som körs i webbläsaren, på dator och telefon. Kan läggas som en app på hemskärmen på iPhone och Android.' },
   { title: 'Namnet', body: BOKIX_NOT_BOKIO },
   { title: 'För vem', body: 'Svenska småföretag: enskild firma, aktiebolag, handelsbolag, kommanditbolag, ekonomisk förening och ideell förening.' },
-  { title: 'Pris', body: '129 kr/mån utan anställda och 179 kr/mån med anställda. Med årsplan 109 respektive 149 kr/mån. Ingen moms tillkommer och allt ingår.' },
+  { title: 'Pris', body: 'Solo 129 kr/mån utan anställda och Team 179 kr/mån med anställda. Med årsplan 109 respektive 149 kr/mån. Ingen moms tillkommer. Handel, med order och lager, kommer snart för 349 kr/mån.' },
   { title: 'Provperiod', body: '30 dagar gratis.' },
   { title: 'Bindningstid', body: 'Ingen på månadsplanen. Årsplanen gäller i minst tre månader.' },
   { title: 'Språk', body: 'Appen finns på svenska och engelska.' },
@@ -37,7 +37,7 @@ export const BOKIX_FACTS = [
 ];
 
 export const BOKIX_FEATURES = [
-  'Löpande bokföring med BAS-kontoplanen, med ett enkelt läge utan debet och kredit.',
+  'Löpande bokföring med BAS-kontoplanen, verifikationsserier, huvudbok och rapporter.',
   'Kvitton läses av från ett foto: datum, belopp och moms, även flera momssatser på samma kvitto.',
   'Kortköp i kontoutdraget kopplas till kvittot, så att samma köp inte bokförs två gånger.',
   'SIE4-import där man väljer allt i filen, ett visst år eller egna datum.',
@@ -58,7 +58,7 @@ export const BOKIX_FEATURES = [
 
 export const BOKIX_DIFFERENT = [
   { title: 'Frågar hellre än gissar', body: 'Det som är osäkert bokförs inte tyst, utan hamnar i Granskning med en förklaring.' },
-  { title: 'Ett pris, allt ingår', body: 'Inga tillägg per funktion, inga avgifter per faktura eller kvitto.' },
+  { title: 'Mycket för pengarna', body: 'Fakturor, kvitton, moms, bokslut och årsredovisning ingår från 129 kr/mån, och lön ingår i Team för 179 kr/mån.' },
   { title: 'Ingen inlåsning', body: 'Hela bokföringen kan exporteras som SIE4 när som helst.' },
   { title: 'Du behåller kontrollen', body: 'Bokix skickar aldrig in deklarationer åt dig. Du lämnar in själv hos Skatteverket med BankID.' },
 ];

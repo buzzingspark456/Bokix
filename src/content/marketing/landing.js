@@ -11,18 +11,19 @@ export const LANDING_CONTENT = {
   sv: {
     meta: {
       // Startsidan är Bokix egen sida: namnet först, sedan vad Bokix är.
-      title: 'Bokföringsprogram för småföretag, allt ingår | Bokix',
-      description: 'Bokix är ett enkelt bokföringsprogram för småföretag. Bokföring, fakturering, kvitton, lön och moms i ett verktyg, för alla bolagsformer. Från 129 kr/mån.',
+      title: 'Bokföringsprogram för småföretag, komplett och prisvärt | Bokix',
+      description: 'Bokix är ett komplett bokföringsprogram för småföretag. Kvitton, fakturor, moms, lön, bokslut och årsredovisning i ett program, för alla bolagsformer. Från 129 kr/mån.',
     },
     schema: {
-      orgDescription: 'Bokix är ett svenskt bokföringsprogram på webben för småföretag. Bokföring, fakturering, kvitton, moms, lön och bokslut finns i samma verktyg, och det är byggt för att man inte ska behöva kunna bokföring.',
+      orgDescription: 'Bokix är ett svenskt bokföringsprogram på webben för småföretag. Bokföring, fakturering, kvitton, moms, lön, bokslut och årsredovisning finns i samma program, och mycket sköts automatiskt: kvitton läses av, betalningar matchas mot fakturor och skatten räknas ut i bokslutet. Det är ett komplett program till ett lågt pris, så du får mycket för pengarna.',
       softwareDescription: 'Bokföring, fakturering, lönehantering och momsredovisning för svenska företag i alla bolagsformer.',
     },
     hero: {
-      titlePrefix: 'För att bokföring',
-      titleSuffix: 'ska vara ',
-      titleEm: 'enkelt',
-      subtitle: 'Bokföringsprogrammet för svenska småföretag, med fakturor, lön, moms och bokslut i ett verktyg.',
+      // 2026-11-29: användarens val. Vad man får står i underrubriken och avsnitten under.
+      titlePrefix: 'Enkel bokföring',
+      titleSuffix: 'till ett rimligt ',
+      titleEm: 'pris.',
+      subtitle: 'Kvitton, fakturor, moms, lön och bokslut i ett program. Bokix räknar åt dig och säger till när något är osäkert.',
       ctaPrimary: 'Prova gratis',
       ctaSecondary: 'Se demo',
     },
@@ -37,8 +38,8 @@ export const LANDING_CONTENT = {
       'Ideell förening / stiftelse': '/bokforingsprogram-ideell-forening',
     },
     features: {
-      heading: 'Från kvittot till bokslutet',
-      subheading: 'Bokföring, fakturor, moms och lön på samma ställe.',
+      heading: 'Allt företaget behöver under året',
+      subheading: 'Bokföring, fakturor, moms, lön och bokslut på samma ställe.',
       items: [
         { title: 'Bokföring', desc: 'Fota kvittot. Bokix läser av beloppet och momsen och frågar om det som är oklart.' },
         { title: 'Fakturor', desc: 'Skicka fakturan från din egen e-post. Kunden kan betala med kort.' },
@@ -76,7 +77,7 @@ export const LANDING_CONTENT = {
       cta: 'Se hur bytet går till',
     },
     pricing: {
-      heading: 'Ett pris, allt ingår',
+      heading: 'Mycket bokföring för pengarna',
       subheading: 'Samma bokföring och fakturering i båda, skillnaden är om du har personal på lönelistan.',
       monthly: 'Månadsvis',
       yearly: 'Årsplan',

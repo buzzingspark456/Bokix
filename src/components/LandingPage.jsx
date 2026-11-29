@@ -8,8 +8,7 @@ import { BRAND } from '../utils/brandColors';
 import MarketingLayout, { Reveal } from './marketing/MarketingLayout';
 import LandingFeatureGrid from './marketing/LandingFeatureGrid';
 import { SERIF, INK, INK_SOFT, MUTED, CARD_BORDER, ACCENT } from './marketing/marketingTokens';
-import CloudShaderBackground from './marketing/CloudShaderBackground';
-import { GRAD, grad } from './marketing/aurora';
+import HeroBackground from './marketing/HeroBackground';
 import { StripeLogo, ZettleLogo, BolagsverketLogo, SkatteverketLogo } from './shared/BrandLogos';
 import MigrationFlow from './marketing/MigrationFlow';
 import BankFlow from './marketing/BankFlow';
@@ -275,25 +274,19 @@ export default function LandingPage({ onEnterApp, locale = 'sv' }) {
             Aceternitys egen API-yta) — här behöver den istället fylla
             hela Hero-sektionen som ett bakgrundslager, samma inset:0-
             mönster som blobbarna redan använder. */}
-        <CloudShaderBackground style={{ position: 'absolute', inset: 0, minHeight: 0 }} />
-        <div aria-hidden className="lp-blob" style={{ position: 'absolute', top: '-160px', left: '-120px', width: '440px', height: '440px', borderRadius: '50%', background: grad(GRAD.blueTeal), opacity: 0.16, filter: 'blur(60px)', pointerEvents: 'none' }} />
-        <div aria-hidden className="lp-blob lp-blob-slow" style={{ position: 'absolute', top: '-100px', right: '-140px', width: '480px', height: '480px', borderRadius: '50%', background: grad(GRAD.green), opacity: 0.16, filter: 'blur(70px)', pointerEvents: 'none' }} />
-        {/* Kundönskemål: bort med den röda tonen i Hero. Här låg ett
-            tredje klot i GRAD.pink (Dashboards kostnadsgradient) — det
-            syntes som ett rödrosa skimmer längst ner i hjälten, och rött
-            är dessutom reserverat för kostnads-/varningsinnehåll på resten
-            av sajten (se GRAD-kommentaren i aurora.jsx). Hjälten har nu
-            bara loggans egna blå/turkos och grönt. */}
+        {/* Ren bakgrund med mjukt sken i loggans färger (HeroBackground.jsx, 2026-11-29). */}
+        <HeroBackground />
 
-        <div style={{ maxWidth: '900px', margin: '0 auto', padding: '0 24px', textAlign: 'center', position: 'relative' }}>
-          <h1 className="lp-fadeinup" style={{ fontFamily: 'Georgia, "Times New Roman", serif', fontSize: 'clamp(36px, 7vw, 84px)', fontWeight: 700, lineHeight: 1.1, letterSpacing: '-0.01em', color: 'var(--mkt-ink)', marginBottom: '26px' }}>
+        <div style={{ maxWidth: '1040px', margin: '0 auto', padding: '0 24px', textAlign: 'center', position: 'relative' }}>
+          <h1 className="lp-fadeinup lp-hero-title" style={{ fontFamily: 'Georgia, "Times New Roman", serif', fontSize: 'clamp(26px, 6.4vw, 56px)', fontWeight: 700, lineHeight: 1.12, overflowWrap: 'anywhere', letterSpacing: '-0.01em', color: 'var(--mkt-ink)', marginBottom: '26px' }}>
             {/* Mellanslaget före <br />: utan det läses rubriken ihop till
                 "bokföringska" av sökmotorer som ignorerar radbrytningen. */}
             {c.hero.titlePrefix}{' '}<br />{c.hero.titleSuffix}
-            <em className="lp-gradient-text" style={{ fontStyle: 'italic', backgroundImage: 'linear-gradient(90deg, #0ea5e9, #14b8a6, #84cc16, #0ea5e9)' }}>{c.hero.titleEm}</em>
+            {/* 2026-11-29: hela rubriken i en färg, inget kursivt eller färgat sista ord. */}
+            {c.hero.titleEm}
           </h1>
 
-          <p className="lp-fadeinup lp-delay-1" style={{ fontSize: 'clamp(18px, 1.6vw, 21px)', color: INK_SOFT, lineHeight: 1.7, maxWidth: '600px', fontWeight: 400, margin: '0 auto 40px' }}>
+          <p className="lp-fadeinup lp-delay-1 lp-hero-sub" style={{ fontSize: 'clamp(18px, 1.6vw, 21px)', color: INK_SOFT, lineHeight: 1.7, maxWidth: '600px', fontWeight: 400, margin: '0 auto 40px' }}>
             {c.hero.subtitle}
           </p>
 
