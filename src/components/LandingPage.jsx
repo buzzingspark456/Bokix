@@ -326,11 +326,7 @@ export default function LandingPage({ onEnterApp, locale = 'sv' }) {
           {/* Ett rutnät med utsnitt ur appen, se LandingFeatureGrid.jsx. */}
           <LandingFeatureGrid items={c.features.items} />
 
-          <Reveal style={{ textAlign: 'center', marginTop: '40px' }}>
-            <Link to="/funktioner" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '14.5px', fontWeight: 700, color: 'var(--mkt-accent-green-fg)', textDecoration: 'none' }}>
-              {c.features.allLink} <ArrowRight size={15} />
-            </Link>
-          </Reveal>
+          {/* Länken till /funktioner borttagen 2026-11-29 tills den sidan är omgjord. */}
         </div>
       </section>
 
