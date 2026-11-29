@@ -38,9 +38,11 @@
     <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon-v5.ico" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16-v4.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32-v4.png" />
-    <!-- Samma ikon i ljust och mörkt läge. B:et är en ritad form, inte text,
-         så den beror inte på något typsnitt. -->
+    <!-- B:et är en ritad form, inte text, så den beror inte på något typsnitt.
+         I ljust läge byter favicon-theme.js till den vita varianten
+         (favicon-light*); här i HTML:en står alltid den mörkgröna. -->
     <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
+    <script src="/favicon-theme.js"></script>
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <!-- Bokix som app på hemskärmen (se /lagg-till-pa-hemskarmen): manifestet
          ger namn, ikon och helskärm på Android; taggarna nedan gör samma sak

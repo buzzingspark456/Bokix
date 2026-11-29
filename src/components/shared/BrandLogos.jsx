@@ -393,3 +393,15 @@ export function BankLogo({ bank, maxW = 76, maxH = 56 }) {
     />
   );
 }
+
+// Shopify och WooCommerce: märkena som filer i public/logos (2026-11-29),
+// för raden under kopplingarna på startsidan.
+export function ShopifyLogo({ height = 18 }) {
+  // Shopifys egen glyf (shopify-glyph-color-2026), 110 × 125.
+  return <img src="/logos/shopify.svg" alt="Shopify" height={height} width={Math.round(height * 110 / 125)} style={{ display: 'block' }} />;
+}
+export function WooCommerceLogo({ height = 18 }) {
+  // Märket som användaren skickade (2026-11-29), public/logos/woocommerce.png.
+  // Rundat så att bildens vita hörn inte syns i mörkt läge.
+  return <img src="/logos/woocommerce.png" alt="WooCommerce" width={height} height={height} style={{ borderRadius: '50%', display: 'block' }} />;
+}

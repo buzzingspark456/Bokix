@@ -65,7 +65,7 @@ function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-export default function BankFlow({ note = true, ledger = true, otherTile = true }) {
+export default function BankFlow({ note = true, ledger = true, otherTile = true, wall = true }) {
   // EN räknare driver allt: vilken bank som visas, vilken filtyp paketet
   // bär och hur många rader i kontoutdraget som hunnit bli klara. Två
   // separata timers hade glidit ur fas inom ett par varv, och hela
@@ -147,7 +147,7 @@ export default function BankFlow({ note = true, ledger = true, otherTile = true 
         .bx-bf-halo { position: absolute; inset: -7px; border-radius: 26%; border: 1.5px solid ${BRAND.green}; opacity: 0.28; pointer-events: none; animation: bxBfArrive ${CYCLE_MS}ms ease-in-out infinite; }
 
         /* Akt 3: kontoutdraget som fylls på. */
-        .bx-bf-ledger { width: 100%; max-width: min(94%, 620px); background: var(--mkt-card-bg); border: 1px solid var(--mkt-card-border); border-radius: 16px; box-shadow: var(--mkt-card-shadow); overflow: hidden; }
+        .bx-bf-ledger { text-align: left; width: 100%; max-width: min(94%, 620px); background: var(--mkt-card-bg); border: 1px solid var(--mkt-card-border); border-radius: 16px; box-shadow: var(--mkt-card-shadow); overflow: hidden; }
         .bx-bf-ledger-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 15px; border-bottom: 1px solid var(--mkt-card-border); background: var(--mkt-ivory); }
         .bx-bf-ledger-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 11px 15px; border-top: 1px solid var(--mkt-border-soft); transition: background 0.45s ease; }
         .bx-bf-ledger-row:first-of-type { border-top: none; }
@@ -278,6 +278,7 @@ export default function BankFlow({ note = true, ledger = true, otherTile = true 
           Fyra kopior (inte två): .lp-marquee-track:s -25%-translateX
           landar exakt på kopia 2 = sömlös loop. Bara den första kopian
           är läsbar för skärmläsare; resten är dekor. */}
+      {wall && (
       <div className="bx-bf-wall lp-marquee" tabIndex={0} aria-label="Banker vars kontoutdrag Bokix läser">
         <div className="bx-bf-wall-track lp-marquee-track">
           {[0, 1, 2, 3].map(copy => (
@@ -300,6 +301,7 @@ export default function BankFlow({ note = true, ledger = true, otherTile = true 
           ))}
         </div>
       </div>
+      )}
 
       {note && (
         <p style={{ fontSize: '13.5px', color: MUTED, textAlign: 'center', margin: 0, maxWidth: '470px', lineHeight: 1.6 }}>

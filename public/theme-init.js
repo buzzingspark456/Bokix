@@ -40,18 +40,19 @@
       // direkt, utan att det här scriptet behöver duplicera webbläsarens
       // matchMedia-logik.
     } else {
-      // Inget sparat värde alls (första besöket): App.jsx:s egen
-      // useState-initierare defaultar till 'dark', INTE till OS-
-      // preferensen — appen är byggd för och ska se bäst ut i mörkt läge.
-      // Måste matchas exakt här, annars blinkar en förstagångsbesökare
-      // med ljust OS-tema förbi i ljust läge innan React hinner rätta
-      // till det till det avsedda mörka standardläget.
-      document.documentElement.setAttribute('data-theme', 'dark');
+      // Inget sparat värde alls (första besöket), inte OS-preferensen:
+      // appen (app.bokix.se) är mörk som App.jsx:s useState-initierare,
+      // marknadssidorna ljusa som useMarketingTheme (användaren 2026-11-29).
+      // Måste matcha dem exakt, annars blinkar sidan i fel tema.
+      document.documentElement.setAttribute('data-theme', defaultTheme());
     }
   } catch (e) {
-    // Privat läge/blockerad storage — samma 'dark'-standard som App.jsx:s
-    // try/catch faller tillbaka på (inte CSS:s egen ljusa bas-standard).
-    try { document.documentElement.setAttribute('data-theme', 'dark'); } catch (e2) { /* inget mer att göra */ }
+    // Privat läge/blockerad storage — samma standard som ovan.
+    try { document.documentElement.setAttribute('data-theme', defaultTheme()); } catch (e2) { /* inget mer att göra */ }
+  }
+
+  function defaultTheme() {
+    try { return location.hostname === 'app.bokix.se' ? 'dark' : 'light'; } catch (e3) { return 'dark'; }
   }
 
   try {

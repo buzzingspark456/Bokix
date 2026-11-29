@@ -42,10 +42,15 @@ export const LANDING_CONTENT = {
       subheading: 'Bokföring, fakturor, moms, lön och bokslut på samma ställe.',
       items: [
         { title: 'Bokföring', desc: 'Fota kvittot. Bokix läser av beloppet och momsen och frågar om det som är oklart.' },
+        { title: 'Underlag', desc: 'Allt som ska bokföras samlas på ett ställe.' },
+        { title: 'Mejl', desc: 'Företagets egen mejladress för kvitton och fakturor.' },
         { title: 'Fakturor', desc: 'Skicka fakturan från din egen e-post. Kunden kan betala med kort.' },
+        { title: 'Leverantörsfakturor', desc: 'Se vad som ska betalas och betala flera fakturor på en gång.' },
+        { title: 'Bank', desc: 'Läs in kontoutdraget, så matchar Bokix betalningarna åt dig.' },
         { title: 'Moms och bokslut', desc: 'Momsen räknas ut ur det du har bokfört. Filen laddar du upp hos Skatteverket.' },
         { title: 'Lön', desc: 'Lönebesked, arbetsgivardeklaration och betalfil till banken.' },
         { title: 'Offerter', desc: 'Gör om en accepterad offert till en faktura.' },
+        { title: 'Order', desc: 'Från accepterad offert till leverans och faktura.' },
         { title: 'Projekt', desc: 'Tid och resultat per uppdrag.' },
         { title: 'Lager', desc: 'Antal och värde per vara, och en lista till inventeringen.' },
         { title: 'Rapporter', desc: 'Resultat- och balansräkning när du vill.' },
@@ -53,28 +58,35 @@ export const LANDING_CONTENT = {
       allLink: 'Se alla funktioner i detalj',
     },
     connections: {
-      heading: 'Kopplat till tjänsterna du redan använder',
-      subheading: 'Kortbetalningar och kassaförsäljning bokförs av sig själva, företagsuppgifterna hämtas från Bolagsverket och filerna till Skatteverket har rätt format.',
-      labels: { stripe: 'Kortbetalning och försäljning', zettle: 'Kassaförsäljning', bolagsverket: 'Företagsuppslag', skatteverket: 'Rätt filformat' },
-      groups: { Betalningar: 'Betalningar', Myndigheter: 'Myndigheter' },
+      heading: 'Fungerar ihop med det du redan använder',
+      subheading: 'Mindre att skriva av, mer som sker av sig självt.',
+      // Användarens val 2026-11-29: rubriken Kommande integrationer, inget datum.
+      soonLabel: 'Kommande integrationer',
+      cards: {
+        stripe: { title: 'Stripe', text: 'Hämta betalningarna och bokför alla med ett klick.' },
+        gmail: { title: 'Gmail', text: 'Skicka fakturor från din egen e-post.' },
+        zettle: { title: 'Zettle', text: 'Kassaförsäljningen bokförs av sig själv.' },
+        bolagsverket: { title: 'Bolagsverket', text: 'Skriv organisationsnumret, Bokix fyller i resten.' },
+        skatteverket: { title: 'Skatteverket', text: 'Färdiga filer för moms och deklarationer.' },
+      },
     },
     trustPoints: ['Byggt efter svensk bokföringslag', 'GDPR', 'BAS-kontoplan'],
-    receipts: {
-      heading: 'Kvitton läser sig själva',
-      subheading: 'Slipp skriva av kvitton. Fota eller ladda upp en bild eller PDF, så läser Bokix av datum, belopp, moms och kvittonummer. Kontot väljer du första gången, sedan fylls det i för samma butik. Inget bokförs förrän du har sett det.',
-      cta: 'Testa med ett eget kvitto',
-    },
     bank: {
       heading: 'Läs in kontoutdraget, Bokix matchar resten',
-      subheading: 'Exportera kontoutdraget ur din internetbank och läs in det i Bokix. Inbetalningar matchas mot dina obetalda fakturor, utbetalningar mot leverantörsfakturorna och kortköp mot kvittot, så att inget bokförs två gånger. Du lämnar aldrig ut någon bankinloggning.',
+      subheading: 'Ladda upp kontoutdraget från din bank. Bokix matchar betalningarna mot fakturor och kvitton, och du lämnar aldrig ut någon bankinloggning.',
       // Grundarens beslut 2026-11-21: säg att direktkopplingen är på gång.
       soon: 'Direkt bankkoppling',
       cta: 'Se hur bankimporten fungerar',
     },
     switchProgram: {
       heading: 'Byt utan att börja om',
-      subheading: 'Bokför du i Fortnox, Visma, Spiris, Bokio, Björn Lundén, Wint eller SpeedLedger? Exportera en SIE4-fil därifrån och läs in den i Bokix. Konton, verifikationer och ingående balanser följer med, och du väljer om allt ska med eller bara ett visst år.',
+      subheading: 'Exportera en SIE4-fil från ditt gamla program och läs in den i Bokix. Konton, verifikationer och balanser följer med.',
       cta: 'Se hur bytet går till',
+    },
+    security: {
+      heading: 'Din bokföring är i trygga händer',
+      subheading: 'Det viktigaste i korthet.',
+      cta: 'Läs mer om säkerheten',
     },
     pricing: {
       heading: 'Mycket bokföring för pengarna',

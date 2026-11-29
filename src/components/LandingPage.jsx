@@ -6,16 +6,15 @@ import {
 } from './icons';
 import { BRAND } from '../utils/brandColors';
 import MarketingLayout, { Reveal } from './marketing/MarketingLayout';
-import LandingFeatureGrid from './marketing/LandingFeatureGrid';
+import LandingFeatureGrid, { ConnectionCards, SecurityFacts } from './marketing/LandingFeatureGrid';
 import { SERIF, INK, INK_SOFT, MUTED, CARD_BORDER, ACCENT } from './marketing/marketingTokens';
 import HeroBackground from './marketing/HeroBackground';
-import { StripeLogo, ZettleLogo, BolagsverketLogo, SkatteverketLogo } from './shared/BrandLogos';
+import { StripeLogo, ZettleLogo, BolagsverketLogo, SkatteverketLogo, ShopifyLogo, WooCommerceLogo, GmailLogo } from './shared/BrandLogos';
 import MigrationFlow from './marketing/MigrationFlow';
 import BankFlow from './marketing/BankFlow';
-import ReceiptFlow from './marketing/ReceiptFlow';
 import { PRICING_TIERS } from './marketing/pricingTiers';
 import { PageMeta, JsonLd, SITE_URL } from '../utils/seo';
-import { FAQ_SCHEMA, FAQ_TOP } from './marketing/faqData';
+import { FAQ_SCHEMA, FAQ_ITEMS } from './marketing/faqData';
 import { LANDING_CONTENT } from '../content/marketing/landing';
 import { BOKIX_FEATURES, BOKIX_PROFILES, BOKIX_LOGO, BOKIX_NOT_BOKIO } from '../content/marketing/bokixFacts';
 // Lazy: DemoWorkspace monterar en RIKTIG kopia av hela den inloggade
@@ -58,13 +57,14 @@ const DemoWorkspace = lazy(() => import('./DemoWorkspace'));
 // .lp-conn-badge) och samma inbördes balans mellan breda ordmärken
 // (Stripe/Zettle) och smalare märken (Bolagsverket/Skatteverket) bevarad —
 // höjdtalen är avvägda mot varandra, inte satta till samma tal.
+// 2026-11-29: fyra kort (ConnectionCards i LandingFeatureGrid.jsx), texten i landing.js.
 const CONNECTIONS = [
-  { key: 'stripe', kind: 'logo', Logo: StripeLogo, logoHeight: '34px', label: 'Kortbetalning och försäljning', group: 'Betalningar' },
-  { key: 'zettle', kind: 'logo', Logo: ZettleLogo, logoHeight: '38px', label: 'Kassaförsäljning', group: 'Betalningar' },
-  { key: 'bolagsverket', kind: 'logo', Logo: BolagsverketLogo, logoHeight: '48px', label: 'Företagsuppslag', group: 'Myndigheter' },
-  { key: 'skatteverket', kind: 'logo', Logo: SkatteverketLogo, logoHeight: '48px', label: 'Rätt filformat', group: 'Myndigheter' },
+  { key: 'stripe', Logo: StripeLogo, logoHeight: '30px' },
+  { key: 'zettle', Logo: ZettleLogo, logoHeight: '32px' },
+  { key: 'gmail', Logo: GmailLogo, logoHeight: 30 },
+  { key: 'bolagsverket', Logo: BolagsverketLogo, logoHeight: '54px' },
+  { key: 'skatteverket', Logo: SkatteverketLogo, logoHeight: '54px' },
 ];
-const CONNECTION_GROUPS = ['Betalningar', 'Myndigheter'];
 
 // TRUST_POINTS (bokföringslag/GDPR/BAS-badgarna) borttagen härifrån
 // 2026-09-22, tredje passet — se kommentaren vid f.d. TROVÄRDIGHETSRADEN
@@ -90,7 +90,10 @@ const FAQ_ACCENT = ACCENT.green;
 // frågor syntes. Tre av de viktigaste (bokföringsvana, pris, gratis provperiod)
 // ur FAQ_TOP, samma text som /vanliga-fragor. Bara sv (samma begränsning som
 // FAQ_SCHEMA ovan, se dess kommentar).
-const FAQ_TEASER_PREVIEW = [FAQ_TOP[0].q, FAQ_TOP[2].q, FAQ_TOP[3].q];
+// 2026-11-29: inte pris och provperiod här, de står redan högre upp (Prova gratis,
+// Priser i menyn). Frågan med ett kort svar under, ingen utfällning.
+const FAQ_TEASER_QUESTIONS = ['Behöver jag kunna bokföring?', 'Vilka företag passar Bokix för?', 'Kan jag byta från mitt nuvarande program?', 'Finns det bindningstid?'];
+const FAQ_TEASER_PREVIEW = FAQ_TEASER_QUESTIONS.map(q => FAQ_ITEMS.find(i => i.q === q)).filter(Boolean);
 
 // Organization-schema (Sida: AI:er/Google blandar ibop Bokix med Bokio i
 // sökningar/svar — se konversationen där det här lades till). Det här är
@@ -323,7 +326,7 @@ export default function LandingPage({ onEnterApp, locale = 'sv' }) {
             </p>
           </Reveal>
 
-          {/* Ett rutnät med utsnitt ur appen, se LandingFeatureGrid.jsx. */}
+          {/* Ikonrad med en animerad visning per funktion, se LandingFeatureGrid.jsx. */}
           <LandingFeatureGrid items={c.features.items} />
 
           {/* Länken till /funktioner borttagen 2026-11-29 tills den sidan är omgjord. */}
@@ -373,79 +376,24 @@ export default function LandingPage({ onEnterApp, locale = 'sv' }) {
           mitt i den annars mörkgröna sidan i mörkt läge; page-bg är samma
           vitt i ljust läge (oförändrat resultat där) men matchar sidans
           mörkgröna botten i mörkt läge i stället. ── */}
-      {/* 2026-10-20: tvådelad (lp-split) — rubriken till vänster, spalterna
-          till höger. Kvitton och Byt nedanför växlar sida. */}
-      <section style={{ padding: '96px 24px', background: 'var(--mkt-section-alt)', position: 'relative', overflow: 'hidden' }}>
-        <div className="lp-split">
-          <Reveal className="lp-split-text">
-            <h2 style={{ fontFamily: SERIF, fontSize: 'clamp(28px, 3.6vw, 42px)', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.15, color: INK, marginBottom: '16px' }}>
-              {c.connections.heading}
-            </h2>
-            <p className="lp-split-lead" style={{ fontSize: '17px', color: MUTED, lineHeight: 1.6 }}>
-              {c.connections.subheading}
-            </p>
-          </Reveal>
-
-          <Reveal delay={80} className="lp-conn-grid">
-            {CONNECTION_GROUPS.map(group => (
-              <div className="lp-conn-col" key={group}>
-                <div className="lp-conn-col-label">{c.connections.groups?.[group] || group}</div>
-                {CONNECTIONS.filter(conn => conn.group === group).map(conn => (
-                  <div className="lp-conn-row" key={conn.key}>
-                    {/* Kundönskemål (2026-09-22, andra passet): "loggorna är
-                        små, de ser inte bra ut" — trots att förra passet
-                        redan höjde logoHeight ~40%. Roten var inte bara
-                        pixelhöjden: en bar logga direkt på den tonade
-                        bakgrunden hade inget eget stopp för ögat. Samma
-                        vita, ramade platta som trovärdighetsraden redan
-                        fick godkänt för (se den sektionen) ger var logga
-                        en egen yta att stå på i stället — det är plattan,
-                        inte bara storleken, som ger "distinction". */}
-                    <span className="lp-conn-badge"><conn.Logo height={conn.logoHeight} /></span>
-                    <span className="lp-conn-name">{c.connections.labels[conn.key] || conn.label}</span>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </Reveal>
-        </div>
-      </section>
-
-      {/* ── KVITTON LÄSER SIG SJÄLVA (kundönskemål, uttryckligt: OCR:n ska
-          synas på startsidan som en egen "super cool" animation, inte bara
-          nämnas i en textrad) — placerad direkt före bankanimationen, så
-          de två "så här funkar det på riktigt"-sektionerna följer på
-          varandra: kvittot in, banken in. Animationen bor i
-          marketing/ReceiptFlow.jsx, egen fil eftersom den inte delas med
-          någon hjälte-sektion (till skillnad från Bank-/MigrationFlow).
-          Knappen länkar till en EGEN sida (/verktyg/skanna-kvitto,
-          ScanReceiptPage.jsx), inte till produktdemon — kundönskemål,
-          uttryckligt: en fristående sida där besökaren laddar upp ett
-          RIKTIGT eget kvitto och får RIKTIGA värden tillbaka, i stället
-          för att öppna hela app-demot med exempeldata. Samma
-          utils/ocrReceipt.js som Expenses.jsx, ingen egen kopia. ── */}
+      {/* 2026-11-29: rubriken i mitten och fyra kort i samma stil som funktionerna. */}
       <section style={{ padding: '96px 24px', background: 'var(--mkt-page-bg)', position: 'relative', overflow: 'hidden' }}>
-        <div className="lp-split lp-split-rev">
-          <Reveal className="lp-split-text">
-            <h2 style={{ fontFamily: SERIF, fontSize: 'clamp(28px, 3.6vw, 42px)', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.15, color: INK, marginBottom: '16px' }}>
-              {c.receipts.heading}
-            </h2>
-            <p className="lp-split-lead" style={{ fontSize: '16.5px', color: MUTED, lineHeight: 1.65 }}>
-              {c.receipts.subheading}
-            </p>
-            <Link
-              to="/verktyg/skanna-kvitto"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', padding: '13px 24px', background: 'var(--mkt-card-bg)', border: `1.5px solid ${CARD_BORDER}`, borderRadius: '12px', color: INK_SOFT, fontWeight: 700, fontSize: '15px', textDecoration: 'none' }}
-            >
-              {c.receipts.cta} <ArrowRight size={15} />
-            </Link>
-          </Reveal>
-
-          <Reveal scale delay={80}>
-            <ReceiptFlow />
-          </Reveal>
-        </div>
+        <Reveal style={{ textAlign: 'center', marginBottom: '44px' }}>
+          <h2 style={{ fontFamily: SERIF, fontSize: 'clamp(28px, 3.6vw, 42px)', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.15, color: INK, marginBottom: '14px' }}>
+            {c.connections.heading}
+          </h2>
+          <p style={{ fontSize: '17px', color: MUTED, lineHeight: 1.6, maxWidth: '620px', margin: '0 auto' }}>
+            {c.connections.subheading}
+          </p>
+        </Reveal>
+        <ConnectionCards
+          items={CONNECTIONS.map(conn => ({ ...conn, ...c.connections.cards[conn.key] }))}
+          soon={[{ name: 'Shopify', Logo: ShopifyLogo }, { name: 'WooCommerce', Logo: WooCommerceLogo }]}
+          soonLabel={c.connections.soonLabel}
+        />
       </section>
+
+      {/* Kvittosektionen (ReceiptFlow) borttagen 2026-11-29: kvittot visas redan under Bokföring i funktionsraden. */}
 
       {/* ── BANKEN (kundönskemål: "en sektion om hur man kopplar sin bank,
           med bankernas loggor och en cool animation") — placerad direkt
@@ -480,7 +428,7 @@ export default function LandingPage({ onEnterApp, locale = 'sv' }) {
             {/* Utan "Annan bank"-brickan i loggväggen: den bor på
                 /koppla-bank, där frågan "min bank saknas" faktiskt ska
                 besvaras. Här räcker noten under väggen. */}
-            <BankFlow otherTile={false} />
+            <BankFlow otherTile={false} note={false} ledger={false} />
           </Reveal>
 
           <Reveal delay={140} style={{ textAlign: 'center', marginTop: '30px' }}>
@@ -522,15 +470,33 @@ export default function LandingPage({ onEnterApp, locale = 'sv' }) {
           </Reveal>
 
           <Reveal scale delay={80}>
-            <MigrationFlow />
+            <MigrationFlow note={false} />
           </Reveal>
+        </div>
+      </section>
+
+      {/* ── SÄKERHET I KORTHET (2026-11-29): fyra fakta från /sakerhet och en länk dit. ── */}
+      <section style={{ padding: '88px 24px', background: 'var(--mkt-section-alt)', position: 'relative', overflow: 'hidden' }}>
+        <Reveal style={{ textAlign: 'center', marginBottom: '40px' }}>
+          <h2 style={{ fontFamily: SERIF, fontSize: 'clamp(28px, 3.6vw, 42px)', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.15, color: INK, marginBottom: '14px' }}>
+            {c.security.heading}
+          </h2>
+          <p style={{ fontSize: '17px', color: MUTED, lineHeight: 1.6, maxWidth: '560px', margin: '0 auto' }}>
+            {c.security.subheading}
+          </p>
+        </Reveal>
+        <SecurityFacts />
+        <div style={{ textAlign: 'center', marginTop: '28px' }}>
+          <Link to="/sakerhet" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700, fontSize: '15px', color: 'var(--mkt-accent-green-fg)', textDecoration: 'none' }}>
+            {c.security.cta} <ArrowRight size={15} />
+          </Link>
         </div>
       </section>
 
       {/* Prissektionen är borttagen från startsidan (kundönskemål 2026-09-26: priset ska inte synas här). Priserna finns på /priser. */}
 
       {/* ── FAQ ── */}
-      <section style={{ padding: '88px 24px', background: 'var(--mkt-section-alt)', position: 'relative', overflow: 'hidden' }}>
+      <section style={{ padding: '88px 24px', background: 'var(--mkt-page-bg)', position: 'relative', overflow: 'hidden' }}>
         {/* Kundönskemål (uppföljning): den fulla accordionen var tidigare
             bara dold på mobil (.lp-faq-full/.lp-faq-mobile-cta) — kunden
             bad om samma kompakta "gå till FAQ"-kort på desktop också, inte
@@ -558,10 +524,13 @@ export default function LandingPage({ onEnterApp, locale = 'sv' }) {
           {locale === 'sv' && (
             <Reveal style={{ maxWidth: '640px', margin: '0 auto 22px' }}>
               <div style={{ background: 'var(--mkt-card-bg)', border: `1px solid ${CARD_BORDER}`, borderRadius: '16px', overflow: 'hidden' }}>
-                {FAQ_TEASER_PREVIEW.map((q, i) => (
-                  <div key={i} style={{ padding: '17px 22px', fontSize: '15px', fontWeight: 600, color: INK_SOFT, borderTop: i > 0 ? `1px solid ${CARD_BORDER}` : 'none' }}>
-                    {q}
-                  </div>
+                {/* Bara frågorna; svaret fälls ut vid klick (användaren 2026-11-29). */}
+                <style>{'.lp-fq summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px 22px;font-size:15px;font-weight:700;color:var(--mkt-ink)}.lp-fq summary::-webkit-details-marker{display:none}.lp-fq summary svg{flex-shrink:0;color:var(--mkt-muted);transition:transform .25s ease}.lp-fq[open] summary svg{transform:rotate(90deg)}.lp-fq p{margin:0;padding:0 22px 18px;font-size:14.5px;line-height:1.6;color:var(--mkt-muted);animation:lpFqIn .25s ease}@keyframes lpFqIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}'}</style>
+                {FAQ_TEASER_PREVIEW.map((item, i) => (
+                  <details key={item.q} className="lp-fq" style={{ borderTop: i > 0 ? `1px solid ${CARD_BORDER}` : 'none' }}>
+                    <summary>{item.q}<ChevronRight size={18} /></summary>
+                    <p>{item.short || item.a}</p>
+                  </details>
                 ))}
               </div>
             </Reveal>

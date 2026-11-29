@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useRef, Suspense, useLayoutEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Menu, X, Sun, Moon, ChevronDown, ArrowRight } from '../icons';
+import {
+  Menu, X, Sun, Moon, ChevronDown, ArrowRight,
+  BookOpen as BookIcon, NavCustomerInvoicesIcon, NavPayrollIcon, Package, Landmark, Plug, Rocket, RefreshCw, ShieldCheck,
+  ScanLine, Percent, Calculator, Hammer, Clock, PiggyBank, CalendarClock, FileCheck, Wallet,
+  BookOpen, Book, HelpCircle, Sparkles, Users, Mail,
+} from '../icons';
 import { BRAND } from '../../utils/brandColors';
 import { SERIF } from './marketingTokens';
 import { JsonLd, SITE_URL } from '../../utils/seo';
@@ -74,18 +79,11 @@ const WEBSITE_SCHEMA = {
 // gånger — båda instanserna läser/skriver samma localStorage-nyckel och
 // samma <html data-theme>, aldrig i otakt.
 //
-// INGEN OS-preferens som förval för en helt ny besökare (stod här tidigare,
-// var bakgrunden till en blinkningsbugg): theme-init.js (körs INNAN
-// webbläsaren målar något alls) och App.jsx:s egen useState-initierare
-// defaultar båda till 'dark', oavsett OS-inställning — se motiveringen vid
-// App.jsx:s themePreference. Den här hooken körde tidigare
-// `prefers-color-scheme`-koll i stället för en ny besökare, vilket gjorde
-// att en besökare med ljust OS-tema möttes av en <html> som theme-init.js
-// redan hunnit sätta till 'dark' (innan målning), som sedan bytte till
-// 'light' först efter att React hydrerat och den här useEffect:en hunnit
-// köra — exakt den rapporterade "mörkt, sen ljust"-blinkningen. Måste
-// defaulta till EXAKT samma värde som theme-init.js för en ny besökare,
-// annars finns blinkningen kvar oavsett vilket håll den går.
+// En helt ny besökare möts av LJUST läge på marknadssidorna (användaren
+// 2026-11-29), oavsett OS-inställning. theme-init.js sätter samma värde
+// innan något målas — måste vara EXAKT samma, annars blinkar sidan. Appen
+// har kvar mörkt som standard: därför sparas temat bara när besökaren själv
+// byter, inte bara för att man tittat på startsidan.
 function storedMarketingTheme() {
   try {
     const stored = localStorage.getItem('bokix_theme_pref') || localStorage.getItem('bokix_theme');
@@ -94,7 +92,7 @@ function storedMarketingTheme() {
       return (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
     }
   } catch { /* privat läge/blockerad storage — kör vidare med standardvalet */ }
-  return 'dark';
+  return 'light';
 }
 
 export function useMarketingTheme() {
@@ -109,10 +107,6 @@ export function useMarketingTheme() {
     if (stored !== 'dark') setTheme(stored);
   }, []);
   useEffect(() => {
-    try {
-      localStorage.setItem('bokix_theme_pref', theme);
-      localStorage.removeItem('bokix_theme'); // samma migrering som App.jsx redan gör
-    } catch { /* samma reservläge som ovan */ }
     // Sätts även på <html> (inte bara #lp-root nedan) — DemoWorkspace.jsx
     // (den inbäddade "såhär ser appen ut"-produktvisningen på startsidan)
     // återanvänder appens EGNA var(--bg-card)/var(--text-main) osv från
@@ -121,7 +115,15 @@ export function useMarketingTheme() {
     // ljust även när resten av marknadssidan gått mörk.
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
-  return [theme, () => setTheme(t => (t === 'dark' ? 'light' : 'dark'))];
+  const toggle = () => setTheme((t) => {
+    const next = t === 'dark' ? 'light' : 'dark';
+    try {
+      localStorage.setItem('bokix_theme_pref', next);
+      localStorage.removeItem('bokix_theme'); // samma migrering som App.jsx redan gör
+    } catch { /* samma reservläge som ovan */ }
+    return next;
+  });
+  return [theme, toggle];
 }
 
 // Loggan är alltid en länk till startsidan ("/"), oavsett vilken undersida
@@ -139,12 +141,17 @@ export const MARKETING_PAGES = [
   { label: 'Verktyg', to: '/verktyg' },
 ];
 
-// Ren textmeny utan ikoner (kundönskemål, Apple-likt): varje rad är en
+// Menyn: varje rad har en ikonbricka (2026-11-29) och är en
 // titel plus en kort rad om vad sidan ger. Verktygens rad hämtas ur
 // toolsConfig (`short`) så menyn och sidfoten aldrig säger olika saker.
+// Ikon per rad i menyn (2026-11-29), samma vita bricka som hjältens ikoner.
+const TOOL_ICONS = {
+  'skanna-kvitto': ScanLine, momskalkylator: Percent, lonekalkylator: Wallet, egenavgifter: Calculator,
+  'rot-rut': Hammer, drojsmalsranta: Clock, utdelning: PiggyBank, momsdatum: CalendarClock, arsredovisning: FileCheck,
+};
 const toolItem = (slug, title) => {
   const tool = TOOLS.find(t => t.slug === slug);
-  return { title: title || tool.footerLabel, desc: tool.short, to: tool.path };
+  return { title: title || tool.footerLabel, desc: tool.short, to: tool.path, icon: TOOL_ICONS[slug] };
 };
 
 export const NAV_MENUS = [
@@ -157,20 +164,20 @@ export const NAV_MENUS = [
       {
         title: 'Produkten',
         items: [
-          { title: 'Bokföring & fakturering', desc: 'Kvitton, fakturor, moms och bokslut', to: '/funktioner' },
-          { title: 'Faktureringsprogram', desc: 'Egen logga, ROT och RUT, påminnelser', to: '/faktureringsprogram' },
-          { title: 'Lön & arbetsgivare', desc: 'Lönebesked, skatteavdrag och AGI-fil', to: '/lon' },
-          { title: 'Lager & artiklar', desc: 'Lagervärde, FIFO och marginal', to: '/bokforingsprogram-med-lager' },
-          { title: 'Koppla banken', desc: 'Läs in kontoutdraget från din bank', to: '/koppla-bank' },
-          { title: 'Integrationer', desc: 'Stripe, Zettle och filformat', to: '/integrationer' },
+          { title: 'Bokföring & fakturering', desc: 'Kvitton, fakturor, moms och bokslut', to: '/funktioner', icon: BookIcon },
+          { title: 'Faktureringsprogram', desc: 'Egen logga, ROT och RUT, påminnelser', to: '/faktureringsprogram', icon: NavCustomerInvoicesIcon },
+          { title: 'Lön & arbetsgivare', desc: 'Lönebesked, skatteavdrag och AGI-fil', to: '/lon', icon: NavPayrollIcon },
+          { title: 'Lager & artiklar', desc: 'Lagervärde, FIFO och marginal', to: '/bokforingsprogram-med-lager', icon: Package },
+          { title: 'Koppla banken', desc: 'Läs in kontoutdraget från din bank', to: '/koppla-bank', icon: Landmark },
+          { title: 'Integrationer', desc: 'Stripe, Zettle och filformat', to: '/integrationer', icon: Plug },
         ],
       },
       {
         title: 'Kom igång',
         items: [
-          { title: 'Nystartat företag', desc: 'Bokför rätt från dag ett', to: '/bokforingsprogram-nystartat-foretag' },
-          { title: 'Byt till Bokix', desc: 'Flytta bokföringen med en SIE4-fil', to: '/byt-bokforingsprogram' },
-          { title: 'Säkerhet', desc: 'Så skyddas din bokföring', to: '/sakerhet' },
+          { title: 'Nystartat företag', desc: 'Bokför rätt från dag ett', to: '/bokforingsprogram-nystartat-foretag', icon: Rocket },
+          { title: 'Byt till Bokix', desc: 'Flytta bokföringen med en SIE4-fil', to: '/byt-bokforingsprogram', icon: RefreshCw },
+          { title: 'Säkerhet', desc: 'Så skyddas din bokföring', to: '/sakerhet', icon: ShieldCheck },
         ],
       },
     ],
@@ -180,7 +187,7 @@ export const NAV_MENUS = [
     key: 'tools',
     label: 'Verktyg',
     to: TOOLS_HUB_PATH,
-    dropdownWidth: 780,
+    dropdownWidth: 720,
     sections: TOOL_GROUPS.map(g => ({ title: g.title, items: g.items.map(([slug, title]) => toolItem(slug, title)) })),
     footer: { label: 'Alla gratis verktyg', to: TOOLS_HUB_PATH },
   },
@@ -193,22 +200,22 @@ export const NAV_MENUS = [
     key: 'resources',
     label: 'Resurser',
     to: '/nyheter',
-    dropdownWidth: 540,
+    dropdownWidth: 480,
     sections: [
       {
         title: 'Lär dig',
         items: [
-          { title: 'Blogg & guider', desc: 'Bokföring förklarad steg för steg', to: '/blogg' },
-          { title: 'Ordlista', desc: 'Ekonomiska begrepp från A till Ö', to: '/ordlista' },
-          { title: 'Vanliga frågor', desc: 'Snabba svar om Bokix', to: '/vanliga-fragor' },
+          { title: 'Blogg & guider', desc: 'Bokföring förklarad steg för steg', to: '/blogg', icon: BookOpen },
+          { title: 'Ordlista', desc: 'Ekonomiska begrepp från A till Ö', to: '/ordlista', icon: Book },
+          { title: 'Vanliga frågor', desc: 'Snabba svar om Bokix', to: '/vanliga-fragor', icon: HelpCircle },
         ],
       },
       {
         title: 'Bokix',
         items: [
-          { title: 'Nyheter', desc: 'Det senaste i Bokix', to: '/nyheter' },
-          { title: 'Om oss', desc: 'Vilka som bygger Bokix', to: '/om-oss' },
-          { title: 'Kontakt', desc: 'Hör av dig till oss', to: '/kontakt' },
+          { title: 'Nyheter', desc: 'Det senaste i Bokix', to: '/nyheter', icon: Sparkles },
+          { title: 'Om oss', desc: 'Vilka som bygger Bokix', to: '/om-oss', icon: Users },
+          { title: 'Kontakt', desc: 'Hör av dig till oss', to: '/kontakt', icon: Mail },
         ],
       },
     ],
@@ -492,7 +499,7 @@ function MarketingStyles() {
         }
       }
 
-      /* Panelens innehåll — ren text, inga ikoner. Kolumner per sektion
+      /* Panelens innehåll — kolumner per sektion
          med en tunn skiljelinje, rubrik i versaler, titel + kort rad. */
       .lp-mega-grid { display: grid; padding: 22px 14px 14px; }
       .lp-mega-col { display: flex; flex-direction: column; gap: 2px; padding: 0 8px; min-width: 0; }
@@ -512,6 +519,32 @@ function MarketingStyles() {
         display: inline-flex; align-items: center; gap: 6px; transition: color 0.15s ease;
       }
       .lp-megamenu-item .item-desc { font-size: 13px; line-height: 1.35; color: var(--mkt-muted); }
+      /* Ikonbricka per rad (2026-11-29): vit med svart ikon som hjältens.
+         Raderna glider in en i taget när panelen öppnas; vid hover blir
+         brickan svart, lyfter och lutar lite. */
+      .lp-megamenu-item.has-ico { flex-direction: row; align-items: center; gap: 12px; }
+      .lp-megamenu-item .item-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+      .lp-megamenu-item.has-ico .item-title { white-space: nowrap; }
+      .lp-megamenu-item .item-ico {
+        flex-shrink: 0; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px;
+        color: #111a14; background: #ffffff; border: 1px solid rgba(17, 26, 20, 0.08);
+        box-shadow: 0 10px 20px -14px rgba(10, 30, 20, 0.45);
+        transition: transform 0.35s cubic-bezier(.2,1.4,.4,1), background 0.2s ease, color 0.2s ease, box-shadow 0.25s ease;
+      }
+      .lp-megamenu-item:hover .item-ico, .lp-megamenu-item:focus-visible .item-ico {
+        background: #111a14; color: #ffffff; transform: translateY(-2px) rotate(-6deg);
+        box-shadow: 0 14px 24px -14px rgba(10, 30, 20, 0.6);
+      }
+      .lp-megamenu-item.is-active .item-ico { background: #111a14; color: #ffffff; }
+      html[data-theme="dark"] #lp-root .lp-megamenu-item .item-ico { color: #f3f6f2; background: #1f3226; border-color: rgba(255,255,255,0.1); box-shadow: none; }
+      html[data-theme="dark"] #lp-root .lp-megamenu-item:hover .item-ico,
+      html[data-theme="dark"] #lp-root .lp-megamenu-item.is-active .item-ico { background: #f3f6f2; color: #111a14; }
+      .lp-megamenu-panel .lp-megamenu-item { animation: lpMegaItemIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--i, 0) * 35ms + 40ms); }
+      @keyframes lpMegaItemIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+      @media (prefers-reduced-motion: reduce) {
+        .lp-megamenu-panel .lp-megamenu-item { animation: none; }
+        .lp-megamenu-item:hover .item-ico { transform: none; }
+      }
       .lp-megamenu-item .item-arrow {
         opacity: 0; transform: translateX(-3px); transition: opacity 0.15s ease, transform 0.2s ease;
       }
@@ -1404,21 +1437,25 @@ export function MarketingHeader({ onEnterApp, theme, onToggleTheme }) {
                 }}
               >
                 <div className="lp-mega-grid" style={{ gridTemplateColumns: `repeat(${activeMenu.sections.length}, minmax(0, 1fr))` }}>
-                  {activeMenu.sections.map((section) => (
+                  {activeMenu.sections.map((section, sIdx) => (
                     <div key={section.title} className="lp-mega-col">
                       <div className="lp-mega-heading">{section.title}</div>
-                      {section.items.map((item) => (
+                      {section.items.map((item, idx) => (
                         <Link
                           key={item.to + item.title}
                           to={item.to}
-                          className={`lp-megamenu-item ${location.pathname === item.to ? 'is-active' : ''}`}
+                          className={`lp-megamenu-item ${item.icon ? 'has-ico' : ''} ${location.pathname === item.to ? 'is-active' : ''}`}
+                          style={{ '--i': idx + sIdx * 2 }}
                           onClick={() => setOpenDropdown(null)}
                         >
-                          <span className="item-title">
-                            {item.title}
-                            <ArrowRight size={13} className="item-arrow" />
+                          {item.icon && <span className="item-ico" aria-hidden="true"><item.icon size={18} /></span>}
+                          {/* Bara titeln, ingen rad under (användaren 2026-11-29). */}
+                          <span className="item-text">
+                            <span className="item-title">
+                              {item.title}
+                              <ArrowRight size={13} className="item-arrow" />
+                            </span>
                           </span>
-                          {item.desc && <span className="item-desc">{item.desc}</span>}
                         </Link>
                       ))}
                     </div>

@@ -40,19 +40,19 @@ import { BANK_SOURCES, OTHER_BANK_HINT, MAX_BANK_FILE_MB, splitBankPath } from '
 const STEPS = [
   {
     icon: FileDown, title: 'Exportera kontoutdraget ur din internetbank',
-    body: 'Alla svenska internetbanker kan spara transaktionslistan som en fil. Välj din bank nedan så visar vi var knappen brukar sitta. Du laddar ner filen precis som vanligt, Bokix är inte inblandat i det steget.',
+    body: 'Spara transaktionslistan som en fil i din internetbank.',
   },
   {
     icon: UploadCloud, title: 'Ladda upp filen i Bokix',
-    body: `Bank → Importera transaktioner. Dra in filen eller välj den från datorn. CSV, TXT, XLSX eller XLS, upp till ${MAX_BANK_FILE_MB} MB. Svenska tecken klarar sig även i äldre exporter, och både kommatecken och semikolon som avgränsare funkar.`,
+    body: `Bank → Importera transaktioner. CSV eller Excel, upp till ${MAX_BANK_FILE_MB} MB.`,
   },
   {
     icon: Columns3, title: 'Bekräfta kolumnerna',
-    body: 'Bokix gissar vilken kolumn som är datum, text och belopp, även när rubrikerna är på engelska, och även när uttag och insättning ligger i två skilda kolumner. Gissningen visas för dig att rätta innan något läses in.',
+    body: 'Bokix gissar vilken kolumn som är datum, text och belopp. Du rättar om något blev fel.',
   },
   {
     icon: CheckCircle2, title: 'Matcha och bokför',
-    body: 'Varje rad hamnar som "ej hanterad" tills du gör något med den. Inbetalningar föreslås mot dina obetalda kundfakturor, utbetalningar mot leverantörsfakturor, och resten kan du snabbokföra på ett konto direkt i listan.',
+    body: 'Inbetalningar matchas mot fakturor, utbetalningar mot leverantörsfakturor och kvitton.',
   },
 ];
 
@@ -204,15 +204,18 @@ export default function BankPage() {
           <h1 style={{ fontFamily: SERIF, fontSize: 'clamp(29px, 4.6vw, 46px)', fontWeight: 700, letterSpacing: '-0.01em', color: INK, marginBottom: '18px', lineHeight: 1.15 }}>
             Få in banken i bokföringen
           </h1>
-          <p style={{ fontSize: '17px', color: MUTED, lineHeight: 1.7, margin: '0 0 34px' }}>
-            Exportera kontoutdraget ur din internetbank och läs in det i Bokix. Transaktionerna matchas mot dina fakturor och blir färdiga verifikationer, utan att du lämnar ut en enda bankinloggning.
+          <p style={{ fontSize: '17px', color: MUTED, lineHeight: 1.7, margin: '0 0 16px' }}>
+            Ladda upp kontoutdraget från din bank. Bokix matchar betalningarna mot fakturor och kvitton.
           </p>
+          {/* Grundarens beslut 2026-11-21: säg att direktkopplingen är på gång. */}
+          <p className="lp-soon" style={{ marginBottom: '34px' }}><i aria-hidden="true" />Direkt bankkoppling<span>Under utveckling</span></p>
 
           {/* Samma animerade flöde som startsidans banksektion — en
               komponent, två placeringar (se BankFlow.jsx). "Annan bank"-
               raden är avstängd här: sidans egen väljare längre ner har en
               egen, utförligare "Annan bank"-bricka. */}
-          <BankFlow note={false} />
+          {/* Utan loggväggen: bankväljaren längre ner visar redan alla banker. */}
+          <BankFlow note={false} wall={false} />
         </Reveal>
       </section>
 
@@ -224,7 +227,7 @@ export default function BankPage() {
               Var ligger exporten i din bank?
             </h2>
             <p style={{ fontSize: '14.5px', color: MUTED, maxWidth: '580px', margin: '0 auto', lineHeight: 1.65 }}>
-              Välj din bank så visar vi klickvägen. Själva importen fungerar likadant oavsett bank, filen är bara rader med datum, text och belopp.
+              Välj din bank så visar vi var knappen sitter.
             </p>
           </Reveal>
 
@@ -291,14 +294,14 @@ export default function BankPage() {
                   ))}
                 </div>
                 <p style={{ margin: '16px 0 0', fontSize: '12.5px', color: MUTED, lineHeight: 1.6 }}>
-                  Hittar du inte knappen? Menyplaceringen kan ha ändrats sedan guiden skrevs. Sök på "exportera" eller "kontoutdrag" i bankens egen hjälp. {OTHER_BANK_HINT}
+                  Hittar du inte knappen? Sök på "exportera" i bankens hjälp.
                 </p>
               </>
             ) : (
               <>
                 <h3 style={{ fontSize: '16px', fontWeight: 700, color: INK, margin: '0 0 10px', letterSpacing: '-0.01em' }}>Din bank står inte i listan</h3>
                 <p style={{ fontSize: '14px', color: INK_SOFT, lineHeight: 1.7, margin: 0 }}>
-                  {OTHER_BANK_HINT} Bokix läser filen oavsett vilken bank som skapade den, eftersom importen är en generell CSV- och Excel-läsare, inte en integration mot varje enskild bank. Det gäller även utländska konton.
+                  {OTHER_BANK_HINT} Bokix läser filen från alla banker, även utländska.
                 </p>
               </>
             )}

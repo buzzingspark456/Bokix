@@ -5,6 +5,7 @@ import { KitStyles, KitSection, KitFaq, KitCta, PrimaryButton, GhostLink } from 
 import { PageMeta, JsonLd } from '../../utils/seo';
 import { HeroShowcase, ProductShot, ReasonRow, FeatureBlock, YearSection, CompareColumns, SectionHead, PRODUCT_KIT_CSS } from './productKit';
 import { SplitHero, HeroVisual, Signature, SIGNATURE_CSS } from './productSignatures';
+import { MockupStyles } from './LandingFeatureGrid';
 
 // Produktsida för en bolagsform eller funktion (2026-11-07). Innehållet ligger
 // i `page.product` (orgTypes.js / featurePages.js); bilderna är riktiga
@@ -19,6 +20,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
       <PageMeta title={page.seoTitle} description={page.seoDescription} path={page.path} />
       {schemas.filter(Boolean).map((s, i) => <JsonLd key={i} data={s} />)}
       <KitStyles />
+      <MockupStyles />
       <style>{PRODUCT_KIT_CSS + SIGNATURE_CSS}</style>
 
       {/* Hjälten skiljer sig mellan sidorna: appen med flikar (heroTabs),
@@ -34,9 +36,8 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
       ) : (
         <section className="pk-hero">
           <Reveal className="pk-hero-text">
-            {/* Sökordet först (litet), sedan budskapet stort, i samma h1. */}
+            {/* Ingen text över rubriken (användaren 2026-11-29); sökordet står i sidtiteln. */}
             <h1 className="pk-h1-wrap">
-              <span className="pk-eyebrow">{page.eyebrow || page.title}</span>
               <span className="kx-h1 pk-h1">{p.h1Tail || page.lead}</span>
             </h1>
             <p className="pk-hero-lead">{p.lead || page.lead}</p>
@@ -44,7 +45,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
               <PrimaryButton onClick={enterApp}>Prova gratis i 30 dagar</PrimaryButton>
               <GhostLink to="/boka-genomgang?om=passar">Boka en genomgång</GhostLink>
             </div>
-            <p className="pk-hero-note">30 dagar gratis, sedan från 129 kr/mån. Ingen bindningstid på månadsplanen.</p>
+            <p className="pk-hero-note">{p.heroNote || '30 dagar gratis, sedan från 129 kr/mån. Ingen bindningstid på månadsplanen.'}</p>
           </Reveal>
           <Reveal delay={120}>
             <HeroShowcase tabs={p.heroTabs} />

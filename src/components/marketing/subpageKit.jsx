@@ -69,12 +69,11 @@ export function KitStyles() {
 // fitTitle: rubriken krymper efter textkolumnens bredd (container query), så
 // att långa ord som "Faktureringsprogram" aldrig går ut över bilden bredvid,
 // t.ex. i halv skärm. Används av sökordssidorna (OrgTypePage).
-export function SubHero({ eyebrow, title, lead, actions, visual, fitTitle = false }) {
+export function SubHero({ title, lead, actions, visual, fitTitle = false }) {
   return (
     <section style={{ padding: '140px 24px 80px', background: 'var(--mkt-page-bg)' }}>
       <div className="kx-hero">
         <Reveal className={fitTitle ? 'kx-fit' : undefined} style={fitTitle ? { minWidth: 0 } : undefined}>
-          {eyebrow && <div className="kx-eyebrow">{eyebrow}</div>}
           <h1 className="kx-h1">{title}</h1>
           {lead && <p className="kx-lead">{lead}</p>}
           {actions && <div className="kx-actions">{actions}</div>}

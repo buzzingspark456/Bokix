@@ -9,13 +9,12 @@ import { ProductShot } from './productKit';
 const kr = (n, dec = 0) => n.toLocaleString('sv-SE', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + ' kr';
 
 /** Hjälte med text på ena sidan och något visuellt på den andra. */
-export function SplitHero({ eyebrow, title, lead, actions, note, visual, flip = false }) {
+export function SplitHero({ title, lead, actions, note, visual, flip = false }) {
   return (
     <section className={'sg-hero' + (flip ? ' is-flip' : '')}>
       <div className="sg-hero-grid">
         <Reveal className="sg-hero-text">
           <h1 className="pk-h1-wrap">
-            <span className="pk-eyebrow">{eyebrow}</span>
             <span className="kx-h1 sg-h1">{title}</span>
           </h1>
           <p className="sg-lead">{lead}</p>

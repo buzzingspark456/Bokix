@@ -1,5 +1,9 @@
 import React, { useEffect, useRef } from 'react';
-import { Receipt, ScanLine, FileText, Percent, Calculator, Wallet, Users, Landmark, CreditCard, Calendar, BarChart3, FileCheck } from '../icons';
+import {
+  BookOpen, ScanLine, Users, Landmark, Briefcase, Package, ClipboardList, Mail,
+  NavUnderlagIcon,
+  NavReceiptsIcon, NavCustomerInvoicesIcon, NavSupplierInvoicesIcon, NavTaxesIcon, NavPayrollIcon, NavQuotesIcon, NavReportsIcon,
+} from '../icons';
 
 // ── Bakgrund bakom startsidans rubrik (2026-11-29) ───────────────────────
 // Ren vit grund med ett prickmönster, som rutorna i ett kollegieblock, i
@@ -9,9 +13,10 @@ import { Receipt, ScanLine, FileText, Percent, Calculator, Wallet, Users, Landma
 //  - prickarna närmast muspekaren lyser upp och blir större, som en
 //    ficklampa över mönstret, i samma färg (bara med mus, inte på pekskärm).
 //
-// Utspridda över hjälten svävar tolv ikoner, en för varje del av Bokix:
-// kvitton, skanning, fakturor, moms, skatt, lön, anställda, bank, kort,
-// deadlines, rapporter och bokslut. De ligger huller om buller med olika
+// Utspridda över hjälten svävar sexton ikoner, en för varje del av Bokix,
+// samma ikoner som appens sidomeny: bokföring, underlag, mejl, kvitton, skanning, kunder,
+// kundfakturor, leverantörsfakturor, bank, moms och skatt, lön, offerter,
+// order, projekt, lager och rapporter. De ligger huller om buller med olika
 // storlek och lutning och vandrar sakta runt var för sig. Platserna är
 // handplockade så att ingen hamnar bakom texten. Brickorna är solida vita med
 // svart ikon; i mörkt läge solida mörka med vit ikon.
@@ -65,27 +70,45 @@ const CSS = `
   75% { transform: translate(-12px, -8px) rotate(calc(var(--r) * -0.4)); }
 }
 @keyframes bxheroWave { 0% { -webkit-mask-position: 100% 0; mask-position: 100% 0; } 70%, 100% { -webkit-mask-position: 0% 0; mask-position: 0% 0; } }
-@media (max-width: 760px) { .bxhero-float, .bxhero-lamp { display: none; } }
+/* Mindre brickor när det är ont om plats bredvid texten. */
+@media (max-width: 1500px) { .bxhero-float { --k: 0.86; } }
+@media (max-width: 1320px) { .bxhero-float { --k: 0.74; } }
+@media (max-width: 1100px) { .bxhero-float { display: none; } }
+@media (max-width: 760px) { .bxhero-lamp { display: none; } }
 @media (prefers-reduced-motion: reduce) { .bxhero-wave { display: none; } .bxhero-ico { animation: none; } }
 `;
 
 // [ikon, vänster %, topp %, storlek px, lutning grader, gungtid s]
-// Spridda huller om buller på båda sidor och i hörnen, inte i en ring.
+// Sju per sida i ett glest, förskjutet mönster med luft mellan (2026-11-29).
 // Mitten (texten) lämnas fri. Topp räknas inom ytan under menyn.
 const FLOAT = [
-  [Receipt, 7, 20, 56, -8, 11.9],
-  [Percent, 24, 11, 40, 9, 14.4],
-  [Users, 15, 41, 44, 12, 15.3],
-  [Calculator, 4, 63, 50, -4, 12.8],
-  [Wallet, 21, 82, 46, 6, 13.6],
-  [CreditCard, 12, 92, 38, -12, 16.1],
-  [FileText, 92, 16, 52, 7, 12.2],
-  [BarChart3, 79, 30, 40, -9, 15],
-  [Landmark, 96, 46, 44, -6, 15.6],
-  [ScanLine, 84, 62, 54, 4, 13.3],
-  [Calendar, 93, 86, 42, -10, 14.1],
-  [FileCheck, 74, 88, 46, 11, 16.3],
+  // Vänster sida: åtta ikoner i ett glest, förskjutet mönster.
+  [BookOpen, 5, 14, 54, -8, 11.9],
+  [NavTaxesIcon, 20, 8, 40, 9, 14.4],
+  [NavUnderlagIcon, 29, 28, 40, -7, 15.1],
+  [Users, 13, 36, 44, 12, 15.3],
+  [ClipboardList, 26, 54, 40, 8, 15.8],
+  [NavReceiptsIcon, 4, 60, 48, -4, 12.8],
+  [NavPayrollIcon, 17, 77, 44, 6, 13.6],
+  [Briefcase, 7, 95, 38, -12, 16.1],
+  // Höger sida: samma mönster speglat.
+  [NavCustomerInvoicesIcon, 95, 14, 52, 7, 12.2],
+  [NavReportsIcon, 80, 8, 40, -9, 15],
+  [Mail, 71, 28, 40, 7, 14.9],
+  [Landmark, 87, 36, 44, -6, 15.6],
+  [NavQuotesIcon, 74, 54, 40, 11, 16.3],
+  [ScanLine, 96, 60, 50, 4, 13.3],
+  [NavSupplierInvoicesIcon, 83, 77, 44, -10, 14.1],
+  [Package, 93, 95, 38, 9, 14.7],
 ];
+
+// Sidled räknas från textens kant (texten är högst 600 px bred), inte från
+// skärmens bredd, så att ikonerna aldrig hamnar för nära texten. x är 0–30
+// för vänster sida och 70–100 för höger.
+const sideLeft = (x) => {
+  const f = x < 50 ? x / 30 : (100 - x) / 30;
+  return x < 50 ? `calc(30px + (50% - 390px) * ${f})` : `calc(100% - 30px - (50% - 390px) * ${f})`;
+};
 
 // Ficklampan följer musen (bara med mus och utan minskad rörelse).
 function useLamp(ref) {
@@ -125,9 +148,9 @@ export default function HeroBackground() {
           <span
             key={i}
             className="bxhero-ico"
-            style={{ left: `${x}%`, top: `calc(110px + (100% - 190px) * ${y / 100})`, '--s': `${size}px`, '--r': `${rot}deg`, '--d': `${dur}s`, '--dl': `${-i * 1.3}s` }}
+            style={{ left: sideLeft(x), top: `calc(110px + (100% - 190px) * ${y / 100})`, '--s': `calc(${size}px * var(--k, 1))`, '--r': `${rot}deg`, '--d': `${dur}s`, '--dl': `${-i * 1.3}s` }}
           >
-            <Icon size={Math.round(size * 0.42)} />
+            <Icon size={Math.round(size * 0.4)} />
           </span>
         ))}
       </div>

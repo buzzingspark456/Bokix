@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pub = (name) => path.join(root, 'public', name);
 const svg = fs.readFileSync(pub('favicon.svg'), 'utf8');
+// Ljus variant för fliken när sidan står i ljust läge (public/favicon-theme.js byter).
+const svgLight = fs.readFileSync(pub('favicon-light.svg'), 'utf8');
 fs.writeFileSync(pub('bokix-logo.svg'), svg);
 const B_SIZE = 885; // B:ets höjd i SVG:ns enheter
 
@@ -26,13 +28,15 @@ const OUTPUTS = [
   { name: 'bokix-logo.png', size: 512, zoom: [0.58, 0] },
   // Android beskär maskable-ikoner till 80 %, så B:et måste hålla sig innanför.
   { name: 'icon-maskable-512.png', size: 512, zoom: [0.5, 0], square: true },
+  // Fliken i ljust läge: vit ruta med samma B.
+  ...[16, 32, 48, 96].map((size) => ({ name: `favicon-light-${size}x${size}.png`, size, zoom: ZOOM[size], light: true })),
 ];
 
 const browser = await chromium.launch();
-const render = async ({ size, square, zoom: [zoom, stroke] }) => {
+const render = async ({ size, square, light, zoom: [zoom, stroke] }) => {
   const page = await browser.newPage({ viewport: { width: size, height: size }, deviceScaleFactor: 1 });
   const scale = (zoom * 1254) / B_SIZE;
-  await page.setContent(`<!doctype html><style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`);
+  await page.setContent(`<!doctype html><style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${light ? svgLight : svg}`);
   await page.evaluate(({ scale, stroke, square }) => {
     const b = document.getElementById('bokstav');
     b.setAttribute('transform', `translate(627 627) scale(${scale}) translate(-613.5 -597.5)`);

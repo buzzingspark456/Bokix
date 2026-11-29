@@ -3,6 +3,12 @@ import { Link } from 'react-router-dom';
 import { Reveal } from './MarketingLayout';
 import { Check } from '../icons';
 import { assetUrl } from '../../utils/assetUrl';
+import { FeatureMockup } from './LandingFeatureGrid';
+
+// "mk:namn" i stället för ett bildnamn ger en ritad mockup av den nya sidan i
+// appen (LandingFeatureGrid.jsx SCENES) i stället för en skärmbild (2026-11-29).
+// Sidan måste då ha <MockupStyles /> en gång.
+const isMk = (name) => typeof name === 'string' && name.startsWith('mk:');
 
 // Produktsidornas byggklossar (2026-11-07). Bilderna är riktiga skärmbilder
 // ur appen (scripts/capture-product-shots.mjs → public/product/), i ljust och
@@ -22,6 +28,7 @@ function shotSrc(name, dark) {
 
 /** En bild ur appen: ljus och mörk variant, CSS visar den som passar temat. */
 export function ShotImg({ name, alt, eager = false, size: sizeOverride }) {
+  if (isMk(name)) return <FeatureMockup name={name.slice(3)} />;
   const size = sizeOverride || (name.endsWith('-c') ? SIZE_CONTENT : SIZE_FULL);
   const common = { width: size.w, height: size.h, decoding: 'async', loading: eager ? 'eager' : 'lazy' };
   // "… i Bokix" i alt-texten, så att bildsöket kopplar bilden till Bokix.
@@ -34,6 +41,8 @@ export function ShotImg({ name, alt, eager = false, size: sizeOverride }) {
 
 /** Fönstret runt en bild. `crop` = bildförhållande som visas (överkanten). */
 export function ProductShot({ name, alt, crop, eager }) {
+  // Mockupen har sitt eget fönster, så ingen webbläsarram runt den.
+  if (isMk(name)) return <div className="pk-mk"><FeatureMockup name={name.slice(3)} /></div>;
   return (
     <div className="pk-frame">
       <div className="pk-bar" aria-hidden="true"><i /><i /><i /><span>app.bokix.se</span></div>
@@ -90,6 +99,11 @@ export function HeroShowcase({ tabs, interval = 5200 }) {
           </button>
         ))}
       </div>
+      {isMk(tabs[0].shot) ? (
+        <div className="pk-mkstack">
+          <div key={tabs[active].shot} className="pk-mk"><FeatureMockup name={tabs[active].shot.slice(3)} /></div>
+        </div>
+      ) : (
       <div className="pk-frame pk-frame-hero">
         <div className="pk-bar" aria-hidden="true"><i /><i /><i /><span>app.bokix.se</span></div>
         <div className="pk-stack">
@@ -100,6 +114,7 @@ export function HeroShowcase({ tabs, interval = 5200 }) {
           ))}
         </div>
       </div>
+      )}
       <p className="pk-caption" aria-live="polite">{tabs[active].caption}</p>
     </div>
   );
@@ -218,6 +233,14 @@ export function SectionHead({ title, lead }) {
 }
 
 export const PRODUCT_KIT_CSS = `
+.pk-mk { width: 100%; }
+.pk-mk .ap-win, .pk-mk .ap-paper { max-width: 600px; }
+.pk-mkstack { display: grid; place-items: center; min-height: 420px; padding: 28px 20px; border-radius: 24px; background: #f4f6f3; }
+html[data-theme="dark"] #lp-root .pk-mkstack { background: #16241a; }
+.pk-mkstack .pk-mk { animation: pkMkIn 0.45s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes pkMkIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (max-width: 560px) { .pk-mkstack { padding: 16px 10px; min-height: 0; } }
+
 .pk-img { display: block; width: 100%; height: auto; }
 .pk-img-dark { display: none; }
 html[data-theme="dark"] #lp-root .pk-img-light { display: none; }

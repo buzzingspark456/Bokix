@@ -71,11 +71,11 @@ export const FEATURE_PAGES = [
       h1Tail: 'Skicka fakturan. Bokföringen sköter sig själv.',
       lead: 'Fakturor och offerter med din logga, från din egen e-post. När kunden betalar bokförs betalningen mot fakturan.',
       heroTabs: [
-        { label: 'Fakturor', shot: 'kundfakturor', caption: 'Kundfakturorna med vad som är obetalt och vad som har förfallit.' },
-        { label: 'Ny faktura', shot: 'ny-faktura', caption: 'En ny faktura: kund, datum, rader och moms på samma sida.' },
-        { label: 'Fakturan', shot: 'faktura', caption: 'Fakturan som kunden får, med bankgiro och OCR-nummer.' },
-        { label: 'Offerter', shot: 'offerter', caption: 'Offerterna, som blir fakturor när kunden säger ja.' },
-        { label: 'Kunder', shot: 'kunder', caption: 'Kundregistret med kontaktuppgifter, så att fakturan fylls i av sig själv.' },
+        { label: 'Fakturor', shot: 'mk:fak', caption: 'Kundfakturorna med vad som är obetalt och vad som har förfallit.' },
+        { label: 'Ny faktura', shot: 'mk:fakNy', caption: 'En ny faktura: kund, datum, rader och moms på samma sida.' },
+        { label: 'Fakturan', shot: 'mk:fakPdf', caption: 'Fakturan som kunden får, med bankgiro och OCR-nummer.' },
+        { label: 'Offerter', shot: 'mk:off', caption: 'Offerterna, som blir fakturor när kunden säger ja.' },
+        { label: 'Kunder', shot: 'mk:kunder', caption: 'Kundregistret med kontaktuppgifter, så att fakturan fylls i av sig själv.' },
       ],
       reasonsTitle: 'Därför fakturerar du i Bokix',
       reasons: [
@@ -85,10 +85,10 @@ export const FEATURE_PAGES = [
       ],
       featuresTitle: 'Från offert till betald faktura',
       features: [
-        { kicker: 'Skapa', title: 'En faktura på en minut', shot: 'ny-faktura-c', body: 'Välj kund och artiklar eller skriv fritt. Moms, belopp och förfallodag räknas ut medan du skriver.', points: ['ROT- och RUT-avdrag på fakturan', 'Utländsk valuta och omvänd moms', 'Kontantfaktura när kunden redan har betalat'] },
-        { kicker: 'Utseende', title: 'Fakturan som kunden får', shot: 'faktura', body: 'Förhandsgranska innan du skickar. Välj mall och färg, och lägg till din logga.', points: ['Sex mallar att välja mellan', 'Din logga och en egen accentfärg', 'Bankgiro och OCR-nummer på fakturan'] },
-        { kicker: 'Uppföljning', title: 'Koll på vad som är betalt', shot: 'kundfakturor-c', body: 'Se på en gång vad som är obetalt, förfallet och betalt. Det som har förfallit visas också på startsidan.', points: ['Påminnelse när fakturan har förfallit', 'Delbetalningar och kreditfakturor', 'Betalningen bokförs mot fakturan'] },
-        { kicker: 'Offerter', title: 'Offerten blir en faktura', shot: 'offerter', body: 'Skicka en offert med samma utseende som fakturan. När kunden säger ja skapar du fakturan från offerten.', points: ['Samma rader och priser följer med', 'Status: skickad, accepterad eller utgången', 'Samma mall och logga som fakturan'] },
+        { kicker: 'Skapa', title: 'En faktura på en minut', shot: 'mk:fakNy', body: 'Välj kund och artiklar eller skriv fritt. Moms, belopp och förfallodag räknas ut medan du skriver.', points: ['ROT- och RUT-avdrag på fakturan', 'Utländsk valuta och omvänd moms', 'Kontantfaktura när kunden redan har betalat'] },
+        { kicker: 'Utseende', title: 'Fakturan som kunden får', shot: 'mk:fakPdf', body: 'Förhandsgranska innan du skickar. Välj mall och färg, och lägg till din logga.', points: ['Sex mallar att välja mellan', 'Din logga och en egen accentfärg', 'Bankgiro och OCR-nummer på fakturan'] },
+        { kicker: 'Uppföljning', title: 'Koll på vad som är betalt', shot: 'mk:fak', body: 'Se på en gång vad som är obetalt, förfallet och betalt. Det som har förfallit visas också på startsidan.', points: ['Påminnelse när fakturan har förfallit', 'Delbetalningar och kreditfakturor', 'Betalningen bokförs mot fakturan'] },
+        { kicker: 'Offerter', title: 'Offerten blir en faktura', shot: 'mk:off', body: 'Skicka en offert med samma utseende som fakturan. När kunden säger ja skapar du fakturan från offerten.', points: ['Samma rader och priser följer med', 'Status: skickad, accepterad eller utgången', 'Samma mall och logga som fakturan'] },
       ],
       compare: {
         title: 'Word, en faktureringstjänst eller Bokix',
@@ -155,10 +155,10 @@ export const FEATURE_PAGES = [
       h1Tail: 'Se vad du har i lager och vad det är värt.',
       lead: 'Artiklar, lagersaldo och lagervärde i samma program som bokföringen. Vid bokslutet bokförs lagret åt dig.',
       heroTabs: [
-        { label: 'Lager', shot: 'lager', caption: 'Lagervärdet per vara, vad som snart tar slut och vad som ska bokföras.' },
-        { label: 'Prissättning', shot: 'prissattning', caption: 'Marginal och påslag per artikel, mot ditt eget mål.' },
-        { label: 'Artiklar', shot: 'artiklar-butik', caption: 'Artikelregistret med pris, inköpspris och moms.' },
-        { label: 'Fakturor', shot: 'kundfakturor', caption: 'Varor på fakturan dras från lagret.' },
+        { label: 'Lager', shot: 'mk:lager', caption: 'Lagervärdet per vara, vad som snart tar slut och vad som ska bokföras.' },
+        { label: 'Prissättning', shot: 'mk:prissattning', caption: 'Marginal och påslag per artikel, mot ditt eget mål.' },
+        { label: 'Artiklar', shot: 'mk:artiklar', caption: 'Artikelregistret med pris, inköpspris och moms.' },
+        { label: 'Fakturor', shot: 'mk:fak', caption: 'Varor på fakturan dras från lagret.' },
       ],
       reasonsTitle: 'Därför sköter du lagret i Bokix',
       reasons: [
@@ -168,9 +168,9 @@ export const FEATURE_PAGES = [
       ],
       featuresTitle: 'Det här gör du i Bokix',
       features: [
-        { kicker: 'Lager', title: 'Vad du har och vad det är värt', shot: 'lager-c', body: 'Lagervärdet per vara, och en Att göra-lista med det som snart tar slut och det som ska bokföras.', points: ['Beställningspunkt per vara', 'Inleverans, uttag och inventering', 'Inventeringslista att skriva ut'] },
-        { kicker: 'Prissättning', title: 'Rätt pris med rätt marginal', shot: 'prissattning-c', body: 'Sätt en målmarginal, så ser du vilka varor som når den och vilka som borde kosta mer.', points: ['Marginal och påslag per artikel', 'Artiklar under målet markeras', 'Räkna på pris, rabatt, nollpunkt och timpris'] },
-        { kicker: 'Artiklar', title: 'Ett artikelregister för allt', shot: 'artiklar-butik-c', body: 'Varor och tjänster med pris, inköpspris, enhet och moms. Välj dem på fakturan i stället för att skriva.', points: ['Streckkod (EAN) per artikel', 'Importera och exportera som lista', 'Varor på fakturan dras från lagret'] },
+        { kicker: 'Lager', title: 'Vad du har och vad det är värt', shot: 'mk:lager', body: 'Lagervärdet per vara, och en Att göra-lista med det som snart tar slut och det som ska bokföras.', points: ['Beställningspunkt per vara', 'Inleverans, uttag och inventering', 'Inventeringslista att skriva ut'] },
+        { kicker: 'Prissättning', title: 'Rätt pris med rätt marginal', shot: 'mk:prissattning', body: 'Sätt en målmarginal, så ser du vilka varor som når den och vilka som borde kosta mer.', points: ['Marginal och påslag per artikel', 'Artiklar under målet markeras', 'Räkna på pris, rabatt, nollpunkt och timpris'] },
+        { kicker: 'Artiklar', title: 'Ett artikelregister för allt', shot: 'mk:artiklar', body: 'Varor och tjänster med pris, inköpspris, enhet och moms. Välj dem på fakturan i stället för att skriva.', points: ['Streckkod (EAN) per artikel', 'Importera och exportera som lista', 'Varor på fakturan dras från lagret'] },
       ],
       compare: {
         title: 'Excel, ett lagersystem eller Bokix',
@@ -181,10 +181,12 @@ export const FEATURE_PAGES = [
           ['Sålda varor', 'Dras för hand', 'Ja, om det är kopplat', 'Dras från fakturorna'],
           ['Bokslutet för lagret', 'Räknas och bokförs för hand', 'Förs över till bokföringen', 'Bokförs åt dig'],
           ['Marginal per vara', 'Egna formler', 'Ibland', 'Ja, mot ditt mål'],
-          ['Kostnad', 'Inget program, men mycket tid', 'Eget abonnemang', 'Ingår i 129 kr/mån'],
+          ['Kostnad', 'Inget program, men mycket tid', 'Eget abonnemang', 'Ingår i Handel, 349 kr/mån'],
         ],
       },
-      price: { amount: '129 kr', unit: '/mån', text: 'Lager och artiklar ingår, utan tillägg. 179 kr/mån med anställda. Ingen moms tillkommer. 30 dagar gratis.' },
+      // Lager ingår bara i Handel sedan 2026-11-28.
+      heroNote: 'Lager ingår i Handel, som kommer snart för 349 kr/mån.',
+      price: { amount: '349 kr', unit: '/mån', text: 'Lager, order och inköp ingår i Handel, som kommer snart. Artikelregistret för fakturor och offerter finns i alla planer från 129 kr/mån. Ingen moms tillkommer.' },
     },
   },
   {
@@ -330,11 +332,11 @@ export const FEATURE_PAGES = [
       h1Tail: 'Igång på några minuter, utan förkunskaper.',
       lead: 'Skriv in organisationsnumret, så hämtas företaget åt dig. Sedan väljer du vad som hänt, och Bokix väljer konton och moms.',
       heroTabs: [
-        { label: 'Översikt', shot: 'start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
-        { label: 'Att göra', shot: 'skatt', caption: 'Vad som ska lämnas in härnäst, med dagar kvar.' },
-        { label: 'Kvitton', shot: 'kvitton', caption: 'Kvittona med vad som är bokfört och vad som behöver granskas.' },
-        { label: 'Fakturan', shot: 'faktura', caption: 'Din första faktura, med bankgiro och OCR-nummer.' },
-        { label: 'Moms', shot: 'moms', caption: 'Momsdeklarationen fylls i ur bokföringen, ruta för ruta.' },
+        { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
+        { label: 'Att göra', shot: 'mk:attgora', caption: 'Vad som ska lämnas in härnäst, med dagar kvar.' },
+        { label: 'Kvitton', shot: 'mk:underlag', caption: 'Kvittona med vad som är bokfört och vad som behöver granskas.' },
+        { label: 'Fakturan', shot: 'mk:fakPdf', caption: 'Din första faktura, med bankgiro och OCR-nummer.' },
+        { label: 'Moms', shot: 'mk:moms', caption: 'Momsdeklarationen fylls i ur bokföringen, ruta för ruta.' },
       ],
       reasonsTitle: 'Därför passar Bokix när du är ny',
       reasons: [
@@ -344,10 +346,10 @@ export const FEATURE_PAGES = [
       ],
       featuresTitle: 'Det här gör du i Bokix',
       features: [
-        { kicker: 'Kvitton', title: 'Fota kvittot, resten fylls i', shot: 'kvitton-c', body: 'Datum, belopp och moms läses av från fotot. Spara kvittona från första inköpet, så är allt på plats.', points: ['Flera momssatser på samma kvitto', 'Foto, PDF eller en hel mapp på en gång', 'Kvittot sparas med verifikationen i sju år'] },
-        { kicker: 'Fakturering', title: 'Din första faktura', shot: 'ny-faktura-c', body: 'Välj kund och skriv vad du sålt. Moms och förfallodag räknas ut, och fakturan skickas från din egen e-post.', points: ['Din logga på fakturan', 'Bankgiro och OCR-nummer', 'Betalningen bokförs när den kommer in'] },
-        { kicker: 'Att göra', title: 'Datumen du inte får missa', shot: 'skatt-c', body: 'Under Skatt och bokslut ser du vad som ska lämnas in härnäst och hur många dagar du har kvar.', points: ['Moms, arbetsgivardeklaration och bokslut', 'Dagar kvar till varje datum', 'Ett klick till rätt steg'] },
-        { kicker: 'Moms', title: 'Momsdeklarationen räknas fram', shot: 'moms-c', body: 'Rutorna fylls i ur bokföringen. Du kontrollerar, granskar och bokför, och laddar ner filen till Skatteverket.', points: ['Per månad, kvartal eller år', 'Kontroll av perioden innan du lämnar in', 'Momsen bokförs mot skattekontot'] },
+        { kicker: 'Kvitton', title: 'Fota kvittot, resten fylls i', shot: 'mk:underlag', body: 'Datum, belopp och moms läses av från fotot. Spara kvittona från första inköpet, så är allt på plats.', points: ['Flera momssatser på samma kvitto', 'Foto, PDF eller en hel mapp på en gång', 'Kvittot sparas med verifikationen i sju år'] },
+        { kicker: 'Fakturering', title: 'Din första faktura', shot: 'mk:fakNy', body: 'Välj kund och skriv vad du sålt. Moms och förfallodag räknas ut, och fakturan skickas från din egen e-post.', points: ['Din logga på fakturan', 'Bankgiro och OCR-nummer', 'Betalningen bokförs när den kommer in'] },
+        { kicker: 'Att göra', title: 'Datumen du inte får missa', shot: 'mk:attgora', body: 'Under Skatt och bokslut ser du vad som ska lämnas in härnäst och hur många dagar du har kvar.', points: ['Moms, arbetsgivardeklaration och bokslut', 'Dagar kvar till varje datum', 'Ett klick till rätt steg'] },
+        { kicker: 'Moms', title: 'Momsdeklarationen räknas fram', shot: 'mk:moms', body: 'Rutorna fylls i ur bokföringen. Du kontrollerar, granskar och bokför, och laddar ner filen till Skatteverket.', points: ['Per månad, kvartal eller år', 'Kontroll av perioden innan du lämnar in', 'Momsen bokförs mot skattekontot'] },
       ],
       year: {
         title: 'Ditt första år',
@@ -506,9 +508,9 @@ export const PAYROLL_PRODUCT_PAGE = {
     lead: 'Välj månad och utbetalningsdag. Bokix räknar skatt och arbetsgivaravgift, tar fram AGI-filen och betalfilen och bokför lönen.',
     featuresTitle: 'Det här gör du i Bokix',
     features: [
-      { kicker: 'Lönekörning', title: 'Lönen steg för steg', shot: 'lonekorning-ny-c', body: 'Välj månad och utbetalningsdag, så tas alla aktiva anställda med. Lägg till tillägg och avdrag per person.', points: ['Månadslön och timlön', 'Traktamente, milersättning och förmåner', 'Lönebesked som PDF med e-post'] },
-      { kicker: 'Semester', title: 'Koll på semestern', shot: 'semester-c', body: 'Se hur många dagar varje anställd har kvar och vad de kostar, med semesterlön och arbetsgivaravgift.', points: ['Semesterlagens regler', 'Sparade dagar till nästa år', 'Semester tas ut i lönekörningen'] },
-      { kicker: 'Anställda', title: 'Allt om de anställda på ett ställe', shot: 'anstalld-c', body: 'Personuppgifter, anställning, lön, skattetabell och bankkonto för utbetalningen.', points: ['Skattetabell och kolumn per anställd', 'Bankkonto till betalfilen', 'Export av alla anställda'] },
+      { kicker: 'Lönekörning', title: 'Lönen steg för steg', shot: 'mk:lonKorning', body: 'Välj månad och utbetalningsdag, så tas alla aktiva anställda med. Lägg till tillägg och avdrag per person.', points: ['Månadslön och timlön', 'Traktamente, milersättning och förmåner', 'Lönebesked som PDF med e-post'] },
+      { kicker: 'Semester', title: 'Koll på semestern', shot: 'mk:semester', body: 'Se hur många dagar varje anställd har kvar och vad de kostar, med semesterlön och arbetsgivaravgift.', points: ['Semesterlagens regler', 'Sparade dagar till nästa år', 'Semester tas ut i lönekörningen'] },
+      { kicker: 'Anställda', title: 'Allt om de anställda på ett ställe', shot: 'mk:anstalld', body: 'Personuppgifter, anställning, lön, skattetabell och bankkonto för utbetalningen.', points: ['Skattetabell och kolumn per anställd', 'Bankkonto till betalfilen', 'Export av alla anställda'] },
     ],
     compare: {
       title: 'För hand, lönebyrå eller Bokix',

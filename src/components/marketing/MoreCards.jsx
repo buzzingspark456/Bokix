@@ -6,7 +6,7 @@ import { Check } from '../icons';
 // ── Korten under "Mer i Bokix" på funktionssidorna (OrgTypePage.jsx) ─────
 // Varje kort har en egen liten ritad bild av det sidan handlar om, så att
 // korten inte ser likadana ut: en betald faktura, kartonger, en sjunkande
-// värdelinje, en prislapp osv. Bara rubrik och bild, ingen förklarande text.
+// värdelinje, en prislapp osv. Rubrik, en rad om vad man får (DESCS) och bild.
 // Bilderna är byggda för att rymmas i ett kort på ~140 px (två kort i bredd
 // på en telefon), och rutnätet styrs av sin egen bredd (container query),
 // så det blir rätt även i halv skärm. Ytor och text använder temats
@@ -20,8 +20,8 @@ const stack = { display: 'grid', gap: '8px', justifyItems: 'start' };
 function InvoiceMini() {
   return (
     <div style={{ ...mini, ...stack, gap: 4, padding: '9px 12px 10px', transform: 'rotate(-2deg)' }}>
-      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--mkt-muted)' }}>Faktura 1012</span>
-      <span style={{ ...num, fontSize: 19 }}>9 500 kr</span>
+      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--mkt-muted)' }}>Faktura 1043</span>
+      <span style={{ ...num, fontSize: 19 }}>20 000 kr</span>
       <span style={{ ...chip, marginTop: 3 }}><Check size={11} /> Betald</span>
     </div>
   );
@@ -76,7 +76,7 @@ function PayslipMini() {
     <div style={{ ...stack, width: '100%' }}>
       <div style={{ ...mini, padding: '7px 10px', width: '100%', maxWidth: 160, display: 'grid', gap: 3 }}>
         <div style={row}><span>Lön</span><b style={{ color: 'var(--mkt-ink)' }}>32 000</b></div>
-        <div style={row}><span>Skatt</span><b style={{ color: 'var(--mkt-ink)' }}>−7 900</b></div>
+        <div style={row}><span>Skatt</span><b style={{ color: 'var(--mkt-ink)' }}>−7 040</b></div>
       </div>
       <span style={{ fontSize: 11, fontWeight: 800, color: '#fff', background: '#7c3aed', borderRadius: 6, padding: '4px 8px', letterSpacing: '0.03em' }}>AGI-fil</span>
     </div>
@@ -94,6 +94,17 @@ function LogosMini() {
     </div>
   );
 }
+
+// Vad man faktiskt får på varje sida, i en rad (2026-11-29).
+const DESCS = {
+  '/faktureringsprogram': 'Från din egen e-post. Kunden kan betala med kort.',
+  '/bokforingsprogram-med-lager': 'Saldo och värde per vara. Ingår i Handel.',
+  '/anlaggningsregister': 'Avskrivningen räknas och bokförs varje månad.',
+  '/billigt-bokforingsprogram': 'Solo 129 kr, Team 179 kr. Ingen moms tillkommer.',
+  '/bokforingsprogram-nystartat-foretag': 'Skriv organisationsnumret, resten hämtas.',
+  '/lon': 'Lönebesked, AGI-fil och betalfil till banken.',
+  '/integrationer': 'Stripe, Zettle, Gmail och SIE4.',
+};
 
 const MINIS = {
   '/faktureringsprogram': InvoiceMini,
@@ -114,6 +125,7 @@ export default function MoreCards({ pages }) {
           return (
             <Link key={o.path} to={o.path} className="kx-more-card">
               <span className="kx-more-title">{o.linkLabel || o.short}</span>
+              {DESCS[o.path] && <span className="kx-more-desc">{DESCS[o.path]}</span>}
               <span className="kx-more-art"><Mini /></span>
             </Link>
           );
@@ -126,6 +138,7 @@ export default function MoreCards({ pages }) {
         .kx-more-card { display: flex; flex-direction: column; min-width: 0; text-decoration: none; background: var(--mkt-card-bg); border: 1px solid var(--mkt-card-border); border-radius: 14px; padding: 16px 14px 14px; overflow: hidden; transition: transform 0.2s ease, box-shadow 0.2s ease; }
         .kx-more-card:hover { transform: translateY(-2px); box-shadow: var(--mkt-card-shadow); }
         .kx-more-title { font-size: 14px; font-weight: 700; color: var(--mkt-ink); line-height: 1.3; }
+        .kx-more-desc { font-size: 13px; line-height: 1.45; color: var(--mkt-muted); margin-top: 4px; }
         .kx-more-art { flex: 1; min-height: 100px; display: flex; align-items: center; padding-top: 12px; min-width: 0; }
         @container (min-width: 560px) { .kx-more-card { padding: 18px 18px 16px; } }
         @media (prefers-reduced-motion: reduce) { .kx-more-card { transition: none; } .kx-more-card:hover { transform: none; } }
