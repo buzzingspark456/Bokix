@@ -16,7 +16,7 @@ import { PRICING_TIERS } from './marketing/pricingTiers';
 import { PageMeta, JsonLd, SITE_URL } from '../utils/seo';
 import { FAQ_SCHEMA, FAQ_ITEMS } from './marketing/faqData';
 import { LANDING_CONTENT } from '../content/marketing/landing';
-import { BOKIX_FEATURES, BOKIX_PROFILES, BOKIX_LOGO, BOKIX_NOT_BOKIO } from '../content/marketing/bokixFacts';
+import { BOKIX_FEATURES, BOKIX_PROFILES, BOKIX_LOGO, BOKIX_NOT_BOKIO, BOKIX_NOT_BOKIO_EN } from '../content/marketing/bokixFacts';
 // Lazy: DemoWorkspace monterar en RIKTIG kopia av hela den inloggade
 // appens komponentträd (Dashboard, Invoices, Bokföring, Skatt, m.fl.) för
 // den interaktiva produktdemon längre ner på sidan (utanför den första
@@ -119,7 +119,7 @@ function buildOrganizationSchema(description) {
     logo: BOKIX_LOGO,
     image: BOKIX_LOGO,
     description,
-    disambiguatingDescription: BOKIX_NOT_BOKIO,
+    disambiguatingDescription: `${BOKIX_NOT_BOKIO} ${BOKIX_NOT_BOKIO_EN}`,
     sameAs: BOKIX_PROFILES,
   };
 }
@@ -142,7 +142,7 @@ function buildSoftwareSchema(description) {
   url: SITE_URL,
   image: BOKIX_LOGO,
   description,
-  disambiguatingDescription: BOKIX_NOT_BOKIO,
+  disambiguatingDescription: `${BOKIX_NOT_BOKIO} ${BOKIX_NOT_BOKIO_EN}`,
   // Kopplar ihop de två posterna — samma "vem gör det här" som Google
   // annars hade fått gissa sig till separat för produkten kontra företaget.
   provider: { '@id': `${SITE_URL}/#organization` },

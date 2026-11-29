@@ -17,7 +17,7 @@ import { JsonLd, SITE_URL } from '../../utils/seo';
 // './marketing/MarketingLayout'` fortsätta oförändrade.
 import { TOOLS, TOOLS_HUB_PATH, TOOL_GROUPS } from './tools/toolsConfig';
 import BokixWordmark from '../shared/BokixWordmark';
-import { BOKIX_SUMMARY, BOKIX_PROFILES, BOKIX_LOGO, BOKIX_NOT_BOKIO } from '../../content/marketing/bokixFacts';
+import { BOKIX_SUMMARY, BOKIX_PROFILES, BOKIX_LOGO, BOKIX_NOT_BOKIO, BOKIX_NOT_BOKIO_EN } from '../../content/marketing/bokixFacts';
 import { ORG_TYPE_PAGES } from '../../content/marketing/orgTypes';
 export { BokixWordmark };
 
@@ -42,7 +42,7 @@ const ORGANIZATION_SCHEMA = {
   slogan: 'Bokföring utan gissningar.',
   sameAs: BOKIX_PROFILES,
   description: BOKIX_SUMMARY,
-  disambiguatingDescription: BOKIX_NOT_BOKIO,
+  disambiguatingDescription: `${BOKIX_NOT_BOKIO} ${BOKIX_NOT_BOKIO_EN}`,
   areaServed: { '@type': 'Country', name: 'Sverige' },
   knowsAbout: ['Bokföring', 'Fakturering', 'Moms', 'Momsdeklaration', 'Lön', 'Bokslut', 'Årsredovisning', 'Enskild firma', 'Aktiebolag', 'BAS-kontoplanen', 'SIE4'],
   email: 'info@bokix.se',

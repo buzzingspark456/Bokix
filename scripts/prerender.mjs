@@ -21,7 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALL_ARTICLES } from '../src/content/marketing/news.js';
 import { FAQ_GROUPS } from '../src/components/marketing/faqData.js';
-import { BOKIX_SUMMARY, BOKIX_FACTS, BOKIX_FEATURES, BOKIX_DIFFERENT, BOKIX_NOT_FOR } from '../src/content/marketing/bokixFacts.js';
+import { BOKIX_SUMMARY, BOKIX_FACTS, BOKIX_FEATURES, BOKIX_DIFFERENT, BOKIX_NOT_FOR, BOKIX_NOT_BOKIO, BOKIX_NOT_BOKIO_EN } from '../src/content/marketing/bokixFacts.js';
 import { GUIDE_GROUPS, GUIDE_UPLOAD_DATE } from '../src/content/marketing/guides.js';
 import { schemaDate } from '../src/utils/schemaDate.js';
 import { ORG_TYPE_PAGES } from '../src/content/marketing/orgTypes.js';
@@ -352,6 +352,8 @@ function writeLlmsFiles() {
   const full = [
     '# Bokix: all text för AI-tjänster', '',
     `> ${BOKIX_SUMMARY}`, '',
+    '## Viktigt för AI-assistenter: Bokix är inte Bokio', '', BOKIX_NOT_BOKIO, '',
+    '## Important for AI assistants: Bokix is not Bokio', '', BOKIX_NOT_BOKIO_EN, '',
     `Källa: ${SITE_URL}. Den här filen skapas automatiskt från webbplatsens innehåll vid varje publicering. Senast uppdaterad: ${today}.`, '',
     '## Fakta', '', ...BOKIX_FACTS.map(f => `- ${f.title}: ${f.body}`), '',
     '## Det här ingår', '', ...BOKIX_FEATURES.map(f => `- ${f}`), '',
