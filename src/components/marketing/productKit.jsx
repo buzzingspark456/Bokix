@@ -88,7 +88,7 @@ export function HeroShowcase({ tabs, interval = 5200 }) {
   const animating = running && !paused;
   return (
     <div ref={rootRef} className="pk-show" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
-      <div className="pk-tabs" role="tablist" aria-label="Delar av appen">
+      {tabs.length > 1 && <div className="pk-tabs" role="tablist" aria-label="Delar av appen">
         {tabs.map((t, i) => (
           <button key={t.label} type="button" role="tab" aria-selected={i === active}
             className={'pk-tab' + (i === active ? ' is-active' : '')} onClick={() => go(i)}>
@@ -98,7 +98,7 @@ export function HeroShowcase({ tabs, interval = 5200 }) {
             </span>
           </button>
         ))}
-      </div>
+      </div>}
       {isMk(tabs[0].shot) ? (
         <div className="pk-mkstack">
           <div key={tabs[active].shot} className="pk-mk"><FeatureMockup name={tabs[active].shot.slice(3)} /></div>
@@ -137,9 +137,9 @@ export function ReasonRow({ items }) {
 /** Text på ena sidan, ett utsnitt ur appen på den andra. Den lilla
  * versaletiketten ovanför rubriken (kicker) visas inte längre, den såg
  * AI-gjord ut (2026-11-29); bildtexten tar etiketten om den finns. */
-export function FeatureBlock({ kicker, title, body, points, shot, alt, flip = false, link }) {
+export function FeatureBlock({ id, kicker, title, body, points, shot, alt, flip = false, link }) {
   return (
-    <div className={'pk-feature' + (flip ? ' is-flip' : '')}>
+    <div className={'pk-feature' + (flip ? ' is-flip' : '')} id={id}>
       <Reveal className="pk-feature-text">
         <h3 className="pk-h3">{title}</h3>
         <p className="pk-body">{body}</p>
@@ -150,7 +150,8 @@ export function FeatureBlock({ kicker, title, body, points, shot, alt, flip = fa
         )}
         {link && <Link to={link.to} className="pk-more">{link.label} <span aria-hidden="true">→</span></Link>}
       </Reveal>
-      <Reveal delay={90} className="pk-feature-shot">
+      {/* Mockuperna på den gröna ytan (användaren 2026-11-30). */}
+      <Reveal delay={90} className={'pk-feature-shot' + (isMk(shot) ? ' pk-feature-stage' : '')}>
         <ProductShot name={shot} alt={alt || kicker || title} />
       </Reveal>
     </div>
@@ -345,6 +346,12 @@ html[data-theme="dark"] #lp-root .pk-bar i { background: #2f4433; }
 
 .pk-reasons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; }
 .pk-reason { border-top: 2px solid var(--mkt-ink); padding-top: 22px; }
+.pk-reasons-panel { padding: 56px; border-radius: 32px; background: radial-gradient(60% 70% at 15% 15%, rgba(255,255,255,0.7), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(183,228,199,0.85), transparent 70%), linear-gradient(140deg, #e9f5ec 0%, #d8eedf 55%, #c9e7d3 100%); }
+html[data-theme="dark"] #lp-root .pk-reasons-panel { background: radial-gradient(60% 70% at 15% 15%, rgba(110,231,160,0.08), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(63,191,108,0.14), transparent 70%), linear-gradient(140deg, #14261a 0%, #17301f 55%, #1a3824 100%); }
+.pk-reasons-panel .pk-head { margin-bottom: 36px; }
+.pk-reasons-panel .pk-reasons { gap: 18px; }
+.pk-reasons-panel .pk-reason { border-top: 0; padding: 28px 26px; border-radius: 20px; background: var(--mkt-card-bg); box-shadow: 0 18px 40px -28px rgba(11, 60, 30, 0.4); }
+@media (max-width: 640px) { .pk-reasons-panel { padding: 32px 18px; border-radius: 24px; } }
 .pk-reason h3 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.3; color: var(--mkt-ink); margin: 0 0 10px; }
 .pk-reason p { font-size: 16px; line-height: 1.6; color: var(--mkt-ink-soft); margin: 0; }
 
@@ -358,6 +365,15 @@ html[data-theme="dark"] #lp-root .pk-bar i { background: #2f4433; }
 .pk-points li { display: flex; gap: 10px; align-items: flex-start; font-size: 15.5px; line-height: 1.5; color: var(--mkt-ink); }
 .pk-points svg { flex: none; margin-top: 2px; color: var(--mkt-accent-green-fg); }
 .pk-feature-shot { min-width: 0; }
+.pk-feature { scroll-margin-top: 96px; }
+.pk-feature-stage { padding: 40px 32px; border-radius: 32px; background: radial-gradient(60% 70% at 15% 15%, rgba(255,255,255,0.7), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(183,228,199,0.85), transparent 70%), linear-gradient(140deg, #e9f5ec 0%, #d8eedf 55%, #c9e7d3 100%); }
+html[data-theme="dark"] #lp-root .pk-feature-stage { background: radial-gradient(60% 70% at 15% 15%, rgba(110,231,160,0.08), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(63,191,108,0.14), transparent 70%), linear-gradient(140deg, #14261a 0%, #17301f 55%, #1a3824 100%); }
+.pk-feature-stage .ap-win, .pk-feature-stage .ap-paper { box-shadow: 0 30px 60px -28px rgba(11, 60, 30, 0.35); }
+@media (max-width: 560px) { .pk-feature-stage { padding: 20px 10px; border-radius: 24px; } }
+.pk-jump { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 980px; margin: 36px auto 0; }
+.pk-jump a { padding: 10px 18px; border-radius: 999px; font-size: 15px; font-weight: 600; color: var(--mkt-ink); text-decoration: none; background: var(--mkt-card-bg); border: 1px solid var(--mkt-card-border); transition: border-color .2s, transform .2s, background .2s, color .2s; }
+.pk-jump a:hover { border-color: var(--mkt-accent-green-fg); background: var(--mkt-accent-green-fg); color: #fff; transform: translateY(-1px); }
+@media (max-width: 640px) { .pk-jump { justify-content: flex-start; } }
 .pk-fgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 32px; }
 .pk-fgrid-item h3 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; color: var(--mkt-ink); margin: 22px 0 8px; }
 .pk-fgrid-item p { font-size: 16px; line-height: 1.6; color: var(--mkt-ink-soft); margin: 0; text-wrap: pretty; }

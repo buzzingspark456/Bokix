@@ -48,6 +48,14 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
             </div>
             <p className="pk-hero-note">{p.heroNote || '30 dagar gratis, sedan från 129 kr/mån. Ingen bindningstid på månadsplanen.'}</p>
           </Reveal>
+          {/* Delarna bredvid varandra; ett klick skrollar ner till delen (användaren 2026-11-30). */}
+          {p.jump && (
+            <Reveal delay={80} className="pk-jump">
+              {p.features.filter(f => f.id).map(f => (
+                <a key={f.id} href={'#' + f.id} onClick={(e) => { const el = document.getElementById(f.id); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', '#' + f.id); } }}>{f.kicker}</a>
+              ))}
+            </Reveal>
+          )}
           <Reveal delay={120}>
             <HeroShowcase tabs={p.heroTabs} />
           </Reveal>
@@ -73,9 +81,10 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
         </section>
       )}
 
+      {/* Skälen på den gröna ytan (användaren 2026-11-30: finare färg). */}
       {p.reasons && (
-        <section className="pk-section is-alt">
-          <div className="pk-wrap">
+        <section className="pk-section">
+          <div className="pk-wrap pk-reasons-panel">
             <SectionHead title={p.reasonsTitle} />
             <ReasonRow items={p.reasons} />
           </div>
