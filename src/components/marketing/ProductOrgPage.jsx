@@ -93,12 +93,19 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
         </section>
       )}
 
+      {/* Priserna först (billigt-sidan, 2026-11-30). */}
+      {p.plansFirst && p.price && (
+        <section className="pk-section is-alt">
+          <div className="pk-wrap"><PlanCards featured={p.price.plan || 'solo'} only={p.price.only} /></div>
+        </section>
+      )}
+
       {/* Så ser en faktura ut: ifylld, som PDF och skickad (2026-11-30). */}
       {p.invoiceDemo && (
         <section className="pk-section">
           <div className="pk-wrap">
             <SectionHead title={p.invoiceDemo.title} lead={p.invoiceDemo.lead} />
-            <Reveal className="pk-demo tone-dark"><InvoiceDemo /></Reveal>
+            <Reveal className="pk-demo tone-teal"><InvoiceDemo /></Reveal>
             {p.invoiceDemo.points?.length > 0 && (
               <ul className="pk-demo-points">{p.invoiceDemo.points.map(pt => <li key={pt}><Check size={14} aria-hidden="true" />{pt}</li>)}</ul>
             )}
@@ -178,7 +185,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
       )}
 
       {/* Alla planer som kort (användaren 2026-11-30), inte en "Från 129 kr"-ruta. */}
-      {p.price && (
+      {p.price && !p.plansFirst && (
         <section className="pk-section is-alt">
           <div className="pk-wrap">
             <PlanCards featured={p.price.plan || (page.slug === 'lager' ? 'trade' : 'solo')} only={p.price.only} />
@@ -205,7 +212,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
         </KitSection>
       )}
 
-      {more}
+      {/* "Mer i Bokix" visas inte längre (användaren 2026-11-30). */}
 
       <KitCta title={page.ctaTitle || `Kom igång med bokföringen för ${subject}`} lead="30 dagar gratis, sedan från 129 kr/mån. Ingen bindningstid på månadsplanen.">
         <PrimaryButton onClick={enterApp}>Prova gratis i 30 dagar</PrimaryButton>

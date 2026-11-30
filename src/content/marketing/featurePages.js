@@ -231,7 +231,7 @@ export const FEATURE_PAGES = [
   // ── Sökningar på "bokföringsprogram" + pris, dator och läge ──────────
   {
     slug: 'billigt',
-    video: { title: 'Det här ingår i Bokix för 179 kr i månaden', description: 'Med anställda kostar Bokix 179 kr i månaden, och fakturor, lön, moms, bokslut, lager och support ingår.' },
+    video: { title: 'Det här ingår i Bokix för 179 kr i månaden', description: 'Med anställda kostar Bokix 179 kr i månaden, och fakturor, lön, moms, bokslut och support ingår.' },
     path: '/billigt-bokforingsprogram',
     short: 'Billigt bokföringsprogram',
     linkLabel: 'Pris och vad som ingår',
@@ -250,7 +250,7 @@ export const FEATURE_PAGES = [
       'Kvitton som läses av från ett foto och fakturor med egen logga, utan avgift per faktura.',
       'Lön med skattetabeller, AGI-fil och lönebesked (179 kr/mån med anställda).',
       'Momsdeklaration som fil, bokslut, NE-bilaga eller INK2 och årsredovisning enligt K2.',
-      'Lager, anläggningsregister och projekt när du behöver dem.',
+      'Anläggningsregister och projekt när du behöver dem. Order och lager ingår i Handel.',
       'Support via e-post, och bokföringen sparas i sju år.',
     ],
     steps: [
@@ -268,12 +268,48 @@ export const FEATURE_PAGES = [
       { q: 'Tillkommer moms på priset?', a: 'Nej. Bokix är inte momsregistrerat, så priset är slutbeloppet.' },
       { q: 'Finns det någon bindningstid?', a: 'Inte på månadsplanen. Årsplanen, som är billigare per månad, gäller i minst tre månader.' },
       { q: 'Kostar lön eller bokslut extra?', a: 'Nej. Med anställda kostar Bokix 179 kr/mån, och då ingår lönen. Bokslut, deklarationsunderlag och årsredovisning ingår alltid.' },
+      { q: 'Kostar varje faktura något?', a: 'Nej. Du skickar så många kund- och leverantörsfakturor du vill utan avgift per faktura.' },
+      { q: 'Vad är Handel?', a: 'En plan för dig som säljer varor, med order, lager och inköp, för 349 kr/mån. Anmäl intresse på prissidan så hör vi av oss när du kan välja den.' },
     ],
     related: [
       { label: 'Alla priser', to: '/priser' },
       { label: 'Så väljer du bokföringsprogram', to: '/blogg/valja-bokforingsprogram' },
       { label: 'Byt bokföringsprogram och ta med bokföringen', to: '/byt-bokforingsprogram' },
     ],
+    // Omgjord 2026-11-30: priserna först, vad som ingår och vad det blir på ett år.
+    product: {
+      h1Tail: 'Komplett bokföring för 129 kr.',
+      lead: 'Fakturor, kvitton, moms, bokslut och årsredovisning ingår. Ingen moms tillkommer och ingen avgift per faktura.',
+      plansFirst: true,
+      featuresLayout: 'cards',
+      featuresTitle: 'Det här får du för pengarna',
+      features: [
+        { kicker: 'Bokföring', title: 'Bokföringen', shot: 'mk:bok', body: 'Kvitton läses av från ett foto och blir verifikationer med konto och moms.', points: ['100 kvittoavläsningar i månaden i Solo', 'BAS-kontoplanen, huvudbok och rapporter', 'Bokföringen sparas i sju år'] },
+        { kicker: 'Fakturor', title: 'Fakturor utan avgift', shot: 'mk:fakNy', body: 'Så många kund- och leverantörsfakturor du vill, med din logga och från din e-post.', points: ['Offerter som blir fakturor', 'ROT och RUT på fakturan', 'Påminnelser och kreditfakturor'] },
+        { kicker: 'Moms', title: 'Momsdeklarationen', shot: 'mk:moms', body: 'Rutorna fylls i ur bokföringen, och du laddar upp filen hos Skatteverket.', points: ['Per år, kvartal eller månad', 'Kontroll innan du lämnar in', 'Momsen bokförs mot skattekontot'] },
+        { kicker: 'Bokslut', title: 'Bokslut och årsredovisning', shot: 'mk:arsred', body: 'Vid årets slut tar Bokix fram bokslut, deklaration och årsredovisning ur bokföringen.', points: ['NE-bilaga eller INK2', 'Årsredovisning enligt K2', 'Inget extra att köpa'] },
+      ],
+      reasonsTitle: 'Vad det blir på ett år',
+      reasons: [
+        { title: 'Solo: 1 308 kr om året', body: '109 kr/mån med årsplan, eller 129 kr/mån utan bindningstid. Allt utom lön.' },
+        { title: 'Team: 1 788 kr om året', body: '149 kr/mån med årsplan, eller 179 kr/mån. Lön ingår, oavsett hur många anställda.' },
+        { title: 'Inget som tillkommer', body: 'Ingen moms, ingen avgift per faktura och ingen startavgift. Bokslutet ingår.' },
+      ],
+      compare: {
+        title: 'Vad ingår i priset?',
+        lead: 'Månadspriset säger inte allt. Så här brukar det se ut, och så här är det i Bokix.',
+        cols: ['Gratisprogram', 'Program med tillägg', 'Bokix'],
+        rows: [
+          ['Pris', 'Gratis, ofta med gränser', 'Lågt grundpris, sedan tillägg', '129 kr/mån, 179 kr med lön'],
+          ['Fakturor', 'Ofta ett tak per månad', 'Ibland avgift per faktura', 'Obegränsat, ingen avgift'],
+          ['Kvittoavläsning', 'Sällan med', 'Ofta ett tillägg', 'Ingår'],
+          ['Bokslut och årsredovisning', 'Sällan med', 'Ofta ett tillägg', 'Ingår, K2'],
+          ['Lön', 'Sällan med', 'Ofta avgift per anställd', '179 kr/mån, oavsett antal'],
+          ['Moms på priset', 'Ingen', 'Ofta 25 % ovanpå', 'Ingen moms tillkommer'],
+        ],
+      },
+      price: { plan: 'solo' },
+    },
   },
   {
     slug: 'nystartat',
@@ -322,8 +358,8 @@ export const FEATURE_PAGES = [
     ],
     // Produktsidan (2026-11-07): riktiga bilder ur appen, se productKit.jsx.
     product: {
-      h1Tail: 'Igång på några minuter, utan förkunskaper.',
-      lead: 'Skriv in organisationsnumret, så hämtas företaget åt dig. Sedan väljer du vad som hänt, och Bokix väljer konton och moms.',
+      h1Tail: 'Starta rätt från första dagen.',
+      lead: 'Organisationsnumret fyller i företaget. Du väljer vad som hänt, Bokix väljer konton och moms.',
       heroTabs: [
         { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
         { label: 'Att göra', shot: 'mk:attgora', caption: 'Vad som ska lämnas in härnäst, med dagar kvar.' },
@@ -344,27 +380,6 @@ export const FEATURE_PAGES = [
         { kicker: 'Att göra', title: 'Datumen du inte får missa', shot: 'mk:attgora', body: 'Under Skatt och bokslut ser du vad som ska lämnas in härnäst och hur många dagar du har kvar.', points: ['Moms, arbetsgivardeklaration och bokslut', 'Dagar kvar till varje datum', 'Ett klick till rätt steg'] },
         { kicker: 'Moms', title: 'Momsdeklarationen räknas fram', shot: 'mk:moms', body: 'Rutorna fylls i ur bokföringen. Du kontrollerar, granskar och bokför, och laddar ner filen till Skatteverket.', points: ['Per månad, kvartal eller år', 'Kontroll av perioden innan du lämnar in', 'Momsen bokförs mot skattekontot'] },
       ],
-      year: {
-        title: 'Ditt första år',
-        lead: 'Så brukar det första året se ut, oavsett bolagsform.',
-        every: 'Spara kvitton och fakturor från första affärshändelsen. Alla företag är bokföringsskyldiga från start.',
-        quarters: [
-          { label: 'Första dagen', events: [
-            { date: 'Några minuter', title: 'Skapa kontot', bokix: 'Organisationsnumret fyller i företaget. Räkenskapsår och momsperiod föreslås.', key: true },
-          ] },
-          { label: 'Första veckan', events: [
-            { date: 'Startkapitalet', title: 'Bokför det du redan gjort', bokix: 'Startkapitalet och de första kvittona. Bokix visar hur.' },
-            { date: 'Första kunden', title: 'Skicka din första faktura', bokix: 'Med din logga och från din egen e-post.', key: true },
-          ] },
-          { label: 'Första perioden', events: [
-            { date: 'Efter perioden', title: 'Första momsdeklarationen', bokix: 'Fylls i ur bokföringen. Datumet står under Skatt och bokslut.', key: true },
-          ] },
-          { label: 'När året är slut', events: [
-            { date: 'Bokslut', title: 'Första bokslutet', bokix: 'Steg för steg, med det som gäller din bolagsform: NE-bilaga, INK2 eller INK4.', key: true },
-          ] },
-        ],
-        note: 'Det första räkenskapsåret får vara kortare eller längre än tolv månader, som längst 18 månader.',
-      },
       compare: {
         title: 'Själv, med byrå eller med Bokix',
         lead: 'Många nya företag börjar i Excel och byter när det blir för mycket. Det är enklare att börja rätt.',

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Reveal } from './MarketingLayout';
+import { InvoicePaper } from './InvoiceDemo';
 // Samma ikoner som appens sidomeny (App.jsx), så startsidan och appen ser likadana ut.
 import {
   BookOpen, Briefcase, Package, ClipboardList, Landmark, ArrowRight, Check, Send, CreditCard, Lock, Server, Fingerprint, Database,
@@ -318,6 +319,17 @@ const CSS = `
   .fg-bar.low span { background: #d99a1e; }
   html[data-theme="dark"] #lp-root .fg-bar span { background: #3fc063; }
   .ap-chart { padding: 6px 14px 14px; }
+  .ap-hello { padding: 12px 14px 0; } .ap-hello b { display: block; font-size: 14px; } .ap-hello small { font-size: 10.5px; color: var(--mkt-muted); }
+  .ap-delta { display: inline-block; margin-top: 3px; padding: 1px 6px; border-radius: 999px; font-size: 9.5px; font-weight: 800; color: #0b6329; background: #e3f4e8; }
+  html[data-theme="dark"] #lp-root .ap-delta { color: #6ee7a0; background: rgba(63,191,108,.16); }
+  .ap-split { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 4px; align-items: start; }
+  .ap-split .ap-bars { height: 110px; }
+  .ap-todo { padding: 6px 14px 14px 4px; }
+  .ap-todo .ap-sh { padding: 0 0 6px; }
+  .ap-todo-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid var(--mkt-border-soft); }
+  .ap-todo-row b { display: block; font-size: 11px; } .ap-todo-row small { display: block; font-size: 9.5px; color: var(--mkt-muted); }
+  .ap-invoice { width: 100%; max-width: 520px; margin: 0 auto; }
+  @media (max-width: 560px) { .ap-split { grid-template-columns: 1fr; } .ap-todo { padding-left: 14px; } }
   .ap-legend { display: flex; gap: 12px; font-size: 10.5px; color: var(--mkt-muted); margin-bottom: 8px; }
   .ap-legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; }
   .ap-legend .in, .ap-bars .in { background: #2f6fe4; } .ap-legend .out, .ap-bars .out { background: #e5534b; }
@@ -793,27 +805,9 @@ const SCENES = {
     </AppWin>
   ),
 
-  // Fakturan som kunden får: logga, OCR, bankgiro och en betalknapp.
+  // Fakturan som kunden får, som en riktig faktura (2026-11-30): InvoiceDemo.jsx.
   fakPdf: () => (
-    <div className="ap-paper">
-      <div className="ap-ph">
-        <span className="ap-plogo">D</span>
-        <span><b>Ditt Företag AB</b><small>Storgatan 1, 903 26 Umeå</small></span>
-        <span className="ap-ptitle">Faktura</span>
-      </div>
-      <div className="ap-pmeta">
-        <div><small>Fakturanr</small><b>1043</b></div>
-        <div><small>Datum</small><b>2026-11-29</b></div>
-        <div><small>Förfaller</small><b>2026-12-29</b></div>
-        <div><small>OCR</small><b>104315</b></div>
-      </div>
-      <div className="ap-pto"><small>Till</small><b>Ekhagen Bygg AB</b><small>Ekhagsvägen 4, 903 30 Umeå</small></div>
-      <div className="ap-prow fg-in" style={d(0.3)}><span>Konsulttimme, 20 h</span><span>14 800,00</span></div>
-      <div className="ap-prow fg-in" style={d(0.45)}><span>Material</span><span>1 200,00</span></div>
-      <div className="ap-prow"><span>Moms 25 %</span><span>4 000,00</span></div>
-      <div className="ap-ptotal"><span>Att betala</span><b>20 000,00 kr</b></div>
-      <div className="ap-pfoot">Bankgiro 123-4567 · Org.nr 559123-4567 · Godkänd för F-skatt</div>
-    </div>
+    <div className="ap-invoice fg-in" style={d(0.1)}><InvoicePaper level={4} /></div>
   ),
 
   // Kunder: en ny kund läggs till med uppgifterna från organisationsnumret.
@@ -926,16 +920,29 @@ const SCENES = {
   // ── Bolagsformssidorna ──
   // Översikt (startsidan i appen): 676 200 − 220 400 − 123 967 = 331 833.
   start: () => (
-    <AppWin title="Start">
-      <div className="ap-kpis">
-        <div><small>Resultat i år</small><b><CountUp to={331833} suffix=" kr" delay={200} /></b></div>
+    <AppWin title="Start" ghost="Rapporter" button="+ Nytt">
+      <div className="ap-hello"><b>God morgon, Anna</b><small>Fredag 29 november · Ditt Företag AB</small></div>
+      <div className="ap-kpis four">
+        <div><small>Resultat i år</small><b><CountUp to={331833} suffix=" kr" delay={200} /></b><span className="ap-delta">+12 %</span></div>
         <div><small>Intäkter</small><b>676 200 kr</b></div>
+        <div className="mh"><small>Kostnader</small><b>344 367 kr</b></div>
         <div className="mh"><small>På kontot</small><b>348 651 kr</b></div>
       </div>
-      <div className="ap-sec"><div className="ap-sh">Att göra</div>
-        {[['Momsdeklaration kvartal 4', '34 350 kr att betala · om 75 dagar', 'warn', 'Moms'], ['Faktura 1009 till Exempelbygg AB', 'Förföll för 6 dagar sedan', 'late', 'Påminn'], ['Kvitto från Exempelmacken', 'Saknar konto', 'warn', 'Granska']].map(([t, sub, k, tag], i) => (
-          <div key={t} className="ap-tr fg-in" style={d(0.5 + i * 0.25)}><span className="w5"><b>{t}</b><small>{sub}</small></span><span className="w2 r">{k === 'late' ? <P k="late">{tag}</P> : <span className="ap-tag warn">{tag}</span>}</span></div>
-        ))}
+      <div className="ap-split">
+        <div className="ap-chart">
+          <div className="ap-legend"><span><i className="in" /> Intäkter</span><span><i className="out" /> Kostnader</span></div>
+          <div className="ap-bars">
+            {[['jun', 48, 30], ['jul', 40, 26], ['aug', 58, 34], ['sep', 62, 38], ['okt', 74, 44], ['nov', 86, 47]].map(([m, a, b], i) => (
+              <div key={m}><span className="in" style={{ height: `${a}%`, animationDelay: `${0.4 + i * 0.08}s` }} /><span className="out" style={{ height: `${b}%`, animationDelay: `${0.45 + i * 0.08}s` }} /><em>{m}</em></div>
+            ))}
+          </div>
+        </div>
+        <div className="ap-todo">
+          <div className="ap-sh">Att göra</div>
+          {[['Momsdeklaration kv 4', 'Om 75 dagar · 34 350 kr', 'warn', 'Moms'], ['Faktura 1009 förfallen', 'Exempelbygg AB · 6 dagar', 'late', 'Påminn'], ['Kvitto Exempelmacken', 'Saknar konto', 'warn', 'Granska']].map(([tt, sub, k, tag], i) => (
+            <div key={tt} className="ap-todo-row fg-in" style={d(0.6 + i * 0.2)}><span><b>{tt}</b><small>{sub}</small></span>{k === 'late' ? <P k="late">{tag}</P> : <span className="ap-tag warn">{tag}</span>}</div>
+          ))}
+        </div>
       </div>
     </AppWin>
   ),

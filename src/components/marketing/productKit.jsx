@@ -137,8 +137,8 @@ export function ReasonRow({ items }) {
 /** Text på ena sidan, ett utsnitt ur appen på den andra. Den lilla
  * versaletiketten ovanför rubriken (kicker) visas inte längre, den såg
  * AI-gjord ut (2026-11-29); bildtexten tar etiketten om den finns. */
-/** Bakgrund per block: mest grön och grönblå, en mörk per sida. */
-export const TONES = ['green', 'teal', 'green', 'dark', 'teal', 'green', 'teal'];
+/** Bakgrund per block: grön och grönblå om vartannat (den mörka togs bort 2026-11-30). */
+export const TONES = ['green', 'teal'];
 
 export function FeatureBlock({ id, kicker, title, body, points, shot, alt, flip = false, link, step, tone = 'green' }) {
   return (
