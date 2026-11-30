@@ -64,7 +64,6 @@ export default function OrgTypePage({ path }) {
   const hasDemo = Boolean(DEMO_BY_SLUG[page.slug]);
   const heroActions = (<>
     <PrimaryButton onClick={enterApp}>Prova gratis i 30 dagar</PrimaryButton>
-    <GhostLink to="/boka-genomgang?om=passar">Boka en genomgång</GhostLink>
   </>);
   const heroVisual = page.video ? <HeroVideo file={heroVideoFile(page)} label={page.video.description} /> : <OrgTypeVisual slug={page.slug} />;
   const videoBlock = hasDemo && page.video ? (

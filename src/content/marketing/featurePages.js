@@ -551,7 +551,7 @@ export const BOOKKEEPING_PRODUCT_PAGE = {
     { label: 'Momskalkylator', to: '/verktyg/momskalkylator' },
   ],
   product: {
-    h1Tail: 'Bokix bokföring. Kvittot in, verifikationen klar.',
+    h1Tail: 'Bokix bokföring',
     lead: 'Kvitton, mejl och kontoutdrag blir verifikationer. Moms, bokslut och rapporter tas fram ur samma bokföring.',
     jump: true,
     featuresTitle: 'Från kvittot till bokslutet',

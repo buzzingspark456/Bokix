@@ -7,6 +7,10 @@ import { HeroShowcase, HowSteps, ProductShot, ReasonRow, FeatureBlock, YearSecti
 import { SplitHero, HeroVisual, Signature, SIGNATURE_CSS } from './productSignatures';
 import { MockupStyles } from './LandingFeatureGrid';
 import PlanCards from './PlanCards';
+import { BookOpen, Mail, Landmark, FileCheck, NavUnderlagIcon, NavTaxesIcon, NavReportsIcon } from '../icons';
+
+// Ikon per del i hoppraden (samma ikoner som appens meny).
+const JUMP_ICONS = { verifikation: BookOpen, underlag: NavUnderlagIcon, mejl: Mail, bank: Landmark, moms: NavTaxesIcon, bokslut: FileCheck, rapporter: NavReportsIcon };
 
 // Produktsida för en bolagsform eller funktion (2026-11-07). Innehållet ligger
 // i `page.product` (orgTypes.js / featurePages.js); bilderna är riktiga
@@ -28,11 +32,8 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
           eller text bredvid en bild, telefon, lönebesked eller lista (hero). */}
       {p.hero ? (
         <SplitHero eyebrow={page.eyebrow || page.title} title={p.h1Tail || page.lead} lead={p.lead || page.lead}
-          flip={p.hero.flip} note="30 dagar gratis, sedan från 129 kr/mån."
-          actions={<>
-            <PrimaryButton onClick={enterApp}>Prova gratis i 30 dagar</PrimaryButton>
-            <GhostLink to="/boka-genomgang?om=passar">Boka en genomgång</GhostLink>
-          </>}
+          flip={p.hero.flip}
+          actions={<PrimaryButton onClick={enterApp}>Prova gratis i 30 dagar</PrimaryButton>}
           visual={<HeroVisual hero={p.hero} />} />
       ) : (
         <section className={"pk-hero" + (p.heroTabs ? "" : " is-text")}>
@@ -44,15 +45,16 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
             <p className="pk-hero-lead">{p.lead || page.lead}</p>
             <div className="kx-actions pk-hero-actions">
               <PrimaryButton onClick={enterApp}>Prova gratis i 30 dagar</PrimaryButton>
-              <GhostLink to="/boka-genomgang?om=passar">Boka en genomgång</GhostLink>
             </div>
-            <p className="pk-hero-note">{p.heroNote || '30 dagar gratis, sedan från 129 kr/mån. Ingen bindningstid på månadsplanen.'}</p>
           </Reveal>
           {/* Delarna bredvid varandra; ett klick skrollar ner till delen (användaren 2026-11-30). */}
           {p.jump && (
             <Reveal delay={80} className="pk-jump">
               {p.features.filter(f => f.id).map(f => (
-                <a key={f.id} href={'#' + f.id} onClick={(e) => { const el = document.getElementById(f.id); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', '#' + f.id); } }}>{f.kicker}</a>
+                <a key={f.id} href={'#' + f.id} onClick={(e) => { const el = document.getElementById(f.id); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', '#' + f.id); } }}>
+                  <span className="pk-jump-ico" aria-hidden="true">{React.createElement(JUMP_ICONS[f.id] || BookOpen, { size: 24 })}</span>
+                  <span className="pk-jump-label">{f.kicker}</span>
+                </a>
               ))}
             </Reveal>
           )}

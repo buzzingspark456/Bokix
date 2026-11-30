@@ -4,7 +4,7 @@
     "date": "2026-11-30"
   },
   "/funktioner": {
-    "hash": "96f4521a5f5a1961",
+    "hash": "8afe8f0f34a02775",
     "date": "2026-11-30"
   },
   "/priser": {
@@ -36,7 +36,7 @@
     "date": "2026-11-30"
   },
   "/lon": {
-    "hash": "5ff8252f5b798394",
+    "hash": "9a3449e3b3b85dac",
     "date": "2026-11-30"
   },
   "/ordlista": {
@@ -212,19 +212,19 @@
     "date": "2026-11-30"
   },
   "/bokforingsprogram-enskild-firma": {
-    "hash": "5f8af3a7083c2d6c",
+    "hash": "e31d26df3abe0aee",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-aktiebolag": {
-    "hash": "588c87741e59397f",
+    "hash": "002556f17b8a7bb3",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-handelsbolag": {
-    "hash": "7e2fdb8121b419af",
+    "hash": "679a63bf7562d575",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-ekonomisk-forening": {
-    "hash": "0da3418d14dba243",
+    "hash": "fa1b7e98b5b23199",
     "date": "2026-11-30"
   },
   "/blogg/valja-bokforingsprogram": {
@@ -232,27 +232,27 @@
     "date": "2026-11-30"
   },
   "/faktureringsprogram": {
-    "hash": "efb733171908c352",
+    "hash": "0829afc83a6af95b",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-med-lager": {
-    "hash": "a293e11a57bef539",
+    "hash": "341eaee5a68cceba",
     "date": "2026-11-30"
   },
   "/anlaggningsregister": {
-    "hash": "c6c0f71a8536be4b",
+    "hash": "ad39a552bd2b4bf2",
     "date": "2026-11-30"
   },
   "/billigt-bokforingsprogram": {
-    "hash": "31e626197a0d2a78",
+    "hash": "7c74cd456f35ab40",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-nystartat-foretag": {
-    "hash": "dcc06151d5180b5b",
+    "hash": "a2fa082cb4456764",
     "date": "2026-11-30"
   },
   "/alternativ-till-fortnox": {
-    "hash": "4b6c98ad72f883c5",
+    "hash": "6a8973efeef7127d",
     "date": "2026-11-30"
   },
   "/blogg/bokfora-stripe": {
@@ -260,7 +260,7 @@
     "date": "2026-11-30"
   },
   "/bokforingsprogram-ideell-forening": {
-    "hash": "43a9c2937980bc46",
+    "hash": "f64082719720d876",
     "date": "2026-11-30"
   },
   "/blogg/bokfora-milersattning": {
@@ -300,7 +300,7 @@
     "date": "2026-11-30"
   },
   "/bokforing": {
-    "hash": "036b148346172a61",
+    "hash": "4e6f2877079ebafa",
     "date": "2026-11-30"
   }
 }

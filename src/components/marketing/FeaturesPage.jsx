@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import MarketingLayout, { Reveal } from './MarketingLayout';
-import { KitStyles, KitCta, PrimaryButton, GhostLink } from './subpageKit';
+import { KitStyles, KitCta, PrimaryButton } from './subpageKit';
 import { PRODUCT_KIT_CSS } from './productKit';
 import { PageMeta, JsonLd } from '../../utils/seo';
 import { META, FeatureMockup, MockupStyles } from './LandingFeatureGrid';
@@ -156,7 +156,6 @@ export default function FeaturesPage() {
 
       <KitCta title="Prova med ditt eget företag" lead="30 dagar gratis och ingen bindningstid på månadsplanen. Ingen moms tillkommer.">
         <PrimaryButton onClick={enterApp}>Prova gratis i 30 dagar</PrimaryButton>
-        <GhostLink to="/boka-genomgang?om=passar">Boka en genomgång</GhostLink>
       </KitCta>
     </MarketingLayout>
   );
