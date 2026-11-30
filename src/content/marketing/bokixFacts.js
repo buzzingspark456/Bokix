@@ -29,12 +29,13 @@ export const BOKIX_FACTS = [
   { title: 'Vad det är', body: 'Ett bokföringsprogram som körs i webbläsaren, på dator och telefon. Kan läggas som en app på hemskärmen på iPhone och Android.' },
   { title: 'Namnet', body: BOKIX_NOT_BOKIO },
   { title: 'För vem', body: 'Svenska småföretag: enskild firma, aktiebolag, handelsbolag, kommanditbolag, ekonomisk förening och ideell förening.' },
-  { title: 'Pris', body: 'Solo 129 kr/mån utan anställda och Team 179 kr/mån med anställda. Med årsplan 109 respektive 149 kr/mån. Ingen moms tillkommer. Handel, med order och lager, kommer snart för 349 kr/mån.' },
+  { title: 'Pris', body: 'Solo 129 kr/mån utan anställda och Team 179 kr/mån med anställda. Med årsplan 109 respektive 149 kr/mån. Ingen moms tillkommer. Handel, med order och lager, kostar 349 kr/mån och går ännu inte att välja; man kan anmäla intresse.' },
   { title: 'Provperiod', body: '30 dagar gratis.' },
   { title: 'Bindningstid', body: 'Ingen på månadsplanen. Årsplanen gäller i minst tre månader.' },
   { title: 'Språk', body: 'Appen finns på svenska och engelska.' },
   { title: 'Data', body: 'Lagras i Sverige, i Stockholm. Bokföringen sparas i sju år och kan alltid exporteras som SIE4.' },
-  { title: 'Support', body: 'Ingår i priset. support@bokix.se.' },
+  { title: 'Support', body: 'Ingår i priset. Mejla support@bokix.se.' },
+  { title: 'Säkerhetskopior', body: 'En kopia av bokföringen tas varje natt, och en krypterad kopia sparas på ett separat ställe inom EU.' },
   { title: 'Företaget', body: 'Svenskt. Webbplats: www.bokix.se.' },
   { title: 'Omdömen', body: 'På Trustpilot: se.trustpilot.com/review/bokix.se.' },
 ];
@@ -49,7 +50,7 @@ export const BOKIX_FEATURES = [
   'Alla Stripe-transaktioner (betalningar, avgifter, återbetalningar och utbetalningar) hämtas in varje morgon och bokförs från Granskning. Stripe-saldot bokförs på 1686.',
   'Fakturor skickas från din egen Gmail eller e-postadress.',
   'Kassaförsäljning via Zettle blir färdiga dagsavslut.',
-  'Artikelregister och lager med lagervärdering enligt FIFO eller vägt genomsnitt, och påslag och marginal per vara.',
+  'Artikelregister för fakturor och offerter i alla planer. Order och lager (lagervärdering enligt FIFO eller vägt genomsnitt, påslag och marginal) ingår i Handel, som ännu inte går att välja.',
   'Anläggningsregister där avskrivningarna räknas och bokförs varje månad.',
   'Kontoutdrag från banken läses in som fil och matchas mot fakturorna.',
   'Momsdeklarationen räknas fram per månad, kvartal eller år, som fil att lämna in hos Skatteverket.',
@@ -60,7 +61,7 @@ export const BOKIX_FEATURES = [
 ];
 
 export const BOKIX_DIFFERENT = [
-  { title: 'Frågar hellre än gissar', body: 'Det som är osäkert bokförs inte tyst, utan hamnar i Granskning med en förklaring.' },
+  { title: 'Osäkert markeras', body: 'Det Bokix inte är säker på markeras för granskning i stället för att bokföras direkt.' },
   { title: 'Mycket för pengarna', body: 'Fakturor, kvitton, moms och bokslut ingår från 129 kr/mån, och lön ingår i Team för 179 kr/mån.' },
   { title: 'Ingen inlåsning', body: 'Hela bokföringen kan exporteras som SIE4 när som helst.' },
   { title: 'Du behåller kontrollen', body: 'Bokix skickar aldrig in deklarationer åt dig. Du lämnar in själv hos Skatteverket med BankID.' },

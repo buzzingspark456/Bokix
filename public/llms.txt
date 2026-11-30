@@ -51,8 +51,8 @@ Senast uppdaterad: {{DATUM}}
 - Kvitton läses av automatiskt: datum, belopp och moms, även flera momssatser på samma kvitto
 - Kortköp i kontoutdraget kopplas till kvittot, så att samma köp inte bokförs två gånger
 - SIE4-import där man väljer allt i filen, ett visst år eller egna datum
-- Årsredovisning K2 för aktiebolag, SRU-filer och bokslut
-- Artiklar och lager med lagervärdering enligt FIFO eller vägt genomsnitt, påslag och marginal per vara
+- Bokslut och SRU-filer till inkomstdeklarationen
+- Artikelregister i alla planer; order och lager (FIFO eller vägt genomsnitt, påslag och marginal) ingår i Handel, som ännu inte går att välja
 - Anläggningsregister där avskrivningarna räknas och bokförs varje månad
 - PDF-export av fakturor, lönebesked och deklarationsunderlag
 - SIE4-import och -export, samt import av kontoutdrag från bank som CSV eller Excel
@@ -74,7 +74,7 @@ Senast uppdaterad: {{DATUM}}
 - [Bokföringsprogram för nya företag](https://www.bokix.se/bokforingsprogram-nystartat-foretag): uppgifterna hämtas från organisationsnumret, ingen förkunskap behövs
 - [Billigt bokföringsprogram](https://www.bokix.se/billigt-bokforingsprogram): 129 kr/mån, 179 kr/mån med anställda, med lön och bokslut
 - [Faktureringsprogram](https://www.bokix.se/faktureringsprogram): fakturor med egen logga, kortbetalning via Stripe, skickas från egen Gmail och bokförs av sig själva
-- [Bokföringsprogram med lager](https://www.bokix.se/bokforingsprogram-med-lager): artikelregister, lagersaldo och lagervärdering med FIFO eller genomsnitt
+- [Bokföringsprogram med lager](https://www.bokix.se/bokforingsprogram-med-lager): order, lagersaldo och lagervärdering i Handel (349 kr/mån, anmäl intresse)
 - [Anläggningsregister](https://www.bokix.se/anlaggningsregister): avskrivningar som räknas och bokförs varje månad
 - [Alternativ till Fortnox](https://www.bokix.se/alternativ-till-fortnox): ärlig jämförelse, när Bokix passar och när Fortnox passar bättre, och hur man flyttar med SIE4
 - [Lön](https://www.bokix.se/lon): lönekörning med skatteavdrag, AGI-fil till Skatteverket, lönebesked och betalfil
