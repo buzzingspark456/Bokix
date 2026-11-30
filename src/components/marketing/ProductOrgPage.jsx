@@ -13,6 +13,15 @@ import { Check } from '../icons';
 import { BookOpen, Mail, Landmark, FileCheck, NavUnderlagIcon, NavTaxesIcon, NavReportsIcon, NavCustomerInvoicesIcon, NavSupplierInvoicesIcon, NavQuotesIcon, NavPayrollIcon, FileText, AlarmClock, Users, Calendar, Send, Tag, Percent, Package, ClipboardList } from '../icons';
 
 // Ikon per del i hoppraden (samma ikoner som appens meny).
+const slugify = (s) => String(s || '').toLowerCase().replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+// Ikon efter bilden när delen inte har en egen i JUMP_ICONS.
+const SHOT_ICONS = {
+  underlag: NavUnderlagIcon, fak: NavCustomerInvoicesIcon, fakNy: NavCustomerInvoicesIcon, fakPdf: FileText, moms: NavTaxesIcon,
+  ne: FileCheck, ink2: FileCheck, ink3: FileCheck, ink4: FileCheck, arsred: FileCheck, attgora: AlarmClock, attgoraEf: AlarmClock, attgoraIdeell: AlarmClock,
+  lonKorning: NavPayrollIcon, delagare: Users, resultat: NavReportsIcon, rap: NavReportsIcon, bok: BookOpen, start: BookOpen,
+};
+
 const JUMP_ICONS = {
   verifikation: BookOpen, underlag: NavUnderlagIcon, mejl: Mail, bank: Landmark, moms: NavTaxesIcon, bokslut: FileCheck, rapporter: NavReportsIcon,
   'ny-faktura': NavCustomerInvoicesIcon, fakturan: FileText, uppfoljning: AlarmClock, offerter: NavQuotesIcon, kunder: Users, leverantorer: NavSupplierInvoicesIcon,
@@ -27,7 +36,9 @@ const JUMP_ICONS = {
 // sidorna inte ser likadana ut.
 
 export default function ProductOrgPage({ page, schemas, enterApp, others, subject, more }) {
-  const p = page.product;
+  // Delarna får id (för hoppraden) av sin etikett om de saknar ett eget.
+  const p = { ...page.product, features: (page.product.features || []).map(f => ({ ...f, id: f.id || slugify(f.kicker || f.title) })) };
+  if (!page.product.features) delete p.features;
   // Skälen på den gröna ytan (användaren 2026-11-30: finare färg); efter delarna på sidor med hopprad.
   const reasonsBlock = (p.reasons && (
         <section className="pk-section">
@@ -229,7 +240,7 @@ function JumpRow({ features }) {
       <Reveal delay={80} className="pk-jump">
         {features.filter(f => f.id).map(f => (
           <a key={f.id} href={'#' + f.id} onClick={(e) => { const el = document.getElementById(f.id); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', '#' + f.id); } }}>
-            <span className="pk-jump-ico" aria-hidden="true">{React.createElement(JUMP_ICONS[f.id] || BookOpen, { size: 24 })}</span>
+            <span className="pk-jump-ico" aria-hidden="true">{React.createElement(JUMP_ICONS[f.id] || SHOT_ICONS[String(f.shot || '').replace(/^mk:/, '')] || BookOpen, { size: 24 })}</span>
             <span className="pk-jump-label">{f.kicker}</span>
           </a>
         ))}

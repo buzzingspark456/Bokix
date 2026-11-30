@@ -60,15 +60,12 @@ export const ORG_TYPE_PAGES = [
     ],
     // Produktsidan (2026-11-07): riktiga bilder ur appen, se productKit.jsx.
     product: {
-      h1Tail: 'Kvitton, fakturor och NE-bilagan i ett program.',
+      h1Tail: 'Bokix för enskild firma',
       lead: 'Fota kvittot och skicka fakturan under året. När året är slut räknar Bokix fram momsen och ger förslag till NE-bilagan.',
       heroTabs: [
         { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
-        { label: 'Kvitton', shot: 'mk:underlag', caption: 'Kvittona med vad som är bokfört och vad som behöver granskas.' },
-        { label: 'Fakturor', shot: 'mk:fak', caption: 'Kundfakturorna med vad som är obetalt och vad som har förfallit.' },
-        { label: 'Moms', shot: 'mk:moms', caption: 'Momsdeklarationen fylls i ur bokföringen, ruta för ruta.' },
-        { label: 'NE-bilaga', shot: 'mk:ne', caption: 'NE-bilagan förifylld ur bokföringen, som SRU-fil och PDF.' },
       ],
+      jump: true,
       reasonsTitle: 'Därför passar Bokix en enskild firma',
       reasons: [
         { title: 'Du behöver inte kunna debet och kredit', body: 'I det enkla läget väljer du vad som hänt, till exempel en försäljning eller ett köp. Bokix väljer konton.' },
@@ -158,15 +155,12 @@ export const ORG_TYPE_PAGES = [
     ],
     // Produktsidan (2026-11-07): riktiga bilder ur appen, se productKit.jsx.
     product: {
-      h1Tail: 'Hela bolagets år i ett program.',
+      h1Tail: 'Bokix för aktiebolag',
       lead: 'Fakturor, lön och moms under året. Bokslut, INK2 och årsredovisning när året är slut. Bokix räknar fram siffrorna, du granskar och lämnar in.',
       heroTabs: [
         { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
-        { label: 'Fakturor', shot: 'mk:fak', caption: 'Kundfakturorna med vad som är obetalt och vad som har förfallit.' },
-        { label: 'Moms', shot: 'mk:moms', caption: 'Momsdeklarationen fylls i ur bokföringen, ruta för ruta.' },
-        { label: 'Lön', shot: 'mk:lonKorning', caption: 'En lönekörning för alla anställda, med skatt och arbetsgivaravgift uträknade.' },
-        { label: 'INK2', shot: 'mk:ink2', caption: 'Inkomstdeklaration 2 med räkenskapsschemat ifyllt ur bokföringen.' },
       ],
+      jump: true,
       reasonsTitle: 'Därför passar Bokix ett aktiebolag',
       reasons: [
         { title: 'Lön och utdelning i samma program', body: 'Lönekörningen ger AGI-fil och betalfil. Utdelningen som stämman beslutar bokförs som skuld tills den betalas ut.' },
@@ -264,15 +258,12 @@ export const ORG_TYPE_PAGES = [
     ],
     // Produktsidan (2026-11-07): riktiga bilder ur appen, se productKit.jsx.
     product: {
-      h1Tail: 'Bokföringen för bolaget, underlaget för varje delägare.',
+      h1Tail: 'Bokix för handelsbolag',
       lead: 'Fakturor, kvitton och moms under året. I bokslutet delas resultatet på delägarna, och Bokix tar fram bilagorna till INK4.',
       heroTabs: [
         { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
-        { label: 'Fakturor', shot: 'mk:fak', caption: 'Kundfakturorna med vad som är obetalt och vad som har förfallit.' },
-        { label: 'Moms', shot: 'mk:moms', caption: 'Momsdeklarationen fylls i ur bokföringen, ruta för ruta.' },
-        { label: 'Delägare', shot: 'mk:delagare', caption: 'Delägarna med sina andelar, och underlaget till varje delägares N3A.' },
-        { label: 'INK4', shot: 'mk:ink4', caption: 'Bilagorna till inkomstdeklaration 4, steg för steg och som SRU-fil.' },
       ],
+      jump: true,
       reasonsTitle: 'Därför passar Bokix ett handelsbolag',
       reasons: [
         { title: 'Delägaren och revisorn ingår', body: 'Båda delägarna och er revisor kan arbeta i samma bokföring, utan extra kostnad.' },
@@ -365,15 +356,12 @@ export const ORG_TYPE_PAGES = [
     ],
     // Produktsidan (2026-11-07): riktiga bilder ur appen, se productKit.jsx.
     product: {
-      h1Tail: 'Kassör, styrelse och revisor i samma bokföring.',
+      h1Tail: 'Bokix för ekonomisk förening',
       lead: 'Fakturor, lön och moms under året. Bokslut, INK2 och årsredovisning enligt K2 till föreningsstämman.',
       heroTabs: [
         { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
-        { label: 'Fakturor', shot: 'mk:fak', caption: 'Kundfakturorna med vad som är obetalt och vad som har förfallit.' },
-        { label: 'Moms', shot: 'mk:moms', caption: 'Momsdeklarationen fylls i ur bokföringen, ruta för ruta.' },
-        { label: 'Årsredovisning', shot: 'mk:arsred', caption: 'Årsredovisningen enligt K2 med föreningens egna poster, steg för steg.' },
-        { label: 'INK2', shot: 'mk:ink2', caption: 'Inkomstdeklaration 2 med räkenskapsschemat ifyllt ur bokföringen.' },
       ],
+      jump: true,
       reasonsTitle: 'Därför passar Bokix en ekonomisk förening',
       reasons: [
         { title: 'Kassör, ordförande och revisor', body: 'Kassören, ordföranden och revisorn kan arbeta i samma bokföring, utan extra kostnad.' },
@@ -472,15 +460,12 @@ ORG_TYPE_PAGES.push({
   ],
       // Produktsidan (2026-11-07): riktiga bilder ur appen, se productKit.jsx.
     product: {
-      h1Tail: 'Ordning på föreningens pengar, klart till årsmötet.',
+      h1Tail: 'Bokix för ideell förening',
       lead: 'Kassören bokför, styrelsen ser hur det går och revisorn granskar samma bokföring. Med eller utan moms.',
       heroTabs: [
         { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
-        { label: 'Kvitton', shot: 'mk:underlag', caption: 'Kvittona med vad som är bokfört och vad som behöver granskas.' },
-        { label: 'Fakturor', shot: 'mk:fak', caption: 'Fakturor för medlemsavgifter, sponsring och uthyrning.' },
-        { label: 'Rapporter', shot: 'mk:resultat', caption: 'Resultaträkningen att visa styrelsen och på årsmötet.' },
-        { label: 'INK3', shot: 'mk:ink3', caption: 'Bilagorna till inkomstdeklaration 3 som SRU-fil.' },
       ],
+      jump: true,
       reasonsTitle: 'Därför passar Bokix en ideell förening',
       reasons: [
         { title: 'Kassören behöver inte vara ekonom', body: 'I det enkla läget väljer kassören vad som hänt, till exempel en medlemsavgift eller ett inköp. Bokix väljer konton.' },

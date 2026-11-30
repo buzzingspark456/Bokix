@@ -358,15 +358,12 @@ export const FEATURE_PAGES = [
     ],
     // Produktsidan (2026-11-07): riktiga bilder ur appen, se productKit.jsx.
     product: {
-      h1Tail: 'Starta rätt från första dagen.',
+      h1Tail: 'Bokix för nya företag',
       lead: 'Organisationsnumret fyller i företaget. Du väljer vad som hänt, Bokix väljer konton och moms.',
       heroTabs: [
         { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
-        { label: 'Att göra', shot: 'mk:attgora', caption: 'Vad som ska lämnas in härnäst, med dagar kvar.' },
-        { label: 'Kvitton', shot: 'mk:underlag', caption: 'Kvittona med vad som är bokfört och vad som behöver granskas.' },
-        { label: 'Fakturan', shot: 'mk:fakPdf', caption: 'Din första faktura, med bankgiro och OCR-nummer.' },
-        { label: 'Moms', shot: 'mk:moms', caption: 'Momsdeklarationen fylls i ur bokföringen, ruta för ruta.' },
       ],
+      jump: true,
       reasonsTitle: 'Därför passar Bokix när du är ny',
       reasons: [
         { title: 'Företaget hämtas åt dig', body: 'Namn, adress och bolagsform hämtas från organisationsnumret. Räkenskapsår och momsperiod föreslås.' },
