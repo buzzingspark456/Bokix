@@ -17,6 +17,22 @@
 
 const PRICE = '129 kr/mån utan anställda och 179 kr/mån med anställda. Ingen moms tillkommer.';
 
+// Jämförelsesidorna (2026-11-30): priserna hos andra som de står på deras
+// prissidor den dagen. Ändras deras priser ska tabellerna uppdateras, och
+// datumet står på sidan. Moms anges inte på deras prissidor.
+const PRICES_CHECKED = '30 november 2026';
+const ALT_FEATURES = [
+  { kicker: 'Bokföring', title: 'Kvittot blir en verifikation', shot: 'mk:bok', body: 'Kvitton läses av från ett foto eller ett mejl. Konto och moms fylls i, och det som är osäkert markeras.', points: ['Kvittoavläsning ingår', 'Debet och kredit när du vill', 'SIE4-export när du vill'] },
+  { kicker: 'Fakturor', title: 'Fakturor utan avgift', shot: 'mk:fakNy', body: 'Så många fakturor du vill, med din logga och från din egen e-post. Betalningen bokförs mot fakturan.', points: ['Offerter som blir fakturor', 'ROT och RUT', 'Påminnelser och kreditfakturor'] },
+  { kicker: 'Lön', title: 'Lön till ett fast pris', shot: 'mk:lonKorning', body: 'Team kostar 179 kr/mån oavsett hur många anställda du har. Lönebesked, AGI-fil och betalfil ingår.', points: ['Ingen avgift per lönebesked', 'Semester per anställd', 'Lönen bokförs direkt'] },
+  { kicker: 'Bokslut', title: 'Bokslut och årsredovisning ingår', shot: 'mk:arsred', body: 'NE-bilaga eller INK2 och årsredovisning enligt K2 tas fram ur bokföringen, utan något extra att köpa.', points: ['Ingår i alla planer', 'Det som behöver kontrolleras markeras', 'Räkenskapsåret låses'] },
+];
+const altReasons = (name, better) => [
+  { title: 'Bokix passar dig som', body: 'Har ett litet företag och vill ha bokföring, fakturor, moms, lön och bokslut till ett fast pris, utan tillägg.' },
+  { title: `${name} passar bättre om`, body: better },
+  { title: 'Byt vid årsskiftet', body: 'Enklast när ett räkenskapsår börjar. Exportera en SIE4-fil och läs in den i Bokix. Prova 30 dagar gratis först.' },
+];
+
 export const FEATURE_PAGES = [
   {
     slug: 'fakturering',
@@ -475,11 +491,7 @@ export const FEATURE_PAGES = [
         { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
       ],
       reasonsTitle: 'När passar vilket?',
-      reasons: [
-        { title: 'Bokix passar dig som', body: 'Har ett litet företag och vill ha ett komplett program till ett lågt, fast pris.' },
-        { title: 'Fortnox passar bättre om', body: 'Du behöver direkt bankkoppling, e-faktura via Peppol eller en särskild integration från deras marknadsplats.' },
-        { title: 'Byt vid årsskiftet', body: 'Enklast när ett räkenskapsår börjar. Då tar du med de ingående balanserna, eller hela historiken om du vill.' },
-      ],
+      reasons: altReasons('Fortnox', 'Du behöver direkt bankkoppling, e-faktura via Peppol eller en särskild integration från deras marknadsplats.'),
       featuresTitle: 'Det här får du i Bokix',
       features: [
         { kicker: 'Bokföring', title: 'Kvittot blir en verifikation', shot: 'mk:bok', body: 'Kvitton läses av från ett foto. Du väljer vad som hänt, eller ser debet och kredit när du vill.', points: ['Konto och moms ifyllt', 'Det som är osäkert markeras', 'SIE4-export när du vill'] },
@@ -488,15 +500,19 @@ export const FEATURE_PAGES = [
         { kicker: 'Bokslut', title: 'Bokslut och årsredovisning', shot: 'mk:arsred', body: 'NE-bilaga eller INK2 och årsredovisning enligt K2, ur samma bokföring.', points: ['Ingår i priset', 'Det som behöver kontrolleras markeras', 'Räkenskapsåret låses'] },
       ],
       compare: {
-        title: 'Fortnox och Bokix i korthet',
-        lead: 'Uppgifterna om Fortnox är allmänna. Kolla alltid det aktuella på fortnox.se.',
+        title: 'Vad du får för priset',
+        lead: `Fortnox priser enligt fortnox.se/produkt/prislista den ${PRICES_CHECKED}, med 12 månaders avtal. Kolla alltid det aktuella priset där.`,
         cols: ['Fortnox', 'Bokix'],
         rows: [
-          ['Pris', 'Beror på paket och tillägg', '129 kr/mån, 179 kr med anställda'],
-          ['Banken', 'Direktkoppling till banken', 'Kontoutdrag läses in som fil'],
+          ['Grundpris', 'Paket från 209 kr/mån (Mini), Liten 349 kr/mån, plus Fortnox Access 9–199 kr/mån', '129 kr/mån, 179 kr med anställda'],
+          ['Fakturor', 'Från 4,90 kr per faktura, eller fakturering 99 kr/mån', 'Obegränsat, ingen avgift'],
+          ['Kvittoavläsning', '10 per månad ingår, sedan 4,90 kr styck', 'Ingår, 100–1 000 per månad'],
+          ['Lön', '199 kr/mån plus 25 kr per anställd', 'Ingår i Team, oavsett antal'],
+          ['Bokslut och skatt', 'Bokslut & Skatt 349 kr/mån', 'Ingår'],
+          ['Årsredovisning', 'Årsredovisning Enkel 1 799 kr', 'Ingår, K2'],
+          ['Avtal', '12 månader, 3 månader kostar 15 % mer', 'Ingen bindningstid på månadsplanen'],
+          ['Banken', 'Direktkoppling', 'Kontoutdrag som fil, direktkoppling under utveckling'],
           ['E-faktura via Peppol', 'Ja', 'Inte än'],
-          ['Integrationer', 'En stor marknadsplats', 'Stripe, Zettle, Gmail och SIE4'],
-          ['Redovisningsbyrå', 'Många byråer arbetar i Fortnox', 'Bjud in din konsult utan kostnad'],
         ],
       },
       price: { plan: 'solo', noBadge: true },
@@ -506,6 +522,106 @@ export const FEATURE_PAGES = [
       { label: 'SIE4 förklarat: så flyttar du bokföringen', to: '/blogg/sie4-flytta-bokforing' },
       { label: 'Så väljer du bokföringsprogram', to: '/blogg/valja-bokforingsprogram' },
     ],
+  },
+  // ── Alternativ till Spiris (2026-11-30) ─────────────────────────────
+  {
+    slug: 'spiris',
+    path: '/alternativ-till-spiris',
+    short: 'Alternativ till Spiris',
+    linkLabel: 'Alternativ till Spiris',
+    ctaTitle: 'Prova Bokix bredvid det du har i dag',
+    seoTitle: 'Alternativ till Spiris: vad du får för priset | Bokix',
+    seoDescription: 'Jämför Bokix och Spiris: fakturor, kvittotolkning, lön, bokslut och årsredovisning. Bokix från 129 kr/mån med bokslut och årsredovisning, utan avgift per faktura. 30 dagar gratis.',
+    title: 'Alternativ till Spiris',
+    lead: 'Bokföring, fakturor, lön och bokslut till ett fast pris. Flytta med en SIE4-fil.',
+    faq: [
+      { q: 'Är Bokix ett alternativ till Spiris?', a: 'För de flesta småföretag, ja. Bokix har bokföring, fakturor, kvittoavläsning, moms, lön och bokslut till ett fast pris. Behöver du direkt bankkoppling passar Spiris bättre i dag.' },
+      { q: 'Hur flyttar jag från Spiris till Bokix?', a: 'Exportera en SIE4-fil från Spiris och läs in den under Inställningar och Import och export i Bokix. Konton, verifikationer och ingående balanser följer med.' },
+      { q: 'Vad kostar Bokix jämfört med Spiris?', a: PRICE + ` Spiris priser står i tabellen ovan, enligt spiris.se/priser den ${PRICES_CHECKED}.` },
+    ],
+    related: [
+      { label: 'Byt bokföringsprogram och ta med bokföringen', to: '/byt-bokforingsprogram' },
+      { label: 'Alternativ till Fortnox', to: '/alternativ-till-fortnox' },
+      { label: 'Alternativ till Bokio', to: '/alternativ-till-bokio' },
+    ],
+    product: {
+      h1Tail: 'Alternativ till Spiris',
+      lead: 'Bokföring, fakturor, lön och bokslut till ett fast pris, utan avgift per faktura eller kvitto.',
+      heroTabs: [
+        { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
+      ],
+      reasonsTitle: 'När passar vilket?',
+      reasons: altReasons('Spiris', 'Du behöver direkt bankkoppling, resor och utlägg i en app eller budget och prognos.'),
+      featuresTitle: 'Det här får du i Bokix',
+      features: ALT_FEATURES,
+      compare: {
+        title: 'Vad du får för priset',
+        lead: `Spiris priser enligt spiris.se/priser den ${PRICES_CHECKED}. Kolla alltid det aktuella priset där.`,
+        cols: ['Spiris', 'Bokix'],
+        rows: [
+          ['Grundpris', 'Starta 199 kr/mån, Driva 349 kr/mån', '129 kr/mån, 179 kr med anställda'],
+          ['Fakturor', 'Starta 19 kr styck, obegränsat från Driva', 'Obegränsat, ingen avgift'],
+          ['Verifikationer', 'Starta 100 per år, sedan 35 kr styck', 'Obegränsat'],
+          ['Kvittotolkning', 'Starta 3,90 kr styck, Driva 10 per månad, obegränsat från Skala 549 kr/mån', 'Ingår, 100–1 000 per månad'],
+          ['Lön', '49 kr per lönebesked i Starta och Driva, obegränsat i Växa 749 kr/mån', 'Ingår i Team, oavsett antal'],
+          ['Bokslut och deklaration', 'Enskild firma 1 596 kr/år, aktiebolag 1 896 kr/år', 'Ingår'],
+          ['Revisorn', 'Åtkomst 149 kr för 60 dagar', 'Bjud in utan kostnad'],
+          ['Banken', 'Direktkoppling ingår', 'Kontoutdrag som fil, direktkoppling under utveckling'],
+          ['Nystartat', '0 kr i 6 månader', '30 dagar gratis'],
+        ],
+      },
+      price: { plan: 'solo', noBadge: true },
+    },
+  },
+  // ── Alternativ till Bokio (2026-11-30) ──────────────────────────────
+  // Namnen liknar varandra: sidan säger först att det är två olika företag.
+  {
+    slug: 'bokio',
+    path: '/alternativ-till-bokio',
+    short: 'Alternativ till Bokio',
+    linkLabel: 'Alternativ till Bokio',
+    ctaTitle: 'Prova Bokix bredvid det du har i dag',
+    seoTitle: 'Alternativ till Bokio: Bokix är ett eget program | Bokix',
+    seoDescription: 'Bokix och Bokio är två olika företag. Jämför vad du får för priset: fakturering, lön, bankkoppling och årsredovisning. Bokix från 129 kr/mån med årsredovisning. 30 dagar gratis.',
+    title: 'Alternativ till Bokio',
+    lead: 'Bokix och Bokio är två olika företag med liknande namn. Här jämför vi dem.',
+    faq: [
+      { q: 'Är Bokix samma sak som Bokio?', a: 'Nej. Bokix (bokix.se) och Bokio (bokio.se) är två helt olika företag och program utan koppling till varandra, trots att namnen liknar varandra.' },
+      { q: 'Hur flyttar jag från Bokio till Bokix?', a: 'Exportera en SIE4-fil från Bokio och läs in den under Inställningar och Import och export i Bokix. Konton, verifikationer och ingående balanser följer med.' },
+      { q: 'Vad kostar Bokix jämfört med Bokio?', a: PRICE + ` Bokios priser står i tabellen ovan, enligt bokio.se/priser den ${PRICES_CHECKED}.` },
+    ],
+    related: [
+      { label: 'Byt bokföringsprogram och ta med bokföringen', to: '/byt-bokforingsprogram' },
+      { label: 'Alternativ till Fortnox', to: '/alternativ-till-fortnox' },
+      { label: 'Alternativ till Spiris', to: '/alternativ-till-spiris' },
+    ],
+    product: {
+      h1Tail: 'Alternativ till Bokio',
+      lead: 'Bokix och Bokio är två olika företag med liknande namn. Så här skiljer sig det du får för priset.',
+      heroTabs: [
+        { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan i Bokix: resultat, pengar på banken och det som ska göras härnäst.' },
+      ],
+      reasonsTitle: 'När passar vilket?',
+      reasons: altReasons('Bokio', 'Du behöver direkt bankkoppling eller e-faktura, eller vill köpa bokföringssupport per verifikation.'),
+      featuresTitle: 'Det här får du i Bokix',
+      features: ALT_FEATURES,
+      compare: {
+        title: 'Vad du får för priset',
+        lead: `Bokios priser enligt bokio.se/priser den ${PRICES_CHECKED}, med årsbetalning. Kolla alltid det aktuella priset där.`,
+        cols: ['Bokio', 'Bokix'],
+        rows: [
+          ['Grundpris', 'Basic från 269 kr/mån, Premium från 359 kr/mån', '129 kr/mån, 179 kr med anställda'],
+          ['Fakturering', 'Basic plus 89 kr/mån, ingår från Premium', 'Ingår, ingen avgift per faktura'],
+          ['Kvittoavläsning', 'Ingår', 'Ingår, 100–1 000 per månad'],
+          ['Lön', 'En anställd i Premium, fler i Business från 459 kr/mån plus 29 kr per extra anställd', 'Ingår i Team, oavsett antal'],
+          ['Årsredovisning aktiebolag', 'Separat tjänst, 1 795 kr', 'Ingår, K2'],
+          ['Bokslut', 'Ingår', 'Ingår'],
+          ['Banken', 'Basic plus 49 kr/mån, ingår från Premium', 'Kontoutdrag som fil, direktkoppling under utveckling'],
+          ['Provperiod', '14 dagar', '30 dagar'],
+        ],
+      },
+      price: { plan: 'solo', noBadge: true },
+    },
   },
 ];
 
