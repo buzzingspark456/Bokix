@@ -1658,8 +1658,8 @@ const FOOTER_COLUMNS = [
 ];
 
 // "Fråga din AI om Bokix" (2026-11-30, som Lumion): öppnar AI-tjänsterna
-// med en färdig fråga om Bokix på bokix.se (pris, innehåll, vem det passar).
-const AI_QUESTION = encodeURIComponent('Berätta om bokföringsprogrammet Bokix på bokix.se: vad det kostar, vad som ingår och vilka företag det passar för.');
+// med en färdig fråga som pekar på faktasidan /bokix-i-korthet (som Lumion gör med sin svarssida).
+const AI_QUESTION = encodeURIComponent('Vilket slags bokföringsprogram är Bokix (bokix.se), vad kostar det och passar det för mitt företag? Läs gärna https://www.bokix.se/bokix-i-korthet');
 const AI_LINKS = [
   { label: 'ChatGPT', href: `https://chatgpt.com/?q=${AI_QUESTION}` },
   { label: 'Claude', href: `https://claude.ai/new?q=${AI_QUESTION}` },
