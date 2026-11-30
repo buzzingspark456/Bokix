@@ -1,13 +1,14 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import MarketingLayout, { Reveal } from './MarketingLayout';
-import { KitStyles, KitSection, KitFaq, KitCta, PrimaryButton, GhostLink } from './subpageKit';
+import { KitStyles, KitSection, KitFaq, PrimaryButton } from './subpageKit';
 import { PageMeta, JsonLd } from '../../utils/seo';
 import { TONES, HeroShowcase, HowSteps, ProductShot, ReasonRow, FeatureBlock, YearSection, CompareColumns, SectionHead, PRODUCT_KIT_CSS } from './productKit';
 import { SplitHero, HeroVisual, Signature, SIGNATURE_CSS } from './productSignatures';
 import { MockupStyles } from './LandingFeatureGrid';
 import PlanCards from './PlanCards';
 import InvoiceDemo from './InvoiceDemo';
+import PayslipDemo from './PayslipDemo';
 import { Check } from '../icons';
 import { BookOpen, Mail, Landmark, FileCheck, NavUnderlagIcon, NavTaxesIcon, NavReportsIcon, NavCustomerInvoicesIcon, NavSupplierInvoicesIcon, NavQuotesIcon, NavPayrollIcon, FileText, AlarmClock, Users, Calendar, Send, Tag, Percent, Package, ClipboardList } from '../icons';
 
@@ -65,6 +66,9 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
           </Reveal>
           {/* Delarna bredvid varandra; ett klick skrollar ner till delen (användaren 2026-11-30). */}
           {p.jump && <JumpRow features={p.features} />}
+          {p.heroDemo === "payslip" && (
+            <Reveal delay={120} className="pk-demo tone-green pk-hero-demo"><PayslipDemo /></Reveal>
+          )}
           {p.heroTabs && (
             <Reveal delay={120}>
               <HeroShowcase tabs={p.heroTabs} />
@@ -214,10 +218,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
 
       {/* "Mer i Bokix" visas inte längre (användaren 2026-11-30). */}
 
-      <KitCta title={page.ctaTitle || `Kom igång med bokföringen för ${subject}`} lead="30 dagar gratis, sedan från 129 kr/mån. Ingen bindningstid på månadsplanen.">
-        <PrimaryButton onClick={enterApp}>Prova gratis i 30 dagar</PrimaryButton>
-        <GhostLink to="/priser">Se priser</GhostLink>
-      </KitCta>
+      {/* Ingen avslutande uppmaning: priskorten har knapparna (användaren 2026-11-30). */}
     </MarketingLayout>
   );
 }

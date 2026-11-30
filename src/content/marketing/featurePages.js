@@ -68,7 +68,7 @@ export const FEATURE_PAGES = [
     ],
     // Produktsidan (2026-11-07): riktiga bilder ur appen, se productKit.jsx.
     product: {
-      h1Tail: 'Fakturor som bokför sig själva.',
+      h1Tail: 'Bokix fakturering',
       invoiceDemo: { title: 'Så gör du en faktura', lead: 'Fyll i kund och rader. PDF:en byggs medan du skriver och skickas från din e-post.', points: ['ROT- och RUT-avdrag', 'Utländsk valuta och omvänd moms', 'Sex mallar med din logga', 'Skickas från din Gmail eller egen adress', 'Kontantfaktura'] },
       lead: 'Med din logga, från din egen e-post. När kunden betalar bokförs betalningen mot fakturan.',
       jump: true,
@@ -148,7 +148,7 @@ export const FEATURE_PAGES = [
     ],
     // Produktsidan (2026-11-07): riktiga bilder ur appen, se productKit.jsx.
     product: {
-      h1Tail: 'Order och lager som stämmer.',
+      h1Tail: 'Bokix lager',
       lead: 'Från offert till levererad vara. Saldot och lagervärdet stämmer hela vägen, och vid bokslutet bokförs lagret åt dig.',
       jump: true,
       featuresLayout: 'numbered',
@@ -494,14 +494,9 @@ export const PAYROLL_PRODUCT_PAGE = {
     { label: 'Videoguide: lägg till en anställd', to: '/guider/ny-anstalld' },
   ],
   product: {
-    hero: { type: 'payslip', payslip: {
-      name: 'Johanna Exempel', period: 'November 2026',
-      rows: [{ label: 'Månadslön', amount: 38500 }, { label: 'Skatt, tabell 33', amount: -8039 }],
-      net: 30461,
-      costRows: [{ label: 'Bruttolön', amount: 38500 }, { label: 'Arbetsgivaravgift 31,42 %', amount: 12097 }, { label: 'Semesterlön och avgift', amount: 5472 }],
-      totalCost: 56069,
-    } },
-    h1Tail: 'Lönen klar på några minuter.',
+    // Lönebeskedet byggs upp under rubriken (PayslipDemo.jsx, 2026-11-30).
+    heroDemo: 'payslip',
+    h1Tail: 'Bokix lön',
     lead: 'Bokix räknar skatt och arbetsgivaravgift, gör lönebesked, AGI-fil och betalfil och bokför lönen.',
     jump: true,
     featuresLayout: 'cards',

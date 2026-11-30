@@ -399,6 +399,8 @@ html[data-theme="dark"] #lp-root .pk-card-shot { background: radial-gradient(60%
 .pk-feature-stage { padding: 56px 48px; border-radius: 36px; min-height: 440px; display: grid; place-items: center; background: radial-gradient(60% 70% at 15% 15%, rgba(255,255,255,0.7), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(183,228,199,0.85), transparent 70%), linear-gradient(140deg, #e9f5ec 0%, #d8eedf 55%, #c9e7d3 100%); }
 html[data-theme="dark"] #lp-root .pk-feature-stage { background: radial-gradient(60% 70% at 15% 15%, rgba(110,231,160,0.08), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(63,191,108,0.14), transparent 70%), linear-gradient(140deg, #14261a 0%, #17301f 55%, #1a3824 100%); }
 .pk-feature-stage .ap-win, .pk-feature-stage .ap-paper { box-shadow: 0 30px 60px -28px rgba(11, 60, 30, 0.35); }
+#lp-root .tone-green { background: radial-gradient(60% 70% at 15% 15%, rgba(255,255,255,0.7), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(183,228,199,0.85), transparent 70%), linear-gradient(140deg, #e9f5ec 0%, #d8eedf 55%, #c9e7d3 100%); }
+html[data-theme="dark"] #lp-root .tone-green { background: radial-gradient(60% 70% at 15% 15%, rgba(110,231,160,0.08), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(63,191,108,0.14), transparent 70%), linear-gradient(140deg, #14261a 0%, #17301f 55%, #1a3824 100%); }
 /* Tonerna. Grönblå som loggans början, mörk som #0C1F14 med ett grönt sken. */
 #lp-root .tone-teal { background: radial-gradient(60% 70% at 12% 12%, rgba(255,255,255,0.75), transparent 70%), radial-gradient(55% 60% at 90% 90%, rgba(167, 230, 214, 0.8), transparent 70%), linear-gradient(140deg, #e2f3fa 0%, #d9f0ec 50%, #d5efdc 100%); }
 #lp-root .tone-dark { background: radial-gradient(55% 65% at 85% 12%, rgba(63, 191, 108, 0.28), transparent 70%), radial-gradient(50% 60% at 10% 95%, rgba(20, 184, 166, 0.18), transparent 70%), linear-gradient(150deg, #0C1F14 0%, #10291a 60%, #133220 100%); }
@@ -410,6 +412,7 @@ html[data-theme="dark"] #lp-root .tone-dark { background: radial-gradient(55% 65
 #lp-root .pk-banner.tone-dark .pk-points li { color: #fff; }
 #lp-root .pk-banner.tone-dark .pk-points svg { background: #3fbf6c; color: #0C1F14; }
 .pk-demo { padding: 64px 56px; border-radius: 40px; }
+.pk-hero-demo { max-width: 1180px; margin: 48px auto 0; }
 .pk-demo-points { list-style: none; margin: 28px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .pk-demo-points li { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px 9px 10px; border-radius: 999px; font-size: 15px; font-weight: 600; color: var(--mkt-ink); background: var(--mkt-card-bg); border: 1px solid var(--mkt-card-border); }
 .pk-demo-points svg { width: 22px; height: 22px; padding: 4px; border-radius: 50%; color: #fff; background: var(--mkt-accent-green-fg); box-sizing: border-box; }
