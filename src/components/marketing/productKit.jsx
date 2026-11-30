@@ -4,6 +4,7 @@ import { Reveal } from './MarketingLayout';
 import { Check } from '../icons';
 import { assetUrl } from '../../utils/assetUrl';
 import { FeatureMockup } from './LandingFeatureGrid';
+import BokixWordmark from '../shared/BokixWordmark';
 
 // "mk:namn" i stället för ett bildnamn ger en ritad mockup av den nya sidan i
 // appen (LandingFeatureGrid.jsx SCENES) i stället för en skärmbild (2026-11-29).
@@ -213,7 +214,8 @@ export function CompareColumns({ cols, rows }) {
     <div className="pk-cmp" role="table" style={{ '--pk-cmp-cols': cols.length }}>
       <div className="pk-cmp-row pk-cmp-head" role="row">
         <span role="columnheader" />
-        {cols.map((c, i) => <span key={c} role="columnheader" className={i === cols.length - 1 ? 'is-us' : ''}>{c}</span>)}
+        {/* Bokix som ordmärke i jämförelsen (användaren 2026-11-30), de andra som text. */}
+        {cols.map((c, i) => <span key={c} role="columnheader" className={i === cols.length - 1 ? 'is-us' : ''}>{c === 'Bokix' ? <BokixWordmark height={22} style={{ display: 'block' }} /> : c}</span>)}
       </div>
       {rows.map(([label, ...cells]) => (
         <div key={label} className="pk-cmp-row" role="row">

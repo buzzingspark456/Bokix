@@ -1,5 +1,6 @@
 import React from 'react';
 import { Reveal } from './MarketingLayout';
+import BokixWordmark from '../shared/BokixWordmark';
 
 // ── Samma innehåll, olika pris (2026-11-30) ─────────────────────────────
 // Användaren: ranka våra priser mot vad samma sak kostar hos andra, och visa
@@ -88,7 +89,7 @@ export default function PriceRanking({ vendors = ['fortnox', 'spiris', 'bokio'],
                   <li key={r.v} className={r.v === 'bokix' ? 'is-us' : ''}>
                     <div className="prk-row">
                       <span className="prk-rank">{i + 1}</span>
-                      <b>{NAMES[r.v]}</b>
+                      {r.v === 'bokix' ? <BokixWordmark height={19} style={{ display: 'block' }} /> : <b>{NAMES[r.v]}</b>}
                       <span className="prk-price">{fmt(r.price)} kr<small>/mån</small></span>
                     </div>
                     <div className="prk-bar"><span style={{ '--w': `${Math.max(6, (r.price / max) * 100)}%`, transitionDelay: `${0.2 + i * 0.12}s` }} /></div>

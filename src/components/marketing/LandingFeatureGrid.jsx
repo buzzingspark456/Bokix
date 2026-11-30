@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Reveal } from './MarketingLayout';
-import { InvoicePaper } from './InvoiceDemo';
+import { InvoicePaper, InvoiceForm } from './InvoiceDemo';
 // Samma ikoner som appens sidomeny (App.jsx), så startsidan och appen ser likadana ut.
 import {
   BookOpen, Briefcase, Package, ClipboardList, Landmark, ArrowRight, Check, Send, CreditCard, Lock, Server, Fingerprint, Database,
@@ -372,6 +372,7 @@ const CSS = `
   .ap-todo-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid var(--mkt-border-soft); }
   .ap-todo-row b { display: block; font-size: 11px; } .ap-todo-row small { display: block; font-size: 9.5px; color: var(--mkt-muted); }
   .ap-invoice { width: 100%; max-width: 520px; margin: 0 auto; }
+  .ap-invoice-form { max-width: 600px; }
   @media (max-width: 560px) { .ap-split { grid-template-columns: 1fr; } .ap-todo { padding-left: 14px; } }
   .ap-legend { display: flex; gap: 12px; font-size: 10.5px; color: var(--mkt-muted); margin-bottom: 8px; }
   .ap-legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; }
@@ -828,24 +829,9 @@ const SCENES = {
   // ── Fakturering (/faktureringsprogram) ──
   // Ny faktura: kund, datum och rader; summan räknas medan raderna fylls i.
   // 20 h × 740 = 14 800, material 1 200, netto 16 000, moms 4 000, totalt 20 000.
+  // Ny faktura som i appen (InvoiceDemo.jsx, 2026-11-30).
   fakNy: () => (
-    <AppWin title="Ny faktura" ghost="Förhandsgranska" button={<span className="fg-press" style={d(2.6)}>Skicka</span>}>
-      <div className="ap-sec ap-grid2">
-        <div><small>Kund</small><b>Ekhagen Bygg AB</b></div>
-        <div><small>Fakturanummer</small><b>1043</b></div>
-        <div><small>Fakturadatum</small><b className="date">2026-11-29</b></div>
-        <div><small>Förfallodatum</small><b className="date">2026-12-29 · 30 dagar</b></div>
-      </div>
-      <Th cols={[['Benämning', 'w4'], ['Antal', 'w1 r mh'], ['Pris', 'w2 r mh'], ['Belopp', 'w2 r']]} />
-      <div className="ap-tr fg-in" style={d(0.4)}><span className="w4 b">Konsulttimme</span><span className="w1 r mh">20 h</span><span className="w2 r mh">740,00</span><span className="w2 r b">14 800,00</span></div>
-      <div className="ap-tr fg-in" style={d(0.9)}><span className="w4 b">Material</span><span className="w1 r mh">1 st</span><span className="w2 r mh">1 200,00</span><span className="w2 r b">1 200,00</span></div>
-      <div className="ap-sum">
-        <span>Netto</span><b className="fg-in" style={d(1.3)}>16 000,00</b>
-        <span>Moms 25 %</span><b className="fg-in" style={d(1.5)}>4 000,00</b>
-        <span className="big">Att betala</span><b className="big"><CountUp to={20000} suffix=",00 kr" delay={1600} /></b>
-      </div>
-      <div className="ap-toast fg-pop" style={d(3.1)}><Send size={13} /> Skickad från anna@dittforetag.se</div>
-    </AppWin>
+    <div className="ap-invoice ap-invoice-form fg-in" style={d(0.1)}><InvoiceForm /></div>
   ),
 
   // Fakturan som kunden får, som en riktig faktura (2026-11-30): InvoiceDemo.jsx.

@@ -42,7 +42,7 @@ export default function PayslipDemo() {
       <style>{PSD_CSS}</style>
       <div className="psp">
         <div className="psp-top">
-          <div className="psp-co"><span className="psp-logo">D</span><b>Ditt Företag AB</b></div>
+          <div className="psp-co"><b>Ditt Företag AB</b></div>
           <div className="psp-head"><b>Lönebesked</b><small>Period 2026-11</small></div>
         </div>
         <div className="psp-parties">

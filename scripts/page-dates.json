@@ -36,7 +36,7 @@
     "date": "2026-11-30"
   },
   "/lon": {
-    "hash": "713870ae7ff87e9c",
+    "hash": "c0e19e699cfd2c72",
     "date": "2026-11-30"
   },
   "/ordlista": {
@@ -232,7 +232,7 @@
     "date": "2026-11-30"
   },
   "/faktureringsprogram": {
-    "hash": "0cc5d5b5052a6733",
+    "hash": "5719e7fd0978a70e",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-med-lager": {
@@ -244,15 +244,15 @@
     "date": "2026-11-30"
   },
   "/billigt-bokforingsprogram": {
-    "hash": "d7350d9591d5c71e",
+    "hash": "6f48f762f5c53b46",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-nystartat-foretag": {
-    "hash": "1ba20685ca6d867c",
+    "hash": "7c7fef84498a9b2a",
     "date": "2026-11-30"
   },
   "/alternativ-till-fortnox": {
-    "hash": "5aa7ba970160215a",
+    "hash": "c5fc6874ba8ed728",
     "date": "2026-11-30"
   },
   "/blogg/bokfora-stripe": {
@@ -304,11 +304,11 @@
     "date": "2026-11-30"
   },
   "/alternativ-till-spiris": {
-    "hash": "55768f0fdb223f57",
+    "hash": "3dc23fff444abb37",
     "date": "2026-11-30"
   },
   "/alternativ-till-bokio": {
-    "hash": "c780efa7c85f6187",
+    "hash": "c4c9a034750efeea",
     "date": "2026-11-30"
   }
 }
