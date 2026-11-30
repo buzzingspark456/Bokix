@@ -226,6 +226,25 @@ export const FEATURE_PAGES = [
       { label: 'Bokslut för småföretag: checklista', to: '/blogg/bokslut-checklista' },
       { label: 'Bokföringsordlista', to: '/ordlista' },
     ],
+    // Produktsidan (2026-11-30), samma upplägg som områdessidorna.
+    product: {
+      h1Tail: 'Bokix anläggningsregister',
+      lead: 'Lägg in tillgången en gång. Avskrivningen räknas och bokförs varje månad.',
+      heroTabs: [
+        { label: 'Registret', shot: 'mk:anl', caption: 'Tillgångarna med avskrivning per månad och bokfört värde.' },
+      ],
+      reasonsTitle: 'Bra att veta om inventarier',
+      reasons: [
+        { title: 'Billiga inköp dras direkt', body: 'Inventarier under ett halvt prisbasbelopp, och sådant som håller kortare än tre år, får dras av direkt som en kostnad.' },
+        { title: 'Dyrare inventarier skrivs av', body: 'En dator, bil eller maskin som håller i flera år kostnadsförs med en del i taget genom avskrivningar.' },
+        { title: 'Inget glöms', body: 'Bokix hittar inköp på tillgångskonton som saknas i registret, så att du kan lägga in dem.' },
+      ],
+      featuresTitle: 'Så fungerar det',
+      features: [
+        { kicker: 'Avskrivningar', title: 'Bokförs i en verifikation', shot: 'mk:anlVer', body: 'Varje månad visar Bokix vad som ska skrivas av, och alla avskrivningar bokförs med ett klick i en verifikation.', points: ['Linjär avskrivning från första månaden', 'Rätt konton per kategori', 'Låsta år lämnas orörda'] },
+      ],
+      price: { plan: 'solo', noBadge: true },
+    },
   },
 
   // ── Sökningar på "bokföringsprogram" + pris, dator och läge ──────────
@@ -417,7 +436,7 @@ export const FEATURE_PAGES = [
       'Ett enkelt läge där du väljer vad som hänt i stället för konton, och Debet och kredit när du vill.',
       'Kvitton som läses av från ett foto och fakturor som skickas från din egen Gmail.',
       'Moms, lön med AGI-fil, bokslut, INK2 eller NE och årsredovisning enligt K2 i samma program.',
-      'Lager, anläggningsregister och projekt när du behöver dem, utan extra kostnad.',
+      'Anläggningsregister och projekt när du behöver dem. Order och lager ingår i Handel.',
       'Bjud in din redovisningskonsult eller revisor i samma bokföring.',
     ],
     compare: {
@@ -448,6 +467,40 @@ export const FEATURE_PAGES = [
       { q: 'Följer kunderna och fakturorna med?', a: 'Bokföringen följer med i SIE4-filen. Kundregistret kan du importera som en lista. Gamla fakturor finns kvar som verifikationer.' },
       { q: 'Vad kostar Bokix jämfört med Fortnox?', a: PRICE + ' Fortnox pris beror på vilket paket du väljer, så jämför med det du betalar i dag.' },
     ],
+    // Produktsidan (2026-11-30). Ärlig: Fortnox nämns bara med allmänt kända saker, Bokix sist i jämförelsen.
+    product: {
+      h1Tail: 'Alternativ till Fortnox',
+      lead: 'Bokföring, fakturor, moms, lön och bokslut till ett fast pris. Flytta med en SIE4-fil och prova i 30 dagar.',
+      heroTabs: [
+        { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
+      ],
+      reasonsTitle: 'När passar vilket?',
+      reasons: [
+        { title: 'Bokix passar dig som', body: 'Har ett litet företag och vill ha ett komplett program till ett lågt, fast pris.' },
+        { title: 'Fortnox passar bättre om', body: 'Du behöver direkt bankkoppling, e-faktura via Peppol eller en särskild integration från deras marknadsplats.' },
+        { title: 'Byt vid årsskiftet', body: 'Enklast när ett räkenskapsår börjar. Då tar du med de ingående balanserna, eller hela historiken om du vill.' },
+      ],
+      featuresTitle: 'Det här får du i Bokix',
+      features: [
+        { kicker: 'Bokföring', title: 'Kvittot blir en verifikation', shot: 'mk:bok', body: 'Kvitton läses av från ett foto. Du väljer vad som hänt, eller ser debet och kredit när du vill.', points: ['Konto och moms ifyllt', 'Det som är osäkert markeras', 'SIE4-export när du vill'] },
+        { kicker: 'Fakturor', title: 'Fakturor från din e-post', shot: 'mk:fakNy', body: 'Med din logga och utan avgift per faktura. Betalningen bokförs mot fakturan.', points: ['Offerter som blir fakturor', 'ROT och RUT', 'Påminnelser och kreditfakturor'] },
+        { kicker: 'Lön', title: 'Lön med AGI-fil', shot: 'mk:lonKorning', body: 'Skatt och arbetsgivaravgift räknas, lönebesked mejlas och AGI-filen och betalfilen tas fram.', points: ['179 kr/mån, oavsett antal anställda', 'Semester per anställd', 'Lönen bokförs direkt'] },
+        { kicker: 'Bokslut', title: 'Bokslut och årsredovisning', shot: 'mk:arsred', body: 'NE-bilaga eller INK2 och årsredovisning enligt K2, ur samma bokföring.', points: ['Ingår i priset', 'Det som behöver kontrolleras markeras', 'Räkenskapsåret låses'] },
+      ],
+      compare: {
+        title: 'Fortnox och Bokix i korthet',
+        lead: 'Uppgifterna om Fortnox är allmänna. Kolla alltid det aktuella på fortnox.se.',
+        cols: ['Fortnox', 'Bokix'],
+        rows: [
+          ['Pris', 'Beror på paket och tillägg', '129 kr/mån, 179 kr med anställda'],
+          ['Banken', 'Direktkoppling till banken', 'Kontoutdrag läses in som fil'],
+          ['E-faktura via Peppol', 'Ja', 'Inte än'],
+          ['Integrationer', 'En stor marknadsplats', 'Stripe, Zettle, Gmail och SIE4'],
+          ['Redovisningsbyrå', 'Många byråer arbetar i Fortnox', 'Bjud in din konsult utan kostnad'],
+        ],
+      },
+      price: { plan: 'solo', noBadge: true },
+    },
     related: [
       { label: 'Byt bokföringsprogram och ta med bokföringen', to: '/byt-bokforingsprogram' },
       { label: 'SIE4 förklarat: så flyttar du bokföringen', to: '/blogg/sie4-flytta-bokforing' },

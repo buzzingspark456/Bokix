@@ -958,6 +958,34 @@ const SCENES = {
     </AppWin>
   ),
 
+  // Anläggningsregistret: tre tillgångar, avskrivning per månad och bokfört värde.
+  anl: () => (
+    <AppWin title="Anläggningstillgångar" button="+ Ny tillgång">
+      <Th cols={[['Tillgång', 'w4'], ['Anskaffat', 'w2 r mh'], ['Per månad', 'w2 r'], ['Bokfört värde', 'w2 r']]} />
+      {[['Dator', 'Datorer · 36 mån', '24 000', '667', 16000], ['Kontorsmöbler', 'Inventarier · 60 mån', '36 000', '600', 28800], ['Skrivare', 'Inventarier · 36 mån', '15 000', '417', 11250]].map(([n, sub, a, m, v], i) => (
+        <div key={n} className="ap-tr fg-in" style={d(0.3 + i * 0.2)}>
+          <span className="w4"><b>{n}</b><small>{sub}</small></span>
+          <span className="w2 r mh">{a}</span>
+          <span className="w2 r">{m}</span>
+          <span className="w2 r b"><CountUp to={v} delay={500 + i * 200} /></span>
+        </div>
+      ))}
+      <div className="ap-foot"><span>Avskrivning november</span><span><b>1 684 kr</b> <span className="ap-tag ok fg-pop" style={d(1.4)}>Bokför alla</span></span></div>
+    </AppWin>
+  ),
+
+  // Månadens avskrivningar i en verifikation: 667 + 1 017 = 1 684.
+  anlVer: () => (
+    <AppWin title="Verifikation H11" tabs={['Bokförd']} ghost="Rätta">
+      <div className="ap-sub"><b>Avskrivningar november 2026</b><small>Bokförd från anläggningsregistret med ett klick.</small></div>
+      <Th cols={[['Konto', 'w1'], ['Kontonamn', 'w4'], ['Debet', 'w2 r'], ['Kredit', 'w2 r']]} />
+      {[['7835', 'Avskrivningar på datorer', '667,00', ''], ['1259', 'Ack. avskrivningar datorer', '', '667,00'], ['7832', 'Avskrivningar på inventarier', '1 017,00', ''], ['1229', 'Ack. avskrivningar inventarier', '', '1 017,00']].map(([k, n, db, kr], i) => (
+        <div key={k} className="ap-tr fg-in" style={d(0.3 + i * 0.15)}><span className="w1 b">{k}</span><span className="w4">{n}</span><span className="w2 r">{db}</span><span className="w2 r">{kr}</span></div>
+      ))}
+      <div className="ap-tr total fg-in" style={d(1.0)}><span className="w1 b">Summa</span><span className="w4"><span className="ap-tag ok">Går jämnt ut</span></span><span className="w2 r b">1 684,00</span><span className="w2 r b">1 684,00</span></div>
+    </AppWin>
+  ),
+
   attgora: attGora('Inkomstdeklaration 2'),
   attgoraEf: attGora('NE-bilaga'),
   attgoraIdeell: attGora('Inkomstdeklaration 3'),

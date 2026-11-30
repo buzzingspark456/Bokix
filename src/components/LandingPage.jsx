@@ -115,6 +115,7 @@ function buildOrganizationSchema(description) {
     '@type': 'Organization',
     '@id': `${SITE_URL}/#organization`,
     name: 'Bokix',
+    alternateName: ['Bokix bokföring', 'Bokix bokföringsprogram'],
     url: SITE_URL,
     logo: BOKIX_LOGO,
     image: BOKIX_LOGO,

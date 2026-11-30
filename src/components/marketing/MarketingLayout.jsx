@@ -61,6 +61,8 @@ const WEBSITE_SCHEMA = {
   '@id': `${SITE_URL}/#website`,
   url: SITE_URL,
   name: 'Bokix',
+  // Varumärkessök (2026-11-30): Google ska se Bokix bokföring som vårt namn, inte rätta till Bokio.
+  alternateName: ['Bokix bokföring', 'Bokix bokföringsprogram', 'bokix.se'],
   inLanguage: 'sv-SE',
   publisher: { '@id': `${SITE_URL}/#organization` },
 };

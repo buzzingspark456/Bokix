@@ -11,8 +11,8 @@ export const LANDING_CONTENT = {
   sv: {
     meta: {
       // Startsidan är Bokix egen sida: namnet först, sedan vad Bokix är.
-      title: 'Bokföringsprogram för småföretag, komplett och prisvärt | Bokix',
-      description: 'Bokix är ett komplett bokföringsprogram för småföretag. Kvitton, fakturor, moms, lön, bokslut och årsredovisning i ett program, för alla bolagsformer. Från 129 kr/mån.',
+      title: 'Bokix bokföring: bokföringsprogram för småföretag, från 129 kr/mån',
+      description: 'Bokix bokföring är ett komplett bokföringsprogram för småföretag. Kvitton, fakturor, moms, lön, bokslut och årsredovisning i ett program, för alla bolagsformer. Från 129 kr/mån.',
     },
     schema: {
       orgDescription: 'Bokix är ett svenskt bokföringsprogram på webben för småföretag. Bokföring, fakturering, kvitton, moms, lön, bokslut och årsredovisning finns i samma program, och mycket sköts automatiskt: kvitton läses av, betalningar matchas mot fakturor och skatten räknas ut i bokslutet. Det är ett komplett program till ett lågt pris, så du får mycket för pengarna.',

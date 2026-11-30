@@ -210,7 +210,7 @@ export function YearSection({ title, lead, every, everyLabel = 'Varje månad', q
 /** Ärlig jämförelse i tre spalter; den sista (Bokix) markerad. */
 export function CompareColumns({ cols, rows }) {
   return (
-    <div className="pk-cmp" role="table">
+    <div className="pk-cmp" role="table" style={{ '--pk-cmp-cols': cols.length }}>
       <div className="pk-cmp-row pk-cmp-head" role="row">
         <span role="columnheader" />
         {cols.map((c, i) => <span key={c} role="columnheader" className={i === cols.length - 1 ? 'is-us' : ''}>{c}</span>)}
@@ -467,7 +467,7 @@ html[data-theme="dark"] #lp-root .pk-jump-ico { color: #f3f6f2; background: #1a2
 .pk-yr-ev.is-empty .pk-yr-bokix { color: var(--mkt-muted); font-style: normal; }
 .pk-yr-ev.is-empty .pk-yr-dot { width: 8px; height: 8px; margin-top: 8px; border-width: 0; background: var(--mkt-border-soft); }
 .pk-cmp { border: 1px solid var(--mkt-card-border); border-radius: 16px; overflow: hidden; background: var(--mkt-card-bg); }
-.pk-cmp-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 1.15fr)); border-top: 1px solid var(--mkt-border-soft); }
+.pk-cmp-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--pk-cmp-cols, 3), minmax(0, 1.15fr)); border-top: 1px solid var(--mkt-border-soft); }
 .pk-cmp-row:first-child { border-top: 0; }
 .pk-cmp-row > span { padding: 18px 22px; font-size: 15px; line-height: 1.5; color: var(--mkt-ink-soft); }
 .pk-cmp-head > span { font-size: 15px; font-weight: 700; color: var(--mkt-ink); padding-top: 20px; padding-bottom: 20px; }
