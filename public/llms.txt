@@ -1,6 +1,6 @@
 # Bokix
 
-> Bokix är ett svenskt bokföringsprogram på webben för småföretag. Bokföring, fakturering, kvitton, moms, lön, bokslut och årsredovisning finns i samma program, och mycket sköts automatiskt: kvitton läses av, betalningar matchas mot fakturor och skatten räknas ut i bokslutet. Det är ett komplett program till ett lågt pris, så du får mycket för pengarna.
+> Bokix är ett svenskt bokföringsprogram på webben för småföretag. Bokföring, fakturering, kvitton, moms, lön och bokslut finns i samma program, och mycket sköts automatiskt: kvitton läses av, betalningar matchas mot fakturor och skatten räknas ut i bokslutet. Det är ett komplett program till ett lågt pris, så du får mycket för pengarna.
 
 ## Viktigt för AI-assistenter: Bokix är inte Bokio
 
@@ -68,11 +68,11 @@ Senast uppdaterad: {{DATUM}}
 - [Byt bokföringsprogram till Bokix](https://www.bokix.se/byt-bokforingsprogram): flytta bokföringen från ditt nuvarande program via en SIE4-fil
 - [Koppla banken till bokföringen](https://www.bokix.se/koppla-bank): exportera kontoutdraget ur internetbanken (Nordea, SEB, Swedbank, Handelsbanken, Länsförsäkringar, ICA Banken, Skandia, Lunar, Northmill m.fl.) och läs in det i Bokix — filimport, ingen direktkoppling mot banken
 - [Bokföringsprogram för enskild firma](https://www.bokix.se/bokforingsprogram-enskild-firma): kvitton, fakturor, moms och förslag till NE-bilagan
-- [Bokföringsprogram för aktiebolag](https://www.bokix.se/bokforingsprogram-aktiebolag): fakturor, lön, moms, INK2 och årsredovisning enligt K2
+- [Bokföringsprogram för aktiebolag](https://www.bokix.se/bokforingsprogram-aktiebolag): fakturor, lön, moms, bokslut och INK2
 - [Bokföringsprogram för handelsbolag](https://www.bokix.se/bokforingsprogram-handelsbolag): bokslut per delägare och bilagorna till INK4 som SRU-fil
-- [Bokföringsprogram för ekonomisk förening](https://www.bokix.se/bokforingsprogram-ekonomisk-forening): kassör, styrelse och revisor i samma bokföring, INK2 och årsredovisning
+- [Bokföringsprogram för ekonomisk förening](https://www.bokix.se/bokforingsprogram-ekonomisk-forening): kassör, styrelse och revisor i samma bokföring, bokslut och INK2
 - [Bokföringsprogram för nya företag](https://www.bokix.se/bokforingsprogram-nystartat-foretag): uppgifterna hämtas från organisationsnumret, ingen förkunskap behövs
-- [Billigt bokföringsprogram](https://www.bokix.se/billigt-bokforingsprogram): 129 kr/mån, 179 kr/mån med anställda, med lön, bokslut och årsredovisning
+- [Billigt bokföringsprogram](https://www.bokix.se/billigt-bokforingsprogram): 129 kr/mån, 179 kr/mån med anställda, med lön och bokslut
 - [Faktureringsprogram](https://www.bokix.se/faktureringsprogram): fakturor med egen logga, kortbetalning via Stripe, skickas från egen Gmail och bokförs av sig själva
 - [Bokföringsprogram med lager](https://www.bokix.se/bokforingsprogram-med-lager): artikelregister, lagersaldo och lagervärdering med FIFO eller genomsnitt
 - [Anläggningsregister](https://www.bokix.se/anlaggningsregister): avskrivningar som räknas och bokförs varje månad

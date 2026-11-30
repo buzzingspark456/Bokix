@@ -181,13 +181,6 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
         </section>
       )}
 
-      {/* Vad samma innehåll kostar hos andra (2026-11-30). */}
-      {p.ranking && (
-        <section className="pk-section">
-          <div className="pk-wrap"><PriceRanking vendors={p.ranking} /></div>
-        </section>
-      )}
-
       {p.jump && reasonsBlock}
 
       {p.year && (
@@ -204,6 +197,13 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
             <SectionHead title={p.compare.title} lead={p.compare.lead} />
             <Reveal><CompareColumns cols={p.compare.cols} rows={p.compare.rows} /></Reveal>
           </div>
+        </section>
+      )}
+
+      {/* Vad samma innehåll kostar hos andra, under skillnaderna (2026-11-30). */}
+      {p.ranking && (
+        <section className="pk-section">
+          <div className="pk-wrap"><PriceRanking vendors={p.ranking} /></div>
         </section>
       )}
 

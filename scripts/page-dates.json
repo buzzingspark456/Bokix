@@ -1,14 +1,14 @@
 {
   "/": {
-    "hash": "e9bc22479ff314fe",
+    "hash": "87979c32fd47970d",
     "date": "2026-11-30"
   },
   "/funktioner": {
-    "hash": "7cc236eae986b10c",
+    "hash": "a5c38e3cd588b08e",
     "date": "2026-11-30"
   },
   "/priser": {
-    "hash": "2eb8547ee2473331",
+    "hash": "ce23c51424e30a2a",
     "date": "2026-11-30"
   },
   "/om-oss": {
@@ -48,7 +48,7 @@
     "date": "2026-11-30"
   },
   "/bokix-i-korthet": {
-    "hash": "dfb972970481c278",
+    "hash": "1e7d5cdaf5890f77",
     "date": "2026-11-30"
   },
   "/lagg-till-pa-hemskarmen": {
@@ -56,7 +56,7 @@
     "date": "2026-11-30"
   },
   "/vanliga-fragor": {
-    "hash": "046567f93a176501",
+    "hash": "f94f55cf3c31c701",
     "date": "2026-11-30"
   },
   "/blogg": {
@@ -212,19 +212,19 @@
     "date": "2026-11-30"
   },
   "/bokforingsprogram-enskild-firma": {
-    "hash": "2eecbcb713aa5ee8",
+    "hash": "2faab83d40b6007b",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-aktiebolag": {
-    "hash": "36b0d8ca5c879375",
+    "hash": "310ee5dddeefb939",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-handelsbolag": {
-    "hash": "457bd578b8b8fda7",
+    "hash": "203d1e5a8ebe8cf4",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-ekonomisk-forening": {
-    "hash": "273dfe5e2b55a2cb",
+    "hash": "409448b09b83e5ec",
     "date": "2026-11-30"
   },
   "/blogg/valja-bokforingsprogram": {
@@ -232,7 +232,7 @@
     "date": "2026-11-30"
   },
   "/faktureringsprogram": {
-    "hash": "d07b3c5c66d130b9",
+    "hash": "0cc5d5b5052a6733",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-med-lager": {
@@ -240,19 +240,19 @@
     "date": "2026-11-30"
   },
   "/anlaggningsregister": {
-    "hash": "45dc309ea485fd6f",
+    "hash": "06f2a72b7ebc67e4",
     "date": "2026-11-30"
   },
   "/billigt-bokforingsprogram": {
-    "hash": "cacb888e2d315447",
+    "hash": "d7350d9591d5c71e",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-nystartat-foretag": {
-    "hash": "1b9cc181b94ca9bf",
+    "hash": "fba7a39fed93fcb3",
     "date": "2026-11-30"
   },
   "/alternativ-till-fortnox": {
-    "hash": "3691b9fb86bae95b",
+    "hash": "5aa7ba970160215a",
     "date": "2026-11-30"
   },
   "/blogg/bokfora-stripe": {
@@ -260,7 +260,7 @@
     "date": "2026-11-30"
   },
   "/bokforingsprogram-ideell-forening": {
-    "hash": "18d6c5c65ec26511",
+    "hash": "7597061b164c0756",
     "date": "2026-11-30"
   },
   "/blogg/bokfora-milersattning": {
@@ -300,15 +300,15 @@
     "date": "2026-11-30"
   },
   "/bokforing": {
-    "hash": "b5412984b0b7c98a",
+    "hash": "933edfe8f62d4fcd",
     "date": "2026-11-30"
   },
   "/alternativ-till-spiris": {
-    "hash": "c09f8842568072ae",
+    "hash": "55768f0fdb223f57",
     "date": "2026-11-30"
   },
   "/alternativ-till-bokio": {
-    "hash": "d3687d3a4de0f687",
+    "hash": "f4a5ab48baa35a2a",
     "date": "2026-11-30"
   }
 }

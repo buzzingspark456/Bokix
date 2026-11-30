@@ -10,7 +10,7 @@
 //  - Handels- och kommanditbolag: ingen INK2. Bilagorna till INK4 (INK4R,
 //    INK4S och INK4DU per delägare) som SRU-fil; delägarna deklarerar sin
 //    andel själva (N3A). Själva INK4 fylls i Skatteverkets e-tjänst.
-//  - Årsredovisning enligt K2 för aktiebolag och ekonomisk förening, som PDF
+//  - Årsredovisningen visas inte som något som ingår (användaren 2026-11-30)
 //    att skriva under (föreningen med medlemsinsatser och föreningsstämma).
 //    Bokix lämnar inte in något till Bolagsverket eller Skatteverket.
 //  - Ideell förening och stiftelse: bokföring, moms, lön, årsbokslut och
@@ -116,27 +116,27 @@ export const ORG_TYPE_PAGES = [
   },
   {
     slug: 'aktiebolag',
-    video: { title: 'Så fungerar Bokix för aktiebolag', description: 'Resultaträkningen blir INK2 och en årsredovisning enligt K2 som styrelsen skriver under.', date: '2026-10-17' },
+    video: { title: 'Så fungerar Bokix för aktiebolag', description: 'Resultaträkningen blir bokslut och INK2, med SRU-fil till Skatteverket.', date: '2026-10-17' },
     path: '/bokforingsprogram-aktiebolag',
     short: 'Aktiebolag',
     seoTitle: 'Bokföringsprogram för aktiebolag, från 129 kr/mån | Bokix',
-    seoDescription: 'Bokix är ett enkelt bokföringsprogram för aktiebolag. Fakturor, moms, lön, INK2 och årsredovisning enligt K2 i ett verktyg. 30 dagar gratis.',
+    seoDescription: 'Bokix är ett enkelt bokföringsprogram för aktiebolag. Fakturor, moms, lön, bokslut och INK2 i ett verktyg. 30 dagar gratis.',
     eyebrow: 'Bokföringsprogram för aktiebolag',
     title: 'Bokföringsprogram för aktiebolag',
-    lead: 'Fakturor, lön och moms under året. INK2 och årsredovisning när året är slut.',
-    highlights: ['Lön med AGI-fil', 'INK2 med SRU-fil', 'Årsredovisning enligt K2', 'Utdelning bokförd rätt'],
+    lead: 'Fakturor, lön och moms under året. Bokslut och INK2 när året är slut.',
+    highlights: ['Lön med AGI-fil', 'INK2 med SRU-fil', 'Bolagsskatt i bokslutet', 'Utdelning bokförd rätt'],
     included: [
       'Löpande bokföring med BAS-kontoplanen, huvudbok och rapporter.',
       'Kund- och leverantörsfakturor och offerter. Kortbetalning via Stripe finns om du vill.',
       'Lön med skattetabeller, arbetsgivaravgift efter ålder, lönebesked, AGI-fil och betalfil till banken.',
       'Momsdeklarationen per månad, kvartal eller år, som fil att lämna in hos Skatteverket.',
       'Bokslut och INK2 med SRU-fil till inkomstdeklarationen.',
-      'Årsredovisning enligt K2 som PDF att skriva under, och utdelning som bokförs mot rätt konton.',
+      'Utdelning som bokförs mot rätt konton.',
     ],
     steps: [
       { title: 'Skapa kontot med organisationsnumret', body: 'Bokix hämtar bolagets uppgifter från Bolagsverket och väljer räkenskapsår och momsperiod åt dig.' },
       { title: 'Bokför löpande under året', body: 'Kvitton läses av, fakturor bokförs när de skickas och betalas, och lönen bokförs när du kört den.' },
-      { title: 'Gör bokslut och årsredovisning', body: 'Bokix räknar fram INK2 och årsredovisningen. Du granskar, skriver under och lämnar in själv.' },
+      { title: 'Gör bokslut och INK2', body: 'Bokix räknar fram bokslutet och INK2. Du granskar och lämnar in själv.' },
     ],
     facts: [
       { title: "Bolaget är en egen juridisk person", body: "Aktiebolaget betalar bolagsskatt och lämnar en egen inkomstdeklaration, INK2. Du tar ut pengar som lön eller utdelning." },
@@ -144,8 +144,7 @@ export const ORG_TYPE_PAGES = [
       { title: "Utdelning beslutas på stämman", body: "Utdelningen beslutas på bolagsstämman och bokförs som en skuld tills den betalas ut. Hur mycket som beskattas som kapital avgörs av gränsbeloppet enligt 3:12." },
     ],
     faq: [
-      { q: 'Vilket bokföringsprogram passar ett litet aktiebolag?', a: 'Ett som klarar hela året: fakturor, moms, lön och bokslut med INK2 och årsredovisning. Bokix har allt det i samma pris, utan tillägg per funktion.' },
-      { q: 'Gör Bokix årsredovisningen?', a: 'Ja, för aktiebolag enligt K2. Du får en PDF att skriva under. Bokix lämnar inte in den till Bolagsverket, det gör du själv.' },
+      { q: 'Vilket bokföringsprogram passar ett litet aktiebolag?', a: 'Ett som klarar hela året: fakturor, moms, lön och bokslut med INK2. Bokix har det i samma pris, utan tillägg per funktion.' },
       { q: 'Vad kostar Bokix för ett aktiebolag?', a: PRICE + ' Med årsplan 109 respektive 149 kr/mån. De första 30 dagarna är gratis.' },
       { q: 'Kan jag räkna på lön eller utdelning?', a: 'Ja. Utdelningskalkylatorn räknar gränsbeloppet enligt 3:12-reglerna, och i Bokix bokförs beslutad utdelning mot rätt konton.' },
     ],
@@ -156,7 +155,7 @@ export const ORG_TYPE_PAGES = [
     // Produktsidan (2026-11-07): riktiga bilder ur appen, se productKit.jsx.
     product: {
       h1Tail: 'Bokix för aktiebolag',
-      lead: 'Fakturor, lön och moms under året. Bokslut, INK2 och årsredovisning när året är slut. Bokix räknar fram siffrorna, du granskar och lämnar in.',
+      lead: 'Fakturor, lön och moms under året. Bokslut och INK2 när året är slut. Bokix räknar fram siffrorna, du granskar och lämnar in.',
       heroTabs: [
         { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
       ],
@@ -164,7 +163,7 @@ export const ORG_TYPE_PAGES = [
       reasonsTitle: 'Därför passar Bokix ett aktiebolag',
       reasons: [
         { title: 'Lön och utdelning i samma program', body: 'Lönekörningen ger AGI-fil och betalfil. Utdelningen som stämman beslutar bokförs som skuld tills den betalas ut.' },
-        { title: 'Bokslutet i fyra steg', body: 'Årsbokslut, årsredovisning, utdelning och INK2 i ordning, och Bokix visar vad som saknas innan du går vidare.' },
+        { title: 'Bokslutet i fyra steg', body: 'Årsbokslut, utdelning och INK2 i ordning, och Bokix visar vad som saknas innan du går vidare.' },
         { title: 'Bolaget hämtas från Bolagsverket', body: 'Skriv organisationsnumret, så fylls namn och adress i. Räkenskapsår och momsperiod väljs när kontot skapas.' },
       ],
       featuresTitle: 'Det här gör du i Bokix',
@@ -173,7 +172,6 @@ export const ORG_TYPE_PAGES = [
         { kicker: 'Moms', title: 'Momsdeklarationen räknas fram', shot: 'mk:moms', body: 'Rutorna fylls i ur bokföringen. Du kontrollerar, granskar och bokför, och laddar ner filen till Skatteverket.', points: ['Per månad, kvartal eller år', 'Kontroll av perioden innan du lämnar in', 'Momsen bokförs mot skattekontot'] },
         { kicker: 'Lön', title: 'Lön utan lönebyrå', shot: 'mk:lonKorning', body: 'Välj månad och utbetalningsdag. Bokix räknar skatt och arbetsgivaravgift för varje anställd och bokför lönen.', points: ['Skattetabeller och arbetsgivaravgift efter ålder', 'Lönebesked till de anställda', 'AGI-fil och betalfil till banken'] },
         { kicker: 'Deklaration', title: 'INK2 ur bokföringen', shot: 'mk:ink2', body: 'Balans- och resultaträkningen hämtas från bokföringen. Du fyller bara i det som gäller bolagets skatt.', points: ['Räkenskapsschemat ifyllt rad för rad', 'SRU-fil och Skatteverkets blankett ifylld', 'Det som behöver kontrolleras markeras'] },
-        { kicker: 'Årsredovisning', title: 'Årsredovisning enligt K2', shot: 'mk:arsred', body: 'Siffrorna kommer från bokslutet. Du skriver förvaltningsberättelsen och vinstdispositionen, och får en PDF att skriva under.', points: ['Förvaltningsberättelse med förslag ur bokföringen', 'Vinstdisposition och underskrifter', 'PDF som styrelsen skriver under'] },
       ],
       year: {
         title: 'Ditt år som aktiebolag',
@@ -207,7 +205,7 @@ export const ORG_TYPE_PAGES = [
         rows: [
           ['Kostnad', 'Inget program, men mycket tid', 'Arvode per timme eller månad', '129 kr/mån, 179 kr/mån med anställda'],
           ['Moms och AGI', 'Du räknar och fyller i själv', 'Byrån gör det', 'Räknas fram ur bokföringen, du lämnar in'],
-          ['Bokslut, INK2 och årsredovisning', 'Svårt utan förkunskaper', 'Byrån gör det', 'Steg för steg, med PDF och SRU-fil'],
+          ['Bokslut och INK2', 'Svårt utan förkunskaper', 'Byrån gör det', 'Steg för steg, med SRU-fil'],
           ['Koll på siffrorna', 'När du själv har uppdaterat', 'När byrån har skickat rapporten', 'Hela tiden, på startsidan'],
           ['Vem som gör jobbet', 'Du', 'Byrån', 'Du, och du kan bjuda in din konsult'],
         ],
@@ -314,29 +312,28 @@ export const ORG_TYPE_PAGES = [
   },
   {
     slug: 'ekonomisk-forening',
-    video: { title: 'Så fungerar Bokix för ekonomisk förening', description: 'Kassör, ordförande och revisor arbetar i samma bokföring, revisorn granskar och INK2 och årsredovisningen blir klara.', date: '2026-10-17' },
+    video: { title: 'Så fungerar Bokix för ekonomisk förening', description: 'Kassör, ordförande och revisor arbetar i samma bokföring, revisorn granskar och bokslutet och INK2 blir klara.', date: '2026-10-17' },
     path: '/bokforingsprogram-ekonomisk-forening',
     short: 'Ekonomisk förening',
     seoTitle: 'Bokföringsprogram för ekonomisk förening | Bokix',
-    seoDescription: 'Bokix är ett enkelt bokföringsprogram för ekonomiska föreningar. Fakturor, moms, lön, INK2 och årsredovisning enligt K2 i ett verktyg. 30 dagar gratis.',
+    seoDescription: 'Bokix är ett enkelt bokföringsprogram för ekonomiska föreningar. Fakturor, moms, lön, bokslut och INK2 i ett verktyg. 30 dagar gratis.',
     eyebrow: 'Bokföringsprogram för ekonomisk förening',
     title: 'Bokföringsprogram för ekonomisk förening',
-    lead: 'Kassör, styrelse och revisor i samma bokföring, ända fram till årsredovisningen.',
-    highlights: ['Revisorn ingår gratis', 'INK2 med SRU-fil', 'Årsredovisning enligt K2', 'Rapporter till styrelsen'],
+    lead: 'Kassör, styrelse och revisor i samma bokföring, ända fram till bokslutet.',
+    highlights: ['Revisorn ingår gratis', 'INK2 med SRU-fil', 'Återbäring till medlemmarna', 'Rapporter till styrelsen'],
     included: [
       'Löpande bokföring med BAS-kontoplanen, huvudbok och rapporter.',
       'Fakturor och offerter, och kvitton som läses av från ett foto.',
       'Momsdeklarationen per månad, kvartal eller år, som fil att lämna in hos Skatteverket.',
       'Lön med skattetabeller, lönebesked, AGI-fil och betalfil till banken.',
       'Bokslut och INK2 med SRU-fil till inkomstdeklarationen.',
-      'Årsredovisning enligt K2 som PDF att skriva under, med medlemsinsatser och förslag till föreningsstämman.',
       'Återbäring till medlemmarna efter hur mycket var och en handlat med föreningen, bokförd och med avdraget i INK2.',
       'Resultat- och balansräkning och nyckeltal att visa styrelsen och på stämman.',
     ],
     steps: [
       { title: 'Skapa kontot med organisationsnumret', body: 'Bokix hämtar föreningens uppgifter och väljer räkenskapsår och momsperiod åt dig.' },
       { title: 'Bjud in kassören eller revisorn', body: 'Ni kan arbeta i samma bokföring. Revisorn ingår utan kostnad.' },
-      { title: 'Gör bokslut, INK2 och årsredovisning', body: 'Bokix räknar fram INK2 och årsredovisningen ur bokföringen. Styrelsen skriver under och föreningsstämman fastställer den.' },
+      { title: 'Gör bokslut och INK2', body: 'Bokix räknar fram bokslutet och INK2 ur bokföringen.' },
     ],
     facts: [
       { title: "Föreningsstämman beslutar", body: "Medlemmarna fastställer resultat- och balansräkningen på föreningsstämman och beslutar om hur överskottet ska användas." },
@@ -344,8 +341,8 @@ export const ORG_TYPE_PAGES = [
       { title: "Beskattas som ett aktiebolag", body: "En ekonomisk förening betalar inkomstskatt och lämnar INK2, precis som ett aktiebolag." },
     ],
     faq: [
-      { q: 'Passar Bokix en ekonomisk förening?', a: 'Ja. Den löpande bokföringen, moms, lön, bokslut med INK2 och årsredovisning enligt K2 finns i Bokix. Årsredovisningen använder föreningens egna poster, som medlemsinsatser, och föreningsstämman i stället för årsstämma.' },
-      { q: 'Måste föreningen skicka årsredovisningen till Bolagsverket?', a: 'Det beror på föreningens storlek, till exempel antal anställda och tillgångarnas värde. Kolla vad som gäller för er på bolagsverket.se. Bokix gör årsredovisningen, men skickar inte in den åt er.' },
+      { q: 'Passar Bokix en ekonomisk förening?', a: 'Ja. Den löpande bokföringen, moms, lön och bokslut med INK2 finns i Bokix.' },
+      { q: 'Måste föreningen skicka årsredovisningen till Bolagsverket?', a: 'Det beror på föreningens storlek, till exempel antal anställda och tillgångarnas värde. Kolla vad som gäller för er på bolagsverket.se.' },
       { q: 'Kan flera i styrelsen använda Bokix?', a: 'Ja. Du kan bjuda in en person till, och revisorn räknas inte. Det ingår i priset.' },
       { q: 'Vad kostar Bokix för en ekonomisk förening?', a: PRICE + ' De första 30 dagarna är gratis.' },
       { q: 'Fungerar Bokix för en ideell förening?', a: 'Ja, för bokföring, moms, lön, årsbokslut och bilagorna till inkomstdeklarationen (INK3). Läs mer på sidan för ideella föreningar: bokix.se/bokforingsprogram-ideell-forening.' },
@@ -357,7 +354,7 @@ export const ORG_TYPE_PAGES = [
     // Produktsidan (2026-11-07): riktiga bilder ur appen, se productKit.jsx.
     product: {
       h1Tail: 'Bokix för ekonomisk förening',
-      lead: 'Fakturor, lön och moms under året. Bokslut, INK2 och årsredovisning enligt K2 till föreningsstämman.',
+      lead: 'Fakturor, lön och moms under året. Bokslut och INK2 när året är slut.',
       heroTabs: [
         { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
       ],
@@ -373,7 +370,6 @@ export const ORG_TYPE_PAGES = [
         { kicker: 'Fakturering', title: 'Fakturera och få betalt', shot: 'mk:fak', body: 'Skicka fakturan med e-post från Bokix. När kunden betalar bokförs betalningen mot fakturan.', points: ['Offerten blir en faktura när kunden säger ja', 'Bankgiro och OCR-nummer på fakturan', 'Påminnelse när fakturan har förfallit'] },
         { kicker: 'Lön', title: 'Lön till de anställda', shot: 'mk:lonKorning', body: 'Välj månad och utbetalningsdag. Bokix räknar skatt och arbetsgivaravgift för varje anställd och bokför lönen.', points: ['Skattetabeller och arbetsgivaravgift efter ålder', 'Lönebesked till de anställda', 'AGI-fil och betalfil till banken'] },
         { kicker: 'Rapporter', title: 'Siffrorna till styrelsemötet', shot: 'mk:resultat', body: 'Resultaträkningen med en kort sammanfattning i ord, att visa styrelsen eller skriva ut till mötet.', points: ['Resultat- och balansräkning', 'Utveckling per månad', 'Skriv ut eller spara som PDF'] },
-        { kicker: 'Årsredovisning', title: 'Årsredovisning enligt K2', shot: 'mk:arsred', body: 'Siffrorna kommer från bokslutet. Ni skriver förvaltningsberättelsen och förslaget om överskottet, och får en PDF att skriva under.', points: ['Medlemsinsatser i eget kapital', 'Förslag till föreningsstämman', 'PDF som styrelsen skriver under'] },
         { kicker: 'Deklaration', title: 'INK2 ur bokföringen', shot: 'mk:ink2', body: 'Balans- och resultaträkningen hämtas från bokföringen. Ni fyller bara i det som gäller föreningens skatt.', points: ['Räkenskapsschemat ifyllt rad för rad', 'SRU-fil och Skatteverkets blankett ifylld', 'Avdraget för återbäring följer med'] },
       ],
       year: {
@@ -408,7 +404,7 @@ export const ORG_TYPE_PAGES = [
           ['Kostnad', 'Inget program, men mycket tid', 'Arvode per timme eller månad', '129 kr/mån, revisorn ingår'],
           ['När kassören byts', 'Filer och pärmar lämnas över', 'Byrån har bokföringen', 'Bjud in den nya kassören'],
           ['Revisionen', 'Revisorn får papper eller filer', 'Byrån tar fram underlaget', 'Revisorn granskar samma bokföring'],
-          ['INK2 och årsredovisning', 'Svårt utan förkunskaper', 'Byrån gör det', 'Steg för steg, med PDF och SRU-fil'],
+          ['Bokslut och INK2', 'Svårt utan förkunskaper', 'Byrån gör det', 'Steg för steg, med SRU-fil'],
           ['Koll på siffrorna', 'När någon har uppdaterat', 'När byrån har skickat rapporten', 'Hela tiden, på startsidan'],
         ],
       },

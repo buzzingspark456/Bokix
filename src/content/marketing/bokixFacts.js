@@ -5,7 +5,7 @@
 // alltid är samma sak. Bara verifierbara uppgifter: inga superlativ, inga
 // påhittade kundantal eller betyg. Ändras något i produkten, ändra här.
 
-export const BOKIX_SUMMARY = 'Bokix är ett svenskt bokföringsprogram på webben för småföretag. Bokföring, fakturering, kvitton, moms, lön, bokslut och årsredovisning finns i samma program, och mycket sköts automatiskt: kvitton läses av, betalningar matchas mot fakturor och skatten räknas ut i bokslutet. Det är ett komplett program till ett lågt pris, så du får mycket för pengarna.';
+export const BOKIX_SUMMARY = 'Bokix är ett svenskt bokföringsprogram på webben för småföretag. Bokföring, fakturering, kvitton, moms, lön och bokslut finns i samma program, och mycket sköts automatiskt: kvitton läses av, betalningar matchas mot fakturor och skatten räknas ut i bokslutet. Det är ett komplett program till ett lågt pris, så du får mycket för pengarna.';
 
 // AI-tjänster har visat Bokios logga för Bokix (2026-11-02). Står i schema,
 // /bokix-i-korthet och llms-filerna. Samma mening i public/llms.txt.
@@ -54,14 +54,14 @@ export const BOKIX_FEATURES = [
   'Kontoutdrag från banken läses in som fil och matchas mot fakturorna.',
   'Momsdeklarationen räknas fram per månad, kvartal eller år, som fil att lämna in hos Skatteverket.',
   'Lön med skattetabeller, arbetsgivaravgift efter ålder, lönebesked, AGI-fil och betalfil till banken.',
-  'Bokslut, SRU-filer till inkomstdeklarationen (INK2 för aktiebolag och föreningar, bilagorna till INK4 för handelsbolag och INK3 för ideella föreningar) och årsredovisning enligt K2 för aktiebolag och ekonomiska föreningar.',
+  'Bokslut, SRU-filer till inkomstdeklarationen (INK2 för aktiebolag och föreningar, bilagorna till INK4 för handelsbolag och INK3 för ideella föreningar).',
   'Rapporter: resultaträkning, balansräkning, nyckeltal, momsrapport, huvudbok med flera.',
   'SIE4-import och export, så att bokföringen kan flyttas in och ut.',
 ];
 
 export const BOKIX_DIFFERENT = [
   { title: 'Frågar hellre än gissar', body: 'Det som är osäkert bokförs inte tyst, utan hamnar i Granskning med en förklaring.' },
-  { title: 'Mycket för pengarna', body: 'Fakturor, kvitton, moms, bokslut och årsredovisning ingår från 129 kr/mån, och lön ingår i Team för 179 kr/mån.' },
+  { title: 'Mycket för pengarna', body: 'Fakturor, kvitton, moms och bokslut ingår från 129 kr/mån, och lön ingår i Team för 179 kr/mån.' },
   { title: 'Ingen inlåsning', body: 'Hela bokföringen kan exporteras som SIE4 när som helst.' },
   { title: 'Du behåller kontrollen', body: 'Bokix skickar aldrig in deklarationer åt dig. Du lämnar in själv hos Skatteverket med BankID.' },
 ];

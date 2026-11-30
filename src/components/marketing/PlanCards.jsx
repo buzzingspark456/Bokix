@@ -8,7 +8,7 @@ import TradeInterestModal from './TradeInterestModal';
 // Planernas innehåll på korten. En källa för prissidan och plankorten på
 // produktsidorna (2026-11-30), så att de aldrig säger olika saker.
 export const CARD_LISTS = {
-  solo: { intro: null, items: [[BookOpen, 'Verifikationer, kontoplan och huvudbok'], [FileText, 'Fakturor och offerter med din logga'], [ScanLine, 'Kvittoavläsning från foto, PDF och mejl'], [Inbox, 'Leverantörsfakturor med förfallopåminnelse'], [Landmark, 'Bank: import och avstämning'], [Percent, 'Momsdeklaration, fil till Skatteverket'], [FileCheck, 'Bokslut och årsredovisning (K2)'], [BarChart3, 'Resultat, balans och SIE-export']] },
+  solo: { intro: null, items: [[BookOpen, 'Verifikationer, kontoplan och huvudbok'], [FileText, 'Fakturor och offerter med din logga'], [ScanLine, 'Kvittoavläsning från foto, PDF och mejl'], [Inbox, 'Leverantörsfakturor med förfallopåminnelse'], [Landmark, 'Bank: import och avstämning'], [Percent, 'Momsdeklaration, fil till Skatteverket'], [FileCheck, 'Bokslut och inkomstdeklaration'], [BarChart3, 'Resultat, balans och SIE-export']] },
   employer: { intro: 'Allt i Solo, och', items: [[Wallet, 'Lönekörning med skatteavdrag'], [Mail, 'Lönebesked som PDF och mejl'], [Send, 'Arbetsgivardeklaration till Skatteverket'], [Calendar, 'Semester och utlägg i lönen'], [Banknote, 'Betalfil till banken']] },
   trade: { intro: 'Allt i Team, och', items: [[ClipboardList, 'Order, delleverans och restorder'], [Package, 'Artiklar och lager som dras automatiskt'], [Truck, 'Inköpsorder till leverantörer'], [Tag, 'Prissättning med marginalmål'], [FileText, 'Orderbekräftelse och följesedel']] },
 };
