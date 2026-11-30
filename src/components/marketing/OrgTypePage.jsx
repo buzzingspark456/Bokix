@@ -88,7 +88,7 @@ export default function OrgTypePage({ path }) {
     // bild att visa i sökresultat och bildsök. Delningsbilden som reserv.
     image: assetUrl(`${SITE_URL}/og/${page.path.slice(1)}.jpg`),
     ...(page.product?.heroTabs ? {
-      screenshot: page.product.heroTabs.map(t => ({ '@type': 'ImageObject', url: assetUrl(`${SITE_URL}/product/bokix-${t.shot}.jpg`), caption: t.caption })),
+      screenshot: page.product.heroTabs.filter(t => !String(t.shot).startsWith('mk:')).map(t => ({ '@type': 'ImageObject', url: assetUrl(`${SITE_URL}/product/bokix-${t.shot}.jpg`), caption: t.caption })),
     } : {}),
   };
 

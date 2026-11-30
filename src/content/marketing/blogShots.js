@@ -14,15 +14,15 @@ export const BLOG_SHOTS = {
   },
   stripe: {
     alt: 'Stripe-transaktioner i Bokix: Stripes avgift för en kortbetalning, en utbetalning till banken och en försäljning att bokföra',
-    caption: 'Stripe i Granskning: avgifter och utbetalningar bokförs med ett klick.',
+    caption: 'Stripe under Att granska: avgifter och utbetalningar bokförs med ett klick.',
   },
   moms: {
     alt: 'Skatt och bokslut i Bokix med nästa momsdeklaration, årsbokslut och inkomstdeklaration och hur många dagar som är kvar',
     caption: 'Skatt och bokslut: momsdeklarationen och allt annat som ska lämnas in, i ordning.',
   },
   kvitton: {
-    alt: 'Kvitton i Bokix med datum, belopp, moms och konto för varje kvitto',
-    caption: 'Kvitton: datum, belopp och moms läses av när du fotar kvittot.',
+    alt: 'Underlag i Bokix: kvitton som väntar på konto, med belopp, datum och var de kom ifrån',
+    caption: 'Underlag: kvittona samlas här, och belopp och moms läses av när du fotar kvittot.',
   },
 };
 
