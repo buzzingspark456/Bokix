@@ -100,7 +100,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
       {/* Priserna först (billigt-sidan, 2026-11-30). */}
       {p.plansFirst && p.price && (
         <section className="pk-section is-alt">
-          <div className="pk-wrap"><PlanCards featured={p.price.plan || 'solo'} only={p.price.only} /></div>
+          <div className="pk-wrap"><PlanCards featured={p.price.plan || 'solo'} only={p.price.only} badge={!p.price.noBadge} /></div>
         </section>
       )}
 
@@ -192,7 +192,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
       {p.price && !p.plansFirst && (
         <section className="pk-section is-alt">
           <div className="pk-wrap">
-            <PlanCards featured={p.price.plan || (page.slug === 'lager' ? 'trade' : 'solo')} only={p.price.only} />
+            <PlanCards featured={p.price.plan || (page.slug === 'lager' ? 'trade' : 'solo')} only={p.price.only} badge={!p.price.noBadge} />
           </div>
         </section>
       )}

@@ -179,7 +179,7 @@ export const FEATURE_PAGES = [
       },
       // Lager ingår bara i Handel sedan 2026-11-28.
       heroNote: 'Order och lager ingår i Handel, 349 kr/mån. Artikelregistret finns i alla planer.',
-      price: { amount: '349 kr', unit: '/mån', text: 'Lager, order och inköp ingår i Handel, som kommer snart. Artikelregistret för fakturor och offerter finns i alla planer från 129 kr/mån. Ingen moms tillkommer.' },
+      price: { only: ['trade'], amount: '349 kr', unit: '/mån', text: 'Lager, order och inköp ingår i Handel, som kommer snart. Artikelregistret för fakturor och offerter finns i alla planer från 129 kr/mån. Ingen moms tillkommer.' },
     },
   },
   {
@@ -574,6 +574,6 @@ export const BOOKKEEPING_PRODUCT_PAGE = {
         ['Kostnad', 'Inget program, men mycket tid', 'Timpris eller fast avgift', 'Från 129 kr/mån'],
       ],
     },
-    price: { plan: 'solo' },
+    price: { plan: 'solo', noBadge: true },
   },
 };
