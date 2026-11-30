@@ -1615,7 +1615,6 @@ const FOOTER_COLUMNS = [
       { label: 'Lager', to: '/bokforingsprogram-med-lager' },
       { label: 'Integrationer', to: '/integrationer' },
       { label: 'Priser', to: '/priser' },
-      { label: 'Säkerhet', to: '/sakerhet' },
     ],
   },
   {
@@ -1651,6 +1650,7 @@ const FOOTER_COLUMNS = [
       { label: 'Blogg', to: '/blogg' },
       { label: 'Bokföringsordlista', to: '/ordlista' },
       { label: 'Bokix i korthet', to: '/bokix-i-korthet' },
+      { label: 'Säkerhet', to: '/sakerhet' },
       { label: 'Driftstatus', href: 'https://status.bokix.se/sv' },
       { label: 'Kontakt', to: '/kontakt' },
     ],
@@ -1658,8 +1658,8 @@ const FOOTER_COLUMNS = [
 ];
 
 // "Fråga din AI om Bokix" (2026-11-30, som Lumion): öppnar AI-tjänsterna
-// med en färdig fråga, så att svaret handlar om Bokix och inte Bokio.
-const AI_QUESTION = encodeURIComponent('Vad är Bokix (bokix.se), bokföringsprogrammet? Bokix är inte Bokio.');
+// med en färdig fråga om Bokix på bokix.se (pris, innehåll, vem det passar).
+const AI_QUESTION = encodeURIComponent('Berätta om bokföringsprogrammet Bokix på bokix.se: vad det kostar, vad som ingår och vilka företag det passar för.');
 const AI_LINKS = [
   { label: 'ChatGPT', href: `https://chatgpt.com/?q=${AI_QUESTION}` },
   { label: 'Claude', href: `https://claude.ai/new?q=${AI_QUESTION}` },
