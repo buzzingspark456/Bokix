@@ -12,8 +12,8 @@ import { Lock, Fingerprint, Database, ShieldCheck, Users, Download, Clock, FileC
 // motsvarar något som finns i koden eller står i integritetspolicyn
 // (PrivacyPolicy.jsx avsnitt 4, 7 och 9): radnivåskydd i databasen, HTTPS
 // och kryptering i vila, tvåstegsverifiering och Face ID, utloggning efter
-// 30 dagars inaktivitet, data i Stockholm, krypterad nattkopia hos
-// Cloudflare R2 inom EU (35 dagar), dagskopior 14 dagar, filer utan post
+// 30 dagars inaktivitet, data i Stockholm, krypterad nattkopia på ett separat
+// ställe inom EU (35 dagar, leverantören namnges inte här, användaren 2026-11-30), dagskopior 14 dagar, filer utan post
 // bort efter 7 dagar, konton utan prenumeration bort efter 7 dagar, bokförda
 // verifikationer kan inte raderas, bokföringen sparas i sju år.
 
@@ -30,7 +30,7 @@ const PROTECTION = [
 
 const CLOCKS = [
   { n: '14', unit: 'dagar', body: 'Varje natt tas en kopia av kontot, som sparas i 14 dagar.' },
-  { n: '35', unit: 'dagar', body: 'En krypterad nattkopia sparas hos Cloudflare inom EU. Cloudflare kan inte läsa innehållet.' },
+  { n: '35', unit: 'dagar', body: 'Varje natt sparas också en krypterad kopia på ett separat ställe inom EU. Den är krypterad innan den lämnar oss.' },
   { n: '7', unit: 'år', body: 'Bokföringen sparas i sju år, som lagen kräver, även om du säger upp abonnemanget.' },
 ];
 
