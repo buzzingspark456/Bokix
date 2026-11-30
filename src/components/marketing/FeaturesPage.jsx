@@ -49,7 +49,7 @@ const AREAS = [
   },
   {
     key: 'handel',
-    title: 'Projekt, order och lager',
+    title: 'Lager och order',
     lead: 'Tid och kostnader per projekt. Order, artiklar och lagersaldo för dig som säljer varor.',
     mockup: 'lager',
     parts: ['proj', 'order', 'lager'],

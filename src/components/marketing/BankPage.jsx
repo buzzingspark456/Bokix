@@ -1,161 +1,52 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import {
-  ArrowRight, ChevronDown, ChevronRight, FileDown, UploadCloud, Columns3, CheckCircle2, Landmark,
-} from '../icons';
-import { BRAND } from '../../utils/brandColors';
+import { useNavigate } from 'react-router-dom';
 import MarketingLayout, { Reveal } from './MarketingLayout';
-import { SERIF, INK, INK_SOFT, MUTED, IVORY, CARD_BORDER, CARD_SHADOW } from './marketingTokens';
+import { KitStyles, KitSection, KitFaq, PrimaryButton } from './subpageKit';
+import { PRODUCT_KIT_CSS } from './productKit';
+import { FeatureMockup, MockupStyles } from './LandingFeatureGrid';
+import { Landmark } from '../icons';
 import { PageMeta, JsonLd, SITE_URL, DEFAULT_OG_IMAGE, schemaDate } from '../../utils/seo';
-import BankFlow from './BankFlow';
-import DemoPlayer, { DemoStyles } from './DemoPlayer';
-import { makeBankDemo } from './demoScenesOther';
 import { BankLogo } from '../shared/BrandLogos';
 import { BANK_SOURCES, OTHER_BANK_HINT, MAX_BANK_FILE_MB, splitBankPath } from '../../utils/bankSources';
+import { PickGrid, NumberedSteps, PICKER_CSS } from './PickerKit';
 
-// ── "Koppla banken" (/koppla-bank) — den publika sidan för någon som
-// undrar hur banktransaktionerna ska ta sig in i bokföringen. Systersida
-// till /byt-bokforingsprogram och byggd på exakt samma sätt: en delad
-// animation i hjälten (BankFlow.jsx, som också sitter på startsidan), en
-// väljare som svarar på "var ligger knappen i MIN bank", och ärliga
-// avsnitt om vad som faktiskt händer med filen.
-//
-// Sidans SVÅRASTE mening är rubriken. "Koppla din bank" är vad besökaren
-// söker på, men får INTE läsas som "logga in med BankID i Bokix så
-// hämtas transaktionerna automatiskt" — den funktionen finns inte.
-// Därför säger hjälten rakt ut vad det ÄR (en exportfil från
-// internetbanken) redan i ingressen, och FAQ:ns första fråga
-// ("Kopplar Bokix till min bank direkt?") svarar nej i klartext och
-// vänder frånvaron av en direktkoppling till det den faktiskt är för en
-// småföretagare: ingen tredje part som sitter på inloggningen till
-// företagskontot. (Här stod tidigare ett eget säkerhetsavsnitt med fyra
-// kort — borttaget på kundens begäran; FAQ:n bär numera den poängen.)
-//
-// All faktatext här är kontrollerad mot koden, inte mot en broschyr:
-// filformaten och 10 MB-taket kommer ur samma konstanter som
-// uppladdningen kontrollerar (bankSources.js), kolumngissningen och
-// teckenkodningen finns i utils/bankImport.js (guessColumnMapping,
-// decodeBankCsvText), statusarna i Bank.jsx.
+// ── Banken i bokföringen (/koppla-bank), omgjord 2026-11-30 ─────────────
+// Användaren: sidan var för mycket. Samma upplägg som /byt-bokforingsprogram:
+// kort topp med bankmockupen, välj din bank och se var exporten ligger, fyra
+// steg och några frågor. Fakta ur koden: filformat och 10 MB-taket från
+// bankSources.js, kolumngissningen i utils/bankImport.js. Direkt bankkoppling
+// är under utveckling (grundarens beslut 2026-11-21).
 
 const STEPS = [
-  {
-    icon: FileDown, title: 'Exportera kontoutdraget ur din internetbank',
-    body: 'Spara transaktionslistan som en fil i din internetbank.',
-  },
-  {
-    icon: UploadCloud, title: 'Ladda upp filen i Bokix',
-    body: `Bank → Importera transaktioner. CSV eller Excel, upp till ${MAX_BANK_FILE_MB} MB.`,
-  },
-  {
-    icon: Columns3, title: 'Bekräfta kolumnerna',
-    body: 'Bokix gissar vilken kolumn som är datum, text och belopp. Du rättar om något blev fel.',
-  },
-  {
-    icon: CheckCircle2, title: 'Matcha och bokför',
-    body: 'Inbetalningar matchas mot fakturor, utbetalningar mot leverantörsfakturor och kvitton.',
-  },
+  { title: 'Exportera kontoutdraget', body: 'Spara transaktionslistan som en fil i din internetbank.' },
+  { title: 'Ladda upp filen', body: `Bank, Importera transaktioner. CSV eller Excel, upp till ${MAX_BANK_FILE_MB} MB.` },
+  { title: 'Bekräfta kolumnerna', body: 'Bokix gissar vilken kolumn som är datum, text och belopp. Du rättar om något blev fel.' },
+  { title: 'Matcha och bokför', body: 'Inbetalningar matchas mot fakturor, utbetalningar mot leverantörsfakturor och kvitton.' },
 ];
 
-const BANK_DEMO = makeBankDemo(STEPS);
-
 const FAQ = [
-  {
-    q: 'Kopplar Bokix till min bank direkt?',
-    a: 'Nej. Bokix läser kontoutdraget som en fil du själv exporterar från din internetbank. Det betyder att du aldrig lämnar ut dina bankinloggningsuppgifter till oss, och att inget system utanför banken har löpande läsrättigheter på ditt företagskonto. Nackdelen är att du hämtar filen själv i stället för att den kommer automatiskt, en gång i veckan eller en gång i månaden räcker för de flesta.',
-  },
-  {
-    q: 'Vilka banker fungerar?',
-    a: 'Alla. Vi har färdiga klickvägar för Nordea, SEB, Swedbank, Handelsbanken, Länsförsäkringar, ICA Banken, Danske Bank, Lunar och Northmill, men importen är en generell CSV- och Excel-läsare där du kopplar kolumnerna själv. Har du en bank som inte står i listan, eller ett utländskt konto, läses filen på precis samma sätt.',
-  },
-  {
-    q: 'Min bank exporterar med engelska rubriker, spelar det roll?',
-    a: 'Nej. Kolumngissningen känner igen både svenska och engelska rubriker, och den hanterar både en enda signerad beloppskolumn och separata kolumner för uttag och insättning. Skulle gissningen bli fel rättar du den i steg två innan något läses in.',
-  },
-  {
-    q: 'Vad händer med en inbetalning från en kund?',
-    a: 'Den föreslås mot dina obetalda kundfakturor utifrån belopp, datum och text. Godkänner du förslaget registreras betalningen på fakturan och verifikationen skapas. Hittas ingen bra kandidat ligger raden kvar som ej hanterad tills du bokför den själv.',
-  },
-  {
-    q: 'Kan jag importera flera konton?',
-    a: 'Ja, ladda upp en fil per konto. Raderna hamnar i samma kontoutdrag i Bokix och du bokför dem mot det konto de hör hemma på.',
-  },
-  {
-    q: 'Kostar bankimporten extra?',
-    a: 'Nej, den ingår. Bokix kostar 129 kr/mån utan anställda och 179 kr/mån med lönemodulen, och de första 30 dagarna kostar ingenting.',
-  },
+  { q: 'Kopplar Bokix till min bank direkt?', a: 'Inte än, det är under utveckling. I dag läser du in kontoutdraget som en fil från internetbanken. Du lämnar aldrig ut dina bankuppgifter till oss.' },
+  { q: 'Vilka banker fungerar?', a: 'Alla. Importen läser CSV- och Excelfiler från vilken bank som helst, även utländska. För de vanligaste bankerna visar vi var exporten ligger.' },
+  { q: 'Vad händer med en inbetalning från en kund?', a: 'Den föreslås mot dina obetalda kundfakturor utifrån belopp, datum och text. Godkänner du förslaget registreras betalningen på fakturan och bokförs.' },
+  { q: 'Kan jag läsa in flera konton?', a: 'Ja, ladda upp en fil per konto.' },
 ];
 
 const FAQ_SCHEMA = {
   '@context': 'https://schema.org',
   '@type': 'FAQPage',
-  mainEntity: FAQ.map(({ q, a }) => ({
-    '@type': 'Question',
-    name: q,
-    acceptedAnswer: { '@type': 'Answer', text: a },
-  })),
+  mainEntity: FAQ.map(({ q, a }) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
 };
-
-// HowTo-schemat byggs ur STEPS (map:ad, inte en handskriven kopia som kan
-// glida isär) — samma mönster som SwitchPage.jsx.
 const HOWTO_SCHEMA = {
   '@context': 'https://schema.org',
   '@type': 'HowTo',
-  name: 'Så får du in banktransaktionerna i Bokix',
-  description: 'Exportera kontoutdraget ur internetbanken och läs in det i Bokix, i fyra steg.',
-  step: STEPS.map((s, i) => ({
-    '@type': 'HowToStep', position: i + 1, name: s.title, text: s.body,
-  })),
+  name: 'Så läser du in kontoutdraget i Bokix',
+  step: STEPS.map((s, i) => ({ '@type': 'HowToStep', position: i + 1, name: s.title, text: s.body })),
 };
-
-function FaqItem({ q, a }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div style={{ borderBottom: `1px solid ${CARD_BORDER}` }}>
-      <button
-        onClick={() => setOpen(o => !o)}
-        style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '20px 4px', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}
-      >
-        <span style={{ fontSize: '15px', fontWeight: 700, color: INK }}>{q}</span>
-        <ChevronDown size={18} color={MUTED} style={{ flexShrink: 0, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
-      </button>
-      <div style={{ maxHeight: open ? '440px' : '0px', overflow: 'hidden', transition: 'max-height 0.3s ease' }}>
-        <p style={{ fontSize: '14px', color: MUTED, lineHeight: 1.65, padding: '0 4px 20px', margin: 0 }}>{a}</p>
-      </div>
-    </div>
-  );
-}
-
-// Vit platta bakom varje logotyp, av samma skäl som LogoTile i
-// SwitchPage.jsx: flera av bildfilerna har egen vit bakgrund inbakad och
-// hade sett ut som klistermärken mot marknadssajtens mörka tema. Bredare
-// än hög här — banklogotyperna är ordbilder, inte kvadratiska symboler
-// (se BankLogo).
-//
-// Namnet som reserv när en bank saknar bildfil: alla nio har en idag, men
-// nästa bank som läggs till i bankSources.js kommer sannolikt in som en
-// rad med klickväg innan någon hittat en logotyp åt den — och då ska
-// väljaren visa "Nordnet", inte en trasig bild-ikon.
-function BankTile({ bank, active }) {
-  return (
-    <span style={{
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      width: '100%', height: 86, padding: '0 12px', borderRadius: '13px',
-      background: bank.logo ? '#fff' : IVORY,
-      border: `1px solid ${active ? BRAND.green : CARD_BORDER}`, flexShrink: 0,
-      fontSize: '15px', fontWeight: 800, letterSpacing: '-0.01em', color: active ? BRAND.greenDark : INK_SOFT,
-    }}>
-      {bank.logo ? <BankLogo bank={bank} maxW={90} maxH={74} /> : bank.name}
-    </span>
-  );
-}
 
 export default function BankPage() {
   const navigate = useNavigate();
   const enterApp = () => navigate('/', { state: { enterApp: true, authMode: 'signup' } });
   const [selected, setSelected] = useState(BANK_SOURCES[0].id);
-
-  // `null` = "Annan bank"-brickan, som har sin egen generella text i
-  // stället för en bankspecifik klickväg.
   const active = BANK_SOURCES.find(b => b.id === selected) || null;
 
   const articleSchema = {
@@ -181,179 +72,66 @@ export default function BankPage() {
       <JsonLd data={articleSchema} />
       <JsonLd data={HOWTO_SCHEMA} />
       <JsonLd data={FAQ_SCHEMA} />
+      <KitStyles />
+      <MockupStyles />
+      <style>{PRODUCT_KIT_CSS + PICKER_CSS + BK_CSS}</style>
 
-      <style>{`
-        /* Bankväljaren nedan. Hjältens flöde bor i BankFlow.jsx och har
-           sina egna stilar. Brickorna är bredare än programväljarens på
-           /byt-bokforingsprogram — ordbilder behöver bredd, inte höjd, och
-           det är BREDDEN som avgör hur stor en ordbild faktiskt blir (den
-           slår i sitt breddtak långt innan sitt höjdtak). Måtten hänger
-           ihop med sektionens 1000px: 5×184 + 4×11 går precis in, så de tio
-           brickorna hamnar på 5+5 i stället för 4+4+2 med en halvtom sista
-           rad. Ändras det ena måste det andra räknas om. */
-        .bx-bank-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); gap: 11px; }
-        .bx-bank-path { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
-        @media (max-width: 560px) {
-          .bx-bank-picker { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
-        }
-      `}</style>
-
-      {/* ── Hjälte: banken → filen → bokförda rader ── */}
-      <section style={{ padding: '150px 24px 60px', background: IVORY, position: 'relative', overflow: 'hidden' }}>
-        <Reveal style={{ maxWidth: '820px', margin: '0 auto', textAlign: 'center', position: 'relative' }}>
-          <h1 style={{ fontFamily: SERIF, fontSize: 'clamp(29px, 4.6vw, 46px)', fontWeight: 700, letterSpacing: '-0.01em', color: INK, marginBottom: '18px', lineHeight: 1.15 }}>
-            Få in banken i bokföringen
-          </h1>
-          <p style={{ fontSize: '17px', color: MUTED, lineHeight: 1.7, margin: '0 0 16px' }}>
-            Ladda upp kontoutdraget från din bank. Bokix matchar betalningarna mot fakturor och kvitton.
-          </p>
-          {/* Grundarens beslut 2026-11-21: säg att direktkopplingen är på gång. */}
-          <p className="lp-soon" style={{ marginBottom: '34px' }}><i aria-hidden="true" />Direkt bankkoppling<span>Under utveckling</span></p>
-
-          {/* Samma animerade flöde som startsidans banksektion — en
-              komponent, två placeringar (se BankFlow.jsx). "Annan bank"-
-              raden är avstängd här: sidans egen väljare längre ner har en
-              egen, utförligare "Annan bank"-bricka. */}
-          {/* Utan loggväggen: bankväljaren längre ner visar redan alla banker. */}
-          <BankFlow note={false} wall={false} />
+      <section className="pk-hero">
+        <Reveal className="pk-hero-text">
+          <h1 className="pk-h1-wrap"><span className="kx-h1 pk-h1">Banken i bokföringen</span></h1>
+          <p className="pk-hero-lead">Ladda upp kontoutdraget från din bank. Bokix matchar betalningarna mot fakturor och kvitton.</p>
+          <div className="kx-actions pk-hero-actions"><PrimaryButton onClick={enterApp}>Prova gratis i 30 dagar</PrimaryButton></div>
+          <p className="lp-soon bk-soon"><i aria-hidden="true" />Direkt bankkoppling<span>Under utveckling</span></p>
+        </Reveal>
+        <Reveal delay={120} className="pk-show">
+          <div className="pk-mkstack tone-teal"><div className="pk-mk"><FeatureMockup name="bank" /></div></div>
         </Reveal>
       </section>
 
-      {/* ── Välj bank → var ligger exporten där? ── */}
-      <section style={{ padding: '56px 24px 20px', background: 'var(--mkt-page-bg)' }}>
-        <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
-          <Reveal style={{ textAlign: 'center', marginBottom: '28px' }}>
-            <h2 style={{ fontFamily: SERIF, fontSize: 'clamp(22px, 3vw, 30px)', fontWeight: 700, letterSpacing: '-0.01em', color: INK, marginBottom: '10px' }}>
-              Var ligger exporten i din bank?
-            </h2>
-            <p style={{ fontSize: '14.5px', color: MUTED, maxWidth: '580px', margin: '0 auto', lineHeight: 1.65 }}>
-              Välj din bank så visar vi var knappen sitter.
-            </p>
-          </Reveal>
-
-          <Reveal className="bx-bank-picker" style={{ marginBottom: '18px' }}>
-            {BANK_SOURCES.map(b => {
-              const on = selected === b.id;
-              return (
-                <button
-                  key={b.id} onClick={() => setSelected(b.id)} aria-pressed={on} aria-label={b.name}
-                  style={{
-                    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px',
-                    padding: '10px 10px 12px', borderRadius: '14px', cursor: 'pointer', fontFamily: 'inherit',
-                    fontSize: '12.5px', fontWeight: 700, color: on ? BRAND.greenDark : INK_SOFT,
-                    background: on ? 'var(--mkt-accent-green-soft)' : 'var(--mkt-card-bg)',
-                    border: `1.5px solid ${on ? BRAND.green : CARD_BORDER}`,
-                    boxShadow: on ? 'none' : CARD_SHADOW, transition: 'border-color 0.15s, background 0.15s',
-                  }}
-                >
-                  <BankTile bank={b} active={on} />
-                  {b.name}
-                </button>
-              );
-            })}
-            <button
-              onClick={() => setSelected('other')} aria-pressed={selected === 'other'}
-              style={{
-                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px',
-                padding: '10px 10px 12px', borderRadius: '14px', cursor: 'pointer', fontFamily: 'inherit',
-                fontSize: '12.5px', fontWeight: 700, color: selected === 'other' ? BRAND.greenDark : INK_SOFT,
-                background: selected === 'other' ? 'var(--mkt-accent-green-soft)' : 'var(--mkt-card-bg)',
-                border: `1.5px solid ${selected === 'other' ? BRAND.green : CARD_BORDER}`,
-                boxShadow: selected === 'other' ? 'none' : CARD_SHADOW,
-              }}
-            >
-              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: 86, borderRadius: '13px', background: IVORY, border: `1px solid ${CARD_BORDER}`, color: MUTED }}>
-                <Landmark size={34} strokeWidth={1.6} />
-              </span>
-              Annan bank
-            </button>
-          </Reveal>
-
-          <Reveal delay={80} style={{ background: 'var(--mkt-card-bg)', border: `1px solid ${CARD_BORDER}`, borderRadius: '16px', padding: '24px 26px', boxShadow: CARD_SHADOW }}>
+      <section className="pk-section">
+        <div className="pk-wrap">
+          <Reveal className="pk-head"><h2 className="kx-h2 pk-h2">Var ligger exporten i din bank?</h2></Reveal>
+          <PickGrid
+            items={BANK_SOURCES}
+            selected={selected}
+            onSelect={setSelected}
+            renderTile={(b) => <span className="pkr-logo bk-logo">{b.logo ? <BankLogo bank={b} maxW={84} maxH={40} /> : b.name}</span>}
+            otherLabel="Annan bank"
+            otherTile={<span className="pkr-logo"><Landmark size={26} /></span>}
+          />
+          <Reveal className="pkr-card bk-card">
             {active ? (
               <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '16px', flexWrap: 'wrap' }}>
-                  {active.logo && (
-                    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 176, height: 72, padding: '0 12px', borderRadius: '12px', background: '#fff', border: `1px solid ${CARD_BORDER}` }}>
-                      <BankLogo bank={active} maxW={90} maxH={74} />
-                    </span>
-                  )}
-                  <h3 style={{ fontSize: '16px', fontWeight: 700, color: INK, margin: 0, letterSpacing: '-0.01em' }}>
-                    Så hämtar du kontoutdraget från {active.name}
-                  </h3>
-                </div>
-                {/* Klickvägen som brickor med pilar emellan — samma sträng
-                    som appens importguide visar, bara uppdelad på
-                    separatorn (splitBankPath). */}
-                <div className="bx-bank-path">
-                  {splitBankPath(active.path).map((part, i) => (
-                    <React.Fragment key={part}>
-                      {i > 0 && <ChevronRight size={14} color={MUTED} style={{ flexShrink: 0 }} />}
-                      <span style={{ padding: '7px 12px', borderRadius: '9px', background: IVORY, border: `1px solid ${CARD_BORDER}`, fontSize: '13px', fontWeight: 600, color: INK_SOFT }}>{part}</span>
-                    </React.Fragment>
-                  ))}
-                </div>
-                <p style={{ margin: '16px 0 0', fontSize: '12.5px', color: MUTED, lineHeight: 1.6 }}>
-                  Hittar du inte knappen? Sök på "exportera" i bankens hjälp.
-                </p>
+                <h3>Så hämtar du kontoutdraget från {active.name}</h3>
+                <div className="pkr-path">{splitBankPath(active.path).map((part, i) => <React.Fragment key={part}>{i > 0 && <i>→</i>}<span>{part}</span></React.Fragment>)}</div>
+                <p className="pkr-hint">Hittar du inte knappen? Sök på "exportera" i bankens hjälp.</p>
               </>
             ) : (
               <>
-                <h3 style={{ fontSize: '16px', fontWeight: 700, color: INK, margin: '0 0 10px', letterSpacing: '-0.01em' }}>Din bank står inte i listan</h3>
-                <p style={{ fontSize: '14px', color: INK_SOFT, lineHeight: 1.7, margin: 0 }}>
-                  {OTHER_BANK_HINT} Bokix läser filen från alla banker, även utländska.
-                </p>
+                <h3>Din bank står inte i listan</h3>
+                <p className="pkr-hint" style={{ marginTop: 0 }}>{OTHER_BANK_HINT} Bokix läser filen från alla banker, även utländska.</p>
               </>
             )}
           </Reveal>
         </div>
       </section>
 
-      {/* ── Fyra steg, uppspelade (DemoPlayer) ── */}
-      <DemoStyles />
-      <section style={{ padding: '84px 24px', background: IVORY, borderTop: '1px solid var(--mkt-border-soft)' }}>
-        <Reveal style={{ textAlign: 'center', maxWidth: '620px', margin: '0 auto 40px' }}>
-          <h2 style={{ fontFamily: SERIF, fontSize: 'clamp(28px, 4vw, 42px)', fontWeight: 700, letterSpacing: '-0.015em', color: INK, margin: '0 0 12px' }}>Så går det till</h2>
-          <p style={{ fontSize: '17px', color: MUTED, margin: 0, lineHeight: 1.65 }}>
-            Första gången tar ett par minuter. Sedan är det en fil att dra in, ungefär lika ofta som du vill ha bokföringen uppdaterad.
-          </p>
-        </Reveal>
-        <Reveal scale delay={60}>
-          <DemoPlayer steps={BANK_DEMO} label="Demo: så kommer kontoutdraget in i Bokix" />
-        </Reveal>
-      </section>
-
-      {/* ── FAQ ── */}
-      <section style={{ padding: '70px 24px 30px', background: 'var(--mkt-page-bg)' }}>
-        <div style={{ maxWidth: '720px', margin: '0 auto' }}>
-          <Reveal style={{ textAlign: 'center', marginBottom: '24px' }}>
-            <h2 style={{ fontFamily: SERIF, fontSize: 'clamp(22px, 3vw, 28px)', fontWeight: 700, letterSpacing: '-0.01em', color: INK }}>Vanliga frågor om bankimporten</h2>
-          </Reveal>
-          <Reveal delay={100} style={{ background: 'var(--mkt-card-bg)', border: `1px solid ${CARD_BORDER}`, borderRadius: '16px', padding: '8px 24px', boxShadow: '0 1px 3px rgba(28,36,32,0.05)' }}>
-            {FAQ.map(item => <FaqItem key={item.q} {...item} />)}
-          </Reveal>
-          <Reveal delay={140} style={{ textAlign: 'center', marginTop: '20px', fontSize: '14px', color: MUTED }}>
-            Byter du program samtidigt? Ta med dig historiken via <Link to="/byt-bokforingsprogram" style={{ color: BRAND.greenDark, fontWeight: 600 }}>en SIE4-fil</Link>, och läs om <Link to="/sakerhet" style={{ color: BRAND.greenDark, fontWeight: 600 }}>hur vi hanterar din data</Link>.
-          </Reveal>
+      <section className="pk-section is-alt">
+        <div className="pk-wrap">
+          <Reveal className="pk-head"><h2 className="kx-h2 pk-h2">Så går det till</h2></Reveal>
+          <NumberedSteps steps={STEPS} />
         </div>
       </section>
 
-      <section style={{ padding: '30px 24px 100px', background: 'var(--mkt-page-bg)', textAlign: 'center' }}>
-        <Reveal style={{ maxWidth: '560px', margin: '0 auto' }}>
-          <h2 style={{ fontFamily: SERIF, fontSize: 'clamp(24px, 3.5vw, 32px)', fontWeight: 700, letterSpacing: '-0.01em', color: INK, marginBottom: '14px' }}>
-            Testa med förra månadens kontoutdrag
-          </h2>
-          <p style={{ fontSize: '15.5px', color: MUTED, marginBottom: '28px', lineHeight: 1.65 }}>
-            Skapa kontot, ladda upp filen och se hur många rader som matchar sig själva. 30 dagar kostnadsfritt, ingen bindningstid på månadsplanen.
-          </p>
-          <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
-            <button onClick={enterApp} style={{ padding: '14px 28px', background: BRAND.green, border: 'none', borderRadius: '12px', color: 'white', fontWeight: 700, fontSize: '15px', cursor: 'pointer' }}>Kom igång gratis</button>
-            <Link to="/boka-genomgang?om=bank" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '14px 24px', background: 'var(--mkt-card-bg)', border: `1.5px solid ${CARD_BORDER}`, borderRadius: '12px', color: INK_SOFT, fontWeight: 600, fontSize: '15px', textDecoration: 'none' }}>
-              Boka hjälp med banken <ArrowRight size={15} />
-            </Link>
-          </div>
-        </Reveal>
-      </section>
+      <KitSection title="Vanliga frågor">
+        <KitFaq items={FAQ} />
+      </KitSection>
     </MarketingLayout>
   );
 }
+
+const BK_CSS = `
+.bk-soon { margin: 18px auto 0; }
+.bk-logo { padding: 0 10px; }
+.bk-card { margin-top: 18px; }
+`;
