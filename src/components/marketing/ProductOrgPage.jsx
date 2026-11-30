@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import MarketingLayout, { Reveal } from './MarketingLayout';
 import { KitStyles, KitSection, KitFaq, KitCta, PrimaryButton, GhostLink } from './subpageKit';
 import { PageMeta, JsonLd } from '../../utils/seo';
-import { HeroShowcase, ProductShot, ReasonRow, FeatureBlock, YearSection, CompareColumns, SectionHead, PRODUCT_KIT_CSS } from './productKit';
+import { HeroShowcase, HowSteps, ProductShot, ReasonRow, FeatureBlock, YearSection, CompareColumns, SectionHead, PRODUCT_KIT_CSS } from './productKit';
 import { SplitHero, HeroVisual, Signature, SIGNATURE_CSS } from './productSignatures';
 import { MockupStyles } from './LandingFeatureGrid';
 import PlanCards from './PlanCards';
@@ -51,6 +51,16 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
           <Reveal delay={120}>
             <HeroShowcase tabs={p.heroTabs} />
           </Reveal>
+        </section>
+      )}
+
+      {/* Så fungerar det, steg för steg med animation (2026-11-30). */}
+      {p.how && (
+        <section className="pk-section">
+          <div className="pk-wrap">
+            <SectionHead title={p.how.title} lead={p.how.lead} />
+            <HowSteps steps={p.how.steps} />
+          </div>
         </section>
       )}
 

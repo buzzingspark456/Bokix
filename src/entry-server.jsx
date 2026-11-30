@@ -48,6 +48,7 @@ import LogosPage from './components/marketing/LogosPage.jsx';
 import IntegrationsPage from './components/marketing/IntegrationsPage.jsx';
 import SecurityPage from './components/marketing/SecurityPage.jsx';
 import PayrollPage from './components/marketing/PayrollPage.jsx';
+import BookkeepingPage from './components/marketing/BookkeepingPage.jsx';
 import OrgTypePage from './components/marketing/OrgTypePage.jsx';
 import { ORG_TYPE_PAGES } from './content/marketing/orgTypes.js';
 import { FEATURE_PAGES } from './content/marketing/featurePages.js';
@@ -79,6 +80,7 @@ const BASE_PAGES = {
   '/integrationer': IntegrationsPage,
   '/sakerhet': SecurityPage,
   '/lon': PayrollPage,
+  '/bokforing': BookkeepingPage,
   '/ordlista': OrdlistaPage,
   '/guider': GuidesPage,
   ...Object.fromEntries(GUIDE_GROUPS.flatMap(group => group.guides.map(guide => [

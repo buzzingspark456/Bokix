@@ -205,6 +205,7 @@ const SITEMAP_MANIFEST = [
     video: p.video ? { url: `${SITE_URL}/videos/hero/${heroVideoFile(p)}.mp4`, thumbnail: `${SITE_URL}/videos/hero/${heroVideoFile(p)}.jpg`, title: p.video.title, description: p.video.description, duration: HERO_VIDEO_DURATION, date: HERO_VIDEO_DATE } : null,
   })),
   { path: '/koppla-bank', changefreq: 'monthly', priority: '0.8' },
+  { path: '/bokforing', changefreq: 'monthly', priority: '0.8' },
   { path: '/lon', changefreq: 'monthly', priority: '0.7' },
   { path: '/om-oss', changefreq: 'monthly', priority: '0.5' },
   { path: '/bokix-i-korthet', changefreq: 'monthly', priority: '0.7' },

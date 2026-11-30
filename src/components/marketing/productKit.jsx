@@ -222,6 +222,52 @@ export function CompareColumns({ cols, rows }) {
   );
 }
 
+/**
+ * "Så fungerar det" (2026-11-30, Spiris-inspirerat): numrerade steg till
+ * vänster, mockupen för steget på den gröna ytan till höger. Bläddrar själv
+ * när avsnittet syns, stannar när man pekar på det eller väljer ett steg,
+ * och när besökaren valt mindre rörelse.
+ */
+export function HowSteps({ steps, interval = 6000 }) {
+  const [active, setActive] = useState(0);
+  const [auto, setAuto] = useState(false);
+  const [hover, setHover] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof window === 'undefined' || !('IntersectionObserver' in window)) return undefined;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const io = new IntersectionObserver(([e]) => setAuto(a => (a === 'off' ? a : e.isIntersecting)), { threshold: 0.35 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const running = auto === true && !hover;
+  const choose = (i) => { setAuto('off'); setActive(i); };
+  return (
+    <div className="pk-how" ref={ref} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+      <ol className="pk-how-list">
+        {steps.map((st, i) => (
+          <li key={st.title}>
+            <button type="button" className={'pk-how-step' + (i === active ? ' is-on' : '') + (i < active ? ' is-done' : '')} aria-pressed={i === active} onClick={() => choose(i)}>
+              <span className="pk-how-num" aria-hidden="true">{i + 1}</span>
+              <span className="pk-how-txt">
+                <b>{st.title}</b>
+                <span className="pk-how-body"><span>{st.body}</span></span>
+                <span className="pk-how-bar" aria-hidden="true">
+                  {i === active && <span key={active} className={running ? 'is-run' : auto === 'off' ? 'is-full' : ''} style={{ animationDuration: interval + 'ms' }} onAnimationEnd={() => setActive(a => (a + 1) % steps.length)} />}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div className="pk-how-stage" aria-hidden="true">
+        <div key={active} className="pk-mk pk-how-mk"><FeatureMockup name={steps[active].shot} /></div>
+      </div>
+    </div>
+  );
+}
+
 /** Rubrik för en centrerad sektion. */
 export function SectionHead({ title, lead }) {
   return (
@@ -235,8 +281,10 @@ export function SectionHead({ title, lead }) {
 export const PRODUCT_KIT_CSS = `
 .pk-mk { width: 100%; }
 .pk-mk .ap-win, .pk-mk .ap-paper { max-width: 600px; }
-.pk-mkstack { display: grid; place-items: center; min-height: 420px; padding: 28px 20px; border-radius: 24px; background: #f4f6f3; }
-html[data-theme="dark"] #lp-root .pk-mkstack { background: #16241a; }
+.pk-mkstack, .pk-how-stage { display: grid; place-items: center; min-height: 420px; padding: 28px 20px; border-radius: 28px;
+  background: radial-gradient(60% 70% at 15% 15%, rgba(255,255,255,0.7), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(183,228,199,0.85), transparent 70%), linear-gradient(140deg, #e9f5ec 0%, #d8eedf 55%, #c9e7d3 100%); }
+html[data-theme="dark"] #lp-root :is(.pk-mkstack, .pk-how-stage) { background: radial-gradient(60% 70% at 15% 15%, rgba(110,231,160,0.08), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(63,191,108,0.14), transparent 70%), linear-gradient(140deg, #14261a 0%, #17301f 55%, #1a3824 100%); }
+.pk-mkstack .ap-win, .pk-mkstack .ap-paper, .pk-how-stage .ap-win, .pk-how-stage .ap-paper { box-shadow: 0 30px 60px -28px rgba(11, 60, 30, 0.35); }
 .pk-mkstack .pk-mk { animation: pkMkIn 0.45s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes pkMkIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @media (max-width: 560px) { .pk-mkstack { padding: 16px 10px; min-height: 0; } }
@@ -363,6 +411,33 @@ html[data-theme="dark"] #lp-root .pk-cmp-row > span.is-us { background: #1c3022;
 .pk-price-amount { font-size: clamp(30px, 3.6vw, 40px); font-weight: 800; letter-spacing: -0.02em; color: var(--mkt-ink); line-height: 1.1; }
 .pk-price-amount small { font-size: 17px; font-weight: 600; color: var(--mkt-muted); letter-spacing: 0; }
 .pk-price-text { font-size: 15.5px; line-height: 1.6; color: var(--mkt-ink-soft); margin: 8px 0 0; max-width: 560px; }
+
+.pk-how { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: center; }
+.pk-how-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pk-how-step { display: flex; gap: 18px; width: 100%; padding: 18px 20px; border: 0; border-radius: 18px; background: transparent; text-align: left; font: inherit; cursor: pointer; color: inherit; transition: background .25s ease; }
+.pk-how-step:hover { background: var(--mkt-card-bg); }
+.pk-how-step.is-on { background: var(--mkt-card-bg); box-shadow: 0 1px 2px rgba(16,24,20,0.04), 0 18px 40px -26px rgba(16,24,20,0.3); }
+.pk-how-step:focus-visible { outline: 2px solid var(--mkt-accent-green-fg); outline-offset: 2px; }
+.pk-how-num { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; font-size: 15px; font-weight: 800; color: var(--mkt-muted); background: var(--mkt-ivory); border: 1px solid var(--mkt-border-soft); transition: background .25s, color .25s, border-color .25s; }
+.pk-how-step.is-done .pk-how-num { color: var(--mkt-accent-green-fg); background: var(--mkt-accent-green-soft); border-color: transparent; }
+.pk-how-step.is-on .pk-how-num { color: #fff; background: var(--mkt-accent-green-fg); border-color: var(--mkt-accent-green-fg); }
+.pk-how-txt { display: grid; gap: 4px; min-width: 0; flex: 1; padding-top: 6px; }
+.pk-how-txt b { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; color: var(--mkt-ink-soft); transition: color .25s; }
+.pk-how-step.is-on .pk-how-txt b { color: var(--mkt-ink); }
+.pk-how-body { display: grid; grid-template-rows: 0fr; font-size: 15.5px; line-height: 1.55; color: var(--mkt-ink-soft); overflow: hidden; transition: grid-template-rows .35s ease, opacity .35s ease; opacity: 0; }
+.pk-how-step.is-on .pk-how-body { grid-template-rows: 1fr; opacity: 1; }
+.pk-how-body > span { min-height: 0; }
+.pk-how-step:not(.is-on) .pk-how-txt { gap: 0; }
+.pk-how-step:not(.is-on) .pk-how-bar { margin-top: 0; }
+.pk-how-bar { display: block; height: 2px; margin-top: 10px; border-radius: 2px; background: transparent; overflow: hidden; }
+.pk-how-step.is-on .pk-how-bar { background: var(--mkt-border-soft); }
+.pk-how-bar > span { display: block; height: 100%; width: 0; background: var(--mkt-accent-green-fg); }
+.pk-how-bar > span.is-run { animation: pk-fill linear forwards; }
+.pk-how-bar > span.is-full { width: 100%; }
+.pk-how-mk { width: 100%; max-width: 620px; animation: pkMkIn 0.45s cubic-bezier(.2,.8,.2,1) both; }
+.pk-how-mk .ap-win, .pk-how-mk .ap-paper { max-width: 620px; }
+@media (max-width: 960px) { .pk-how { grid-template-columns: 1fr; gap: 24px; } .pk-how-stage { order: -1; min-height: 0; padding: 22px 12px; } }
+@media (prefers-reduced-motion: reduce) { .pk-how-body { transition: none; } }
 
 .pk-links { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 28px; }
 .pk-links a { color: var(--mkt-accent-green-fg); font-weight: 600; font-size: 15px; }

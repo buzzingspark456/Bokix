@@ -73,6 +73,7 @@ const BokixFactsPage = lazy(() => import('./components/marketing/BokixFactsPage'
 const HomeScreenPage = lazy(() => import('./components/marketing/HomeScreenPage'));
 const FaqPage = lazy(() => import('./components/marketing/FaqPage'));
 const PayrollPage = lazy(() => import('./components/marketing/PayrollPage'));
+const BookkeepingPage = lazy(() => import('./components/marketing/BookkeepingPage'));
 const BlogPage = lazy(() => import('./components/marketing/BlogPage'));
 const BlogPostPage = lazy(() => import('./components/marketing/BlogPostPage'));
 const NewsPage = lazy(() => import('./components/marketing/NewsPage'));
@@ -377,6 +378,7 @@ export default function AppRouter() {
         <Route path="/uf" element={<Navigate to="/" replace />} />
         <Route path="/integrationer" element={<Suspense fallback={<AppLoadingFallback />}><IntegrationsPage /></Suspense>} />
         <Route path="/sakerhet" element={<Suspense fallback={<AppLoadingFallback />}><SecurityPage /></Suspense>} />
+        <Route path="/bokforing" element={<Suspense fallback={<AppLoadingFallback />}><BookkeepingPage /></Suspense>} />
         <Route path="/lon" element={<Suspense fallback={<AppLoadingFallback />}><PayrollPage /></Suspense>} />
         <Route path="/lon-arbetsgivare" element={<Navigate to="/lon" replace />} />
         <Route path="/ordlista" element={<Suspense fallback={<AppLoadingFallback />}><OrdlistaPage /></Suspense>} />

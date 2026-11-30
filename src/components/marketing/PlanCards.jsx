@@ -35,7 +35,6 @@ export default function PlanCards({ featured = 'solo', title = 'Välj det som pa
           return (
             <Reveal key={t.id} delay={i * 80} className={'plc-card' + (t.id === featured ? ' is-featured' : '')}>
               {t.id === featured && !soon && <span className="plc-badge">Rekommenderas</span>}
-              {soon && <span className="plc-badge is-soon">Kommer snart</span>}
               <h3 className="plc-name">{t.name}</h3>
               <p className="plc-sub">{t.subtitle}</p>
               <div className="plc-price">{t.monthlyPrice} kr<small>/mån</small></div>

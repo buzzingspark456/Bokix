@@ -25,7 +25,7 @@ const AREAS = [
     lead: 'Kvitton, mejl och kontoutdrag blir verifikationer. Moms, bokslut och rapporter tas fram ur samma bokföring.',
     mockup: 'bok',
     parts: ['bok', 'underlag', 'mejl', 'bank', 'moms', 'rap'],
-    to: '/enkel-bokforing',
+    to: '/bokforing',
     link: 'Läs mer om bokföringen',
   },
   {
