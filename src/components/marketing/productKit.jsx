@@ -137,7 +137,10 @@ export function ReasonRow({ items }) {
 /** Text på ena sidan, ett utsnitt ur appen på den andra. Den lilla
  * versaletiketten ovanför rubriken (kicker) visas inte längre, den såg
  * AI-gjord ut (2026-11-29); bildtexten tar etiketten om den finns. */
-export function FeatureBlock({ id, kicker, title, body, points, shot, alt, flip = false, link, step }) {
+/** Bakgrund per block: mest grön och grönblå, en mörk per sida. */
+export const TONES = ['green', 'teal', 'green', 'dark', 'teal', 'green', 'teal'];
+
+export function FeatureBlock({ id, kicker, title, body, points, shot, alt, flip = false, link, step, tone = 'green' }) {
   return (
     <div className={'pk-feature' + (flip ? ' is-flip' : '')} id={id}>
       <Reveal className="pk-feature-text">
@@ -152,7 +155,7 @@ export function FeatureBlock({ id, kicker, title, body, points, shot, alt, flip 
         {link && <Link to={link.to} className="pk-more">{link.label} <span aria-hidden="true">→</span></Link>}
       </Reveal>
       {/* Mockuperna på den gröna ytan (användaren 2026-11-30). */}
-      <Reveal delay={90} className={'pk-feature-shot' + (isMk(shot) ? ' pk-feature-stage' : '')}>
+      <Reveal delay={90} className={'pk-feature-shot' + (isMk(shot) ? ' pk-feature-stage tone-' + tone : '')}>
         <ProductShot name={shot} alt={alt || kicker || title} />
       </Reveal>
     </div>
@@ -396,6 +399,21 @@ html[data-theme="dark"] #lp-root .pk-card-shot { background: radial-gradient(60%
 .pk-feature-stage { padding: 56px 48px; border-radius: 36px; min-height: 440px; display: grid; place-items: center; background: radial-gradient(60% 70% at 15% 15%, rgba(255,255,255,0.7), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(183,228,199,0.85), transparent 70%), linear-gradient(140deg, #e9f5ec 0%, #d8eedf 55%, #c9e7d3 100%); }
 html[data-theme="dark"] #lp-root .pk-feature-stage { background: radial-gradient(60% 70% at 15% 15%, rgba(110,231,160,0.08), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(63,191,108,0.14), transparent 70%), linear-gradient(140deg, #14261a 0%, #17301f 55%, #1a3824 100%); }
 .pk-feature-stage .ap-win, .pk-feature-stage .ap-paper { box-shadow: 0 30px 60px -28px rgba(11, 60, 30, 0.35); }
+/* Tonerna. Grönblå som loggans början, mörk som #0C1F14 med ett grönt sken. */
+#lp-root .tone-teal { background: radial-gradient(60% 70% at 12% 12%, rgba(255,255,255,0.75), transparent 70%), radial-gradient(55% 60% at 90% 90%, rgba(167, 230, 214, 0.8), transparent 70%), linear-gradient(140deg, #e2f3fa 0%, #d9f0ec 50%, #d5efdc 100%); }
+#lp-root .tone-dark { background: radial-gradient(55% 65% at 85% 12%, rgba(63, 191, 108, 0.28), transparent 70%), radial-gradient(50% 60% at 10% 95%, rgba(20, 184, 166, 0.18), transparent 70%), linear-gradient(150deg, #0C1F14 0%, #10291a 60%, #133220 100%); }
+html[data-theme="dark"] #lp-root .tone-teal { background: radial-gradient(60% 70% at 12% 12%, rgba(56, 189, 248, 0.08), transparent 70%), radial-gradient(55% 60% at 90% 90%, rgba(20, 184, 166, 0.14), transparent 70%), linear-gradient(140deg, #0f2228 0%, #11282a 50%, #13301f 100%); }
+html[data-theme="dark"] #lp-root .tone-dark { background: radial-gradient(55% 65% at 85% 12%, rgba(63, 191, 108, 0.22), transparent 70%), linear-gradient(150deg, #08150d 0%, #0C1F14 100%); border: 1px solid rgba(255,255,255,0.06); }
+#lp-root .tone-dark .ap-win, #lp-root .tone-dark .ap-paper { box-shadow: 0 34px 70px -24px rgba(0, 0, 0, 0.6); }
+#lp-root .pk-banner.tone-dark .pk-h3 { color: #fff; }
+#lp-root .pk-banner.tone-dark .pk-body { color: rgba(255,255,255,0.78); }
+#lp-root .pk-banner.tone-dark .pk-points li { color: #fff; }
+#lp-root .pk-banner.tone-dark .pk-points svg { background: #3fbf6c; color: #0C1F14; }
+.pk-demo { padding: 64px 56px; border-radius: 40px; }
+.pk-demo-points { list-style: none; margin: 28px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.pk-demo-points li { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px 9px 10px; border-radius: 999px; font-size: 15px; font-weight: 600; color: var(--mkt-ink); background: var(--mkt-card-bg); border: 1px solid var(--mkt-card-border); }
+.pk-demo-points svg { width: 22px; height: 22px; padding: 4px; border-radius: 50%; color: #fff; background: var(--mkt-accent-green-fg); box-sizing: border-box; }
+@media (max-width: 640px) { .pk-demo { padding: 36px 18px 48px; border-radius: 26px; } }
 @media (max-width: 560px) { .pk-feature-stage { padding: 20px 10px; border-radius: 24px; } }
 .pk-jump { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 22px; max-width: 980px; margin: 48px auto 0; }
 .pk-jump a { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 84px; text-decoration: none; color: var(--mkt-ink-soft); }

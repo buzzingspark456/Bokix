@@ -68,8 +68,9 @@ export const FEATURE_PAGES = [
     ],
     // Produktsidan (2026-11-07): riktiga bilder ur appen, se productKit.jsx.
     product: {
-      h1Tail: 'Skicka fakturan. Bokföringen sköter sig själv.',
-      lead: 'Fakturor och offerter med din logga, från din egen e-post. När kunden betalar bokförs betalningen mot fakturan.',
+      h1Tail: 'Fakturor som bokför sig själva.',
+      invoiceDemo: { title: 'Så gör du en faktura', lead: 'Fyll i kund och rader. PDF:en byggs medan du skriver och skickas från din e-post.', points: ['ROT- och RUT-avdrag', 'Utländsk valuta och omvänd moms', 'Sex mallar med din logga', 'Skickas från din Gmail eller egen adress', 'Kontantfaktura'] },
+      lead: 'Med din logga, från din egen e-post. När kunden betalar bokförs betalningen mot fakturan.',
       jump: true,
       featuresLayout: 'banner',
       reasonsTitle: 'Därför fakturerar du i Bokix',
@@ -80,8 +81,6 @@ export const FEATURE_PAGES = [
       ],
       featuresTitle: 'Från offert till betald faktura',
       features: [
-        { id: 'ny-faktura', kicker: 'Ny faktura', title: 'En faktura på en minut', shot: 'mk:fakNy', body: 'Välj kund och artiklar eller skriv fritt. Moms, belopp och förfallodag räknas ut medan du skriver.', points: ['ROT- och RUT-avdrag på fakturan', 'Utländsk valuta och omvänd moms', 'Kontantfaktura när kunden redan har betalat'] },
-        { id: 'fakturan', kicker: 'Fakturan', title: 'Fakturan som kunden får', shot: 'mk:fakPdf', body: 'Din logga och färg, bankgiro och OCR-nummer. Skickas som PDF från ditt företags e-post.', points: ['Sex mallar att välja mellan', 'Skickas från din Gmail eller egen adress', 'Förhandsgranska innan du skickar'] },
         { id: 'uppfoljning', kicker: 'Uppföljning', title: 'Koll på vad som är betalt', shot: 'mk:fak', body: 'Se på en gång vad som är obetalt, förfallet och betalt. När pengarna syns på kontoutdraget bokförs betalningen mot fakturan.', points: ['Påminnelse när fakturan har förfallit', 'Delbetalningar och kreditfakturor', 'Tillägg: kortbetalning via Stripe'] },
         { id: 'offerter', kicker: 'Offerter', title: 'Offerten blir en faktura', shot: 'mk:off', body: 'Skicka en offert med samma utseende som fakturan. När kunden säger ja skapar du fakturan från offerten.', points: ['Samma rader och priser följer med', 'Status: skickad, accepterad eller utgången', 'Samma mall och logga som fakturan'] },
         { id: 'kunder', kicker: 'Kunder', title: 'Kunderna på ett ställe', shot: 'mk:kunder', body: 'Kontaktuppgifter, adress och betalvillkor per kund, så att fakturan fylls i av sig själv.', points: ['Importera kunderna som en lista', 'Kontaktperson och referens', 'Alla fakturor per kund'] },
@@ -149,7 +148,7 @@ export const FEATURE_PAGES = [
     ],
     // Produktsidan (2026-11-07): riktiga bilder ur appen, se productKit.jsx.
     product: {
-      h1Tail: 'Order och lager i samma program som bokföringen.',
+      h1Tail: 'Order och lager som stämmer.',
       lead: 'Från offert till levererad vara. Saldot och lagervärdet stämmer hela vägen, och vid bokslutet bokförs lagret åt dig.',
       jump: true,
       featuresLayout: 'numbered',
@@ -487,8 +486,8 @@ export const PAYROLL_PRODUCT_PAGE = {
       costRows: [{ label: 'Bruttolön', amount: 38500 }, { label: 'Arbetsgivaravgift 31,42 %', amount: 12097 }, { label: 'Semesterlön och avgift', amount: 5472 }],
       totalCost: 56069,
     } },
-    h1Tail: 'Lönen, skatten och filerna på samma ställe.',
-    lead: 'Välj månad och utbetalningsdag. Bokix räknar skatt och arbetsgivaravgift, tar fram AGI-filen och betalfilen och bokför lönen.',
+    h1Tail: 'Lönen klar på några minuter.',
+    lead: 'Bokix räknar skatt och arbetsgivaravgift, gör lönebesked, AGI-fil och betalfil och bokför lönen.',
     jump: true,
     featuresLayout: 'cards',
     featuresTitle: 'En lönemånad i Bokix',
@@ -509,7 +508,7 @@ export const PAYROLL_PRODUCT_PAGE = {
         ['Bokföringen', 'Förs in för hand', 'Byrån skickar underlag', 'Bokförs direkt'],
       ],
     },
-    price: { plan: 'employer', amount: '179 kr', unit: '/mån', text: 'Med anställda, oavsett hur många. Bokföring, fakturor och moms ingår också. 149 kr/mån med årsplan. Ingen moms tillkommer. 30 dagar gratis.' },
+    price: { plan: 'employer', only: ['employer', 'trade'], amount: '179 kr', unit: '/mån', text: 'Med anställda, oavsett hur många. Bokföring, fakturor och moms ingår också. 149 kr/mån med årsplan. Ingen moms tillkommer. 30 dagar gratis.' },
   },
 };
 

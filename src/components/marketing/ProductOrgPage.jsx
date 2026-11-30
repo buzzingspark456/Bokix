@@ -3,10 +3,11 @@ import { Link } from 'react-router-dom';
 import MarketingLayout, { Reveal } from './MarketingLayout';
 import { KitStyles, KitSection, KitFaq, KitCta, PrimaryButton, GhostLink } from './subpageKit';
 import { PageMeta, JsonLd } from '../../utils/seo';
-import { HeroShowcase, HowSteps, ProductShot, ReasonRow, FeatureBlock, YearSection, CompareColumns, SectionHead, PRODUCT_KIT_CSS } from './productKit';
+import { TONES, HeroShowcase, HowSteps, ProductShot, ReasonRow, FeatureBlock, YearSection, CompareColumns, SectionHead, PRODUCT_KIT_CSS } from './productKit';
 import { SplitHero, HeroVisual, Signature, SIGNATURE_CSS } from './productSignatures';
 import { MockupStyles } from './LandingFeatureGrid';
 import PlanCards from './PlanCards';
+import InvoiceDemo from './InvoiceDemo';
 import { Check } from '../icons';
 import { BookOpen, Mail, Landmark, FileCheck, NavUnderlagIcon, NavTaxesIcon, NavReportsIcon, NavCustomerInvoicesIcon, NavSupplierInvoicesIcon, NavQuotesIcon, NavPayrollIcon, FileText, AlarmClock, Users, Calendar, Send, Tag, Percent, Package, ClipboardList } from '../icons';
 
@@ -92,6 +93,19 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
         </section>
       )}
 
+      {/* Så ser en faktura ut: ifylld, som PDF och skickad (2026-11-30). */}
+      {p.invoiceDemo && (
+        <section className="pk-section">
+          <div className="pk-wrap">
+            <SectionHead title={p.invoiceDemo.title} lead={p.invoiceDemo.lead} />
+            <Reveal className="pk-demo tone-dark"><InvoiceDemo /></Reveal>
+            {p.invoiceDemo.points?.length > 0 && (
+              <ul className="pk-demo-points">{p.invoiceDemo.points.map(pt => <li key={pt}><Check size={14} aria-hidden="true" />{pt}</li>)}</ul>
+            )}
+          </div>
+        </section>
+      )}
+
       {!p.jump && reasonsBlock}
 
       {p.features && (
@@ -101,7 +115,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
             {p.featuresLayout === 'banner' ? (
               <div className="pk-banners">
                 {p.features.map((f, i) => (
-                  <Reveal key={f.title} className={'pk-banner' + (i % 2 ? ' is-flip' : '')} id={f.id}>
+                  <Reveal key={f.title} className={'pk-banner tone-' + TONES[i % TONES.length] + (i % 2 ? ' is-flip' : '')} id={f.id}>
                     <div className="pk-banner-text">
                       <h3 className="pk-h3">{f.title}</h3>
                       <p className="pk-body">{f.body}</p>
@@ -115,7 +129,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
               <div className="pk-cards">
                 {p.features.map((f, i) => (
                   <Reveal key={f.title} delay={(i % 2) * 90} className="pk-card" id={f.id}>
-                    <div className="pk-card-shot"><ProductShot name={f.shot} alt={f.title} /></div>
+                    <div className={'pk-card-shot tone-' + TONES[i % TONES.length]}><ProductShot name={f.shot} alt={f.title} /></div>
                     <div className="pk-card-text">
                       <span className="pk-card-num">{i + 1}</span>
                       <h3 className="pk-h3">{f.title}</h3>
@@ -137,7 +151,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
               </div>
             ) : (
               <div className="pk-features">
-                {p.features.map((f, i) => <FeatureBlock key={f.title} {...f} flip={i % 2 === 1} step={p.featuresLayout === 'numbered' ? i + 1 : undefined} />)}
+                {p.features.map((f, i) => <FeatureBlock key={f.title} {...f} flip={i % 2 === 1} tone={TONES[i % TONES.length]} step={p.featuresLayout === 'numbered' ? i + 1 : undefined} />)}
               </div>
             )}
           </div>
@@ -167,7 +181,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
       {p.price && (
         <section className="pk-section is-alt">
           <div className="pk-wrap">
-            <PlanCards featured={p.price.plan || (page.slug === 'lager' ? 'trade' : 'solo')} />
+            <PlanCards featured={p.price.plan || (page.slug === 'lager' ? 'trade' : 'solo')} only={p.price.only} />
           </div>
         </section>
       )}

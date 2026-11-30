@@ -17,7 +17,7 @@ const PLANS = [...PLAN_TIERS, TRADE_TIER];
 
 /** Alla planer som kort, i stället för en "Från 129 kr"-ruta. `featured` är
  * planen som passar sidan bäst (t.ex. Team på lönesidan). */
-export default function PlanCards({ featured = 'solo', title = 'Välj det som passar ditt företag', lead = '30 dagar gratis. Ingen moms tillkommer och ingen bindningstid på månadsplanen.' }) {
+export default function PlanCards({ featured = 'solo', only, title = 'Välj det som passar ditt företag', lead = '30 dagar gratis. Ingen moms tillkommer och ingen bindningstid på månadsplanen.' }) {
   const navigate = useNavigate();
   const [interestOpen, setInterestOpen] = useState(false);
   const start = (id) => navigate('/', { state: { enterApp: true, authMode: 'signup', plan: `${id}_monthly` } });
@@ -29,7 +29,7 @@ export default function PlanCards({ featured = 'solo', title = 'Välj det som pa
         <p className="plc-lead">{lead}</p>
       </Reveal>
       <div className="plc-grid">
-        {PLANS.map((t, i) => {
+        {PLANS.filter(t => !only || only.includes(t.id)).map((t, i) => {
           const soon = t.id === TRADE_TIER.id;
           const list = CARD_LISTS[t.id];
           return (
@@ -62,7 +62,8 @@ export const PLAN_CARDS_CSS = `
 .plc-head { max-width: 760px; margin: 0 auto 48px; text-align: center; }
 .plc-h2 { font-size: clamp(28px, 4vw, 44px); font-weight: 700; line-height: 1.1; letter-spacing: -0.025em; color: var(--mkt-ink); margin: 0 0 14px; }
 .plc-lead { font-size: 17px; line-height: 1.6; color: var(--mkt-muted); margin: 0; }
-.plc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.plc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; align-items: stretch; }
+.plc-grid:has(> :nth-child(2):last-child) { max-width: 780px; margin: 0 auto; }
 .plc-card { position: relative; display: flex; flex-direction: column; padding: 30px 26px 30px; border-radius: 20px; background: var(--mkt-card-bg); border: 1px solid var(--mkt-card-border); }
 .plc-card.is-featured { border: 2px solid color-mix(in srgb, var(--mkt-accent-green-fg) 55%, transparent); background: color-mix(in srgb, var(--mkt-accent-green-fg) 6%, var(--mkt-card-bg)); }
 .plc-badge { position: absolute; top: -12px; left: 24px; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--mkt-accent-green-fg); color: #fff; }

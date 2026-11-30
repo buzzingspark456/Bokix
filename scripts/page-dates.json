@@ -36,7 +36,7 @@
     "date": "2026-11-30"
   },
   "/lon": {
-    "hash": "46c9b13f26a4abcd",
+    "hash": "540f69b41f0d0e77",
     "date": "2026-11-30"
   },
   "/ordlista": {
@@ -232,11 +232,11 @@
     "date": "2026-11-30"
   },
   "/faktureringsprogram": {
-    "hash": "57ec8c24add9908b",
+    "hash": "cf9489ca0b24c26d",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-med-lager": {
-    "hash": "86102eb5e0a5555b",
+    "hash": "3bac43b2511389e8",
     "date": "2026-11-30"
   },
   "/anlaggningsregister": {
