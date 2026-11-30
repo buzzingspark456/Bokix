@@ -5,7 +5,7 @@ import { KitStyles } from './subpageKit';
 import { PRODUCT_KIT_CSS } from './productKit';
 import { PageMeta, JsonLd, SITE_URL } from '../../utils/seo';
 import { BOKIX_SUMMARY, BOKIX_NOT_FOR } from '../../content/marketing/bokixFacts';
-import { Search, Download, ShieldCheck, Database, FileCheck, BookOpen, Send, Lock, Fingerprint, ArrowRight } from '../icons';
+import { Download, ShieldCheck, Database, FileCheck, BookOpen, Send, Lock, Fingerprint, ArrowRight } from '../icons';
 
 // ── Om oss (/om-oss) ────────────────────────────────────────────────────
 // Åttonde versionen (2026-11-30): samma stil som produktsidorna (gröna och
@@ -19,7 +19,7 @@ import { Search, Download, ShieldCheck, Database, FileCheck, BookOpen, Send, Loc
 // avslutning, inga nyckeltal, inga konkurrentnamn, inget som inte ingår.
 
 const VALUES = [
-  { icon: Search, title: 'Hellre fråga än gissa', body: 'Det som är osäkert bokförs inte i det tysta. Det markeras med en förklaring, så att du bestämmer.' },
+  { icon: BookOpen, title: 'Allt på ett ställe', body: 'Kvitton, fakturor, lön, moms och bokslut i samma program. Inget behöver föras över mellan olika tjänster.' },
   { icon: Download, title: 'Ingen inlåsning', body: 'Bokföringen är din. Ladda ned hela den som SIE4 när du vill och ta med den till ett annat program.' },
   { icon: ShieldCheck, title: 'Du behåller kontrollen', body: 'Bokix skickar aldrig in något åt dig. Deklarationerna lämnar du själv in hos Skatteverket med BankID.' },
 ];
@@ -33,13 +33,6 @@ const RULES = [
   { icon: Fingerprint, title: 'Säker inloggning', body: 'Logga in med Face ID eller tvåstegsverifiering.' },
 ];
 
-const FACTS = [
-  { label: 'Företaget', value: 'Svenskt, med webbplatsen bokix.se' },
-  { label: 'Namnet', value: 'Bokix (bokix.se) är ett eget företag och program, utan koppling till Bokio.' },
-  { label: 'Programmet', value: 'Körs i webbläsaren på dator och telefon, på svenska och engelska' },
-  { label: 'Din data', value: 'Lagras i Stockholm och sparas i sju år, som bokföringslagen kräver' },
-  { label: 'Kontakt', value: 'info@bokix.se', href: 'mailto:info@bokix.se' },
-];
 
 const TRUSTPILOT_PAGE_URL = 'https://se.trustpilot.com/review/bokix.se';
 const TRUSTPILOT_WRITE_URL = 'https://se.trustpilot.com/evaluate/bokix.se';
@@ -147,18 +140,7 @@ export default function AboutPage() {
       </section>
 
       <section className="pk-section">
-        <div className="pk-wrap ab-split">
-          <Reveal>
-            <h2 className="ab-h2">Kort om Bokix</h2>
-            <dl className="ab-facts">
-              {FACTS.map(f => (
-                <div key={f.label} className="ab-fact">
-                  <dt>{f.label}</dt>
-                  <dd>{f.href ? <a href={f.href}>{f.value}</a> : f.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </Reveal>
+        <div className="pk-wrap ab-tp-wrap">
           {/* Bara länkar till Trustpilot, inget betyg: vi skriver aldrig in en siffra för hand. */}
           <Reveal delay={100} className="ab-tp tone-green">
             <span className="ab-tp-brand"><TrustpilotStar /> Trustpilot</span>
@@ -203,7 +185,9 @@ html[data-theme="dark"] #lp-root .ab-ico { color: #6ee7a0; background: rgba(63,1
 .ab-fact dt { font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mkt-muted); padding-top: 3px; }
 .ab-fact dd { margin: 0; font-size: 16px; line-height: 1.55; color: var(--mkt-ink); }
 .ab-fact a { color: var(--mkt-ink); text-decoration: none; border-bottom: 1.5px solid var(--mkt-accent-green-fg); }
-.ab-tp { display: flex; flex-direction: column; gap: 18px; padding: 34px 32px; border-radius: 28px; }
+.ab-tp-wrap { max-width: 760px; }
+.ab-tp { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 18px; padding: 40px 36px; border-radius: 28px; }
+.ab-tp-actions { justify-content: center; }
 .ab-tp-brand { display: inline-flex; align-items: center; gap: 9px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--mkt-ink); }
 .ab-tp p { margin: 0; font-size: 16.5px; line-height: 1.6; color: var(--mkt-ink-soft); }
 .ab-tp-actions { display: flex; gap: 12px; flex-wrap: wrap; }
