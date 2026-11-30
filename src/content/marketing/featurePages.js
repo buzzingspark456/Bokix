@@ -21,17 +21,6 @@ const PRICE = '129 kr/mån utan anställda och 179 kr/mån med anställda. Ingen
 // prissidor den dagen. Ändras deras priser ska tabellerna uppdateras, och
 // datumet står på sidan. Moms anges inte på deras prissidor.
 const PRICES_CHECKED = '30 november 2026';
-const ALT_FEATURES = [
-  { kicker: 'Bokföring', title: 'Kvittot blir en verifikation', shot: 'mk:bok', body: 'Kvitton läses av från ett foto eller ett mejl. Konto och moms fylls i, och det som är osäkert markeras.', points: ['Kvittoavläsning ingår', 'Debet och kredit när du vill', 'SIE4-export när du vill'] },
-  { kicker: 'Fakturor', title: 'Fakturor utan avgift', shot: 'mk:fakNy', body: 'Så många fakturor du vill, med din logga och från din egen e-post. Betalningen bokförs mot fakturan.', points: ['Offerter som blir fakturor', 'ROT och RUT', 'Påminnelser och kreditfakturor'] },
-  { kicker: 'Lön', title: 'Lön till ett fast pris', shot: 'mk:lonKorning', body: 'Team kostar 179 kr/mån oavsett hur många anställda du har. Lönebesked, AGI-fil och betalfil ingår.', points: ['Ingen avgift per lönebesked', 'Semester per anställd', 'Lönen bokförs direkt'] },
-  { kicker: 'Bokslut', title: 'Bokslut och årsredovisning ingår', shot: 'mk:arsred', body: 'NE-bilaga eller INK2 och årsredovisning enligt K2 tas fram ur bokföringen, utan något extra att köpa.', points: ['Ingår i alla planer', 'Det som behöver kontrolleras markeras', 'Räkenskapsåret låses'] },
-];
-const altReasons = (name, better) => [
-  { title: 'Bokix passar dig som', body: 'Har ett litet företag och vill ha bokföring, fakturor, moms, lön och bokslut till ett fast pris, utan tillägg.' },
-  { title: `${name} passar bättre om`, body: better },
-  { title: 'Byt vid årsskiftet', body: 'Enklast när ett räkenskapsår börjar. Exportera en SIE4-fil och läs in den i Bokix. Prova 30 dagar gratis först.' },
-];
 
 export const FEATURE_PAGES = [
   {
@@ -316,6 +305,7 @@ export const FEATURE_PAGES = [
       h1Tail: 'Komplett bokföring för 129 kr.',
       lead: 'Fakturor, kvitton, moms, bokslut och årsredovisning ingår. Ingen moms tillkommer och ingen avgift per faktura.',
       plansFirst: true,
+      ranking: ['fortnox', 'spiris', 'bokio'],
       featuresLayout: 'cards',
       featuresTitle: 'Det här får du för pengarna',
       features: [
@@ -485,20 +475,9 @@ export const FEATURE_PAGES = [
     ],
     // Produktsidan (2026-11-30). Ärlig: Fortnox nämns bara med allmänt kända saker, Bokix sist i jämförelsen.
     product: {
+      ranking: ['fortnox'],
       h1Tail: 'Alternativ till Fortnox',
       lead: 'Bokföring, fakturor, moms, lön och bokslut till ett fast pris. Flytta med en SIE4-fil och prova i 30 dagar.',
-      heroTabs: [
-        { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
-      ],
-      reasonsTitle: 'När passar vilket?',
-      reasons: altReasons('Fortnox', 'Du behöver direkt bankkoppling, e-faktura via Peppol eller en särskild integration från deras marknadsplats.'),
-      featuresTitle: 'Det här får du i Bokix',
-      features: [
-        { kicker: 'Bokföring', title: 'Kvittot blir en verifikation', shot: 'mk:bok', body: 'Kvitton läses av från ett foto. Du väljer vad som hänt, eller ser debet och kredit när du vill.', points: ['Konto och moms ifyllt', 'Det som är osäkert markeras', 'SIE4-export när du vill'] },
-        { kicker: 'Fakturor', title: 'Fakturor från din e-post', shot: 'mk:fakNy', body: 'Med din logga och utan avgift per faktura. Betalningen bokförs mot fakturan.', points: ['Offerter som blir fakturor', 'ROT och RUT', 'Påminnelser och kreditfakturor'] },
-        { kicker: 'Lön', title: 'Lön med AGI-fil', shot: 'mk:lonKorning', body: 'Skatt och arbetsgivaravgift räknas, lönebesked mejlas och AGI-filen och betalfilen tas fram.', points: ['179 kr/mån, oavsett antal anställda', 'Semester per anställd', 'Lönen bokförs direkt'] },
-        { kicker: 'Bokslut', title: 'Bokslut och årsredovisning', shot: 'mk:arsred', body: 'NE-bilaga eller INK2 och årsredovisning enligt K2, ur samma bokföring.', points: ['Ingår i priset', 'Det som behöver kontrolleras markeras', 'Räkenskapsåret låses'] },
-      ],
       compare: {
         title: 'Vad du får för priset',
         lead: `Fortnox priser enligt fortnox.se/produkt/prislista den ${PRICES_CHECKED}, med 12 månaders avtal. Kolla alltid det aktuella priset där.`,
@@ -545,15 +524,9 @@ export const FEATURE_PAGES = [
       { label: 'Alternativ till Bokio', to: '/alternativ-till-bokio' },
     ],
     product: {
+      ranking: ['spiris'],
       h1Tail: 'Alternativ till Spiris',
       lead: 'Bokföring, fakturor, lön och bokslut till ett fast pris, utan avgift per faktura eller kvitto.',
-      heroTabs: [
-        { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
-      ],
-      reasonsTitle: 'När passar vilket?',
-      reasons: altReasons('Spiris', 'Du behöver direkt bankkoppling, resor och utlägg i en app eller budget och prognos.'),
-      featuresTitle: 'Det här får du i Bokix',
-      features: ALT_FEATURES,
       compare: {
         title: 'Vad du får för priset',
         lead: `Spiris priser enligt spiris.se/priser den ${PRICES_CHECKED}. Kolla alltid det aktuella priset där.`,
@@ -596,15 +569,9 @@ export const FEATURE_PAGES = [
       { label: 'Alternativ till Spiris', to: '/alternativ-till-spiris' },
     ],
     product: {
+      ranking: ['bokio'],
       h1Tail: 'Alternativ till Bokio',
       lead: 'Bokix och Bokio är två olika företag med liknande namn. Så här skiljer sig det du får för priset.',
-      heroTabs: [
-        { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan i Bokix: resultat, pengar på banken och det som ska göras härnäst.' },
-      ],
-      reasonsTitle: 'När passar vilket?',
-      reasons: altReasons('Bokio', 'Du behöver direkt bankkoppling eller e-faktura, eller vill köpa bokföringssupport per verifikation.'),
-      featuresTitle: 'Det här får du i Bokix',
-      features: ALT_FEATURES,
       compare: {
         title: 'Vad du får för priset',
         lead: `Bokios priser enligt bokio.se/priser den ${PRICES_CHECKED}, med årsbetalning. Kolla alltid det aktuella priset där.`,

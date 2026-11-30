@@ -9,6 +9,7 @@ import { MockupStyles } from './LandingFeatureGrid';
 import PlanCards from './PlanCards';
 import InvoiceDemo from './InvoiceDemo';
 import PayslipDemo from './PayslipDemo';
+import PriceRanking from './PriceRanking';
 import { Check } from '../icons';
 import { BookOpen, Mail, Landmark, FileCheck, NavUnderlagIcon, NavTaxesIcon, NavReportsIcon, NavCustomerInvoicesIcon, NavSupplierInvoicesIcon, NavQuotesIcon, NavPayrollIcon, FileText, AlarmClock, Users, Calendar, Send, Tag, Percent, Package, ClipboardList } from '../icons';
 
@@ -177,6 +178,13 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
               </div>
             )}
           </div>
+        </section>
+      )}
+
+      {/* Vad samma innehåll kostar hos andra (2026-11-30). */}
+      {p.ranking && (
+        <section className="pk-section">
+          <div className="pk-wrap"><PriceRanking vendors={p.ranking} /></div>
         </section>
       )}
 
