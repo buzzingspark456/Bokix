@@ -164,10 +164,10 @@ export const NAV_MENUS = [
       {
         title: 'Produkten',
         items: [
-          { title: 'Bokföring & fakturering', desc: 'Kvitton, fakturor, moms och bokslut', to: '/funktioner', icon: BookIcon },
-          { title: 'Faktureringsprogram', desc: 'Egen logga, ROT och RUT, påminnelser', to: '/faktureringsprogram', icon: NavCustomerInvoicesIcon },
-          { title: 'Lön & arbetsgivare', desc: 'Lönebesked, skatteavdrag och AGI-fil', to: '/lon', icon: NavPayrollIcon },
-          { title: 'Lager & artiklar', desc: 'Lagervärde, FIFO och marginal', to: '/bokforingsprogram-med-lager', icon: Package },
+          { title: 'Bokföring', desc: 'Kvitton, bank, moms och bokslut', to: '/enkel-bokforing', icon: BookIcon },
+          { title: 'Fakturering', desc: 'Offerter och fakturor med din logga', to: '/faktureringsprogram', icon: NavCustomerInvoicesIcon },
+          { title: 'Lön', desc: 'Lönebesked, skatteavdrag och AGI-fil', to: '/lon', icon: NavPayrollIcon },
+          { title: 'Projekt, order och lager', desc: 'Lagersaldo, order och marginal', to: '/bokforingsprogram-med-lager', icon: Package },
           { title: 'Koppla banken', desc: 'Läs in kontoutdraget från din bank', to: '/koppla-bank', icon: Landmark },
           { title: 'Integrationer', desc: 'Stripe, Zettle och filformat', to: '/integrationer', icon: Plug },
         ],

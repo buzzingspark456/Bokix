@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, BookOpen, FileText, ScanLine, Inbox, Landmark, Percent, FileCheck, BarChart3, Wallet, Mail, Send, Calendar, Banknote, ClipboardList, Package, Truck, Tag } from '../icons';
+import { Check } from '../icons';
 import { BRAND } from '../../utils/brandColors';
 import MarketingLayout, { Reveal } from './MarketingLayout';
 import { SERIF, INK, INK_SOFT, MUTED, IVORY } from './marketingTokens';
@@ -8,6 +8,7 @@ import { KitStyles, KitFaq } from './subpageKit';
 import { PRICING_TIERS, TRADE_PRICING_TIER } from './pricingTiers';
 import { PLAN_LIMITS } from '../../utils/plans';
 import TradeInterestModal from './TradeInterestModal';
+import { CARD_LISTS } from './PlanCards';
 import { StripeLogo, ZettleLogo, GmailLogo } from '../shared/BrandLogos';
 import { localizedPricingTiers } from '../../content/marketing/pricingTiers';
 import { PRICING_CONTENT } from '../../content/marketing/pricing';
@@ -58,14 +59,7 @@ function buildSoftwareSchema(description) {
   };
 }
 
-// Korten som planvalet i appen (2026-11-28): gränser, hela listan med
-// "Allt i …, och" och konsult/revisor. Samma texter som planPick.* i appen.
-// [ikon, text]: samma ikoner som PLAN_FEATURES i utils/plans.js.
-const CARD_LISTS = {
-  solo: { intro: null, items: [[BookOpen, 'Verifikationer, kontoplan och huvudbok'], [FileText, 'Fakturor och offerter med Betala nu'], [ScanLine, 'Kvittoavläsning från foto, PDF och mejl'], [Inbox, 'Leverantörsfakturor med förfallopåminnelse'], [Landmark, 'Bank: import och avstämning'], [Percent, 'Momsdeklaration, fil till Skatteverket'], [FileCheck, 'Bokslut och årsredovisning (K2)'], [BarChart3, 'Resultat, balans och SIE-export']] },
-  employer: { intro: 'Allt i Solo, och', items: [[Wallet, 'Lönekörning med skatteavdrag'], [Mail, 'Lönebesked som PDF och mejl'], [Send, 'Arbetsgivardeklaration till Skatteverket'], [Calendar, 'Semester och utlägg i lönen'], [Banknote, 'Betalfil till banken']] },
-  trade: { intro: 'Allt i Team, och', items: [[ClipboardList, 'Order, delleverans och restorder'], [Package, 'Artiklar och lager som dras automatiskt'], [Truck, 'Inköpsorder till leverantörer'], [Tag, 'Prissättning med marginalmål'], [FileText, 'Orderbekräftelse och följesedel']] },
-};
+// Korten (CARD_LISTS) ligger i PlanCards.jsx, delade med produktsidorna.
 const fmtNum = (n) => Number(n).toLocaleString('sv-SE');
 
 // Jämförelsen. Bas och Personal: allt som finns i Bokix i dag; skillnaden är

@@ -523,6 +523,6 @@ export const PAYROLL_PRODUCT_PAGE = {
         ['Bokföringen', 'Förs in för hand', 'Byrån skickar underlag', 'Bokförs direkt'],
       ],
     },
-    price: { amount: '179 kr', unit: '/mån', text: 'Med anställda, oavsett hur många. Bokföring, fakturor och moms ingår också. 149 kr/mån med årsplan. Ingen moms tillkommer. 30 dagar gratis.' },
+    price: { plan: 'employer', amount: '179 kr', unit: '/mån', text: 'Med anställda, oavsett hur många. Bokföring, fakturor och moms ingår också. 149 kr/mån med årsplan. Ingen moms tillkommer. 30 dagar gratis.' },
   },
 };

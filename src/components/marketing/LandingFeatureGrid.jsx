@@ -53,6 +53,18 @@ const CSS = `
   @media (hover: hover) { .fx.auto:hover .fx-tab.on .fx-prog span { animation-play-state: paused; } }
   .fx:not(.auto) .fx-tab.on .fx-prog span { transform: scaleX(1); }
 
+  /* Fyra områden: bredare flikar, delarna som små knappar under (2026-11-30). */
+  .fx-tabs { gap: 28px; }
+  .fx-tab { min-width: 120px; padding-left: 14px; padding-right: 14px; }
+  .fx-label { font-size: 15px; }
+  .fx-prog { left: 14px; right: 14px; }
+  .fx-subs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: -8px auto 26px; }
+  .fx-sub { padding: 7px 14px; border-radius: 999px; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; color: var(--mkt-muted); background: transparent; border: 1px solid var(--mkt-card-border); transition: color .2s, background .2s, border-color .2s; }
+  .fx-sub:hover { color: var(--mkt-ink); border-color: var(--mkt-ink-soft); }
+  .fx-sub.on { color: var(--mkt-ink); background: var(--mkt-card-bg); border-color: var(--mkt-ink); }
+  .fx-sub:focus-visible { outline: 2px solid var(--mkt-accent-green-fg); outline-offset: 2px; }
+  @media (max-width: 640px) { .fx-tabs { gap: 4px; } .fx-tab { min-width: 84px; padding-left: 6px; padding-right: 6px; } .fx-label { font-size: 13px; white-space: normal; } .fx-subs { justify-content: flex-start; margin-top: -4px; } }
+
   @keyframes fxBob {
     0%, 100% { transform: translate(0, 0) rotate(var(--r)); }
     33% { transform: translate(3px, -6px) rotate(calc(var(--r) * -0.6)); }
@@ -68,8 +80,10 @@ const CSS = `
   .fx-tabs-wrap.fl.fr .fx-tabs { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%); }
   /* Visningen */
   .fx-stage { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: center; min-height: 460px;
-    background: #f4f6f3; border-radius: 28px; padding: 48px 52px; overflow: hidden; position: relative; }
-  html[data-theme="dark"] #lp-root .fx-stage { background: #16241a; border: 1px solid rgba(255,255,255,0.05); }
+    border-radius: 28px; padding: 48px 52px; overflow: hidden; position: relative;
+    /* Mjuk grön yta, samma som /funktioner (2026-11-30). */
+    background: radial-gradient(60% 70% at 15% 15%, rgba(255,255,255,0.7), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(183,228,199,0.85), transparent 70%), linear-gradient(140deg, #e9f5ec 0%, #d8eedf 55%, #c9e7d3 100%); }
+  html[data-theme="dark"] #lp-root .fx-stage { background: radial-gradient(60% 70% at 15% 15%, rgba(110,231,160,0.08), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(63,191,108,0.14), transparent 70%), linear-gradient(140deg, #14261a 0%, #17301f 55%, #1a3824 100%); border: 1px solid rgba(255,255,255,0.05); }
   /* Svagt prickmönster bakom fönstret, samma som hjälten. */
   .fx-stage::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 62%; pointer-events: none; opacity: 0.5;
     background-image: radial-gradient(circle, rgba(17,26,20,0.16) 1.4px, transparent 1.8px); background-size: 24px 24px;
@@ -1052,6 +1066,17 @@ export const META = [
   { key: 'rap', icon: NavReportsIcon, points: ['Resultat- och balansräkning', 'Huvudbok och nyckeltal', 'Valfri period, som PDF när du vill'] },
 ];
 
+// Fyra områden i stället för tretton flikar (användaren 2026-11-30, som Spiris).
+// Varje område bläddrar igenom sina delar; flikraden visar bara områdena.
+export const FEATURE_GROUPS = [
+  { key: 'bokforing', label: 'Bokföring', icon: BookOpen, keys: ['bok', 'underlag', 'mejl', 'bank', 'moms', 'rap'] },
+  { key: 'fakturering', label: 'Fakturering', icon: NavCustomerInvoicesIcon, keys: ['fak', 'off', 'lev'] },
+  { key: 'lon', label: 'Lön', icon: NavPayrollIcon, keys: ['lon'] },
+  { key: 'handel', label: 'Projekt och lager', icon: Package, keys: ['proj', 'order', 'lager'] },
+];
+const ORDER = FEATURE_GROUPS.flatMap(g => g.keys.map(k => META.findIndex(m => m.key === k)));
+const groupOf = (metaIdx) => FEATURE_GROUPS.findIndex(g => g.keys.includes(META[metaIdx].key));
+
 // Gungningen: olika lutning och takt per bricka så de aldrig går i takt.
 const BOB = [[-6, 6.2], [5, 7.1], [-4, 6.8], [7, 7.6], [-7, 6.5], [4, 7.3], [-5, 6.9], [6, 7.8], [-3, 6.6], [5, 7.4], [-6, 7.0], [4, 6.4], [-5, 7.5]];
 
@@ -1077,7 +1102,8 @@ export function FeatureMockup({ name }) {
 
 /** `items` från content/marketing/landing.js (features.items). */
 export default function LandingFeatureGrid({ items }) {
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(ORDER[0]);
+  const next = () => setActive((a) => ORDER[(ORDER.indexOf(a) + 1) % ORDER.length]);
   const [auto, setAuto] = useState(false);
   const [seen, setSeen] = useState(false);
   const rootRef = useRef(null);
@@ -1122,7 +1148,7 @@ export default function LandingFeatureGrid({ items }) {
 
   // Håll den valda brickan synlig i raden när den rullar i sidled (mobil).
   useEffect(() => {
-    const row = tabsRef.current; const tab = tabRefs.current[active];
+    const row = tabsRef.current; const tab = tabRefs.current[groupOf(active)];
     if (!row || !tab || row.scrollWidth <= row.clientWidth) return;
     row.scrollTo({ left: tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' });
   }, [active]);
@@ -1130,15 +1156,18 @@ export default function LandingFeatureGrid({ items }) {
   const choose = (i, focus) => {
     setAuto(false);
     setActive(i);
-    if (focus) tabRefs.current[i]?.focus();
+    if (focus) tabRefs.current[groupOf(i)]?.focus();
   };
+  // Ett område väljs med sin första del.
+  const chooseGroup = (g, focus) => choose(META.findIndex(m => m.key === FEATURE_GROUPS[g].keys[0]), focus);
   const onKey = (e) => {
-    const n = META.length;
-    if (e.key === 'ArrowRight') { e.preventDefault(); choose((active + 1) % n, true); }
-    if (e.key === 'ArrowLeft') { e.preventDefault(); choose((active - 1 + n) % n, true); }
-    if (e.key === 'Home') { e.preventDefault(); choose(0, true); }
-    if (e.key === 'End') { e.preventDefault(); choose(n - 1, true); }
+    const n = FEATURE_GROUPS.length; const g = groupOf(active);
+    if (e.key === 'ArrowRight') { e.preventDefault(); chooseGroup((g + 1) % n, true); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); chooseGroup((g - 1 + n) % n, true); }
+    if (e.key === 'Home') { e.preventDefault(); chooseGroup(0, true); }
+    if (e.key === 'End') { e.preventDefault(); chooseGroup(n - 1, true); }
   };
+  const activeGroup = FEATURE_GROUPS[groupOf(active)];
 
   const meta = META[active];
   const item = items[active] || {};
@@ -1152,34 +1181,42 @@ export default function LandingFeatureGrid({ items }) {
         <div className={`fx${auto ? ' auto' : ''}${inView ? '' : ' paused'}`} ref={rootRef}>
           <div className={`fx-tabs-wrap${edges.l ? ' fl' : ''}${edges.r ? ' fr' : ''}`}>
           <div className="fx-tabs" ref={tabsRef} role="tablist" aria-label="Funktioner i Bokix" onKeyDown={onKey}>
-            {META.map((m, i) => {
-              const TabIcon = m.icon;
-              const on = i === active;
+            {FEATURE_GROUPS.map((g, i) => {
+              const TabIcon = g.icon;
+              const on = g === activeGroup;
               return (
                 <button
-                  key={m.key}
+                  key={g.key}
                   ref={(el) => { tabRefs.current[i] = el; }}
                   type="button"
                   role="tab"
-                  id={`fx-tab-${m.key}`}
+                  id={`fx-tab-${g.key}`}
                   aria-selected={on}
                   aria-controls="fx-panel"
                   tabIndex={on ? 0 : -1}
                   className={`fx-tab${on ? ' on' : ''}`}
-                  onClick={() => choose(i)}
+                  onClick={() => chooseGroup(i)}
                 >
                   <span className="fx-ico" style={{ '--r': `${BOB[i][0]}deg`, '--d': `${BOB[i][1]}s`, '--dl': `${-i * 0.9}s` }} aria-hidden="true">
                     <TabIcon size={24} />
                   </span>
-                  <span className="fx-label">{items[i]?.title}</span>
+                  <span className="fx-label">{g.label}</span>
                   <span className="fx-prog" aria-hidden="true">
-                    {on && <span onAnimationEnd={() => setActive((a) => (a + 1) % META.length)} />}
+                    {on && <span key={active} onAnimationEnd={next} />}
                   </span>
                 </button>
               );
             })}
           </div>
           </div>
+          {activeGroup.keys.length > 1 && (
+            <div className="fx-subs" role="group" aria-label={`Delar i ${activeGroup.label}`}>
+              {activeGroup.keys.map(k => {
+                const idx = META.findIndex(m => m.key === k);
+                return <button key={k} type="button" className={`fx-sub${idx === active ? ' on' : ''}`} aria-pressed={idx === active} onClick={() => choose(idx)}>{items[idx]?.title}</button>;
+              })}
+            </div>
+          )}
 
           <div
             key={meta.key}

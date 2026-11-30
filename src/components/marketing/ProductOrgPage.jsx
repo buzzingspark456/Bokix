@@ -6,6 +6,7 @@ import { PageMeta, JsonLd } from '../../utils/seo';
 import { HeroShowcase, ProductShot, ReasonRow, FeatureBlock, YearSection, CompareColumns, SectionHead, PRODUCT_KIT_CSS } from './productKit';
 import { SplitHero, HeroVisual, Signature, SIGNATURE_CSS } from './productSignatures';
 import { MockupStyles } from './LandingFeatureGrid';
+import PlanCards from './PlanCards';
 
 // Produktsida för en bolagsform eller funktion (2026-11-07). Innehållet ligger
 // i `page.product` (orgTypes.js / featurePages.js); bilderna är riktiga
@@ -111,19 +112,11 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
         </section>
       )}
 
+      {/* Alla planer som kort (användaren 2026-11-30), inte en "Från 129 kr"-ruta. */}
       {p.price && (
-        <section className="pk-section is-alt is-tight">
+        <section className="pk-section is-alt">
           <div className="pk-wrap">
-            <Reveal className="pk-price">
-              <div>
-                <div className="pk-price-amount">Från {p.price.amount}<small>{p.price.unit}</small></div>
-                <p className="pk-price-text">{p.price.text}</p>
-              </div>
-              <div className="kx-actions">
-                <PrimaryButton onClick={enterApp}>Prova gratis i 30 dagar</PrimaryButton>
-                <GhostLink to="/priser">Se priser</GhostLink>
-              </div>
-            </Reveal>
+            <PlanCards featured={p.price.plan || (page.slug === 'lager' ? 'trade' : 'solo')} />
           </div>
         </section>
       )}
