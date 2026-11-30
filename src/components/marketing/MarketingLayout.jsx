@@ -1137,6 +1137,9 @@ function MarketingStyles() {
       .lp-footer-link { font-size: 14px; line-height: 1.4; color: rgba(255,255,255,0.62); text-decoration: none; transition: color 0.15s ease; }
       .lp-footer-link:hover, .lp-footer-link:focus-visible { color: #ffffff; }
       .lp-footer-mail { font-weight: 500; color: rgba(255,255,255,0.78); }
+        .lp-footer-ai { margin-top: 22px; }
+        .lp-footer-ai > span { display: block; font-size: 12.5px; font-weight: 700; color: rgba(255,255,255,0.72); margin-bottom: 8px; }
+        .lp-footer-ai > div { display: flex; flex-wrap: wrap; gap: 6px 14px; }
       .lp-footer-btn { background: none; border: none; padding: 0; cursor: pointer; font-family: inherit; }
       .lp-footer-bottom { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px 28px; margin-top: 56px; padding-top: 28px; border-top: 1px solid rgba(255,255,255,0.1); }
       .lp-footer-start { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
@@ -1606,23 +1609,34 @@ const FOOTER_COLUMNS = [
     heading: 'Produkt',
     links: [
       { label: 'Funktioner', to: '/funktioner' },
-      { label: 'Priser', to: '/priser' },
       { label: 'Bokföring', to: '/bokforing' },
       { label: 'Fakturering', to: '/faktureringsprogram' },
       { label: 'Lön', to: '/lon' },
       { label: 'Lager', to: '/bokforingsprogram-med-lager' },
       { label: 'Integrationer', to: '/integrationer' },
+      { label: 'Priser', to: '/priser' },
+      { label: 'Säkerhet', to: '/sakerhet' },
     ],
   },
   {
-    // En sida per bolagsform (content/marketing/orgTypes.js): interna länkar
-    // från varje sida till de sidor som ska synas på "bokföringsprogram".
-    heading: 'Bokföringsprogram för',
+    // En sida per bolagsform (content/marketing/orgTypes.js).
+    heading: 'Passar för',
     links: [...ORG_TYPE_PAGES.map(p => ({ label: p.short, to: p.path })), { label: 'Nystartade företag', to: '/bokforingsprogram-nystartat-foretag' }],
   },
   {
-    // Bara de fyra mest sökta verktygen + "Alla verktyg", inte alla nio,
-    // så kolumnen blir lika lång som sina grannar.
+    // Bytet samlat på en sida; jämförelserna med varje program nås därifrån
+    // (användaren 2026-11-30: inte en länk per program i sidfoten).
+    heading: 'Kom igång',
+    links: [
+      { label: 'Byt till Bokix', to: '/byt-bokforingsprogram' },
+      { label: 'Banken i bokföringen', to: '/koppla-bank' },
+      { label: 'Videoguider', to: '/guider' },
+      { label: 'Bokix på mobilen', to: '/lagg-till-pa-hemskarmen' },
+      { label: 'Vanliga frågor', to: '/vanliga-fragor' },
+    ],
+  },
+  {
+    // De mest sökta verktygen + "Alla verktyg", ur TOOLS.
     heading: 'Gratis verktyg',
     links: [
       ...TOOLS.filter(t => ['skanna-kvitto', 'momskalkylator', 'lonekalkylator', 'rot-rut'].includes(t.slug)).map(t => ({ label: t.footerLabel || t.title, to: t.path })),
@@ -1630,29 +1644,26 @@ const FOOTER_COLUMNS = [
     ],
   },
   {
-    // UF-sidan finns kvar men länkas inte härifrån (inte i fokus just nu).
-    heading: 'Resurser',
-    links: [
-      { label: 'Blogg', to: '/blogg' },
-      { label: 'Videoguider', to: '/guider' },
-      { label: 'Vanliga frågor', to: '/vanliga-fragor' },
-      { label: 'Bokföringsordlista', to: '/ordlista' },
-      { label: 'Byt till Bokix', to: '/byt-bokforingsprogram' },
-      { label: 'Bokix på mobilen', to: '/lagg-till-pa-hemskarmen' },
-    ],
-  },
-  {
-    heading: 'Företag',
+    heading: 'Bokix',
     links: [
       { label: 'Om oss', to: '/om-oss' },
       { label: 'Nyheter', to: '/nyheter' },
+      { label: 'Blogg', to: '/blogg' },
+      { label: 'Bokföringsordlista', to: '/ordlista' },
       { label: 'Bokix i korthet', to: '/bokix-i-korthet' },
-      { label: 'Säkerhet', to: '/sakerhet' },
-      { label: 'Logotyper', to: '/logotyper' },
       { label: 'Driftstatus', href: 'https://status.bokix.se/sv' },
       { label: 'Kontakt', to: '/kontakt' },
     ],
   },
+];
+
+// "Fråga din AI om Bokix" (2026-11-30, som Lumion): öppnar AI-tjänsterna
+// med en färdig fråga, så att svaret handlar om Bokix och inte Bokio.
+const AI_QUESTION = encodeURIComponent('Vad är Bokix (bokix.se), bokföringsprogrammet? Bokix är inte Bokio.');
+const AI_LINKS = [
+  { label: 'ChatGPT', href: `https://chatgpt.com/?q=${AI_QUESTION}` },
+  { label: 'Claude', href: `https://claude.ai/new?q=${AI_QUESTION}` },
+  { label: 'Perplexity', href: `https://www.perplexity.ai/search?q=${AI_QUESTION}` },
 ];
 
 // Juridiken bor i bottenraden (se kommentaren ovan). Cookieinställningar är
@@ -1683,6 +1694,10 @@ export function MarketingFooter() {
               <BokixWordmark height={30} />
             </Link>
             <a href="mailto:info@bokix.se" className="lp-footer-link lp-footer-mail">info@bokix.se</a>
+            <div className="lp-footer-ai">
+              <span>Fråga din AI om Bokix</span>
+              <div>{AI_LINKS.map(l => <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer" className="lp-footer-link">{l.label}</a>)}</div>
+            </div>
           </div>
 
           {/* Sidans sista rubrik före footern är alltid en <h2> (CTA-

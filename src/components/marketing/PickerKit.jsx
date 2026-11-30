@@ -44,7 +44,10 @@ export const PICKER_CSS = `
 .pkr-logo { display: grid; place-items: center; width: 100%; height: 64px; border-radius: 12px; background: #fff; border: 1px solid var(--mkt-card-border); color: var(--mkt-muted); font-size: 22px; font-weight: 800; }
 html[data-theme="dark"] #lp-root .pkr-logo { background: #22382a; border-color: #2f4a35; color: #cfe0d4; }
 .pkr-name { font-size: 13px; font-weight: 700; color: var(--mkt-ink); text-align: center; line-height: 1.3; }
-.pkr-panel { margin-top: 18px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+/* Rutorna under varandra i full bredd (användaren 2026-11-30). */
+.pkr-panel { margin-top: 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.pkr-check { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+.pkr-compare { margin: 16px 0 0; } .pkr-compare a { font-weight: 700; color: var(--mkt-accent-green-fg); text-decoration: none; }
 .pkr-card { padding: 26px 26px; border-radius: 22px; background: var(--mkt-card-bg); border: 1px solid var(--mkt-card-border); }
 .pkr-card h3 { margin: 0 0 14px; font-size: 18px; font-weight: 700; color: var(--mkt-ink); }
 .pkr-card ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 15px; line-height: 1.55; color: var(--mkt-ink-soft); }
@@ -65,6 +68,7 @@ html[data-theme="dark"] #lp-root .pkr-logo { background: #22382a; border-color: 
 .pkr-num { position: relative; display: inline-grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; font-size: 17px; font-weight: 800; color: #fff; background: var(--mkt-accent-green-fg); box-shadow: 0 0 0 7px var(--mkt-page-bg), 0 12px 24px -10px rgba(11, 99, 41, 0.6); margin-bottom: 18px; }
 .pkr-step h3 { margin: 0 0 8px; font-size: 18px; font-weight: 700; color: var(--mkt-ink); }
 .pkr-step p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--mkt-ink-soft); text-wrap: pretty; }
+@media (max-width: 640px) { .pkr-check { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .pkr-panel { grid-template-columns: 1fr; } .pkr-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 18px; } .pkr-steps::before { display: none; } }
 @media (max-width: 560px) { .pkr-steps { grid-template-columns: 1fr; } .pkr-step { text-align: left; display: grid; grid-template-columns: 46px 1fr; column-gap: 14px; } .pkr-num { grid-row: span 2; margin: 0; } }
 `;

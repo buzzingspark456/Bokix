@@ -16,6 +16,9 @@ import { PickGrid, NumberedSteps, PICKER_CSS } from './PickerKit';
 // anställda). Programlistan kommer från migrationSources.js, samma som
 // importguiden i appen. Inga konkurrentloggor, bara initialen.
 
+// Prisjämförelsen per program, nås härifrån i stället för från sidfoten.
+const COMPARE = { fortnox: '/alternativ-till-fortnox', spiris: '/alternativ-till-spiris', bokio: '/alternativ-till-bokio' };
+
 const FROM_SIE = ['Kontoplan', 'Verifikationer', 'Räkenskapsår', 'Ingående balanser'];
 const FROM_LIST = ['Kundregister', 'Leverantörsregister', 'Artikelregister', 'Anställda'];
 const NOT_WITH = ['Öppna fakturor och deras betalstatus', 'Kvitto- och fakturabilder', 'Projekt och resultatenheter', 'Löneunderlag från det gamla programmet'];
@@ -32,6 +35,9 @@ const FAQ = [
   { q: 'Skrivs något in i bokföringen innan jag har godkänt det?', a: 'Nej. Fram till sista steget är allt bara inläst och visat på skärmen. Först när du bekräftar skapas konton och verifikationer. Guiden varnar också om samma fil ser ut att ha lästs in tidigare.' },
   { q: 'Måste jag flytta all historik?', a: 'Nej. Många byter vid ett nytt räkenskapsår och tar bara med de ingående balanserna. Vill du ha hela historiken sökbar läser du in hela SIE-filen.' },
   { q: 'Måste jag säga upp det gamla programmet direkt?', a: 'Nej, och det kan vara klokt att vänta tills du sett att allt kom med. Bokföringen ska sparas i sju år, så spara exporten från det gamla programmet.' },
+  { q: 'Kan jag byta mitt under räkenskapsåret?', a: 'Ja. Läs in SIE4-filen med årets verifikationer, så fortsätter du bokföra där du slutade i det gamla programmet.' },
+  { q: 'Vad händer om jag inte har en SIE-fil?', a: 'Då lägger du in de ingående balanserna i Bokix själv och bokför vidare därifrån. Spara bokföringen från det gamla programmet i sju år.' },
+  { q: 'Följer kvittona och fakturabilderna med?', a: 'Nej, de finns inte i SIE-filen. Spara dem från det gamla programmet, de ska finnas kvar i sju år.' },
   { q: 'Kostar bytet något?', a: 'Nej. Importen ingår, och de första 30 dagarna i Bokix är gratis.' },
 ];
 
@@ -113,6 +119,7 @@ export default function SwitchPage() {
                 {FROM_LIST.map(t => <li key={t}><i>✓</i>{t}</li>)}
               </ul>
               <p className="pkr-hint">* Följer med i SIE4-filen. Registren läser du in som en lista.</p>
+              {COMPARE[selected] && <p className="pkr-compare"><Link to={COMPARE[selected]}>Se vad samma sak kostar hos {active.name.replace('Visma / ', '')} →</Link></p>}
               <p className="pkr-sub">Följer inte med</p>
               <ul className="pkr-check">{NOT_WITH.map(t => <li key={t} className="is-no"><i>–</i>{t}</li>)}</ul>
             </Reveal>
