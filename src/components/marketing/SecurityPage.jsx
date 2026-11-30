@@ -81,7 +81,7 @@ export default function SecurityPage() {
             <h2 className="kx-h2 pk-h2">Så fungerar skyddet</h2>
             <p className="pk-lead">Klicka dig igenom vad som händer när du öppnar dina fakturor.</p>
           </Reveal>
-          <Reveal className="sec-flow tone-teal"><div className="sec-flow-in"><SecurityFlow /></div></Reveal>
+          <Reveal className="sec-flow tone-dark"><div className="sec-flow-in"><SecurityFlow /></div></Reveal>
         </div>
       </section>
 
@@ -146,6 +146,10 @@ export default function SecurityPage() {
 const SEC_CSS = `
 .sec-flow { padding: 48px 40px; border-radius: 36px; }
 .sec-flow-in { max-width: 900px; margin: 0 auto; }
+/* Mörk yta (användaren 2026-11-30): texten under förklaringen ljus. */
+#lp-root .sec-flow.tone-dark .bx-sf-card h3 { color: #fff !important; }
+#lp-root .sec-flow.tone-dark .bx-sf-card p { color: rgba(255,255,255,0.72) !important; }
+#lp-root .sec-flow.tone-dark .bx-sf-stage { box-shadow: 0 34px 70px -24px rgba(0,0,0,0.6); }
 .sec-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .sec-card { padding: 24px 22px; border-radius: 20px; background: var(--mkt-card-bg); border: 1px solid var(--mkt-card-border); }
 .sec-card h3 { margin: 14px 0 8px; font-size: 17.5px; font-weight: 700; letter-spacing: -0.01em; color: var(--mkt-ink); }
