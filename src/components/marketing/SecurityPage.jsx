@@ -19,7 +19,7 @@ import { Lock, Fingerprint, Database, ShieldCheck, Users, Download, Clock, FileC
 
 const PROTECTION = [
   { icon: ShieldCheck, title: 'Bara ditt företag', body: 'Databasen släpper bara igenom ditt eget företags rader. Det kontrolleras vid varje fråga, inte bara i appen.' },
-  { icon: Lock, title: 'Krypterat', body: 'HTTPS hela vägen, och datan är krypterad där den lagras.' },
+  { icon: Lock, title: 'Krypterat', body: 'HTTPS hela vägen, och datan är krypterad där den lagras. Lösenord sparas aldrig i klartext.' },
   { icon: Fingerprint, title: 'Säker inloggning', body: 'Tvåstegsverifiering och inloggning med Face ID eller fingeravtryck. Appen kan låsas med Face ID.' },
   { icon: Clock, title: 'Utloggad efter 30 dagar', body: 'Används Bokix inte på 30 dagar loggas du ut, så att en borttappad telefon inte är inloggad för alltid.' },
   { icon: Users, title: 'Bara de du bjuder in', body: 'Konsult eller revisor kommer bara åt företaget via en inbjudan från dig, och du kan ta bort dem när du vill.' },
@@ -70,7 +70,7 @@ export default function SecurityPage() {
       <section className="pk-hero is-text">
         <Reveal className="pk-hero-text">
           <h1 className="pk-h1-wrap"><span className="kx-h1 pk-h1">Säkerhet</span></h1>
-          <p className="pk-hero-lead">Ingen annan kommer åt din bokföring. Inte för att vi lovar det, utan för att databasen är byggd så.</p>
+          <p className="pk-hero-lead">Så skyddar vi din bokföring: krypterad, lagrad i Stockholm och säkerhetskopierad varje natt. Bara du och de du bjuder in kommer åt den.</p>
           <div className="kx-actions pk-hero-actions"><PrimaryButton onClick={enterApp}>Prova gratis i 30 dagar</PrimaryButton></div>
         </Reveal>
       </section>
