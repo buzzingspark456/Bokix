@@ -28,7 +28,7 @@
     "date": "2026-11-30"
   },
   "/integrationer": {
-    "hash": "0125377b2f81d866",
+    "hash": "735e6b3c934741aa",
     "date": "2026-11-30"
   },
   "/sakerhet": {
@@ -212,19 +212,19 @@
     "date": "2026-11-30"
   },
   "/bokforingsprogram-enskild-firma": {
-    "hash": "2faab83d40b6007b",
+    "hash": "e93a9e052eb427de",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-aktiebolag": {
-    "hash": "310ee5dddeefb939",
+    "hash": "9d4a0e387730a344",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-handelsbolag": {
-    "hash": "203d1e5a8ebe8cf4",
+    "hash": "edf15fbbcd2d148d",
     "date": "2026-11-30"
   },
   "/bokforingsprogram-ekonomisk-forening": {
-    "hash": "409448b09b83e5ec",
+    "hash": "1f930cf46d9ee420",
     "date": "2026-11-30"
   },
   "/blogg/valja-bokforingsprogram": {
@@ -248,7 +248,7 @@
     "date": "2026-11-30"
   },
   "/bokforingsprogram-nystartat-foretag": {
-    "hash": "fba7a39fed93fcb3",
+    "hash": "1ba20685ca6d867c",
     "date": "2026-11-30"
   },
   "/alternativ-till-fortnox": {
@@ -260,7 +260,7 @@
     "date": "2026-11-30"
   },
   "/bokforingsprogram-ideell-forening": {
-    "hash": "7597061b164c0756",
+    "hash": "4594785bdef9d712",
     "date": "2026-11-30"
   },
   "/blogg/bokfora-milersattning": {

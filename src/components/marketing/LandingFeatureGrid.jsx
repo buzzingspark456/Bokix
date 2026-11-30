@@ -319,6 +319,49 @@ const CSS = `
   .fg-bar.low span { background: #d99a1e; }
   html[data-theme="dark"] #lp-root .fg-bar span { background: #3fc063; }
   .ap-chart { padding: 6px 14px 14px; }
+  /* Översikten som appens startsida (2026-11-30). */
+  .sd { width: 100%; max-width: 640px; margin: 0 auto; padding: 14px; border-radius: 16px; background: #f4f6f4; color: var(--mkt-ink); box-shadow: 0 30px 60px -28px rgba(11, 60, 30, 0.35); text-align: left; }
+  html[data-theme="dark"] #lp-root .sd { background: #101a14; }
+  .sd-hello { text-align: center; font-family: Georgia, 'Times New Roman', serif; font-size: 16px; font-weight: 700; margin: 2px 0 10px; }
+  .sd-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+  .sd-card { background: var(--mkt-card-bg); border: 1px solid var(--mkt-card-border); border-radius: 12px; padding: 11px 12px; }
+  .sd-side { display: grid; gap: 10px; }
+  .sd-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+  .sd-top b { display: block; font-size: 12px; } .sd-top small { display: block; font-size: 9.5px; color: var(--mkt-muted); }
+  .sd-seg { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--mkt-ivory); }
+  .sd-seg i { font-style: normal; font-size: 9px; padding: 2px 6px; border-radius: 5px; color: var(--mkt-muted); }
+  .sd-seg i.on { background: var(--mkt-card-bg); color: var(--mkt-ink); font-weight: 700; }
+  .sd-count { font-size: 9px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--mkt-ivory); color: var(--mkt-muted); }
+  .sd-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .sd-kpis > div { padding: 7px 8px; border-radius: 8px; background: var(--mkt-ivory); min-width: 0; }
+  .sd-kpis small, .sd-out small { display: flex; align-items: center; gap: 4px; font-size: 9px; font-weight: 700; color: var(--mkt-ink-soft); }
+  .sd-kpis b { display: block; margin: 3px 0 1px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+  .sd-kpis em, .sd-out em { display: block; font-style: normal; font-size: 8.5px; color: var(--mkt-muted); }
+  .sd i.g, .sd i.b, .sd i.r { display: inline-block; width: 6px; height: 6px; border-radius: 50%; }
+  .sd i.g { background: #1f8f4e; } .sd i.b { background: #2f6fe4; } .sd i.r { background: #e5534b; }
+  .sd-chart-h { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 4px; }
+  .sd-chart-h b { font-size: 11px; }
+  .sd-legend { display: inline-flex; align-items: center; gap: 4px; font-size: 8.5px; color: var(--mkt-muted); }
+  .sd-legend i.r { margin-left: 6px; }
+  .sd-chart { position: relative; display: grid; grid-template-columns: repeat(11, 1fr); gap: 5px; height: 132px; padding-bottom: 12px; }
+  .sd-zero { position: absolute; left: 0; right: 0; top: calc(50% - 6px); height: 1px; background: var(--mkt-border-soft); }
+  .sd-col { position: relative; height: 100%; }
+  .sd-col span { position: absolute; left: 18%; right: 18%; border-radius: 2px; }
+  .sd-up { bottom: calc(50% + 6px); background: #2f6fe4; transform-origin: bottom; }
+  .sd-dn { top: calc(50% - 6px); background: #e5534b; transform-origin: top; }
+  .sd-col em { position: absolute; bottom: -2px; left: 0; right: 0; text-align: center; font-style: normal; font-size: 7.5px; color: var(--mkt-muted); }
+  :is(.fx-stage.play, .mk-play) .sd-col span { animation: fgRise 0.7s cubic-bezier(.2,.8,.2,1) both; }
+  .sd-grp { display: block; margin: 6px 0 3px; font-size: 8px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--mkt-muted); }
+  .sd-task { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 9px; border: 1px solid var(--mkt-card-border); }
+  .sd-task small { display: block; font-size: 8px; color: var(--mkt-muted); }
+  .sd-task b { display: block; font-size: 10px; line-height: 1.3; }
+  .sd-task em { display: block; font-style: normal; font-size: 8.5px; color: var(--mkt-muted); }
+  .sd-task.late em { color: #b4462f; }
+  .sd-task > i { margin-left: auto; flex: none; width: 18px; height: 18px; border-radius: 6px; background: #fde8e6; }
+  .sd-task.warn > i { background: #fdf0d8; } .sd-task.ok > i { background: #e3f4e8; }
+  .sd-out-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sd-out b { display: block; margin: 3px 0 1px; font-size: 13px; font-weight: 800; }
+  @media (max-width: 560px) { .sd-grid { grid-template-columns: 1fr; } .sd-kpis b { font-size: 12px; } }
   .ap-hello { padding: 12px 14px 0; } .ap-hello b { display: block; font-size: 14px; } .ap-hello small { font-size: 10.5px; color: var(--mkt-muted); }
   .ap-delta { display: inline-block; margin-top: 3px; padding: 1px 6px; border-radius: 999px; font-size: 9.5px; font-weight: 800; color: #0b6329; background: #e3f4e8; }
   html[data-theme="dark"] #lp-root .ap-delta { color: #6ee7a0; background: rgba(63,191,108,.16); }
@@ -919,32 +962,49 @@ const SCENES = {
 
   // ── Bolagsformssidorna ──
   // Översikt (startsidan i appen): 676 200 − 220 400 − 123 967 = 331 833.
+  // Översikt som appens startsida (2026-11-30): Hur det går med nyckeltal och
+  // speglade staplar (intäkter upp, kostnader ned), Att göra och Utestående.
+  // 676 200 − 344 367 = 331 833, marginal 49 %, kostnader 51 % av intäkterna.
   start: () => (
-    <AppWin title="Start" ghost="Rapporter" button="+ Nytt">
-      <div className="ap-hello"><b>God morgon, Anna</b><small>Fredag 29 november · Ditt Företag AB</small></div>
-      <div className="ap-kpis four">
-        <div><small>Resultat i år</small><b><CountUp to={331833} suffix=" kr" delay={200} /></b><span className="ap-delta">+12 %</span></div>
-        <div><small>Intäkter</small><b>676 200 kr</b></div>
-        <div className="mh"><small>Kostnader</small><b>344 367 kr</b></div>
-        <div className="mh"><small>På kontot</small><b>348 651 kr</b></div>
-      </div>
-      <div className="ap-split">
-        <div className="ap-chart">
-          <div className="ap-legend"><span><i className="in" /> Intäkter</span><span><i className="out" /> Kostnader</span></div>
-          <div className="ap-bars">
-            {[['jun', 48, 30], ['jul', 40, 26], ['aug', 58, 34], ['sep', 62, 38], ['okt', 74, 44], ['nov', 86, 47]].map(([m, a, b], i) => (
-              <div key={m}><span className="in" style={{ height: `${a}%`, animationDelay: `${0.4 + i * 0.08}s` }} /><span className="out" style={{ height: `${b}%`, animationDelay: `${0.45 + i * 0.08}s` }} /><em>{m}</em></div>
+    <div className="sd">
+      <div className="sd-hello fg-in" style={d(0.05)}>God morgon, Anna</div>
+      <div className="sd-grid">
+        <div className="sd-card sd-main">
+          <div className="sd-top"><span><b>Hur det går</b><small>1 jan.–30 nov. 2026</small></span><span className="sd-seg"><i className="on">I år</i><i>12 mån</i></span></div>
+          <div className="sd-kpis">
+            <div><small><i className="g" />Resultat</small><b><CountUp to={331833} suffix=" kr" delay={250} /></b><em>Marginal 49 %</em></div>
+            <div><small><i className="b" />Intäkter</small><b><CountUp to={676200} suffix=" kr" delay={350} /></b><em>Snitt 61 473 kr/mån</em></div>
+            <div className="mh"><small><i className="r" />Kostnader</small><b><CountUp to={344367} suffix=" kr" delay={450} /></b><em>51 % av intäkterna</em></div>
+          </div>
+          <div className="sd-chart-h"><b>Utveckling</b><span className="sd-legend"><i className="b" /> Intäkter <i className="r" /> Kostnader</span></div>
+          <div className="sd-chart">
+            <span className="sd-zero" />
+            {[['jan', 40, 22], ['feb', 46, 25], ['mar', 52, 26], ['apr', 55, 28], ['maj', 58, 29], ['jun', 62, 30], ['jul', 48, 27], ['aug', 70, 46], ['sep', 74, 44], ['okt', 80, 47], ['nov', 88, 50]].map(([m, up, dn], i) => (
+              <div key={m} className="sd-col">
+                <span className="sd-up" style={{ height: `${up / 2}%`, animationDelay: `${0.35 + i * 0.06}s` }} />
+                <span className="sd-dn" style={{ height: `${dn / 2}%`, animationDelay: `${0.45 + i * 0.06}s` }} />
+                <em>{m}</em>
+              </div>
             ))}
           </div>
         </div>
-        <div className="ap-todo">
-          <div className="ap-sh">Att göra</div>
-          {[['Momsdeklaration kv 4', 'Om 75 dagar · 34 350 kr', 'warn', 'Moms'], ['Faktura 1009 förfallen', 'Exempelbygg AB · 6 dagar', 'late', 'Påminn'], ['Kvitto Exempelmacken', 'Saknar konto', 'warn', 'Granska']].map(([tt, sub, k, tag], i) => (
-            <div key={tt} className="ap-todo-row fg-in" style={d(0.6 + i * 0.2)}><span><b>{tt}</b><small>{sub}</small></span>{k === 'late' ? <P k="late">{tag}</P> : <span className="ap-tag warn">{tag}</span>}</div>
-          ))}
+        <div className="sd-side">
+          <div className="sd-card">
+            <div className="sd-top"><span><b>Att göra</b></span><span className="sd-count">3</span></div>
+            {[['Kundfakturor', 'Visa faktura', 'Faktura 1009 till Exempelbygg AB', '47 500 kr · förföll för 6 dagar sedan', 'late'], ['Moms och skatt', 'Gå till Skatt och bokslut', 'Momsdeklaration kvartal 4', 'Om 74 dagar', 'warn'], ['Bokföring', 'Granska', '2 saker att granska', '2 kvitton saknar konto', 'ok']].map(([grp, kick, t, sub, k], i) => (
+              <div key={t} className="sd-todo fg-in" style={d(0.6 + i * 0.22)}>
+                <small className="sd-grp">{grp}</small>
+                <div className={'sd-task ' + k}><span><small>{kick}</small><b>{t}</b><em>{sub}</em></span><i /></div>
+              </div>
+            ))}
+          </div>
+          <div className="sd-card sd-out fg-in" style={d(1.3)}>
+            <div className="sd-top"><span><b>Utestående</b></span></div>
+            <div className="sd-out-row"><div><small><i className="b" />Att få in</small><b>116 500 kr</b><em>2 fakturor · 1 förfallen</em></div><div><small><i className="r" />Att betala</small><b>4 250 kr</b><em>1 faktura</em></div></div>
+          </div>
         </div>
       </div>
-    </AppWin>
+    </div>
   ),
 
   // Resultaträkningen att visa styrelsen: 331 833 / 676 200 = 49 %.
