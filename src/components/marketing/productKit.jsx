@@ -137,10 +137,11 @@ export function ReasonRow({ items }) {
 /** Text på ena sidan, ett utsnitt ur appen på den andra. Den lilla
  * versaletiketten ovanför rubriken (kicker) visas inte längre, den såg
  * AI-gjord ut (2026-11-29); bildtexten tar etiketten om den finns. */
-export function FeatureBlock({ id, kicker, title, body, points, shot, alt, flip = false, link }) {
+export function FeatureBlock({ id, kicker, title, body, points, shot, alt, flip = false, link, step }) {
   return (
     <div className={'pk-feature' + (flip ? ' is-flip' : '')} id={id}>
       <Reveal className="pk-feature-text">
+        {step && <span className="pk-step-num" aria-hidden="true">{step}</span>}
         <h3 className="pk-h3">{title}</h3>
         <p className="pk-body">{body}</p>
         {points?.length > 0 && (
@@ -367,6 +368,31 @@ html[data-theme="dark"] #lp-root .pk-reasons-panel { background: radial-gradient
 .pk-points svg { flex: none; width: 28px; height: 28px; padding: 6px; margin-top: -2px; border-radius: 50%; color: #fff; background: var(--mkt-accent-green-fg); box-sizing: border-box; }
 .pk-feature-shot { min-width: 0; }
 .pk-feature { scroll-margin-top: 96px; }
+.pk-step-num { display: inline-grid; place-items: center; width: 44px; height: 44px; margin-bottom: 18px; border-radius: 50%; font-size: 18px; font-weight: 800; color: #fff; background: var(--mkt-accent-green-fg); box-shadow: 0 12px 24px -10px rgba(11, 99, 41, 0.6); }
+.pk-jump-wrap { padding: 0 24px 56px; background: var(--mkt-page-bg); }
+.pk-jump-wrap .pk-jump { margin-top: 0; }
+/* Banderoller: hela delen på den gröna ytan (fakturering). */
+.pk-banners { display: grid; gap: 28px; }
+.pk-banner { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 56px; align-items: center; padding: 56px; border-radius: 36px; scroll-margin-top: 96px; background: radial-gradient(60% 70% at 15% 15%, rgba(255,255,255,0.7), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(183,228,199,0.85), transparent 70%), linear-gradient(140deg, #e9f5ec 0%, #d8eedf 55%, #c9e7d3 100%); }
+html[data-theme="dark"] #lp-root .pk-banner { background: radial-gradient(60% 70% at 15% 15%, rgba(110,231,160,0.08), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(63,191,108,0.14), transparent 70%), linear-gradient(140deg, #14261a 0%, #17301f 55%, #1a3824 100%); }
+.pk-banner.is-flip { grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); }
+.pk-banner.is-flip .pk-banner-text { order: 2; }
+.pk-banner-shot { min-width: 0; }
+.pk-banner .ap-win, .pk-banner .ap-paper { box-shadow: 0 30px 60px -28px rgba(11, 60, 30, 0.35); }
+/* Kort i rutnät (lön): bilden på grönt överst, texten under. */
+.pk-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
+.pk-card { display: flex; flex-direction: column; border-radius: 32px; overflow: hidden; background: var(--mkt-card-bg); border: 1px solid var(--mkt-card-border); scroll-margin-top: 96px; }
+.pk-card-shot { display: grid; place-items: center; min-height: 360px; padding: 40px 32px; background: radial-gradient(60% 70% at 15% 15%, rgba(255,255,255,0.7), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(183,228,199,0.85), transparent 70%), linear-gradient(140deg, #e9f5ec 0%, #d8eedf 55%, #c9e7d3 100%); }
+html[data-theme="dark"] #lp-root .pk-card-shot { background: radial-gradient(60% 70% at 15% 15%, rgba(110,231,160,0.08), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(63,191,108,0.14), transparent 70%), linear-gradient(140deg, #14261a 0%, #17301f 55%, #1a3824 100%); }
+.pk-card-shot .ap-win, .pk-card-shot .ap-paper { box-shadow: 0 30px 60px -28px rgba(11, 60, 30, 0.35); }
+.pk-card-text { position: relative; padding: 36px 36px 40px; }
+.pk-card-num { position: absolute; top: -22px; left: 36px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; font-size: 17px; font-weight: 800; color: #fff; background: var(--mkt-accent-green-fg); box-shadow: 0 0 0 6px var(--mkt-card-bg); }
+@media (max-width: 960px) {
+  .pk-banner, .pk-banner.is-flip { grid-template-columns: 1fr; gap: 28px; padding: 32px 22px; }
+  .pk-banner.is-flip .pk-banner-text { order: 0; }
+  .pk-cards { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) { .pk-card-shot { min-height: 0; padding: 22px 12px; } .pk-card-text { padding: 32px 22px 30px; } .pk-banner { border-radius: 26px; } }
 .pk-feature-stage { padding: 56px 48px; border-radius: 36px; min-height: 440px; display: grid; place-items: center; background: radial-gradient(60% 70% at 15% 15%, rgba(255,255,255,0.7), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(183,228,199,0.85), transparent 70%), linear-gradient(140deg, #e9f5ec 0%, #d8eedf 55%, #c9e7d3 100%); }
 html[data-theme="dark"] #lp-root .pk-feature-stage { background: radial-gradient(60% 70% at 15% 15%, rgba(110,231,160,0.08), transparent 70%), radial-gradient(55% 60% at 88% 90%, rgba(63,191,108,0.14), transparent 70%), linear-gradient(140deg, #14261a 0%, #17301f 55%, #1a3824 100%); }
 .pk-feature-stage .ap-win, .pk-feature-stage .ap-paper { box-shadow: 0 30px 60px -28px rgba(11, 60, 30, 0.35); }

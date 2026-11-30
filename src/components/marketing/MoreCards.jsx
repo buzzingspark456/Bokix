@@ -97,7 +97,7 @@ function LogosMini() {
 
 // Vad man faktiskt får på varje sida, i en rad (2026-11-29).
 const DESCS = {
-  '/faktureringsprogram': 'Från din egen e-post. Kunden kan betala med kort.',
+  '/faktureringsprogram': 'Från din egen e-post, med din logga.',
   '/bokforingsprogram-med-lager': 'Saldo och värde per vara. Ingår i Handel.',
   '/anlaggningsregister': 'Avskrivningen räknas och bokförs varje månad.',
   '/billigt-bokforingsprogram': 'Solo 129 kr, Team 179 kr. Ingen moms tillkommer.',

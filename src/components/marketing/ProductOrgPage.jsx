@@ -7,10 +7,16 @@ import { HeroShowcase, HowSteps, ProductShot, ReasonRow, FeatureBlock, YearSecti
 import { SplitHero, HeroVisual, Signature, SIGNATURE_CSS } from './productSignatures';
 import { MockupStyles } from './LandingFeatureGrid';
 import PlanCards from './PlanCards';
-import { BookOpen, Mail, Landmark, FileCheck, NavUnderlagIcon, NavTaxesIcon, NavReportsIcon } from '../icons';
+import { Check } from '../icons';
+import { BookOpen, Mail, Landmark, FileCheck, NavUnderlagIcon, NavTaxesIcon, NavReportsIcon, NavCustomerInvoicesIcon, NavSupplierInvoicesIcon, NavQuotesIcon, NavPayrollIcon, FileText, AlarmClock, Users, Calendar, Send, Tag, Percent, Package, ClipboardList } from '../icons';
 
 // Ikon per del i hoppraden (samma ikoner som appens meny).
-const JUMP_ICONS = { verifikation: BookOpen, underlag: NavUnderlagIcon, mejl: Mail, bank: Landmark, moms: NavTaxesIcon, bokslut: FileCheck, rapporter: NavReportsIcon };
+const JUMP_ICONS = {
+  verifikation: BookOpen, underlag: NavUnderlagIcon, mejl: Mail, bank: Landmark, moms: NavTaxesIcon, bokslut: FileCheck, rapporter: NavReportsIcon,
+  'ny-faktura': NavCustomerInvoicesIcon, fakturan: FileText, uppfoljning: AlarmClock, offerter: NavQuotesIcon, kunder: Users, leverantorer: NavSupplierInvoicesIcon,
+  artiklar: Tag, order: ClipboardList, lager: Package, prissattning: Percent,
+  anstallda: Users, lonekorning: NavPayrollIcon, agi: Send, semester: Calendar,
+};
 
 // Produktsida för en bolagsform eller funktion (2026-11-07). Innehållet ligger
 // i `page.product` (orgTypes.js / featurePages.js); bilderna är riktiga
@@ -20,6 +26,15 @@ const JUMP_ICONS = { verifikation: BookOpen, underlag: NavUnderlagIcon, mejl: Ma
 
 export default function ProductOrgPage({ page, schemas, enterApp, others, subject, more }) {
   const p = page.product;
+  // Skälen på den gröna ytan (användaren 2026-11-30: finare färg); efter delarna på sidor med hopprad.
+  const reasonsBlock = (p.reasons && (
+        <section className="pk-section">
+          <div className="pk-wrap pk-reasons-panel">
+            <SectionHead title={p.reasonsTitle} />
+            <ReasonRow items={p.reasons} />
+          </div>
+        </section>
+      ));
   return (
     <MarketingLayout>
       <PageMeta title={page.seoTitle} description={page.seoDescription} path={page.path} />
@@ -48,16 +63,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
             </div>
           </Reveal>
           {/* Delarna bredvid varandra; ett klick skrollar ner till delen (användaren 2026-11-30). */}
-          {p.jump && (
-            <Reveal delay={80} className="pk-jump">
-              {p.features.filter(f => f.id).map(f => (
-                <a key={f.id} href={'#' + f.id} onClick={(e) => { const el = document.getElementById(f.id); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', '#' + f.id); } }}>
-                  <span className="pk-jump-ico" aria-hidden="true">{React.createElement(JUMP_ICONS[f.id] || BookOpen, { size: 24 })}</span>
-                  <span className="pk-jump-label">{f.kicker}</span>
-                </a>
-              ))}
-            </Reveal>
-          )}
+          {p.jump && <JumpRow features={p.features} />}
           {p.heroTabs && (
             <Reveal delay={120}>
               <HeroShowcase tabs={p.heroTabs} />
@@ -65,6 +71,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
           )}
         </section>
       )}
+      {p.hero && p.jump && <div className="pk-jump-wrap"><JumpRow features={p.features} /></div>}
 
       {/* Så fungerar det, steg för steg med animation (2026-11-30). */}
       {p.how && (
@@ -85,21 +92,40 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
         </section>
       )}
 
-      {/* Skälen på den gröna ytan (användaren 2026-11-30: finare färg). */}
-      {p.reasons && (
-        <section className="pk-section">
-          <div className="pk-wrap pk-reasons-panel">
-            <SectionHead title={p.reasonsTitle} />
-            <ReasonRow items={p.reasons} />
-          </div>
-        </section>
-      )}
+      {!p.jump && reasonsBlock}
 
       {p.features && (
         <section className="pk-section">
           <div className="pk-wrap">
             <SectionHead title={p.featuresTitle} lead={p.featuresLead} />
-            {p.featuresLayout === 'grid' ? (
+            {p.featuresLayout === 'banner' ? (
+              <div className="pk-banners">
+                {p.features.map((f, i) => (
+                  <Reveal key={f.title} className={'pk-banner' + (i % 2 ? ' is-flip' : '')} id={f.id}>
+                    <div className="pk-banner-text">
+                      <h3 className="pk-h3">{f.title}</h3>
+                      <p className="pk-body">{f.body}</p>
+                      {f.points?.length > 0 && <ul className="pk-points">{f.points.map(pt => <li key={pt}><Check size={17} aria-hidden="true" />{pt}</li>)}</ul>}
+                    </div>
+                    <div className="pk-banner-shot"><ProductShot name={f.shot} alt={f.title} /></div>
+                  </Reveal>
+                ))}
+              </div>
+            ) : p.featuresLayout === 'cards' ? (
+              <div className="pk-cards">
+                {p.features.map((f, i) => (
+                  <Reveal key={f.title} delay={(i % 2) * 90} className="pk-card" id={f.id}>
+                    <div className="pk-card-shot"><ProductShot name={f.shot} alt={f.title} /></div>
+                    <div className="pk-card-text">
+                      <span className="pk-card-num">{i + 1}</span>
+                      <h3 className="pk-h3">{f.title}</h3>
+                      <p className="pk-body">{f.body}</p>
+                      {f.points?.length > 0 && <ul className="pk-points">{f.points.map(pt => <li key={pt}><Check size={17} aria-hidden="true" />{pt}</li>)}</ul>}
+                    </div>
+                  </Reveal>
+                ))}
+              </div>
+            ) : p.featuresLayout === 'grid' ? (
               <div className={'pk-fgrid' + (p.features.length % 3 === 0 ? ' is-three' : '')}>
                 {p.features.map((f, i) => (
                   <Reveal key={f.title} delay={i * 60} className="pk-fgrid-item">
@@ -111,12 +137,14 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
               </div>
             ) : (
               <div className="pk-features">
-                {p.features.map((f, i) => <FeatureBlock key={f.title} {...f} flip={i % 2 === 1} />)}
+                {p.features.map((f, i) => <FeatureBlock key={f.title} {...f} flip={i % 2 === 1} step={p.featuresLayout === 'numbered' ? i + 1 : undefined} />)}
               </div>
             )}
           </div>
         </section>
       )}
+
+      {p.jump && reasonsBlock}
 
       {p.year && (
         <section className="pk-section is-alt">
@@ -170,5 +198,19 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
         <GhostLink to="/priser">Se priser</GhostLink>
       </KitCta>
     </MarketingLayout>
+  );
+}
+
+/** Delarna som ikonbrickor; ett klick skrollar ner till delen (2026-11-30). */
+function JumpRow({ features }) {
+  return (
+      <Reveal delay={80} className="pk-jump">
+        {features.filter(f => f.id).map(f => (
+          <a key={f.id} href={'#' + f.id} onClick={(e) => { const el = document.getElementById(f.id); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', '#' + f.id); } }}>
+            <span className="pk-jump-ico" aria-hidden="true">{React.createElement(JUMP_ICONS[f.id] || BookOpen, { size: 24 })}</span>
+            <span className="pk-jump-label">{f.kicker}</span>
+          </a>
+        ))}
+      </Reveal>
   );
 }

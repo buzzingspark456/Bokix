@@ -604,7 +604,7 @@ const SCENES = {
       <div className="ap-tr t-r"><span className="w1 b">1009</span><span className="w3">Exempelbygg AB</span><span className="w2 mh date">2026-11-23</span><span className="w2 r b">47 500,00</span><span className="w2 r"><P k="late">Förfallen</P></span></div>
       <div className="ap-tr t-g"><span className="w1 b">1011</span><span className="w3">Testfastigheter AB</span><span className="w2 mh date">2026-12-24</span><span className="w2 r b">72 500,00</span><span className="w2 r"><Ok>Betald</Ok></span></div>
       <div className="ap-tr t-g"><span className="w1 b">1008</span><span className="w3">Testdesign AB</span><span className="w2 mh date">2026-11-29</span><span className="w2 r b">131 000,00</span><span className="w2 r"><Ok>Betald</Ok></span></div>
-      <div className="ap-toast fg-pop" style={d(2.7)}><CreditCard size={13} /> Kunden betalade med kort · bokfört</div>
+      <div className="ap-toast fg-pop" style={d(2.7)}><Check size={13} /> Betalningen bokförd mot fakturan</div>
     </AppWin>
   ),
 
@@ -812,7 +812,6 @@ const SCENES = {
       <div className="ap-prow fg-in" style={d(0.45)}><span>Material</span><span>1 200,00</span></div>
       <div className="ap-prow"><span>Moms 25 %</span><span>4 000,00</span></div>
       <div className="ap-ptotal"><span>Att betala</span><b>20 000,00 kr</b></div>
-      <div className="ap-pay fg-pop" style={d(1.1)}><CreditCard size={13} /> Betala med kort</div>
       <div className="ap-pfoot">Bankgiro 123-4567 · Org.nr 559123-4567 · Godkänd för F-skatt</div>
     </div>
   ),
@@ -1054,7 +1053,7 @@ export const META = [
   { key: 'bok', icon: BookOpen, points: ['Läser av datum, belopp och moms från ett foto eller en PDF', 'Samma butik får samma konto som förra gången', 'Kvittot sparas i sju år, som lagen kräver'] },
   { key: 'underlag', icon: NavUnderlagIcon, points: ['Kvitton, fakturor och dokument på samma ställe', 'Koppla till en verifikation eller spara som dokument', 'Inget bokförs utan att du har sett det'] },
   { key: 'mejl', icon: Mail, points: ['En egen adress att skicka kvitton och fakturor till', 'Mejl utan bilaga sparas som PDF', 'Läs och sortera som i ett mejlprogram, även på telefonen'] },
-  { key: 'fak', icon: NavCustomerInvoicesIcon, to: '/faktureringsprogram', points: ['Skickas från din egen Gmail eller annan e-post', 'Kunden kan betala med kort, och betalningen bokförs av sig själv', 'Påminnelser och kreditfakturor när det behövs'] },
+  { key: 'fak', icon: NavCustomerInvoicesIcon, to: '/faktureringsprogram', points: ['Skickas från din egen Gmail eller annan e-post', 'Betalningen bokförs mot fakturan när den kommer in', 'Påminnelser och kreditfakturor när det behövs'] },
   { key: 'lev', icon: NavSupplierInvoicesIcon, points: ['Se vad som ska betalas och när', 'En betalfil till banken för flera fakturor på en gång', 'Betalningen bokförs när den syns på kontoutdraget'] },
   { key: 'bank', icon: Landmark, to: '/koppla-bank', points: ['Läs in kontoutdraget från din internetbank', 'Inbetalningar matchas mot fakturor, utbetalningar mot leverantörsfakturor och kvitton', 'Du lämnar aldrig ut någon bankinloggning'], note: 'Direkt bankkoppling är under utveckling.' },
   { key: 'moms', icon: NavTaxesIcon, points: ['Momsrutorna fylls i ur det du har bokfört', 'En fil att ladda upp hos Skatteverket', 'Vid årets slut: bokslut, inkomstdeklaration och årsredovisning'] },
