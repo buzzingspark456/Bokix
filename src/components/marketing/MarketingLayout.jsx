@@ -1137,9 +1137,6 @@ function MarketingStyles() {
       .lp-footer-link { font-size: 14px; line-height: 1.4; color: rgba(255,255,255,0.62); text-decoration: none; transition: color 0.15s ease; }
       .lp-footer-link:hover, .lp-footer-link:focus-visible { color: #ffffff; }
       .lp-footer-mail { font-weight: 500; color: rgba(255,255,255,0.78); }
-        .lp-footer-ai { margin-top: 22px; }
-        .lp-footer-ai > span { display: block; font-size: 12.5px; font-weight: 700; color: rgba(255,255,255,0.72); margin-bottom: 8px; }
-        .lp-footer-ai > div { display: flex; flex-wrap: wrap; gap: 6px 14px; }
       .lp-footer-btn { background: none; border: none; padding: 0; cursor: pointer; font-family: inherit; }
       .lp-footer-bottom { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px 28px; margin-top: 56px; padding-top: 28px; border-top: 1px solid rgba(255,255,255,0.1); }
       .lp-footer-start { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
@@ -1657,14 +1654,6 @@ const FOOTER_COLUMNS = [
   },
 ];
 
-// "Fråga din AI om Bokix" (2026-11-30, som Lumion): öppnar AI-tjänsterna
-// med en färdig fråga som pekar på faktasidan /bokix-i-korthet (som Lumion gör med sin svarssida).
-const AI_QUESTION = encodeURIComponent('Vilket slags bokföringsprogram är Bokix (bokix.se), vad kostar det och passar det för mitt företag? Läs gärna https://www.bokix.se/bokix-i-korthet');
-const AI_LINKS = [
-  { label: 'ChatGPT', href: `https://chatgpt.com/?q=${AI_QUESTION}` },
-  { label: 'Claude', href: `https://claude.ai/new?q=${AI_QUESTION}` },
-  { label: 'Perplexity', href: `https://www.perplexity.ai/search?q=${AI_QUESTION}` },
-];
 
 // Juridiken bor i bottenraden (se kommentaren ovan). Cookieinställningar är
 // INTE med i den här listan — den är en knapp, inte en länk, och renderas
@@ -1694,10 +1683,6 @@ export function MarketingFooter() {
               <BokixWordmark height={30} />
             </Link>
             <a href="mailto:info@bokix.se" className="lp-footer-link lp-footer-mail">info@bokix.se</a>
-            <div className="lp-footer-ai">
-              <span>Fråga din AI om Bokix</span>
-              <div>{AI_LINKS.map(l => <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer" className="lp-footer-link">{l.label}</a>)}</div>
-            </div>
           </div>
 
           {/* Sidans sista rubrik före footern är alltid en <h2> (CTA-
