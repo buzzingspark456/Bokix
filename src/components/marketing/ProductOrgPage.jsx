@@ -35,7 +35,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
           </>}
           visual={<HeroVisual hero={p.hero} />} />
       ) : (
-        <section className="pk-hero">
+        <section className={"pk-hero" + (p.heroTabs ? "" : " is-text")}>
           <Reveal className="pk-hero-text">
             {/* Ingen text över rubriken (användaren 2026-11-29); sökordet står i sidtiteln. */}
             <h1 className="pk-h1-wrap">
@@ -56,9 +56,11 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
               ))}
             </Reveal>
           )}
-          <Reveal delay={120}>
-            <HeroShowcase tabs={p.heroTabs} />
-          </Reveal>
+          {p.heroTabs && (
+            <Reveal delay={120}>
+              <HeroShowcase tabs={p.heroTabs} />
+            </Reveal>
+          )}
         </section>
       )}
 

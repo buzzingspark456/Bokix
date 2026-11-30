@@ -553,16 +553,7 @@ export const BOOKKEEPING_PRODUCT_PAGE = {
   product: {
     h1Tail: 'Bokix bokföring. Kvittot in, verifikationen klar.',
     lead: 'Kvitton, mejl och kontoutdrag blir verifikationer. Moms, bokslut och rapporter tas fram ur samma bokföring.',
-    heroTabs: [
-      { label: 'Översikt', shot: 'mk:start', caption: 'Startsidan: resultat, pengar på banken och det som ska göras härnäst.' },
-    ],
     jump: true,
-    reasonsTitle: 'Därför bokför du i Bokix',
-    reasons: [
-      { title: 'Inga gissningar', body: 'Det Bokix är säker på fylls i. Det som är osäkert markeras så att du ser det, i stället för att bokas tyst.' },
-      { title: 'Allt på ett ställe', body: 'Kvitton, fakturor, bank och moms i samma program. Inget att föra över mellan olika tjänster.' },
-      { title: 'Din bokföring är din', body: 'Ladda ner allt som en SIE4-fil när du vill. Underlagen sparas i sju år.' },
-    ],
     featuresTitle: 'Från kvittot till bokslutet',
     features: [
       { id: 'verifikation', kicker: 'Verifikation', title: 'Varje kvitto blir en verifikation', shot: 'mk:bok', body: 'Datum, belopp och moms läses av, och Bokix föreslår konton. Samma butik får samma konto som förra gången.', points: ['Debet och kredit syns alltid i verifikationen', 'Numreras i rätt serie när den bokförs', 'En bokförd verifikation rättas med en ny, som lagen kräver'] },

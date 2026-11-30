@@ -305,6 +305,7 @@ html[data-theme="dark"] #lp-root .pk-bar i { background: #2f4433; }
 .pk-view .pk-img { width: 100%; height: 100%; object-fit: cover; object-position: left top; }
 
 .pk-hero { padding: 128px 24px 0; background: var(--mkt-page-bg); overflow: hidden; }
+.pk-hero.is-text { padding-bottom: 72px; }
 .pk-hero-text { max-width: 1040px; margin: 0 auto; text-align: center; }
 .pk-h1-wrap { margin: 0 0 22px; font-weight: inherit; }
 .pk-eyebrow { display: block; font-size: 18px; font-weight: 600; letter-spacing: -0.005em; color: var(--mkt-ink-soft); margin-bottom: 12px; font-family: inherit; }
