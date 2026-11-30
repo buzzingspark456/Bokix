@@ -63,7 +63,8 @@ const fmt = (n) => n.toLocaleString('sv-SE');
 
 /** `vendors`: vilka som jämförs, t.ex. ['fortnox'] eller alla tre. */
 export default function PriceRanking({ vendors = ['fortnox', 'spiris', 'bokio'], title = 'Samma innehåll, olika pris' }) {
-  const scenarios = Object.entries(SCENARIOS).filter(([, sc]) => vendors.some(v => sc.rows[v]?.price != null));
+  // Alla planer visas, även Handel där någon saknar lager ("Finns inte").
+  const scenarios = Object.entries(SCENARIOS);
   return (
     <>
       <style>{PR_CSS}</style>
