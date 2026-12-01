@@ -273,7 +273,7 @@ export default function LandingPage({ onEnterApp, locale = 'sv' }) {
 
       {/* ── HERO — levande gradientklot i loggans/Startsidans egna färger
           bakom en fetstilt rubrik, inget stillastående platt fält. ── */}
-      <section style={{ display: 'flex', alignItems: 'center', background: 'var(--mkt-ivory)', position: 'relative', overflow: 'hidden', paddingTop: '140px', paddingBottom: '72px' }}>
+      <section className="lp-hero-sec" style={{ display: 'flex', alignItems: 'center', background: 'var(--mkt-ivory)', position: 'relative', overflow: 'hidden', paddingTop: '140px', paddingBottom: '72px' }}>
         {/* Original returnerar en position:relative-wrapper (matchar
             Aceternitys egen API-yta) — här behöver den istället fylla
             hela Hero-sektionen som ett bakgrundslager, samma inset:0-

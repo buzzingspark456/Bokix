@@ -458,6 +458,18 @@ const CSS = `
     .fx-points li { font-size: 14.5px; }
     .fg-body { padding: 12px; }
     .fg-split { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    /* Mer utzoomat i mobilen (användaren 2026-12-01). */
+    .fx-stage { padding: 22px 14px 20px; gap: 22px; border-radius: 20px; }
+    .fx-kicker { width: 38px; height: 38px; border-radius: 11px; margin-bottom: 12px; }
+    .fx-kicker svg { width: 18px; height: 18px; }
+    .fx-title { font-size: 21px; margin-bottom: 8px; }
+    .fx-desc { font-size: 14.5px; margin-bottom: 14px; }
+    .fx-points { gap: 9px; }
+    .fx-points li { font-size: 13.5px; gap: 9px; }
+    .fx-points .fx-ck { width: 20px; height: 20px; }
+    .fx-note { font-size: 12.5px; margin-top: 12px; }
+    .fx-link { margin-top: 16px; font-size: 14px; }
+    .fx-scene { zoom: 0.88; }
     .fg-receipt { width: 100%; max-width: 230px; margin: 4px auto 0; }
     .fg-field { font-size: 11.5px; padding: 7px 8px; }
     .fg-chips { margin-left: 0; }
@@ -466,6 +478,23 @@ const CSS = `
     .fg-kpi:last-child { grid-column: span 2; }
     .fg-big { font-size: 28px; }
     .fg-stamp { top: 90px; right: 30%; }
+  }
+  @media (max-width: 640px) {
+    /* Alla fyra områden får plats utan att raden rullar. */
+    .fx-tabs { gap: 0; margin: 0 0 14px; padding: 10px 0 4px; scroll-snap-type: none; }
+    .fx-tab, .fx-tab:first-child, .fx-tab:last-child { flex: 1 1 0; min-width: 0; margin: 0; padding: 0 2px 11px; gap: 8px; }
+    .fx-ico { width: 42px; height: 42px; border-radius: 13px; }
+    .fx-ico svg { width: 20px; height: 20px; }
+    .fx-label { font-size: 12px; }
+    .fx-prog { left: 8px; right: 8px; }
+    /* Delarna på en rad som rullar i sidled. */
+    .fx-subs { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; margin: 0 -20px 14px; padding: 0 20px; }
+    .fx-subs::-webkit-scrollbar { display: none; }
+    .fx-sub { flex: 0 0 auto; padding: 6px 12px; font-size: 12.5px; }
+  }
+  /* Laptop: som 90 % zoom. Stor skärm (PC) behåller full storlek (användaren 2026-12-01). */
+  @media (min-width: 961px) and (max-width: 1599px), (min-width: 961px) and (max-height: 880px) {
+    .fx { zoom: 0.9; }
   }
 `;
 

@@ -20,7 +20,7 @@ import {
 // storlek och lutning och vandrar sakta runt var för sig. Platserna är
 // handplockade så att ingen hamnar bakom texten. Brickorna är solida vita med
 // svart ikon; i mörkt läge solida mörka med vit ikon.
-// Döljs på smal skärm. Står still vid minskad rörelse.
+// På smal skärm visas en mindre uppsättning ovanför och under texten. Står still vid minskad rörelse.
 
 const DOT = 'radial-gradient(circle, #000 1.9px, rgba(0,0,0,0.5) 2.4px, transparent 3px)';
 const DOT_BIG = 'radial-gradient(circle, #000 2.8px, rgba(0,0,0,0.5) 3.4px, transparent 4px)';
@@ -74,6 +74,21 @@ const CSS = `
 @media (max-width: 1500px) { .bxhero-float { --k: 0.86; } }
 @media (max-width: 1320px) { .bxhero-float { --k: 0.74; } }
 @media (max-width: 1100px) { .bxhero-float { display: none; } }
+/* Mobil och platta: åtta mindre ikoner i ett band ovanför rubriken och ett under
+   knapparna, aldrig bakom texten (användaren 2026-12-01). Hjälten får mer luft
+   upptill och nedtill så att banden får plats. */
+.bxhero-mob { position: absolute; inset: 0; display: none; }
+.bxhero-mob .bxhero-ico { animation-name: bxheroBobS; }
+@keyframes bxheroBobS {
+  0%, 100% { transform: translate(0, 0) rotate(var(--r)); }
+  33% { transform: translate(5px, -6px) rotate(calc(var(--r) * -0.5)); }
+  66% { transform: translate(-4px, -3px) rotate(calc(var(--r) * 0.4)); }
+}
+@media (max-width: 1100px) {
+  .bxhero-mob { display: block; }
+  .lp-hero-sec { padding-top: 212px !important; padding-bottom: 116px !important; }
+}
+@media (max-width: 380px) { .bxhero-mob .bxhero-ico:nth-child(4n+2) { display: none; } }
 @media (max-width: 760px) { .bxhero-lamp { display: none; } }
 @media (prefers-reduced-motion: reduce) { .bxhero-wave { display: none; } .bxhero-ico { animation: none; } }
 `;
@@ -100,6 +115,18 @@ const FLOAT = [
   [ScanLine, 96, 60, 50, 4, 13.3],
   [NavSupplierInvoicesIcon, 83, 77, 44, -10, 14.1],
   [Package, 93, 95, 38, 9, 14.7],
+];
+
+// Mobil: [ikon, vänster %, topp px (eller negativt = avstånd från botten), storlek, lutning, tid].
+const MOBILE = [
+  [BookOpen, 9, 126, 40, -8, 7.2],
+  [NavCustomerInvoicesIcon, 33, 152, 34, 7, 8.1],
+  [NavTaxesIcon, 67, 132, 36, -6, 7.7],
+  [NavReceiptsIcon, 91, 158, 40, 9, 8.4],
+  [NavPayrollIcon, 10, -64, 38, 7, 7.9],
+  [Landmark, 35, -34, 34, -9, 8.6],
+  [NavReportsIcon, 65, -58, 36, 6, 7.4],
+  [ScanLine, 90, -30, 40, -7, 8.2],
 ];
 
 // Sidled räknas från textens kant (texten är högst 600 px bred), inte från
@@ -151,6 +178,17 @@ export default function HeroBackground() {
             style={{ left: sideLeft(x), top: `calc(110px + (100% - 190px) * ${y / 100})`, '--s': `calc(${size}px * var(--k, 1))`, '--r': `${rot}deg`, '--d': `${dur}s`, '--dl': `${-i * 1.3}s` }}
           >
             <Icon size={Math.round(size * 0.4)} />
+          </span>
+        ))}
+      </div>
+      <div className="bxhero-mob">
+        {MOBILE.map(([Icon, x, y, size, rot, dur], i) => (
+          <span
+            key={i}
+            className="bxhero-ico"
+            style={{ left: `${x}%`, ...(y < 0 ? { bottom: `${-y - size / 2}px` } : { top: `${y - size / 2}px` }), '--s': `${size}px`, '--r': `${rot}deg`, '--d': `${dur}s`, '--dl': `${-i * 0.9}s` }}
+          >
+            <Icon size={Math.round(size * 0.44)} />
           </span>
         ))}
       </div>
