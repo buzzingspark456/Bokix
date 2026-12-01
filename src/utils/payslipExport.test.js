@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { generatePayslipPdf, payslipPassword, maskedAccount, yearToDate } from './payslipExport'
+import { generatePayslipPdf, payslipPassword, maskedAccount, yearToDate, hasPayslip } from './payslipExport'
 
 const employee = { firstName: 'Anna', lastName: 'Test', ssn: '19900101-1234', salaryForm: 'manadslon', clearingNumber: '8327', accountNumber: '9123456789', taxTable: { tabellnr: 33, kolumn: 1 } }
 const computed = {
@@ -12,6 +12,11 @@ const computed = {
 }
 
 describe('lönebeskedet', () => {
+  it('skapar inget lönebesked för en nollrad', () => {
+    expect(hasPayslip({ gross: 0, net: 0, tax: 0, employerFee: 0 })).toBe(false)
+    expect(hasPayslip({ gross: 30000, net: 21000, tax: 9000, employerFee: 9426 })).toBe(true)
+  })
+
   it('lösenordet är de fyra sista siffrorna i personnumret', () => {
     expect(payslipPassword(employee)).toBe('1234')
     expect(payslipPassword({ ssn: '' })).toBe('')

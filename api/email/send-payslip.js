@@ -6,6 +6,9 @@ import { checkRateLimit } from '../_rateLimit.js';
 import { hasResendApiKey, sendWithFallback } from '../_resend.js';
 import { trySendFromOwnAddress } from '../_smtp.js';
 import { withSentry } from '../_sentry.js';
+import { computeEmployeePayroll, hasProcessedPayroll } from '../../src/utils/payrollCalculation.js';
+import { generatePayslipPdf, payslipPassword, yearToDate } from '../../src/utils/payslipExport.js';
+import { summarizeVacation } from '../../src/utils/vacation.js';
 
 // Mejlar ett lönebesked till en anställd. Egen rutt i stället för
 // send-invoice.js av två skäl:
@@ -18,7 +21,20 @@ import { withSentry } from '../_sentry.js';
 // Avsändarvägen är densamma som för fakturor: företagets egen adress om den
 // är kopplad, annars Bokix.
 
-const MAX_PDF_BASE64 = 2_000_000;
+// Företagets logga kommer från webbläsaren (ritad på canvas där). Bara en
+// PNG/JPEG-bild av rimlig storlek godtas, och den används enbart som bild
+// överst på lönebeskedet. Allt annat i PDF:en byggs här ur sparade data.
+const MAX_LOGO_DATA = 1_500_000;
+export function safeLogo(logo) {
+  if (!logo || typeof logo !== 'object') return null;
+  const { data, width, height } = logo;
+  if (typeof data !== 'string' || data.length > MAX_LOGO_DATA) return null;
+  if (!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(data)) return null;
+  const w = Number(width); const h = Number(height);
+  if (!(w > 0 && w <= 2000 && h > 0 && h <= 2000)) return null;
+  return { data, width: w, height: h };
+}
+
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 async function handler(req, res) {
@@ -39,18 +55,9 @@ async function handler(req, res) {
 
   try {
     const body = await parseJsonBody(req);
-    const { company_id: companyId, employee_id: employeeId, period, attachmentBase64, passwordProtected } = body || {};
-    if (!companyId || !employeeId || !/^\d{4}-\d{2}$/.test(String(period || '')) || !attachmentBase64) {
-      res.status(400).json({ error: 'company_id, employee_id, period och attachmentBase64 krävs.' });
-      return;
-    }
-    // Bara en PDF får bifogas ("%PDF" blir "JVBER" i base64).
-    if (typeof attachmentBase64 !== 'string' || !attachmentBase64.startsWith('JVBER')) {
-      res.status(400).json({ error: 'Lönebeskedet måste vara en PDF.' });
-      return;
-    }
-    if (attachmentBase64.length > MAX_PDF_BASE64) {
-      res.status(413).json({ error: 'Lönebeskedet är för stort.' });
+    const { company_id: companyId, employee_id: employeeId, period, run_id: runId } = body || {};
+    if (!companyId || !employeeId || !/^\d{4}-\d{2}$/.test(String(period || ''))) {
+      res.status(400).json({ error: 'company_id, employee_id och period krävs.' });
       return;
     }
 
@@ -63,6 +70,74 @@ async function handler(req, res) {
       res.status(400).json({ error: 'Den anställda saknar en giltig e-postadress.' });
       return;
     }
+
+    // Bekräfta att anställda faktiskt ingår i och har behandlats i rätt
+    // lönekörning. En anställd kan finnas i personalregistret utan att ha
+    // någon lön för månaden, eller ligga parkerad utanför körningen.
+    // Två körningar samma månad är tillåtna, så körningen väljs på id när
+    // klienten skickar det; perioden måste ändå stämma.
+    const runs = companyData.payrollRuns || [];
+    const run = runId
+      ? runs.find(r => r.id === runId && r.period === period)
+      : runs.find(r => r.period === period && r.rows?.some(x => x.employeeId === employeeId));
+    const row = run?.rows?.find(r => r.employeeId === employeeId);
+    if (row?.period && row.period !== period) {
+      res.status(400).json({ error: 'Lönebeskedets period matchar inte lönekörningen.' });
+      return;
+    }
+    if (row?.employeeSnapshot?.id && row.employeeSnapshot.id !== employeeId) {
+      res.status(400).json({ error: 'Lönebeskedets anställda matchar inte löneraden.' });
+      return;
+    }
+    if (!run || !row || !run.completedSteps?.includes('calculated')) {
+      res.status(400).json({ error: 'Den anställda har ingen behandlad lön för den valda perioden.' });
+      return;
+    }
+    let computed;
+    try {
+      computed = computeEmployeePayroll(row.employeeSnapshot || employee, row);
+    } catch {
+      res.status(400).json({ error: 'Lönen kunde inte verifieras för den valda perioden.' });
+      return;
+    }
+    if (!hasProcessedPayroll(computed)) {
+      res.status(400).json({ error: 'Den anställda har ingen behandlad lön för den valda perioden.' });
+      return;
+    }
+
+    const password = payslipPassword(row.employeeSnapshot || employee);
+    const asOf = run.payDate ? new Date(run.payDate) : new Date(`${period}-28`);
+    let vacation = null;
+    try {
+      vacation = summarizeVacation({ employee: row.employeeSnapshot || employee, payrollRuns: companyData.payrollRuns || [], asOf });
+    } catch {
+      vacation = null;
+    }
+    const ytd = yearToDate({
+      employeeId,
+      period,
+      runs: companyData.payrollRuns || [],
+      current: computed,
+      computeRow: (currentRow) => computeEmployeePayroll(currentRow.employeeSnapshot, currentRow),
+    });
+    let attachmentBase64;
+    try {
+      attachmentBase64 = generatePayslipPdf({
+        employee: row.employeeSnapshot || employee,
+        computed,
+        period,
+        company: companyData.company,
+        payDate: run.payDate,
+        vacation,
+        ytd,
+        message: run.payslipMessage || '',
+        logo: safeLogo(body?.logo),
+      }, { password }).output('datauristring').split(',')[1];
+    } catch {
+      res.status(500).json({ error: 'Lönebeskedet kunde inte genereras.' });
+      return;
+    }
+    const passwordProtected = Boolean(password);
 
     // Samma lönebesked till samma person högst tre gånger per dygn.
     if (!(await checkRateLimit(req, res, { key: 'send-payslip-once', windowMs: 24 * 60 * 60 * 1000, max: 3, identifier: `${ownerUserId}:${companyId}:${employeeId}:${period}` }))) return;

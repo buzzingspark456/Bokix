@@ -49,10 +49,12 @@ export async function sendInvoiceEmail(payload) {
   return requestEmailApi('send-invoice', payload);
 }
 
-/** Mejlar ett lönebesked. Mottagaren slås upp på servern ur den anställdas
- * sparade e-post (api/email/send-payslip.js), därför skickas bara id:t. */
-export async function sendPayslipEmail({ companyId, employeeId, period, attachmentBase64, passwordProtected = false }) {
-  return requestEmailApi('send-payslip', { company_id: companyId, employee_id: employeeId, period, attachmentBase64, passwordProtected });
+/** Mejlar ett lönebesked. Mottagaren och PDF:en skapas på servern ur den
+ * sparade löneraden, så klienten kan inte skicka en godtycklig bilaga. */
+export async function sendPayslipEmail({ companyId, employeeId, period, runId, logo }) {
+  // Loggan ritas i webbläsaren (servern har ingen canvas) och används bara
+  // som bild i PDF:en; servern godtar bara PNG/JPEG av rimlig storlek.
+  return requestEmailApi('send-payslip', { company_id: companyId, employee_id: employeeId, period, run_id: runId, logo: logo || undefined });
 }
 
 /** Sida 33, Steg 2 — skapar en avsändardomän hos Resend och returnerar de

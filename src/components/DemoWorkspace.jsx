@@ -7,7 +7,7 @@ import NotificationPanel from './NotificationPanel';
 import useFitLevel from '../utils/useFitLevel';
 import {
   Menu, X, HelpCircle, LogOut, Bell, Sun, Moon, ChevronDown, ChevronRight, FolderTree, FileCheck, Shield, Calculator, AlertTriangle, UsersRound,
-  LayoutDashboard, Users, Package, NavHomeIcon, NavQuotesIcon, NavInvoicesIcon, Inbox, NavReceiptsIcon, Briefcase, ClipboardCheck, BookOpen, Landmark, BarChart3,
+  LayoutDashboard, Users, Package, NavHomeIcon, NavQuotesIcon, NavInvoicesIcon, Inbox, NavUnderlagIcon, Briefcase, ClipboardCheck, BookOpen, Landmark, BarChart3,
   Settings as SettingsIcon, Banknote, CalendarClock,
 } from './icons';
 import { BRAND } from '../utils/brandColors';
@@ -26,11 +26,11 @@ import Quotes from './Quotes';
 import Invoices from './Invoices';
 import SupplierInvoices from './SupplierInvoices';
 import Expenses from './Expenses';
-import Projects from './ProjectsLegacy';
+import Projects from './Projects';
 import ReviewQueue from './ReviewQueue';
 import Bank from './Bank';
 import Verifications from './Verifications';
-import Payroll from './PayrollLegacy';
+import Payroll from './Payroll';
 import Taxes from './Taxes';
 import Reports from './Reports';
 import Settings from './Settings';
@@ -78,7 +78,7 @@ const SIDEBAR_GROUPS = [
     { id: 'projects', label: 'Projekt och tid', icon: Briefcase },
   ] },
   { title: 'Pengar ut', items: [
-    { id: 'expenses', label: 'Kvitton', icon: NavReceiptsIcon },
+    { id: 'expenses', label: 'Underlag', icon: NavUnderlagIcon },
     { id: 'supplier_invoices', label: 'Leverantörsfakturor', icon: Inbox },
     { id: 'payroll', label: 'Anställda och lön', icon: UsersRound },
   ] },
@@ -96,7 +96,7 @@ const SIDEBAR_GROUPS = [
 const MOBILE_BOTTOM_ITEMS = [
   { id: 'dashboard', label: 'Hem', icon: NavHomeIcon },
   { id: 'verifications', label: 'Bokföring', icon: BookOpen },
-  { id: 'expenses', label: 'Kvitton', icon: NavReceiptsIcon },
+  { id: 'expenses', label: 'Underlag', icon: NavUnderlagIcon },
   { id: 'reports', label: 'Rapport', icon: BarChart3 },
 ];
 const MOBILE_BOTTOM_IDS = MOBILE_BOTTOM_ITEMS.map(i => i.id);
@@ -114,8 +114,12 @@ const MOBILE_SHEET_SECTIONS = SIDEBAR_GROUPS
 export default function DemoWorkspace({ initialTab = 'dashboard' } = {}) {
   // Klick i demot ska inte räknas som riktiga kunders händelser (utils/posthog.js).
   useEffect(() => {
+    // Appens nya sidor (Lön, Projekt, listor) styrs av klassen ws-v2 på <html>,
+    // som App.jsx sätter. Demon visar samma sidor medan den är öppen.
+    const hadWs = document.documentElement.classList.contains('ws-v2');
+    document.documentElement.classList.add('ws-v2');
     setPosthogDemoActive(true);
-    return () => setPosthogDemoActive(false);
+    return () => { setPosthogDemoActive(false); if (!hadWs) document.documentElement.classList.remove('ws-v2'); };
   }, []);
   // Kundönskemål: headern ska vara sidomeny-färgad bara i mörkt läge, vit
   // i ljust läge — samma villkor som riktiga appens .desktop-top-bar
@@ -328,6 +332,9 @@ export default function DemoWorkspace({ initialTab = 'dashboard' } = {}) {
   const [demoUserState, setDemoUserState] = useState(demoUser);
   const updateDemoUserMeta = (patch) => setDemoUserState(u => ({ ...u, user_metadata: { ...u.user_metadata, ...patch } }));
 
+  // Mejl i Underlag: öppnat mejl blir läst, bara i demon.
+  const markDemoMailSeen = (ids, seen = true) => { const set = new Set(ids || []); const at = new Date().toISOString(); setDemoExpenses(prev => prev.map(e => (set.has(e.id) && e.inbox ? { ...e, inbox: { ...e.inbox, seenAt: seen ? (e.inbox.seenAt || at) : undefined } } : e))); };
+
   const renderContent = () => {
     switch (activeDemoTab) {
       case 'dashboard':
@@ -385,7 +392,10 @@ export default function DemoWorkspace({ initialTab = 'dashboard' } = {}) {
             onAdd={(expense) => setDemoExpenses(prev => [...prev, { ...expense, id: `demo_${Date.now()}` }])}
             onFixExpenseAccount={blocked}
             onSaveReceiptDetails={blocked} onDeleteExpense={blocked} onReverseExpense={blocked}
-            pageTitle="Kvitton" uploadFn={demoUploadFn}
+            pageTitle="Underlag" uploadFn={demoUploadFn}
+            // Samma Underlag med Mejl som i appen; mejlen är påhittade (landingDemoData.js).
+            newUnderlag company={settingsCompany} onMarkSeen={markDemoMailSeen} onFileReceipt={blocked}
+            onTrashExpense={blocked} onOpenMenu={noop}
           />
         );
       case 'projects':
@@ -401,7 +411,7 @@ export default function DemoWorkspace({ initialTab = 'dashboard' } = {}) {
           <ReviewQueue
             expenses={seed.expenses} accounts={seed.accounts} reviewHistory={seed.reviewHistory}
             onResolve={blocked} onAddVerification={blocked}
-            user={demoUser} company={seed.company}
+            user={demoUser} company={seed.company} newUnderlag
             // Stripe/Zettle-flikarna hämtar annars ur Supabase — här skickas
             // samma rader in direkt i stället (se demoStripeItems/
             // demoZettleItems i ReviewQueue).

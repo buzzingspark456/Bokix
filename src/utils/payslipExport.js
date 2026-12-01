@@ -1,5 +1,5 @@
 import jsPDF from 'jspdf';
-import { activeTaxAdjustment } from './payrollCalculation';
+import { activeTaxAdjustment, hasProcessedPayroll } from './payrollCalculation';
 import { numberFormat } from './intlCache';
 
 // jsPDF:s standardtypsnitt saknar Unicodes minustecken (U+2212), som sv-SE ger.
@@ -28,8 +28,7 @@ export function maskedAccount(employee = {}) {
  * (inga timmar, ingen lön, inga förmåner eller avdrag). Kundrapport: alla nio
  * i körningen fick lönebesked fast bara sex fick lön den månaden. */
 export function hasPayslip(computed) {
-  if (!computed) return false;
-  return ['gross', 'net', 'tax', 'employerFee'].some(k => Math.round(Number(computed[k]) || 0) !== 0);
+  return hasProcessedPayroll(computed);
 }
 
 /** Personnummer som ÅÅÅÅMMDD-NNNN (eller ÅÅMMDD-NNNN) oavsett hur det skrevs in. */

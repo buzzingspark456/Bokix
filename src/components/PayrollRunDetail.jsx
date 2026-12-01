@@ -14,7 +14,7 @@ import { loadPdfjs } from '../utils/pdfjs';
 import { computeEmployeePayroll, summarizePayrollRun, FEE_RULES_VERSION } from '../utils/payrollCalculation';
 import { PAY_TYPE_GROUPS, PAY_LINE_KINDS, getPayType, defaultRateFor } from '../utils/payTypes';
 import { PAYROLL_RUN_STEPS, PAYROLL_ACCOUNTS } from '../utils/payrollConfig';
-import { generatePayslipPdf, generateAllPayslipsPdf, yearToDate, loadLogoForPdf, payslipPassword, hasPayslip } from '../utils/payslipExport';
+import { generatePayslipPdf, generateAllPayslipsPdf, yearToDate, loadLogoForPdf, hasPayslip } from '../utils/payslipExport';
 import { describeRow } from '../utils/plainBooking';
 import { downloadAgiPdf } from '../utils/agiExport';
 import { downloadAgiXml } from '../utils/agiXml';
@@ -833,13 +833,9 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
     for (const r of toSend) {
       const name = `${r.row.employeeSnapshot.firstName} ${r.row.employeeSnapshot.lastName}`;
       try {
-        // Mejlat lönebesked är lösenordsskyddat (de fyra sista siffrorna i
-        // personnumret), eftersom det innehåller personnummer och lön.
-        const password = payslipPassword(r.row.employeeSnapshot);
-        const base64 = generatePayslipPdf(payslipArgs(r), { password }).output('datauristring').split(',')[1];
         // Företagets id tas från aktivt företag (som fakturorna), inte från
         // company.id, som saknas i vissa företagsposter (kundfel 2026-11-27).
-        await sendPayslipEmail({ companyId: companyId || company?.id, employeeId: r.row.employeeId || r.row.employeeSnapshot?.id, period: run.period, attachmentBase64: base64, passwordProtected: Boolean(password) });
+        await sendPayslipEmail({ companyId: companyId || company?.id, employeeId: r.row.employeeId || r.row.employeeSnapshot?.id, period: run.period, runId: run.id, logo: payslipLogo });
         onUpdateRow(r.row.employeeId, { payslipSentAt: new Date().toISOString() });
         sent++;
       } catch (err) {

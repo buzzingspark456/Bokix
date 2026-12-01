@@ -11,6 +11,15 @@ import { summarizePayLines } from './payTypes';
 
 const round = (v) => Math.round(v || 0);
 
+/** True only when a payroll row has a real result for the period.
+ * Zero-salary rows must not receive payslips or be included in mailed
+ * collections, even if they exist in the employee register. */
+export function hasProcessedPayroll(computed) {
+  if (!computed) return false;
+  return ['gross', 'net', 'tax', 'employerFee']
+    .some(k => Math.round(Number(computed[k]) || 0) !== 0);
+}
+
 /**
  * Beräknar en anställds lönerad för en period, steg för steg. Returnerar
  * dels de färdiga beloppen (för summeringar), dels en `steps`-lista i

@@ -50,12 +50,57 @@ async function loadDump(date) {
   return { day, dump };
 }
 
+function verifyDump(day, dump) {
+  const problems = [];
+  if (!dump.users || !Array.isArray(dump.users)) problems.push('users saknas eller har fel format');
+  if (!dump.tables || typeof dump.tables !== 'object') problems.push('tables saknas eller har fel format');
+
+  // Utan users/tables går resten av kontrollen inte att köra.
+  if (problems.length) throw new Error(`Kopian från ${day} misslyckade verifieringen:\n- ${problems.join('\n- ')}`);
+  const userIds = new Set(dump.users.map(u => u.id).filter(Boolean));
+  const duplicates = [];
+  for (const [table, rows] of Object.entries(dump.tables || {})) {
+    if (!Array.isArray(rows)) {
+      problems.push(`${table}: rader har fel format`);
+      continue;
+    }
+    if (rows.length && rows[0]?.id) {
+      const seen = new Set();
+      for (const row of rows) {
+        const key = table === 'company_records'
+          ? `${row.company_id}/${row.kind}/${row.id}`
+          : table === 'companies'
+            ? String(row.id)
+            : String(row.id);
+        if (seen.has(key)) duplicates.push(`${table}:${key}`);
+        seen.add(key);
+      }
+    }
+  }
+  if (duplicates.length) problems.push(`dubblett-id: ${duplicates.slice(0, 20).join(', ')}`);
+
+  const orphanUserRows = (dump.tables.user_data || []).filter(r => r.user_id && !userIds.has(r.user_id));
+  if (orphanUserRows.length) problems.push(`user_data-rader utan auth-användare: ${orphanUserRows.length}`);
+
+  if (problems.length) throw new Error(`Kopian från ${day} misslyckade verifieringen:\n- ${problems.join('\n- ')}`);
+  return {
+    day,
+    users: dump.users.length,
+    tables: Object.fromEntries(Object.entries(dump.tables).map(([table, rows]) => [table, rows.length]).sort((a, b) => a[0].localeCompare(b[0]))),
+  };
+}
+
 if (command === 'status') {
   const m = await manifest();
   const missing = Object.values(m.files).filter(f => f.missingSince).length;
   console.log(`Senast uppdaterad: ${m.updatedAt}`);
   console.log(`Databasdumpar: ${m.dumps.join(', ')}`);
   console.log(`Filer: ${Object.keys(m.files).length} (varav ${missing} borttagna i Supabase, sparas 30 dagar)`);
+} else if (command === 'verify') {
+  const { day, dump } = await loadDump(args[0]);
+  const result = verifyDump(day, dump);
+  console.log(`Verifierad databasdump ${day}: ${result.users} konton.`);
+  console.log(Object.entries(result.tables).map(([table, count]) => `${table}: ${count}`).join('\n'));
 } else if (command === 'db') {
   const { day, dump } = await loadDump(args[0]);
   const out = args[1] || `bokix-db-${day}.json`;
@@ -95,6 +140,6 @@ if (command === 'status') {
   }
   console.log(`${ids.length} filer sparade i ${dir}.`);
 } else {
-  console.log('Användning: status | db [datum] [ut.json] | user <user_id> [datum] | files <user_id> [mapp]');
+  console.log('Användning: status | verify [datum] | db [datum] [ut.json] | user <user_id> [datum] | files <user_id> [mapp]');
   process.exit(command ? 1 : 0);
 }

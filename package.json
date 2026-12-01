@@ -12,6 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "db:push": "supabase db push",
+    "db:verify": "node scripts/restore-offsite-backup.mjs verify",
     "indexnow": "node scripts/indexnow.mjs"
   },
   "dependencies": {

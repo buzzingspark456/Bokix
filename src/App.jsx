@@ -58,6 +58,7 @@ import { buildSpreadStart } from './utils/accrualSpread';
 import { isAppHost, SITE_ORIGIN } from './utils/appHost';
 import { captureEvent } from './utils/posthog';
 import { reconcileSieOpenings, applySieOpeningReconcile } from './utils/sieOpeningReconcile';
+import { hasEventVerification } from './utils/verificationIdempotency';
 import { sieImportTagOf } from './utils/sieImportBatches';
 import { OPTIONAL_FEATURES, isFeatureOn, hiddenFeatureNavIds } from './utils/optionalFeatures';
 import { buildNotificationFeed, readSeenKeys, writeSeenKeys, isUnread, readDismissedKeys, writeDismissedKeys } from './utils/notificationFeed';
@@ -1266,7 +1267,11 @@ const isFreeAccountEmail = (email) => {
 // Andra kan slå på det i sin webbläsare med ?nyttunderlag=1 (av med =0).
 const NEW_UNDERLAG_EMAIL_HASHES = ['1hingei7r5i'];
 const UNDERLAG_FOR_ALL = true;
+// Allt som bara admin såg är släppt till alla (användaren 2026-12-01).
+// Sätt till false för att gå tillbaka till hash-listan ovan.
+const NEW_FOR_ALL = true;
 const isNewUnderlagUser = (email) => {
+  if (NEW_FOR_ALL) return true;
   // Lokalt (npm run dev, localhost) visas alltid det nya, så att det går att
   // testa med testkontona. Byggd app (produktion och preview) påverkas inte.
   if (import.meta.env.DEV) return true;
@@ -3664,6 +3669,8 @@ function App() {
       if (error || cancelled || !events?.length) return;
 
       for (const event of events) {
+        const { data: claimed, error: claimError } = await supabase.rpc('claim_stripe_payment_event', { p_event_id: event.stripe_event_id });
+        if (claimError || claimed !== true) continue;
         const invoiceExists = invoices.some(i => i.id === event.invoice_id);
         // Fakturan kan redan ha markerats betald manuellt innan webhooken
         // hann fram (handleRegisterInvoicePayment är själv ett no-op om
@@ -3673,11 +3680,10 @@ function App() {
           // Pengarna landar på Stripe-saldot (1686), inte på banken. Stripes
           // avgift och utbetalningen till 1930 bokförs från Granskning
           // (utils/stripeLedger.js).
-          handleRegisterInvoicePayment(event.invoice_id, event.amount_total, event.paid_at?.split('T')[0], STRIPE_BALANCE_ACCOUNT);
+          handleRegisterInvoicePayment(event.invoice_id, event.amount_total, event.paid_at?.split('T')[0], STRIPE_BALANCE_ACCOUNT, { eventId: event.stripe_event_id });
           // Notisklockan visar bara betalningar via Betala nu (utils/notificationFeed.js).
           setInvoices(prev => prev.map(i => (i.id === event.invoice_id ? { ...i, paidVia: 'stripe' } : i)));
         }
-        await supabase.from('stripe_payment_events').update({ applied_at: new Date().toISOString() }).eq('id', event.id);
       }
     })();
 
@@ -4571,6 +4577,9 @@ function App() {
       && !['year_end_close', 'year_open_transfer', 'skattekonto_import', 'equity_reclass'].includes(incomingVer.source);
     const newVer = stripVat ? { ...incomingVer, rows: stripVatRows(incomingVer.rows) } : incomingVer;
     setVerifications(prev => {
+      // Samma Stripe-händelse bokförs bara en gång. Gäller bara verifikationer
+      // med eventId; vanliga får dela source + sourceId (utils/verificationIdempotency.js).
+      if (hasEventVerification(prev, newVer.eventId)) return prev;
       // Bugkritiskt: "Fortsätt redigera utkastet" i Verifications.jsx skickar
       // med sitt EGET id (bara en verifikation som redan hade ett tilldelat
       // nummer gör det, se kommentaren i handleSave där). Utan den här
@@ -4987,9 +4996,11 @@ function App() {
   // skickar `amountIsSek` i stället, då är beloppet kronorna och betalningen
   // antas reglera det som är kvar). Skillnaden mot fordran i kronor bokförs
   // som valutakursvinst (3960) eller -förlust (7960).
-  const handleRegisterInvoicePayment = (invoiceId, amount, date, bankLedgerAccount = '1930', { sekReceived, amountIsSek = false } = {}) => {
+  const handleRegisterInvoicePayment = (invoiceId, amount, date, bankLedgerAccount = '1930', { sekReceived, amountIsSek = false, eventId } = {}) => {
     const inv = invoices.find(i => i.id === invoiceId);
     if (!inv || !amount || amount <= 0) return;
+    // En Stripe-händelse som redan är bokförd ändrar inte fakturan igen.
+    if (eventId && hasEventVerification(verifications, eventId)) return;
     // Ett utkast som betalas bokförs först, annars krediteras 1510 utan att
     // fordran någonsin bokats.
     if ((inv.status || 'draft') === 'draft') bookInvoiceIfNeeded({ ...inv, status: 'sent' });
@@ -5024,7 +5035,10 @@ function App() {
         ? `Delbetalning faktura ${inv.invoiceNumber}`
         : `Betalning faktura ${inv.invoiceNumber}`,
       source: 'invoice_payment',
+      // sourceId är fakturan även för Stripe, så att Markera som obetald hittar
+      // betalningen. Stripe-händelsen ligger i eventId (dubblettspärren).
       sourceId: invoiceId,
+      ...(eventId ? { eventId } : {}),
       rows: [
         { account: bankLedgerAccount, debet: bankSek, kredit: 0 },
         { account: '1510', debet: 0, kredit: receivableSek },

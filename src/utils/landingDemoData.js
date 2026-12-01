@@ -20,6 +20,8 @@
 // DemoWorkspace.jsx gör det tydligt.
 
 import { DEFAULT_ACCOUNTS, VAT_ACCOUNTS, REVENUE_ACCOUNTS } from '../components/AccountsData';
+import { payrollSnapshot } from './payrollConfig';
+import { FEE_RULES_VERSION } from './payrollCalculation';
 
 const c2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const pad = (n) => String(n).padStart(2, '0');
@@ -36,6 +38,30 @@ const daysFromToday = (n) => {
   d.setDate(d.getDate() + n);
   return iso(d);
 };
+
+// En enkel ritad faktura eller ett kvitto som bild (SVG), för demons mejlade underlag.
+const svgEsc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const kr = (n) => n.toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function demoDocument({ name, title, date, row, amount, vatAmount, rate }) {
+  const line = (y) => `<line x1='32' y1='${y}' x2='388' y2='${y}' stroke='#ddd'/>`;
+  const txt = (x, y, size, color, s, extra = '') => `<text x='${x}' y='${y}' font-size='${size}' fill='${color}' ${extra}>${svgEsc(s)}</text>`;
+  const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='420' height='560' viewBox='0 0 420 560' font-family='Helvetica,Arial,sans-serif'>"
+    + "<rect width='420' height='560' fill='#fff'/>"
+    + txt(32, 56, 20, '#111', name, "font-weight='700'")
+    + txt(32, 96, 13, '#555', title, "font-weight='700' letter-spacing='1'")
+    + txt(388, 96, 13, '#555', date, "text-anchor='end'")
+    + line(120)
+    + txt(32, 152, 14, '#222', row)
+    + txt(388, 152, 14, '#222', `${kr(amount - vatAmount)} kr`, "text-anchor='end'")
+    + txt(32, 182, 13, '#666', `Moms ${rate} %`)
+    + txt(388, 182, 13, '#666', `${kr(vatAmount)} kr`, "text-anchor='end'")
+    + line(206)
+    + txt(32, 240, 16, '#111', 'Att betala', "font-weight='700'")
+    + txt(388, 240, 16, '#111', `${kr(amount)} kr`, "font-weight='700' text-anchor='end'")
+    + txt(32, 520, 11, '#999', 'Exempeldata i Bokix demo')
+    + '</svg>';
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
 
 // ── Bokföringshjälpare — exakt samma formel som App.jsx:s handleAddInvoice/
 // handleAddExpense (se App.jsx). Exporteras så DemoWorkspace.jsx kan
@@ -257,6 +283,32 @@ export function createDemoSeed() {
     id: 'demo_exp_unhandled', type: 'receipt', date: daysFromToday(-2),
     description: '', supplier: 'Exempelmacken', amount: 890, netAmount: 712, vatAmount: 178, vatRate: 25,
     costAccount: '', receiptUrl: '', receiptType: '', uploadedBy: null,
+  });
+  // Mejlade underlag till företagets egen adress, så att Mejl i Underlag har
+  // innehåll i demon (samma form som App.jsx skapar ur inbox_items). Varje
+  // mejl har en ritad bilaga och är redan avläst, som efter Bokix avläsning.
+  [
+    { id: 'demo_mail_1', d: -1, from: 'faktura@exempelstad.se', name: 'Exempelstäd AB', subject: 'Faktura 2318 för november', file: 'faktura-2318.png', seen: false, title: 'FAKTURA 2318', row: 'Kontorsstädning november', amount: 4375, account: '5060' },
+    { id: 'demo_mail_2', d: -3, from: 'kvitto@exempelresor.se', name: 'Exempelresor', subject: 'Ditt kvitto: tågresa Umeå–Stockholm', file: 'kvitto-tag.png', seen: false, title: 'KVITTO', row: 'Tågresa Umeå–Stockholm', amount: 1290, account: '5810', vatRate: 6 },
+    { id: 'demo_mail_3', d: -5, from: 'noreply@exempelmoln.se', name: 'Exempelmoln', subject: 'Kvitto för ditt abonnemang', file: 'kvitto-abonnemang.png', seen: true, title: 'KVITTO', row: 'Molnlagring, månad', amount: 249, account: '6540' },
+  ].forEach((m) => {
+    const date = daysFromToday(m.d);
+    const receivedAt = `${date}T08:${String(12 + Math.abs(m.d) * 7).padStart(2, '0')}:00.000Z`;
+    const rate = m.vatRate || 25;
+    const vatAmount = Math.round((m.amount - m.amount / (1 + rate / 100)) * 100) / 100;
+    expenses.push({
+      id: m.id, type: 'receipt', date,
+      description: '', supplier: '', amount: 0, netAmount: 0, vatAmount: 0, vatRate: rate, costAccount: '',
+      receiptUrl: demoDocument({ name: m.name, title: m.title, date, row: m.row, amount: m.amount, vatAmount, rate }), receiptType: 'image/svg+xml',
+      uploadedBy: { source: 'email', name: m.name, email: m.from },
+      inbox: { source: 'email', from: m.from, subject: m.subject, fileName: m.file, receivedAt, ...(m.seen ? { seenAt: receivedAt } : {}) },
+      ocrDraft: {
+        v: 4, scannedAt: receivedAt,
+        form: { supplier: m.name, date, amount: String(m.amount), vatAmount: String(vatAmount), vatRate: rate, costAccount: m.account },
+        revealed: { supplier: 'found', date: 'found', amount: 'found', vatAmount: 'found', costAccount: 'found' },
+        suggestedAccount: m.account, ocrFields: ['supplier', 'date', 'amount', 'vatAmount'],
+      },
+    });
   });
   // Redan granskad och bokförd.
   expenses.push({
@@ -627,7 +679,24 @@ export function createDemoSeed() {
     stripeLedgerEvents,
     zettleLedgerEvents,
     employees,
-    payrollRuns: [],
+    // Två färdiga lönekörningar och månadens som pågår, så att Lön har
+    // innehåll i demon. Raderna byggs som App.jsx:s newRunRow.
+    payrollRuns: [2, 1, 0].map((n) => {
+      const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - n);
+      const period = iso(d).slice(0, 7);
+      const payDate = `${period}-25`;
+      return {
+        id: `demo_run_${period}`, period, payDate,
+        completedSteps: n === 0 ? ['calculated'] : ['calculated', 'approved', 'paid', 'payslips', 'booked', 'agi'],
+        rows: employees.filter(e => e.active !== false).map(e => ({
+          employeeId: e.id, period, hoursWorked: 0,
+          additions: 0, absenceDeduction: 0, grossDeduction: 0, benefits: 0, netDeduction: 0,
+          employeeSnapshot: payrollSnapshot(e, { payDate, period }), feeRules: FEE_RULES_VERSION,
+          ...(n === 0 ? {} : { payslipSentAt: `${payDate}T07:00:00.000Z` }),
+        })),
+        createdAt: `${period}-20T09:00:00.000Z`,
+      };
+    }),
     vatPeriods: {},
     // Granskningens Historik-flik — tre redan hanterade poster, så fliken
     // visar hur den ser ut när man faktiskt jobbat i kön (och att appen
