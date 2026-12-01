@@ -487,14 +487,13 @@ const CSS = `
     .fx-ico svg { width: 20px; height: 20px; }
     .fx-label { font-size: 12px; }
     .fx-prog { left: 8px; right: 8px; }
-    /* Delarna på en rad som rullar i sidled. */
-    .fx-subs { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; margin: 0 -20px 14px; padding: 0 20px; }
-    .fx-subs::-webkit-scrollbar { display: none; }
-    .fx-sub { flex: 0 0 auto; padding: 6px 12px; font-size: 12.5px; }
+    /* Alla delar synliga på en gång, centrerade på två rader (användaren 2026-12-01). */
+    .fx-subs { flex-wrap: wrap; justify-content: center; gap: 6px 5px; margin: 0 auto 16px; padding: 0; }
+    .fx-sub { flex: 0 0 auto; padding: 5px 11px; font-size: 12.5px; }
   }
-  /* Laptop: som 90 % zoom. Stor skärm (PC) behåller full storlek (användaren 2026-12-01). */
+  /* Laptop: som 82 % zoom. Stor skärm (PC) behåller full storlek (användaren 2026-12-01). */
   @media (min-width: 961px) and (max-width: 1599px), (min-width: 961px) and (max-height: 880px) {
-    .fx { zoom: 0.9; }
+    .fx { zoom: 0.82; }
   }
 `;
 
