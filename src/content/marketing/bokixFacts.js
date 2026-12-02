@@ -47,7 +47,7 @@ export const BOKIX_FEATURES = [
   'SIE4-import där man väljer allt i filen, ett visst år eller egna datum.',
   'Kund- och leverantörsfakturor, offerter, ROT- och RUT-avdrag och fyra fakturamallar med egen logga.',
   'Kortbetalning på fakturan via Stripe, med betalningen bokförd automatiskt.',
-  'Alla Stripe-transaktioner (betalningar, avgifter, återbetalningar och utbetalningar) hämtas in varje morgon och bokförs från Granskning. Stripe-saldot bokförs på 1686.',
+  'Alla Stripe-transaktioner (betalningar, avgifter, återbetalningar och utbetalningar) hämtas in varje morgon och bokförs under Stripe i Bank. Stripe-saldot bokförs på 1686.',
   'Fakturor skickas från din egen Gmail eller e-postadress.',
   'Kassaförsäljning via Zettle blir färdiga dagsavslut.',
   'Artikelregister för fakturor och offerter i alla planer. Order och lager (lagervärdering enligt FIFO eller vägt genomsnitt, påslag och marginal) ingår i Handel, som ännu inte går att välja.',

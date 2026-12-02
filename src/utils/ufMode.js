@@ -57,7 +57,6 @@ export const UF_NAV_IDS = [
   'contacts',
   'invoices',
   'expenses',
-  'review',
   'verifications',
   'bank',
   'reports',

@@ -15,7 +15,7 @@ export const OG_PAGES = {
   '/kontakt': { file: 'kontakt', eyebrow: 'Kontakt', title: 'Frågor om Bokix? Hör av dig', items: ['support@bokix.se', 'Boka en genomgång på 25 minuter', 'Svar från dem som bygger Bokix'] },
   '/boka-genomgang': { file: 'boka-genomgang', eyebrow: 'Boka en genomgång', title: 'Boka en genomgång av Bokix', items: ['25 minuter', 'Kostnadsfritt', 'Inget att förbereda'] },
   '/byt-bokforingsprogram': { file: 'byt-bokforingsprogram', eyebrow: 'Byt bokföringsprogram', title: 'Ta med dig hela bokföringen', items: ['Exportera en SIE4-fil', 'Läs in den i Bokix', 'Konton och verifikationer följer med'] },
-  '/koppla-bank': { file: 'koppla-bank', eyebrow: 'Bank', title: 'Banken in i bokföringen', items: ['Läs in kontoutdraget som fil', 'Betalningar matchas mot fakturor', 'Det osäkra hamnar i Granskning'] },
+  '/koppla-bank': { file: 'koppla-bank', eyebrow: 'Bank', title: 'Banken in i bokföringen', items: ['Läs in kontoutdraget som fil', 'Betalningar matchas mot fakturor', 'Det osäkra väntar på dig i Bank'] },
   '/uf': { file: 'uf', eyebrow: 'UF-företag', title: 'Bokföring för UF-företag', items: ['Gratis under UF-året', 'Kvitton läses av från ett foto', 'Fakturor med egen logga'] },
   '/integrationer': { file: 'integrationer', eyebrow: 'Integrationer', title: 'Kopplat till tjänsterna du redan använder', items: ['Stripe för kortbetalning', 'Zettle för kassan', 'Gmail för fakturor', 'SIE4 in och ut'] },
   '/sakerhet': { file: 'sakerhet', eyebrow: 'Säkerhet', title: 'Så skyddar vi din bokföring', items: ['Data lagras inom EU', 'Tvåfaktorsinloggning', 'Sparas i sju år', 'Kopia varje natt'] },

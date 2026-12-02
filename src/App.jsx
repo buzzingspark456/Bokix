@@ -1,4 +1,5 @@
 import { needsUnderlagWork } from './utils/underlagStep';
+import { groupZettleQueue } from './utils/zettleLedger';
 import React, { useState, useEffect, useCallback, useRef, Suspense, lazy, startTransition } from 'react';
 import useFitLevel from './utils/useFitLevel';
 import { visiblePages, accessForPage, canWriteField } from './utils/pageAccess';
@@ -443,7 +444,6 @@ import { isInactiveTooLong, markActive, clearActive, appLockEnabledFor, setAppLo
 import AppLock from './components/AppLock';
 import { detectDevice } from './utils/deviceInfo';
 import { useLocation, useNavigate } from 'react-router-dom';
-const ReviewQueue = lazy(() => import('./components/ReviewQueue'));
 import HelpDrawer from './components/HelpDrawer';
 import { suggestHelpArticles } from './content/help/articles';
 import Toast from './components/shared/Toast';
@@ -489,14 +489,14 @@ function RouteLoadingFallback() {
 // exakt samma radlängder OCH markera rätt rad som aktiv, istället för sex
 // gissade streck utan koppling till vilken sida man faktiskt ska in på.
 const SKELETON_NAV_GROUPS = [
-  ['dashboard', 'review'],
+  ['dashboard'],
   ['contacts', 'quotes', 'invoices', 'articles', 'projects'],
   ['expenses', 'supplier_invoices', 'payroll'],
   ['bank', 'verifications', 'reports', 'taxes'],
 ];
 // Bredd i % per nav-rad (samma etiketter som riktiga <nav>:en, fast som
 // streck) — statiska tal räcker, det är bara en siluett.
-const SKELETON_NAV_WIDTHS = { dashboard: 40, review: 56, contacts: 50, articles: 52, quotes: 56, invoices: 68, expenses: 58, supplier_invoices: 84, bank: 40, verifications: 60, projects: 52, payroll: 78, reports: 82, taxes: 70, settings: 64 };
+const SKELETON_NAV_WIDTHS = { dashboard: 40, contacts: 50, articles: 52, quotes: 56, invoices: 68, expenses: 58, supplier_invoices: 84, bank: 40, verifications: 60, projects: 52, payroll: 78, reports: 82, taxes: 70, settings: 64 };
 
 // Vilken innehålls-siluett (se DashboardSkeletonContent/ListSkeletonContent/
 // SettingsSkeletonContent nedan) som bäst speglar respektive sidas FAKTISKA
@@ -1180,7 +1180,9 @@ const tabAliases = {
   articles:         'articles',
   expenses:         'expenses',
   projects:         'projects',
-  review:           'review',
+  // Granskning togs bort 2026-12-02: kvitton finns i Underlag, Stripe och
+  // Zettle i en egen panel. Gamla länkar landar i Underlag.
+  review:           'expenses',
   verifications:    'verifications',
   payroll:          'payroll',
   taxes:            'taxes',
@@ -1794,11 +1796,10 @@ function App() {
     return ['accounts', 'accruals', 'fixed_assets', 'loans'].includes(base) ? base : 'verifications';
   });
 
-  // Samma "vilken flik inuti sidan"-mönster som verificationsInitialTab
-  // ovan — vilken Granskning-flik (ReviewQueue.jsx) "Visa i Granskning"-
-  // genvägen i Toast.jsx ska öppna på, satt av stripe_connect/zettle_connect-
-  // useEffects nedan när en anslutning just lyckades.
-  const [reviewInitialTab, setReviewInitialTab] = useState('pending');
+  // Stripe och Zettle är en flik i Bank (PaymentsPanel.jsx). Att göra,
+  // notiser och en ny anslutning skickar { source, n } dit; n gör att samma
+  // källa kan väljas igen.
+  const [paymentsRequest, setPaymentsRequest] = useState(null);
 
   // Kundfeedback (två omgångar): "Rapportera fel" öppnade först bara en
   // mailto:-länk — gjorde ingenting alls utan en registrerad mejlklient
@@ -3434,21 +3435,18 @@ function App() {
     if (!status) return;
 
     const messages = {
-      connected: 'Stripe är nu anslutet. Kunder kan betala fakturor med kort, och de senaste 90 dagarnas betalningar, avgifter och utbetalningar finns i Granskning. Nya hämtas varje morgon.',
+      connected: 'Stripe är nu anslutet. Kunder kan betala fakturor med kort, och de senaste 90 dagarnas betalningar, avgifter och utbetalningar finns under Stripe och Zettle på startsidan. Nya hämtas varje morgon.',
       cancelled: 'Anslutningen avbröts, du kan försöka igen när du vill.',
       error: tr('ui.nagot_gick_fel_vid_stripe_anslutningen_forsok_ig'),
       not_configured: 'Stripe-anslutning är inte konfigurerad ännu. Kontakta support.',
     };
     const variants = { connected: 'success', cancelled: 'info', error: 'error', not_configured: 'info' };
     const debugDetail = params.get('debug'); // temporärt diagnos-fält, se api/stripe/callback.js
-    // Kundönskemål: en lyckad anslutning ska visa VÄGEN till transaktionerna
-    // direkt, inte bara att den lyckades — Granskning (ReviewQueue.jsx) är
-    // där Stripe-raderna faktiskt dyker upp och bokförs.
-    if (status === 'connected') setReviewInitialTab('stripe');
+    // En lyckad anslutning visar vägen till transaktionerna direkt.
     setToast({
       message: (messages[status] || messages.error) + (debugDetail ? ` (${debugDetail})` : ''),
       variant: variants[status] || 'error',
-      action: status === 'connected' ? { label: tr('ui.visa_i_granskning'), onClick: () => handleNavTabChange('review') } : undefined,
+      action: status === 'connected' ? { label: tr('payments.bankOpen'), onClick: () => { setPaymentsRequest({ source: 'stripe', n: Date.now() }); handleNavTabChange('bank'); } } : undefined,
     });
 
     params.delete('stripe_connect');
@@ -3473,12 +3471,10 @@ function App() {
     };
     const variants = { connected: 'success', cancelled: 'info', error: 'error' };
     const debugDetail = params.get('debug'); // temporärt diagnos-fält, se api/zettle/callback.js
-    // Se samma resonemang vid stripe_connect-useEffect ovan.
-    if (status === 'connected') setReviewInitialTab('zettle');
     setToast({
       message: (messages[status] || messages.error) + (debugDetail ? ` (${debugDetail})` : ''),
       variant: variants[status] || 'error',
-      action: status === 'connected' ? { label: tr('ui.visa_i_granskning'), onClick: () => handleNavTabChange('review') } : undefined,
+      action: status === 'connected' ? { label: tr('payments.bankOpen'), onClick: () => { setPaymentsRequest({ source: 'zettle', n: Date.now() }); handleNavTabChange('bank'); } } : undefined,
     });
 
     params.delete('zettle_connect');
@@ -3690,16 +3686,15 @@ function App() {
     return () => { cancelled = true; };
   }, [user, supabaseEnabled, data.activeCompanyId]);
 
-  // Granskning i sidomenyn visas bara när något väntar. Kvitton utan konto räknas
-  // ur company-datat (reviewCount); Stripe- och Zettle-raderna ligger i egna
-  // tabeller som bara Granskning-sidan läste, så de räknas här (billig count-fråga,
-  // inga rader hämtas). Körs om när man kommer till eller lämnar sidan, så att
-  // menyn följer med när man godkänt det sista. Måste stå INNAN
+  // Stripe och Zettle att ta ställning till (Att göra på startsidan och Bank).
+  // Raderna ligger i egna tabeller; Zettle-köpen räknas som dagsavslut
+  // (utils/zettleLedger.js). Körs om när panelen stängs, så att siffran följer
+  // med när man godkänt det sista. Måste stå INNAN
   // `if (isLoadingAuth) return ...` (hooks-ordningen).
-  const [integrationReviewCount, setIntegrationReviewCount] = useState(0);
+  const [paymentCounts, setPaymentCounts] = useState({ stripe: 0, zettle: 0, zettleDays: 0 });
   // De senaste ogranskade raderna, till notisklockan.
   const [integrationEvents, setIntegrationEvents] = useState([]);
-  const onReviewTab = resolveTab(activeTab) === 'review';
+  const onBankTab = resolveTab(activeTab) === 'bank';
   // Notiserna ska komma medan appen är öppen, inte bara vid inloggning: en
   // gång i minuten (bara när fliken syns) hämtas händelser och ändringar.
   const [notifTick, setNotifTick] = useState(0);
@@ -3715,34 +3710,40 @@ function App() {
     return () => clearInterval(id);
   }, [isLoggedIn]);
   useEffect(() => {
-    if (!user?.id || !supabaseEnabled || !data.activeCompanyId) { setIntegrationReviewCount(0); setIntegrationEvents([]); return undefined; }
+    if (!user?.id || !supabaseEnabled || !data.activeCompanyId) { setPaymentCounts({ stripe: 0, zettle: 0, zettleDays: 0 }); setIntegrationEvents([]); return undefined; }
     let cancelled = false;
-    const countPending = async (table) => {
+    const countPending = async (table, columns, limit) => {
       try {
         const { data: rows, count, error } = await supabase
           .from(table)
-          .select('id, created_at', { count: 'exact' })
+          .select(columns, { count: 'exact' })
           .eq('user_id', user.id)
           .eq('company_id', data.activeCompanyId)
           .is('reviewed_at', null)
           .order('created_at', { ascending: false })
-          .limit(20);
+          .limit(limit);
         return error ? { count: 0, rows: [] } : { count: count || 0, rows: rows || [] };
       } catch {
         return { count: 0, rows: [] };
       }
     };
     (async () => {
-      const [stripe, zettle] = await Promise.all([countPending('stripe_ledger_events'), countPending('zettle_ledger_events')]);
+      const [stripe, zettle] = await Promise.all([
+        countPending('stripe_ledger_events', 'id, created_at', 20),
+        countPending('zettle_ledger_events', 'id, created_at, created_at_zettle, kind, is_refund, payment_type', 2000),
+      ]);
       if (cancelled) return;
-      setIntegrationReviewCount(stripe.count + zettle.count);
+      const zettleItems = zettle.rows;
+      const zettleEntries = groupZettleQueue(zettleItems);
+      setPaymentCounts({ stripe: stripe.count, zettle: zettleEntries.length, zettleDays: zettleEntries.filter(e => e.kind === 'zettle_day').length });
+      zettle.rows = zettle.rows.slice(0, 20);
       setIntegrationEvents([
         ...stripe.rows.map(r => ({ id: r.id, source: 'stripe', at: r.created_at })),
         ...zettle.rows.map(r => ({ id: r.id, source: 'zettle', at: r.created_at })),
       ]);
     })();
     return () => { cancelled = true; };
-  }, [user?.id, supabaseEnabled, data.activeCompanyId, onReviewTab, notifTick]);
+  }, [user?.id, supabaseEnabled, data.activeCompanyId, onBankTab, notifTick]);
 
   // Sidomenyns grupper kan fällas ihop genom att klicka på rubriken. Valet sparas
   // i webbläsaren. Alla grupper är uppfällda som standard, och gruppen som
@@ -6011,10 +6012,6 @@ function App() {
     return false;
   };
 
-  // Count for review badge (must be before navSections)
-  // Granskningskön (Sida "Granskning") = kvitton/leverantörsfakturor utan
-  // kontering — samma underlag som ReviewQueue.jsx faktiskt visar.
-  // Nya Underlag: underlag utan leverantör eller belopp räknas i Underlag, inte här.
   const newUnderlagOn = isNewUnderlagUser(user?.email);
   // Lugnare arbetsytor (Lager, Prissättning, Projekt, Tid, Periodiseringar,
   // Tillgångar, Lön) bara för admin än så länge (2026-11-22): nya CSS-regler
@@ -6024,11 +6021,13 @@ function App() {
   const ProjectsView = newUnderlagOn ? Projects : ProjectsLegacy;
   const AccrualsView = newUnderlagOn ? Accruals : AccrualsLegacy;
   const FixedAssetsView = newUnderlagOn ? FixedAssets : FixedAssetsLegacy;
-  const reviewCount = expenses.filter(e => !e.costAccount && !e.filedAs && !(newUnderlagOn && needsUnderlagWork(e))).length;
   const underlagWorkCount = expenses.filter(needsUnderlagWork).length;
-  // Granskning-sidan har också flikarna Stripe och Zettle. Deras rader räknas
-  // i integrationReviewCount (hämtas högre upp) och ingår i det som menyn visar.
-  const reviewTotal = reviewCount + integrationReviewCount;
+  const openPayments = (source) => { setPaymentsRequest({ source: source === 'stripe' ? 'stripe' : 'zettle', n: Date.now() }); handleNavTabChange('bank'); };
+  const paymentSources = {
+    stripe: company?.stripeAccountId ? paymentCounts.stripe : null,
+    zettle: company?.zettleAccessToken ? paymentCounts.zettle : null,
+    zettleDays: paymentCounts.zettleDays,
+  };
 
   // Notisklockan: det som hänt (utils/notificationFeed.js). Att göra finns
   // på Startsidan och nås längst ner i listan. Siffran är antalet nya och
@@ -6056,6 +6055,7 @@ function App() {
     setIsNotifMenuOpen(true);
   };
   const openNotification = (n) => {
+    if (n.target?.payments) { openPayments(n.target.payments); setIsNotifMenuOpen(false); return; }
     if (n.target?.action) handleGlobalAction(n.target.action, n.target.tab);
     else handleNavTabChange(n.target?.tab || 'dashboard');
     setIsNotifMenuOpen(false);
@@ -6189,11 +6189,8 @@ function App() {
   const visibleMobileSheetSections = mobileSheetSections
     .map(sec => ({ ...sec, items: sec.items.filter(item => isNavItemShown(item) && !barIds.includes(item.id)) }))
     .filter(sec => sec.items.length > 0);
-  // Som på datorn: Att granska står alltid på samma plats, bara siffran kommer och går.
-  const reviewSheetVisible = isNavIdAllowed('review');
   // "Meny" lyser när sidan man står på finns i panelen.
-  const isMobileSheetItemActive = (reviewSheetVisible && resolveNavGroup(activeTab) === 'review')
-    || visibleMobileSheetSections.some(sec => sec.items.some(isNavItemActive));
+  const isMobileSheetItemActive = visibleMobileSheetSections.some(sec => sec.items.some(isNavItemActive));
 
   const companyList = Object.values(data.companies).map(c => c.company);
 
@@ -6288,7 +6285,8 @@ function App() {
             vatPeriods={vatPeriods}
             payrollRuns={payrollRuns}
             employees={employees}
-            reviewTotal={reviewTotal}
+            paymentSources={paymentSources}
+            onOpenPayments={openPayments}
             agiReports={agiReports}
             bankTransactions={bankTransactions}
             documents={currentCompany.documents || []}
@@ -6610,22 +6608,6 @@ function App() {
             onClearHighlight={() => setHighlightVerificationId(null)}
           />
         );
-      case 'review':
-        return (
-          <ReviewQueue
-            expenses={expenses}
-            accounts={accounts}
-            reviewHistory={reviewHistory}
-            onResolve={handleFixExpenseAccount}
-            user={user}
-            company={company}
-            onAddVerification={handleAddVerification}
-            initialTab={reviewInitialTab}
-            handleGlobalAction={handleGlobalAction}
-            newUnderlag={isNewUnderlagUser(user?.email)}
-          />
-        );
-
       case 'verifications':
         return (
           <Verifications
@@ -6709,6 +6691,12 @@ function App() {
             onRegisterInvoicePayment={handleRegisterInvoicePayment}
             onMarkSupplierInvoicePaid={handleMarkSupplierInvoicePaid}
             onAddVerification={handleAddVerification}
+            paymentSources={paymentSources}
+            paymentsRequest={paymentsRequest}
+            user={user}
+            company={company}
+            onOpenInvoice={(id) => handleGlobalAction({ type: 'open_invoice', payload: { id } }, 'invoices')}
+            onPaymentsChanged={() => setNotifTick(n => n + 1)}
           />
         );
       case 'reports':
@@ -6781,7 +6769,7 @@ function App() {
           />
         );
       default:
-        return <Dashboard {...commonProps} invoices={invoices} expenses={expenses} contacts={contacts} setActiveTab={handleNavTabChange} company={company} vatPeriods={vatPeriods} payrollRuns={payrollRuns} employees={employees} reviewTotal={reviewTotal} agiReports={agiReports} bankTransactions={bankTransactions} documents={currentCompany.documents || []} onToggleTaxFiling={handleToggleTaxFiling} onSetAgiSubmitted={handleSetAgiSubmitted} hiddenNavIds={featureHiddenNavIds} payrollIncluded={planIncludesPayroll((subscriptionsMap[data.activeCompanyId] || subscriptionsMap[''] || {}).plan)} onOpenItem={handleGlobalAction} gettingStarted={isNewUnderlagUser(user?.email)} onBulkImportSie={handleBulkImportVerifications} onCloseImportedYears={handleCloseImportedYears} />;
+        return <Dashboard {...commonProps} invoices={invoices} expenses={expenses} contacts={contacts} setActiveTab={handleNavTabChange} company={company} vatPeriods={vatPeriods} payrollRuns={payrollRuns} employees={employees} paymentSources={paymentSources} onOpenPayments={openPayments} agiReports={agiReports} bankTransactions={bankTransactions} documents={currentCompany.documents || []} onToggleTaxFiling={handleToggleTaxFiling} onSetAgiSubmitted={handleSetAgiSubmitted} hiddenNavIds={featureHiddenNavIds} payrollIncluded={planIncludesPayroll((subscriptionsMap[data.activeCompanyId] || subscriptionsMap[''] || {}).plan)} onOpenItem={handleGlobalAction} gettingStarted={isNewUnderlagUser(user?.email)} onBulkImportSie={handleBulkImportVerifications} onCloseImportedYears={handleCloseImportedYears} />;
     }
   };
 
@@ -6919,7 +6907,6 @@ function App() {
             {
               items: [
                 { id: 'dashboard', label: t('nav.dashboard'), short: t('navShort.dashboard'), icon: NavHomeIcon },
-                { id: 'review', label: t('nav.review'), short: t('navShort.review'), badge: reviewTotal, icon: ClipboardCheck },
               ],
             },
             {
@@ -7383,7 +7370,6 @@ function App() {
                 tre prickar — matchar det fjärde navvalet i referensbilden. */}
             <span className="mobile-nav-icon">
               <Menu size={22} />
-              {reviewTotal > 0 && <span className="mobile-nav-dot" aria-label={tr('ui.vantar_pa_granskning', { reviewTotal })} />}
             </span>
             <span>{tr('ui.meny')}</span>
           </button>
@@ -7398,20 +7384,6 @@ function App() {
           <button type="button" className="mobile-sheet-close" onClick={() => setMobileMoreOpen(false)} aria-label={tr('ui.stang_menyn')}><X size={18} /></button>
         </div>
         <div className="mobile-sheet-body">
-          {reviewSheetVisible && (
-            <button
-              type="button"
-              className={`mobile-sheet-review${resolveNavGroup(activeTab) === 'review' ? ' active' : ''}`}
-              onClick={() => { handleNavTabChange('review'); setMobileMoreOpen(false); }}
-            >
-              <span className="mobile-sheet-row-icon"><ClipboardCheck size={20} /></span>
-              <span className="mobile-sheet-review-text">
-                <span className="mobile-sheet-review-title">{t('nav.review')}</span>
-                <span className="mobile-sheet-review-sub">{reviewTotal > 0 ? tr('ui.pa_dig', { reviewTotal, v1: reviewTotal === 1 ? 'sak väntar' : 'saker väntar' }) : tr('ui.inget_vantar_just_nu')}</span>
-              </span>
-              {reviewTotal > 0 && <span className="mobile-sheet-review-badge">{reviewTotal}</span>}
-            </button>
-          )}
           {visibleMobileSheetSections.map(sec => (
             <div className="mobile-sheet-section" key={sec.key}>
               {sec.title && <div className="mobile-sheet-section-title">{sec.title}</div>}
@@ -7459,6 +7431,7 @@ function App() {
       {/* ── Toast — ersätter blockerande alert() för t.ex. "Stripe är nu
           ansluten", se stripe_connect-useEffect ── */}
       <Toast message={toast?.message} variant={toast?.variant} action={toast?.action} duration={toast?.undo ? 8000 : 6000} onClose={closeToast} />
+
 
       {/* ── Confirm/prompt-dialog — ersätter native window.confirm()/
           window.prompt() överallt i appen (Quotes/Invoices/Expenses/

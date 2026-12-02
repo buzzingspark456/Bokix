@@ -11,7 +11,7 @@ import { Check } from '../icons';
 // ut i dag (demoApp.jsx). Saknas en scen som passar visas ingen demo, hellre
 // än en som handlar om något annat.
 const SKATT = { steps: SKATT_DEMO, title: 'Momsen och bokslutet i appen', lead: 'Bokix kontrollerar perioden och fyller i momsdeklarationen ur bokföringen. Du lämnar in själv.' };
-const BOKFORING = { steps: BOKFORING_DEMO, title: 'Den löpande bokföringen i appen', lead: 'Kvittot läses av, verifikationen skrivs och det som är osäkert hamnar i Att granska.' };
+const BOKFORING = { steps: BOKFORING_DEMO, title: 'Den löpande bokföringen i appen', lead: 'Kvittot läses av, verifikationen skrivs och det som är osäkert markeras i Underlag.' };
 export const DEMO_BY_SLUG = {
   'enskild-firma': SKATT,
   aktiebolag: SKATT,

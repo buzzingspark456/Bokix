@@ -34,7 +34,7 @@ import { GmailLogo } from './shared/BrandLogos';
 import { convertToSek } from '../utils/currencyConversion';
 import { historyForSupplier, historyFromVerifications } from '../utils/receiptHistory';
 import { needsAutoRead, autoReadTried, markAutoReadTried } from '../utils/autoRead';
-import { underlagStep, missingUnderlag } from '../utils/underlagStep';
+import { underlagStep, missingUnderlag, suggestAccount } from '../utils/underlagStep';
 import { reverseChargePurchaseInfo, describeReverseCharge } from '../utils/reverseCharge';
 import { CURRENCIES, parseNumber, sekFrom, impliedRate, rateToInput, amountToInput, foreignForSave } from '../utils/foreignCurrency';
 import { t as tr, dateLocale } from '../i18n';
@@ -3263,11 +3263,23 @@ export default function Expenses({
                 ...(receiptTrash.length > 0 || uwView === 'trash' ? [{ id: 'trash', label: tr('underlag.navTrash'), badge: receiptTrash.length }] : []),
                 ...(uwView === 'mailbox' || uwView === 'senders' ? [{ id: uwView, label: tr('underlag.navSettings') }] : []),
               ];
+              // Bokför klara (2026-12-02, från Granskning): underlag med säkert
+              // kontoförslag bokförs i en klump efter en fråga.
+              const ready = uwView === 'underlag' && onFixExpenseAccount
+                ? receiptsList.filter(r => getReceiptStatus(r, verIndex) === 'unhandled' && underlagStep(r, expenses) === 'ready')
+                : [];
+              const bookReady = async () => {
+                if (!(await confirmDialog(tr('underlag.bookReadyConfirm', { n: ready.length })))) return;
+                ready.forEach(r => { const s = suggestAccount(r, expenses); if (s.confident && s.account) onFixExpenseAccount(r.id, s.account, { method: 'bulk' }); });
+              };
               return (
                 <ListPageHeader
                   title={tr('nav.underlag')}
                   onSettings={() => setUtSettingsOpen(true)}
-                  actions={wide && uwView === 'underlag' ? [{ key: 'upload', label: tr('underlag.uploadDocs'), icon: UploadCloud, onClick: () => document.getElementById('uw-upload').click(), variant: 'primary' }] : []}
+                  actions={[
+                    ...(ready.length > 0 ? [{ key: 'book-ready', label: tr('underlag.bookReady', { n: ready.length }), icon: CheckCircle2, onClick: bookReady, variant: wide ? 'secondary' : 'primary' }] : []),
+                    ...(wide && uwView === 'underlag' ? [{ key: 'upload', label: tr('underlag.uploadDocs'), icon: UploadCloud, onClick: () => document.getElementById('uw-upload').click(), variant: 'primary' }] : []),
+                  ]}
                   tabs={{ items, activeId: uwView, onChange: setUwView }}
                 />
               );

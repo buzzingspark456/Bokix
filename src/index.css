@@ -6912,7 +6912,7 @@ html[data-hide-scrollbar="true"] *::-webkit-scrollbar {
   }
   /* Utestående är barn i .dash-lower-grid; här får det ligga som en egen ruta i kroppen. */
   .dash-body .dash-lower-grid { display: contents !important; }
-  .dash-body .dash-chart-card { grid-column: 1; grid-row: 1 / span 2; align-self: stretch; margin-bottom: 0 !important; }
+  .dash-body .dash-chart-card { grid-column: 1; grid-row: 1 / span 2; align-self: start; margin-bottom: 0 !important; }
   .dash-body .dash-todo-card { grid-column: 2; grid-row: 1; margin-bottom: 16px !important; }
   /* Utestående: fyra fakturor och Visa alla, utan egen skrollist (2026-11-09). */
   .dash-body .dash-outstanding { grid-column: 2; grid-row: 2; align-self: start; }
@@ -7203,7 +7203,7 @@ html[data-hide-scrollbar="true"] *::-webkit-scrollbar {
 .stm-move-text { flex: 1; min-width: 0; }
 @container (max-width: 560px) { .stm .stm-opt { display: none; } }
 
-.dash-kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
+.dash-kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
 .dash-kpi-card {
   display: flex; flex-direction: column; gap: 4px; min-width: 0;
   padding: 11px 14px 10px; border-radius: 12px; background: var(--bg-muted);
@@ -7213,7 +7213,7 @@ html[data-hide-scrollbar="true"] *::-webkit-scrollbar {
 .dash-kpi-card { container-type: inline-size; }
 /* Beloppet krymper med rutan (cqi = rutans bredd) så att hela kronor som
    "1 234 567 kr" alltid får plats på en rad, utan att klippas. */
-.dash-kpi-card-value { font-size: min(24px, 13.5cqi); font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; color: var(--text-main); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-kpi-card-value { font-size: min(20px, 13.5cqi); font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; color: var(--text-main); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dash-kpi-card.is-negative .dash-kpi-card-value { color: var(--status-red-text); }
 .dash-kpi-card-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; min-height: 18px; }
 .dash-kpi-delta { flex: none; font-size: 11.5px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--bg-card); }
@@ -12713,3 +12713,61 @@ table th.fit-gap, table td.fit-gap { padding-left: 32px !important; }
 .ctax-fund { max-width: 620px; margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--border-light); border-radius: 10px; background: var(--bg-muted); }
 .ctax-fund-title { font-weight: 600; font-size: 13.5px; color: var(--text-main); }
 .ctax-fund-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+
+/* Stripe och Zettle (2026-12-02, PaymentsPanel.jsx): fliken i Bank, Mejls
+   lista + läsruta. Ersätter flikarna i Granskning. */
+.pq-shell.mc { flex: 1; min-height: 0; height: auto; margin: 16px 20px 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg-card); overflow: hidden; }
+.pq-shell.mc-narrow { display: flex; flex-direction: column; }
+.pq-sources { display: flex; gap: 6px; }
+.pq-sources button { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-card); cursor: pointer; font-family: inherit; font-size: 13.5px; font-weight: 600; color: var(--text-main); }
+.pq-sources button.on { border-color: #0b6329; box-shadow: inset 0 0 0 1px #0b6329; }
+.pq-count { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--bg-muted); color: var(--text-main); font-size: 11.5px; font-weight: 700; }
+.pq-bulk { align-self: stretch; justify-content: center; }
+.pq-msg { margin: 0; font-size: 12.5px; color: var(--text-secondary); }
+.pq-group { padding: 12px 12px 6px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.pq-item.mc-item { padding-left: 12px; }
+.pq-item-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 26px; height: 26px; border-radius: 8px; background: var(--bg-muted); color: var(--text-secondary); align-self: center; }
+.pq-item-amount { flex-shrink: 0; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-main); }
+.pq-item-sub { padding-left: 34px; }
+.pq-date { margin: 4px 0 0; font-size: 13px; color: var(--text-muted); }
+.pq-back { display: inline-flex; align-items: center; gap: 2px; border: none; background: none; padding: 6px 4px; font-family: inherit; font-size: 14px; font-weight: 600; color: var(--text-main); cursor: pointer; }
+.pq-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.pq-facts > div { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; }
+.pq-facts span { font-size: 12px; color: var(--text-muted); }
+.pq-facts b { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-main); }
+.pq-section h3 { margin: 0 0 8px; font-size: 13.5px; font-weight: 700; color: var(--text-main); }
+.pq-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pq-table th { padding: 7px 10px; text-align: left; font-size: 12px; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--border); }
+.pq-table td { padding: 8px 10px; color: var(--text-main); border-bottom: 1px solid var(--border-light); }
+.pq-table td small { margin-left: 6px; color: var(--text-muted); font-size: 12px; }
+.pq-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pq-note { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); }
+.pq-choice { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0; font-size: 13px; color: var(--text-main); }
+.pq-choice > span { min-width: 140px; }
+.pq-choice select { height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font-family: inherit; font-size: 13px; }
+.pq-more summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent-text); }
+.pq-more[open] summary { margin-bottom: 6px; }
+.pq-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
+.pq-btn { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); color: var(--text-main); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.pq-btn.primary { border-color: #0b6329; background: #0b6329; color: #fff; }
+.pq-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.pq-chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-card); color: var(--text-main); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.pq-file { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; padding: 4px 10px; border-radius: 999px; background: var(--bg-muted); font-size: 12.5px; }
+.pq-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pq-file button { display: inline-flex; border: none; background: none; padding: 0; color: var(--text-muted); cursor: pointer; }
+.pq-link { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; border: none; background: none; padding: 0; font-family: inherit; font-size: 13px; font-weight: 600; color: var(--accent-text); cursor: pointer; }
+@media (max-width: 860px) {
+  .pq-shell.mc { margin: 0; border-radius: 0; border: none; border-top: 1px solid var(--border-light); }
+  .pq-shell .mc-list, .pq-shell .mc-reader { flex: 1; min-height: 0; }
+  .pq-shell .mc-title { position: static; margin: 0; }
+  .pq-shell .mc-list-head { position: static; }
+  .pq-shell .mc-items { margin: 0; padding: 0 0 24px; }
+  .pq-shell .mc-list-head { padding: 12px 16px; }
+  .pq-shell .mc-item { display: flex; flex-direction: column; align-items: stretch; padding: 12px 16px; }
+  .pq-shell .mc-item > :not(.mc-item-av) { grid-column: auto; }
+  .pq-shell .mc-item::after { left: 16px; }
+  .pq-shell .pq-item-sub { padding-left: 34px; }
+  .pq-shell .mc-reader-scroll { padding: 16px 16px 32px; }
+  .pq-actions .pq-btn { flex: 1 1 auto; justify-content: center; }
+}
+

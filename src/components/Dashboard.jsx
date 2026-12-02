@@ -191,7 +191,7 @@ function ChartDataTable({ data, fmt, hasPrevYearData, comparisonLabel }) {
 const TODO_ICONS = {
   overdue_invoices: TodoOverdueIcon, supplier_due: TodoOverdueIcon, vat_deadline: TodoVatIcon, agi_deadline: TodoVatIcon,
   year_end: TodoVatIcon, income_declaration: TodoVatIcon, annual_report: TodoVatIcon, start_vat: TodoVatIcon, payroll_pending: TodoPayrollIcon, employees_tax: TodoPayrollIcon,
-  review: TodoReviewIcon, bank_unmatched: TodoBankIcon, draft_invoices: TodoDraftIcon, documents_unlinked: TodoReviewIcon,
+  receipts_unbooked: TodoReviewIcon, zettle_pending: TodoBankIcon, stripe_pending: TodoBankIcon, bank_unmatched: TodoBankIcon, draft_invoices: TodoDraftIcon, documents_unlinked: TodoReviewIcon,
   orders_deliver: TodoOverdueIcon, orders_invoice: TodoDraftIcon,
 };
 
@@ -296,7 +296,7 @@ function useIsPhone(maxWidth = 640) {
   return phone;
 }
 
-export default function Dashboard({ verifications, accounts = [], invoices, expenses, contacts, setActiveTab, company, user, vatPeriods = {}, payrollRuns = [], employees = [], reviewTotal, onBulkImportSie, onCloseImportedYears, agiReports = [], bankTransactions = [], documents = [], hiddenNavIds = [], payrollIncluded = true, onOpenItem, onStartTour, onToggleTaxFiling, onSetAgiSubmitted, gettingStarted = false }) {
+export default function Dashboard({ verifications, accounts = [], invoices, expenses, contacts, setActiveTab, company, user, vatPeriods = {}, payrollRuns = [], employees = [], paymentSources = {}, onOpenPayments, onBulkImportSie, onCloseImportedYears, agiReports = [], bankTransactions = [], documents = [], hiddenNavIds = [], payrollIncluded = true, onOpenItem, onStartTour, onToggleTaxFiling, onSetAgiSubmitted, gettingStarted = false }) {
   const { t } = useTranslation();
   const FORMAT_MODES = formatModes(t);
   // Har företaget personal? Avgörs på verkliga anställda och lönekörningar,
@@ -428,6 +428,7 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   };
   const openTarget = (target) => {
     if (!target) return;
+    if (target.payments) { onOpenPayments?.(target.payments); return; }
     if (target.action && onOpenItem) onOpenItem(target.action, target.tab);
     else setActiveTab(target.tab);
   };
@@ -477,7 +478,7 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   // ── Att göra ── (utils/todoItems.js, samma lista som notisklockan)
   const todos = buildTodoItems({
     t, company, invoices, expenses, contacts, verifications, payrollRuns, employees, agiReports, bankTransactions, documents,
-    vatPeriods, reviewTotal, hiddenNavIds, dismissedKeys: dismissedTodoKeys,
+    vatPeriods, paymentSources, hiddenNavIds, dismissedKeys: dismissedTodoKeys,
   }).filter(item => !((showGetStarted || showKigPanel || gsState.path || gsState.dismissed) && item.group === 'start')).map(item => ({ ...item, icon: TODO_ICONS[item.kind] || TodoDraftIcon }));
 
   // ── Onboarding ──
@@ -825,7 +826,9 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   // hasChartData och isNew: diagrammet finns inte förrän företagets data
   // laddats; utan dem mättes höjden bara före laddningen.
   }, [chartFormat, periodId, todos.length, hasOutstanding, showGreeting, hasChartData, isNew, stackLayout]);
-  const chartH = isPhone ? 240 : stackLayout ? 360 : fillH != null ? Math.max(340, Math.min(720, fillH)) : 340;
+  // Lägre tak (2026-12-02): kortet ska inte ta halva sidan bara för att Att
+  // göra bredvid är lång.
+  const chartH = isPhone ? 200 : stackLayout ? 260 : fillH != null ? Math.max(240, Math.min(320, fillH)) : 260;
 
   return (
     // Bugkritiskt: rotdiven hade varken minHeight eller egen bakgrund, bara

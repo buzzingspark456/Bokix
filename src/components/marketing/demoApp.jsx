@@ -183,7 +183,7 @@ export function AppStyles() {
 // Samma grupper och namn som appens sidomeny sedan november 2026 (Pengar in,
 // Pengar ut, Koll på ekonomin). Inställningar står längst ned, som i appen.
 const NAV = [
-  { items: [['dashboard', 'Start', LayoutDashboard], ['review', 'Att granska', ClipboardCheck]] },
+  { items: [['dashboard', 'Start', LayoutDashboard]] },
   { title: 'Pengar in', items: [['contacts', 'Kunder', Users], ['quotes', 'Offerter', NavQuotesIcon], ['invoices', 'Kundfakturor', NavInvoicesIcon], ['articles', 'Artiklar och lager', Package], ['projects', 'Projekt och tid', Briefcase]] },
   { title: 'Pengar ut', items: [['expenses', 'Kvitton', NavReceiptsIcon], ['supplier', 'Leverantörsfakturor', Inbox], ['payroll', 'Anställda och lön', UsersRound]] },
   { title: 'Koll på ekonomin', items: [['bank', 'Bank', Landmark], ['verifications', 'Bokföring', BookOpen], ['reports', 'Rapporter', BarChart3], ['taxes', 'Skatt och bokslut', Shield]] },

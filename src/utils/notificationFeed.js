@@ -102,7 +102,7 @@ export function buildNotificationFeed({ t, invoices = [], expenses = [], integra
       keys: list.map(ev => `${source}:${ev.id}`), at: list.map(ev => ev.at).sort().at(-1), kind: 'integration', source, tone: 'green',
       title: list.length === 1 ? t('notifFeed.integrationOneTitle', { name }) : t('notifFeed.integrationManyTitle', { name, count: list.length }),
       detail: t('notifFeed.integrationDetail'),
-      target: { tab: 'review' },
+      target: { payments: source },
     });
   }
 

@@ -145,7 +145,7 @@ export default function MomsKalkylatorPage() {
     >
       <ToolNote title="Undantag som verktyget inte täcker">
         Omvänd byggmoms, vinstmarginalbeskattning, import från länder utanför EU och blandad verksamhet följer egna regler och kan inte räknas fram med en enkel procentsats.
-        Bokix hanterar de vanliga fallen automatiskt och flaggar det som är osäkert i granskningsvyn i stället för att gissa.
+        Bokix hanterar de vanliga fallen automatiskt och flaggar det som är osäkert i Underlag i stället för att gissa.
       </ToolNote>
     </ToolShell>
   );

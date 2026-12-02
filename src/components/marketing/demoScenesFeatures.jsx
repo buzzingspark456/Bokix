@@ -153,7 +153,7 @@ const BokforingScene = (
 // "Kontera … som 5410", etiketten Osäkert förslag, Godkänn / Avvisa.
 const GranskningScene = (
   <Shell active="review" review={1}>
-    <Top title="Att granska" tabs={['Väntar · 1', 'Stripe', 'Zettle', 'Historik']} on="Väntar · 1" />
+    <Top title="Underlag" tabs={['Underlag · 1', 'Mejl']} on="Underlag · 1" />
     <div className="ax-body" style={{ padding: 0 }}>
       <div className="dp-collapse" style={{ ...d(2.6), '--h': '200px' }}>
         <ReviewItem
@@ -189,7 +189,7 @@ const GranskningScene = (
 export const BOKFORING_DEMO = [
   { title: 'Kvittot läses av', where: 'Bokix · Kvitton', body: 'Fota kvittot eller dra in en PDF. Datum, belopp, leverantör och moms läses av, och kontot föreslås utifrån hur du bokförde förra gången.', scene: KvittoScene },
   { title: 'Verifikationen skrivs', where: 'Bokix · Bokföring', body: 'Verifikationen skrivs med rätt konton och momsen uppdelad. Kvittot sitter kvar som underlag, så det går att ta fram vid en granskning.', scene: BokforingScene },
-  { title: 'Det osäkra granskas', where: 'Bokix · Granskning', body: 'Det Bokix inte är säker på gissas inte. Det hamnar i Granskning med förslag ur din egen historik, och du väljer med ett klick.', scene: GranskningScene },
+  { title: 'Det osäkra granskas', where: 'Bokix · Underlag', body: 'Det Bokix inte är säker på gissas inte. Det markeras i Underlag med förslag ur din egen historik, och du väljer med ett klick.', scene: GranskningScene },
 ];
 
 // ── Fakturering ─────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 import { VERIFICATION_SERIES } from '../utils/verificationNumbering';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, lazy, Suspense } from 'react';
 import {
   Upload, UploadCloud, AlertCircle, CheckCircle2, X, ChevronDown, ChevronRight,
   Landmark, ArrowDownCircle, ArrowUpCircle, HelpCircle, Search, Trash2, Undo2,
@@ -16,6 +16,8 @@ import { confirmDialog } from './shared/ConfirmDialog';
 import { findLockedVatPeriod } from '../utils/vatCalculation';
 import { BRAND } from '../utils/brandColors';
 import { BankLogo } from './shared/BrandLogos';
+
+const PaymentsPanel = lazy(() => import('./PaymentsPanel'));
 import { BANK_SOURCES, OTHER_BANK_HINT, MAX_BANK_FILE_MB, ACCEPTED_BANK_EXTENSIONS, splitBankPath } from '../utils/bankSources';
 import { guessAccountFromText } from '../utils/accountCategories';
 import { buildBankHistory, suggestFromHistory } from '../utils/bankLearning';
@@ -116,10 +118,25 @@ export default function Bank({
   onRegisterInvoicePayment,
   onMarkSupplierInvoicePaid,
   onAddVerification,
+  // Stripe och Zettle som egen flik (2026-12-02). paymentsRequest =
+  // { source, n } från Att göra/notiser: byter till fliken och källan.
+  paymentSources = {},
+  paymentsRequest = null,
+  user,
+  company,
+  onOpenInvoice,
+  onPaymentsChanged,
+  demoStripeItems,
+  demoZettleItems,
 }) {
   // Två uppgifter: gå igenom transaktionerna eller kontrollera mot banken.
   // Statusarna (Ej hanterade m.fl.) är filter inuti Transaktioner.
-  const [view, setView] = useState('transactions');
+  const [view, setView] = useState(paymentsRequest ? 'payments' : 'transactions');
+  const hasPayments = paymentSources.stripe != null || paymentSources.zettle != null;
+  // Fliken heter efter det som är kopplat: Stripe, Zettle eller båda.
+  const paymentsLabel = paymentSources.stripe != null && paymentSources.zettle != null
+    ? tr('payments.title') : paymentSources.stripe != null ? 'Stripe' : 'Zettle';
+  useEffect(() => { if (paymentsRequest && hasPayments) setView('payments'); }, [paymentsRequest?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // Finns det rader att hantera öppnas sidan på dem, utan datumgräns: de är
   // det man ska göra något med, och en gammal ohanterad rad får inte gömmas
   // av 90-dagarsfiltret (2026-11-05). Annars de senaste 90 dagarna som förut.
@@ -397,7 +414,7 @@ export default function Bank({
       <ListPageHeader
         title={tr('ui.bank')}
         onSettings={adminList ? () => setSettingsOpen(true) : null}
-        actions={adminList ? [
+        actions={view === 'payments' ? [] : adminList ? [
           ...(sureMatches.length ? [{ key: 'match-all', label: tr('bankLearning.matchButton', { count: sureMatches.length }), icon: CheckCircle2, onClick: handleMatchAll }] : []),
           ...(autoBookable.length ? [{ key: 'auto-book', label: tr('bankLearning.button', { count: autoBookable.length }), icon: CheckCircle2, onClick: handleAutoBook }] : []),
           // fab: på telefon en flytande knapp nere till höger, som Ny lönekörning.
@@ -421,11 +438,26 @@ export default function Bank({
           items: [
             { id: 'transactions', label: tr('ui.transaktioner_rubrik') },
             { id: 'reconcile', label: tr('ui.avstamning'), shortLabel: tr('bankUi.reconcileShort') },
+            ...(hasPayments ? [{ id: 'payments', label: paymentsLabel, shortLabel: paymentsLabel === 'Stripe' || paymentsLabel === 'Zettle' ? paymentsLabel : tr('payments.tabShort'), badge: (paymentSources.stripe || 0) + (paymentSources.zettle || 0) }] : []),
           ],
           activeId: view,
           onChange: setView,
         }}
       />
+
+      {view === 'payments' && (
+        <Suspense fallback={null}>
+          <PaymentsPanel
+            source={paymentsRequest?.source || (paymentSources.zettle != null ? 'zettle' : 'stripe')}
+            requestKey={paymentsRequest?.n}
+            user={user} company={company} accounts={accounts}
+            onAddVerification={onAddVerification}
+            onOpenInvoice={onOpenInvoice}
+            onChanged={onPaymentsChanged}
+            demoStripeItems={demoStripeItems} demoZettleItems={demoZettleItems}
+          />
+        </Suspense>
+      )}
 
       {adminList && (
         <ListSettings
@@ -479,7 +511,7 @@ export default function Bank({
         </div>
       )}
 
-      {view !== 'reconcile' && <ListFilterBar
+      {view === 'transactions' && <ListFilterBar
         onClear={() => { setSearch(''); setDateFrom(''); setDateTo(''); setSelectedAccountId('all'); }}
         count={filtered.length}
         countLabel="transaktioner"
@@ -529,7 +561,7 @@ export default function Bank({
         </div>
       )}
 
-      {view !== 'reconcile' && <div className={listMode && lp.density === 'compact' ? 'lt-compact' : undefined} style={{ flex: 1, overflowY: 'auto' }}>
+      {view === 'transactions' && <div className={listMode && lp.density === 'compact' ? 'lt-compact' : undefined} style={{ flex: 1, overflowY: 'auto' }}>
         {bankTransactions.length === 0 ? (
           // Samma kortram som ListTable (bordered=true, samma komponent som
           // renderar raderna nedan) i stället för en egen flytande, rundad

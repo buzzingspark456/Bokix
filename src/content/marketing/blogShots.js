@@ -14,7 +14,7 @@ export const BLOG_SHOTS = {
   },
   stripe: {
     alt: 'Stripe-transaktioner i Bokix: Stripes avgift för en kortbetalning, en utbetalning till banken och en försäljning att bokföra',
-    caption: 'Stripe under Att granska: avgifter och utbetalningar bokförs med ett klick.',
+    caption: 'Stripe i Bokix: avgifter och utbetalningar bokförs med ett klick.',
   },
   moms: {
     alt: 'Skatt och bokslut i Bokix med nästa momsdeklaration, årsbokslut och inkomstdeklaration och hur många dagar som är kvar',

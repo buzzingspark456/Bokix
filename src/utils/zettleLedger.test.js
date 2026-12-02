@@ -1,0 +1,67 @@
+import { describe, it, expect } from 'vitest'
+import { groupZettleQueue, summarizeZettleDay, buildZettleDayVerification, buildZettleFinanceVerification, isSafeZettleEntry, zettleQueueCount } from './zettleLedger'
+
+const sale = (id, date, amount, vat, extra = {}) => ({ id, kind: 'purchase', created_at_zettle: `${date}T12:00:00Z`, amount, vat_amount: vat, payment_type: 'IZETTLE_CARD', ...extra })
+const balance = (rows) => Math.round(rows.reduce((s, r) => s + r.debet - r.kredit, 0) * 100) / 100
+
+describe('groupZettleQueue', () => {
+  it('samlar köpen per dag, lägger dagens avgift i dagsavslutet och utbetalningen för sig', () => {
+    const items = [
+      sale('a', '2026-12-01', 125, 25),
+      sale('b', '2026-12-01', 112, 12),
+      sale('c', '2026-12-02', 100, 20),
+      { id: 'f1', kind: 'fee', created_at_zettle: '2026-12-01T23:00:00Z', amount: 4.5 },
+      { id: 'f2', kind: 'fee', created_at_zettle: '2026-11-30T23:00:00Z', amount: 2 },
+      { id: 'p', kind: 'payout', created_at_zettle: '2026-12-03T06:00:00Z', amount: 300 },
+      sale('r', '2026-12-01', 50, 10, { is_refund: true }),
+    ]
+    const q = groupZettleQueue(items)
+    expect(q.map(e => e.kind)).toEqual(['zettle_payout', 'zettle_day', 'zettle_day', 'zettle_manual', 'zettle_fee'])
+    const day1 = q.find(e => e.key === 'zday:2026-12-01')
+    expect(day1.sales.map(s => s.id)).toEqual(['a', 'b'])
+    expect(day1.fees.map(f => f.id)).toEqual(['f1'])
+    expect(zettleQueueCount(items)).toBe(5)
+  })
+
+  it('ett köp med osäker moms gör dagen till ett val', () => {
+    const [day] = groupZettleQueue([sale('a', '2026-12-01', 125, 25), sale('b', '2026-12-01', 100, 0)])
+    expect(day.uncertain).toBe(1)
+    expect(isSafeZettleEntry(day)).toBe(false)
+  })
+})
+
+describe('dagsavslut', () => {
+  it('moms per sats, kort och kontant, avgift och vad som landar på banken', () => {
+    const [day] = groupZettleQueue([
+      sale('a', '2026-12-01', 125, 25),
+      sale('b', '2026-12-01', 112, 12),
+      sale('c', '2026-12-01', 250, 50, { payment_type: 'CASH' }),
+      { id: 'f', kind: 'fee', created_at_zettle: '2026-12-01T23:00:00Z', amount: 4.5 },
+    ])
+    const sum = summarizeZettleDay(day)
+    expect(sum.rates).toEqual([
+      { rate: 25, gross: 375, net: 300, vat: 75, count: 2 },
+      { rate: 12, gross: 112, net: 100, vat: 12, count: 1 },
+    ])
+    expect(sum).toMatchObject({ card: 237, cash: 250, fee: 4.5, total: 487, toBank: 232.5 })
+    const v = buildZettleDayVerification(day)
+    expect(balance(v.rows)).toBe(0)
+    expect(v.rows).toContainEqual({ account: '1686', debet: 237, kredit: 0 })
+    expect(v.rows).toContainEqual({ account: '1910', debet: 250, kredit: 0 })
+    expect(v.rows).toContainEqual({ account: '2611', debet: 0, kredit: 75 })
+    expect(v.rows).toContainEqual({ account: '6570', debet: 4.5, kredit: 0 })
+    expect(v.sourceId).toBe('zday:2026-12-01')
+  })
+
+  it('vald momssats räknas om från bruttot', () => {
+    const [day] = groupZettleQueue([sale('a', '2026-12-01', 106, 0)])
+    const v = buildZettleDayVerification(day, { rates: { a: 6 } })
+    expect(v.rows).toContainEqual({ account: '2631', debet: 0, kredit: 6 })
+    expect(balance(v.rows)).toBe(0)
+  })
+
+  it('utbetalning: banken mot fordran på Zettle', () => {
+    const v = buildZettleFinanceVerification({ id: 'p', kind: 'payout', created_at_zettle: '2026-12-03T06:00:00Z', amount: 232.5 })
+    expect(v.rows).toEqual([{ account: '1930', debet: 232.5, kredit: 0 }, { account: '1686', debet: 0, kredit: 232.5 }])
+  })
+})

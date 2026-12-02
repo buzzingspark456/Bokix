@@ -499,15 +499,25 @@ export function createDemoSeed() {
     },
   ];
 
-  // Granskningens Zettle-flik (`demoZettleItems` i ReviewQueue.jsx) — samma
-  // idé som stripeLedgerEvents ovan. Två vanliga försäljningar (kort och
-  // kontant, så momssats/intäktskonto-valet syns för båda betalsätten) plus
-  // en återbetalning (hanteras alltid manuellt, ingen gissning).
+  // Zettle i Bank → Stripe och Zettle (`demoZettleItems` i PaymentsPanel.jsx).
+  // En dag med tre kortköp i två momssatser blir ett dagsavslut med avgift,
+  // en dag med ett kontantköp, en återbetalning (hanteras för hand) och
+  // utbetalningen till banken.
   const zettleLedgerEvents = [
     {
       id: 'demo_zettle_1', zettle_purchase_uuid: 'demo-zettle-purchase-1', purchase_number: 4821,
       amount: 450, vat_amount: 90, currency: 'SEK', is_refund: false, payment_type: 'IZETTLE_CARD',
       created_at_zettle: `${daysFromToday(-2)}T13:05:00Z`, reviewed_at: null,
+    },
+    {
+      id: 'demo_zettle_6', zettle_purchase_uuid: 'demo-zettle-purchase-6', purchase_number: 4823,
+      amount: 224, vat_amount: 24, currency: 'SEK', is_refund: false, payment_type: 'IZETTLE_CARD',
+      created_at_zettle: `${daysFromToday(-2)}T14:30:00Z`, reviewed_at: null,
+    },
+    {
+      id: 'demo_zettle_7', zettle_purchase_uuid: 'demo-zettle-purchase-7', purchase_number: 4826,
+      amount: 375, vat_amount: 75, currency: 'SEK', is_refund: false, payment_type: 'IZETTLE_CARD',
+      created_at_zettle: `${daysFromToday(-2)}T16:10:00Z`, reviewed_at: null,
     },
     {
       id: 'demo_zettle_2', zettle_purchase_uuid: 'demo-zettle-purchase-2', purchase_number: 4809,
@@ -519,8 +529,8 @@ export function createDemoSeed() {
       amount: 299, vat_amount: 60, currency: 'SEK', is_refund: true, payment_type: 'IZETTLE_CARD',
       created_at_zettle: `${daysFromToday(-9)}T15:22:00Z`, reviewed_at: null,
     },
-    // Avgifter och utbetalning från Zettles Finance API: kortköpet på 450 kr
-    // minus avgiften 12,40 kr betalas ut som 437,60 kr.
+    // Avgifter och utbetalning från Zettles Finance API: kortköpen på
+    // 1 049 kr minus avgiften 12,40 kr betalas ut som 1 036,60 kr.
     {
       id: 'demo_zettle_4', kind: 'fee', zettle_purchase_uuid: 'fee-demo', purchase_number: null,
       amount: 12.4, vat_amount: 0, currency: 'SEK', is_refund: false, payment_type: null,
@@ -528,7 +538,7 @@ export function createDemoSeed() {
     },
     {
       id: 'demo_zettle_5', kind: 'payout', zettle_purchase_uuid: 'payout-demo', purchase_number: null,
-      amount: 437.6, vat_amount: 0, currency: 'SEK', is_refund: false, payment_type: null,
+      amount: 1036.6, vat_amount: 0, currency: 'SEK', is_refund: false, payment_type: null,
       created_at_zettle: `${daysFromToday(-1)}T06:00:00Z`, reviewed_at: null,
     },
   ];

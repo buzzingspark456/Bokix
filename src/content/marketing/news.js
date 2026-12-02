@@ -153,8 +153,8 @@ export const NEWS_POSTS = [
         { h: 'Pengarna kommer', p: 'När Stripe betalar ut flyttas beloppet från 1686 till banken (1930).' },
       ] },
 
-      { t: 'h2', x: 'Du ser allt i Granskning' },
-      { t: 'p', x: 'Stripe-transaktioner samlas under fliken **Stripe** i Granskning, även försäljning som inte går via en faktura, som en webbshop eller betallänk. Avgifter och utbetalningar bokför du med ett klick. Läs mer i [Så bokför du Stripe](/blogg/bokfora-stripe).' },
+      { t: 'h2', x: 'Du ser allt i Bank' },
+      { t: 'p', x: 'Stripe-transaktioner samlas under fliken **Stripe** i Bank, även försäljning som inte går via en faktura, som en webbshop eller betallänk. Avgifter och utbetalningar bokför du med ett klick. Läs mer i [Så bokför du Stripe](/blogg/bokfora-stripe).' },
       { t: 'callout', kind: 'tips', title: 'Så kopplar du Stripe', x: 'Öppna Inställningar, gå till Betalningar och tryck på Anslut Stripe. Du kan använda ett befintligt Stripe-konto eller skapa ett nytt.' },
       { t: 'p', x: 'Läs mer under [Funktioner](/funktioner) och [Priser](/priser).' },
     ],
@@ -194,7 +194,7 @@ export const NEWS_POSTS = [
       ] },
 
       { t: 'h2', x: 'Ett klick varje morgon' },
-      { t: 'p', x: 'Dagsavslutet hamnar under fliken **Zettle** i Granskning. Du ser försäljning, moms och avgift, och trycker på **Godkänn**.' },
+      { t: 'p', x: 'Dagsavslutet hamnar under fliken **Zettle** i Bank. Du ser försäljning, moms och avgift, och trycker på **Godkänn**.' },
       { t: 'callout', kind: 'info', title: 'Koppla från när du vill', x: 'Kopplingen går via Zettles eget API. Du kan koppla från den under Inställningar.' },
       { t: 'p', x: 'Läs mer under [Integrationer](/integrationer).' },
     ],

@@ -41,12 +41,12 @@ Senast uppdaterad: {{DATUM}}
 
 ## Funktioner
 
-- Löpande bokföring med full svensk BAS-kontoplan, och en granskningsvy så inget bokförs fel utan att användaren ser det först
+- Löpande bokföring med full svensk BAS-kontoplan, och osäkra underlag markeras så inget bokförs fel utan att användaren ser det först
 - Kund- och leverantörsfakturor, obegränsat antal, med flera fakturamallar och egen logotyp
 - Lönekörningar för hela personalen, med rätt skatteavdrag
 - Moms-, AGI- och kontrolluppgiftssammanställningar
 - Kortbetalning på fakturan via Stripe, och alla Stripe-transaktioner (webbshop, betallänkar, avgifter, utbetalningar) hämtade varje morgon
-- Kassaförsäljning via Zettle, bokförd från Granskning
+- Kassaförsäljning via Zettle, bokförd som dagsavslut under Zettle i Bank
 - Fakturor, offerter och påminnelser skickas från användarens egen Gmail eller egna e-postadress (Bokix får bara skicka, aldrig läsa)
 - Kvitton läses av automatiskt: datum, belopp och moms, även flera momssatser på samma kvitto
 - Kortköp i kontoutdraget kopplas till kvittot, så att samma köp inte bokförs två gånger

@@ -27,7 +27,7 @@ import Invoices from './Invoices';
 import SupplierInvoices from './SupplierInvoices';
 import Expenses from './Expenses';
 import Projects from './Projects';
-import ReviewQueue from './ReviewQueue';
+import { groupZettleQueue } from '../utils/zettleLedger';
 import Bank from './Bank';
 import Verifications from './Verifications';
 import Payroll from './Payroll';
@@ -68,7 +68,6 @@ const TOUR_GROUP_KEYS = { 'Pengar in': 'nav-business', 'Pengar ut': 'nav-finance
 const SIDEBAR_GROUPS = [
   { items: [
     { id: 'dashboard', label: 'Start', icon: LayoutDashboard },
-    { id: 'review', label: 'Att granska', icon: ClipboardCheck },
   ] },
   { title: 'Pengar in', items: [
     { id: 'contacts', label: 'Kunder', icon: Users },
@@ -163,11 +162,18 @@ export default function DemoWorkspace({ initialTab = 'dashboard' } = {}) {
     document.addEventListener('click', close);
     return () => document.removeEventListener('click', close);
   }, []);
-  // Samma underlag/beräkning som riktiga appens `reviewCount` (App.jsx) —
-  // kvitton/leverantörsfakturor utan kontering. Kundfeedback: demot ska se
-  // ut och kännas exakt som riktiga dashboardet, inklusive den gröna
-  // Granskning-badgen i sidomenyn, inte en förenklad variant utan den.
-  const reviewCount = seed.expenses.filter(e => !e.costAccount).length;
+  // Stripe och Zettle som i appen: en flik i Bank med demons exempelrader,
+  // som Att göra på startsidan leder till.
+  const [demoPaymentsRequest, setDemoPaymentsRequest] = useState(null);
+  const openDemoPayments = (source) => { setDemoPaymentsRequest({ source, n: Date.now() }); setActiveDemoTab('bank'); };
+  const demoPaymentSources = useMemo(() => {
+    const z = groupZettleQueue(seed.zettleLedgerEvents || []);
+    return {
+      zettle: seed.zettleLedgerEvents ? z.length : null,
+      zettleDays: z.filter(e => e.kind === 'zettle_day').length,
+      stripe: seed.stripeLedgerEvents ? seed.stripeLedgerEvents.length : null,
+    };
+  }, [seed]);
   // Samma notislista som riktiga appen (utils/notificationFeed.js), med
   // demons exempeldata. Sedda notiser sparas bara så länge demon är öppen.
   const demoNotifications = useMemo(() => buildNotificationFeed({ t: tr, invoices: seed.invoices }), [seed]);
@@ -294,13 +300,12 @@ export default function DemoWorkspace({ initialTab = 'dashboard' } = {}) {
   // "Meny"-knappen lyser grönt även när man nått en sheet-sida via en länk
   // inifrån en annan flik, inte bara via sheeten själv — samma
   // isMobileSheetItemActive-logik som App.jsx.
-  const mobileSheetActive = activeDemoTab === 'review' || MOBILE_SHEET_SECTIONS.some(sec => sec.items.some(item => item.id === activeDemoTab));
-  // Som i appen: Granskning syns bara när något väntar (eller när man står på sidan).
+  const mobileSheetActive = MOBILE_SHEET_SECTIONS.some(sec => sec.items.some(item => item.id === activeDemoTab));
   // Som i appen: Artiklar och Projekt syns bara när de används eller är påslagna
   // (utils/optionalFeatures.js). Den tomma demon (?tom=1) har dem alltså inte.
   const demoHiddenNav = hiddenFeatureNavIds(seed);
   const visibleGroups = SIDEBAR_GROUPS
-    .map(g => ({ ...g, items: g.items.filter(i => !demoHiddenNav.includes(i.id) && (i.id !== 'review' || reviewCount > 0 || activeDemoTab === 'review')) }))
+    .map(g => ({ ...g, items: g.items.filter(i => !demoHiddenNav.includes(i.id)) }))
     .filter(g => g.items.length > 0);
 
   // Enda platsen en skrivåtgärd (spara/lägg till/betala/bokför …) landar på
@@ -346,6 +351,7 @@ export default function DemoWorkspace({ initialTab = 'dashboard' } = {}) {
             onResumeOnboarding={() => openTab('dashboard')}
             vatPeriods={demoVatPeriods} payrollRuns={seed.payrollRuns}
             user={demoUserState}
+            paymentSources={demoPaymentSources} onOpenPayments={openDemoPayments}
             onStartTour={() => startProductTourWhenReady({ uid: null, navigate: openTab, hiddenTabs: demoHiddenNav })}
           />
         );
@@ -406,19 +412,6 @@ export default function DemoWorkspace({ initialTab = 'dashboard' } = {}) {
             timeEntries={demoTimeEntries} setTimeEntries={setDemoTimeEntries} globalAction={globalAction} clearGlobalAction={clearGlobalAction}
           />
         );
-      case 'review':
-        return (
-          <ReviewQueue
-            expenses={seed.expenses} accounts={seed.accounts} reviewHistory={seed.reviewHistory}
-            onResolve={blocked} onAddVerification={blocked}
-            user={demoUser} company={seed.company} newUnderlag
-            // Stripe/Zettle-flikarna hämtar annars ur Supabase — här skickas
-            // samma rader in direkt i stället (se demoStripeItems/
-            // demoZettleItems i ReviewQueue).
-            demoStripeItems={seed.stripeLedgerEvents}
-            demoZettleItems={seed.zettleLedgerEvents}
-          />
-        );
       case 'bank':
         return (
           <Bank
@@ -427,6 +420,9 @@ export default function DemoWorkspace({ initialTab = 'dashboard' } = {}) {
             accounts={seed.accounts} verifications={demoVerifications} vatPeriods={demoVatPeriods}
             onSetBankTransactions={noop} onUpdateCompany={noop}
             onRegisterInvoicePayment={blocked} onMarkSupplierInvoicePaid={blocked} onAddVerification={blocked}
+            paymentSources={demoPaymentSources} paymentsRequest={demoPaymentsRequest}
+            user={demoUser} company={seed.company}
+            demoStripeItems={seed.stripeLedgerEvents || []} demoZettleItems={seed.zettleLedgerEvents || []}
           />
         );
       case 'verifications':
@@ -537,7 +533,7 @@ export default function DemoWorkspace({ initialTab = 'dashboard' } = {}) {
               <div data-tour={TOUR_GROUP_KEYS[group.title]} style={{ display: 'flex', flexDirection: 'column' }}>
               {group.items.map(item => {
                 const isActive = activeDemoTab === item.id;
-                const badge = item.id === 'review' ? reviewCount : 0;
+                const badge = 0;
                 return (
                   <button key={item.id} onClick={() => openTab(item.id)} style={{
                     padding: `${fitStyle.pad}px 24px`, width: '100%', textAlign: 'left', background: isActive ? 'rgba(255,255,255,0.14)' : 'none',
@@ -728,7 +724,6 @@ export default function DemoWorkspace({ initialTab = 'dashboard' } = {}) {
             >
               <span className="mobile-nav-icon">
                 <Menu size={22} />
-                {reviewCount > 0 && <span className="mobile-nav-dot" aria-label={`${reviewCount} väntar på granskning`} />}
               </span>
               <span>Meny</span>
             </button>
@@ -743,16 +738,6 @@ export default function DemoWorkspace({ initialTab = 'dashboard' } = {}) {
             <button type="button" className="mobile-sheet-close" onClick={() => setMobileSheetOpen(false)} aria-label="Stäng menyn"><X size={18} /></button>
           </div>
           <div className="mobile-sheet-body">
-            {reviewCount > 0 && (
-              <button type="button" className={`mobile-sheet-review${activeDemoTab === 'review' ? ' active' : ''}`} onClick={() => openTab('review')}>
-                <span className="mobile-sheet-row-icon"><ClipboardCheck size={20} /></span>
-                <span className="mobile-sheet-review-text">
-                  <span className="mobile-sheet-review-title">Att granska</span>
-                  <span className="mobile-sheet-review-sub">{reviewCount} {reviewCount === 1 ? 'sak väntar' : 'saker väntar'} på dig</span>
-                </span>
-                <span className="mobile-sheet-review-badge">{reviewCount}</span>
-              </button>
-            )}
             {MOBILE_SHEET_SECTIONS.map(sec => ({ ...sec, items: sec.items.filter(i => !demoHiddenNav.includes(i.id)) })).filter(sec => sec.items.length > 0).map(sec => (
               <div className="mobile-sheet-section" key={sec.title || 'settings'}>
                 {sec.title && <div className="mobile-sheet-section-title">{sec.title}</div>}

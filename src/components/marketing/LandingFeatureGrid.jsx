@@ -598,7 +598,7 @@ const attGora = (decl) => () => (
     <TodoCard label="Gå till moms" title="Momsdeklaration kvartal 4" sub="34 350 kr att betala · lämnas om 75 dagar" icon={Percent} tone="y" at={0.7} />
     <TodoCard label="Fortsätt" title={decl} sub="Bokix fyller i det som går från bokföringen" icon={FileCheck} tone="y" at={1.0} />
     <div className="ap-todo-sec">Bokföring</div>
-    <TodoCard label="Granska" title="1 sak att granska" sub="Ett kvitto saknar konto" icon={ClipboardCheck} tone="g" at={1.4} />
+    <TodoCard label="Bokför" title="1 kvitto att bokföra" sub="Leverantör och belopp finns" icon={ClipboardCheck} tone="g" at={1.4} />
   </div>
 );
 
@@ -1005,7 +1005,7 @@ const SCENES = {
         <div className="sd-side">
           <div className="sd-card">
             <div className="sd-top"><span><b>Att göra</b></span><span className="sd-count">3</span></div>
-            {[['Kundfakturor', 'Visa faktura', 'Faktura 1009 till Exempelbygg AB', '47 500 kr · förföll för 6 dagar sedan', 'late'], ['Moms och skatt', 'Gå till Skatt och bokslut', 'Momsdeklaration kvartal 4', 'Om 74 dagar', 'warn'], ['Bokföring', 'Granska', '2 saker att granska', '2 kvitton saknar konto', 'ok']].map(([grp, kick, t, sub, k], i) => (
+            {[['Kundfakturor', 'Visa faktura', 'Faktura 1009 till Exempelbygg AB', '47 500 kr · förföll för 6 dagar sedan', 'late'], ['Moms och skatt', 'Gå till Skatt och bokslut', 'Momsdeklaration kvartal 4', 'Om 74 dagar', 'warn'], ['Bokföring', 'Bokför', '2 kvitton att bokföra', 'Leverantör och belopp finns', 'ok']].map(([grp, kick, t, sub, k], i) => (
               <div key={t} className="sd-todo fg-in" style={d(0.6 + i * 0.22)}>
                 <small className="sd-grp">{grp}</small>
                 <div className={'sd-task ' + k}><span><small>{kick}</small><b>{t}</b><em>{sub}</em></span><i /></div>

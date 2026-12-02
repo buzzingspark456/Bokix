@@ -348,7 +348,7 @@ export const FEATURE_PAGES = [
     eyebrow: 'Bokföringsprogram för nystartade företag',
     title: 'Bokföringsprogram för nya företag',
     lead: 'Skriv in organisationsnumret, så är du igång på några minuter.',
-    highlights: ['Uppgifterna hämtas åt dig', 'Ingen förkunskap behövs', 'Det osäkra hamnar i Att granska', '30 dagar gratis'],
+    highlights: ['Uppgifterna hämtas åt dig', 'Ingen förkunskap behövs', 'Det osäkra markeras', '30 dagar gratis'],
     factsTitle: 'Bra att veta när du startar företag',
     factsLead: 'Det första året är det mesta nytt. Det här är bra att ha koll på från början.',
     includedTitle: 'Det här hjälper dig i början',
@@ -356,7 +356,7 @@ export const FEATURE_PAGES = [
       'Företagets namn, adress och bolagsform hämtas från organisationsnumret.',
       'Räkenskapsår och momsperiod föreslås, och kan ändras om du valt något annat hos Skatteverket.',
       'Ett enkelt läge där du väljer vad som hänt, till exempel ett köp eller en försäljning, i stället för konton.',
-      'Kvitton läses av från ett foto, och det Bokix inte är säker på hamnar i Att granska i stället för att gissas.',
+      'Kvitton läses av från ett foto, och det Bokix inte är säker på markeras i Underlag i stället för att gissas.',
       'En Att göra-lista som visar när moms och deklarationer ska lämnas in.',
       'Videoguider för det vanligaste: kund, faktura, kvitto, moms och lön.',
     ],
@@ -371,7 +371,7 @@ export const FEATURE_PAGES = [
       { title: 'F-skatt och moms', body: 'F-skatt och momsregistrering ansöker du om hos Skatteverket, enklast via verksamt.se. Vilken momsperiod du får styr hur ofta du deklarerar.' },
     ],
     faq: [
-      { q: 'Behöver jag kunna bokföring för att använda Bokix?', a: 'Nej. I det enkla läget väljer du vad som hänt, och Bokix väljer konton och moms. Det som är osäkert hamnar i Att granska.' },
+      { q: 'Behöver jag kunna bokföring för att använda Bokix?', a: 'Nej. I det enkla läget väljer du vad som hänt, och Bokix väljer konton och moms. Det som är osäkert markeras i Underlag.' },
       { q: 'När ska jag börja bokföra?', a: 'Från första affärshändelsen, till exempel när du sätter in startkapitalet eller gör det första inköpet.' },
       { q: 'Vilka bolagsformer fungerar?', a: 'Enskild firma, aktiebolag, handelsbolag, kommanditbolag, ekonomisk förening och ideell förening.' },
       { q: 'Vad kostar Bokix?', a: PRICE + ' De första 30 dagarna är gratis.' },
@@ -393,7 +393,7 @@ export const FEATURE_PAGES = [
       reasons: [
         { title: 'Företaget hämtas åt dig', body: 'Namn, adress och bolagsform hämtas från organisationsnumret. Räkenskapsår och momsperiod föreslås.' },
         { title: 'Du väljer vad som hänt', body: 'Ett köp, en försäljning eller pengar du satt in. Bokix väljer konton och moms.' },
-        { title: 'Det osäkra gissas inte', body: 'Det Bokix inte är säker på hamnar i Att granska, så att du kan titta på det i stället för att det blir fel.' },
+        { title: 'Det osäkra gissas inte', body: 'Det Bokix inte är säker på markeras i Underlag, så att du kan titta på det i stället för att det blir fel.' },
       ],
       featuresTitle: 'Det här gör du i Bokix',
       features: [

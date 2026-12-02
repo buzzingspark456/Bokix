@@ -586,7 +586,7 @@ export const BLOG_POSTS = [
     category: 'Så funkar Bokix',
     title: 'Från kvitto till moms',
     seoTitle: 'Enkel bokföring: från kvitto till moms',
-    seoDescription: 'Så sköter Bokix jobbet mellan kvitto och moms: kvitton läses av, fakturor bokförs och det osäkra hamnar i Granskning. Du behöver inte kunna bokföring.',
+    seoDescription: 'Så sköter Bokix jobbet mellan kvitto och moms: kvitton läses av, fakturor bokförs och det osäkra markeras i Underlag. Du behöver inte kunna bokföring.',
     excerpt: 'Så tar Bokix hand om jobbet mellan kvittot och deklarationen.',
     image: '/blog/enkel-bokforing.jpg',
     imageAlt: 'Tecknat kvitto från en kontorshandel bredvid en telefon som visar belopp, moms och konto, med en stämpel där det står Bokförd',
@@ -595,7 +595,7 @@ export const BLOG_POSTS = [
     readTime: '~8 min läsning',
     tldr: [
       'Bokix gör grovjobbet: läser av kvitton, bokför fakturor, matchar betalningar och kontoutdrag och förbereder momsen.',
-      'Det som är osäkert gissas aldrig fram i tysthet. Det hamnar i Granskning, med anledningen utskriven, och du avgör det.',
+      'Det som är osäkert gissas aldrig fram i tysthet. Det markeras i Underlag, med anledningen utskriven, och du avgör det.',
       'Moms ingår i båda prisnivåerna, lön i nivån med personal, och hela bokföringen går alltid att exportera som SIE4.',
     ],
     body: [
@@ -608,10 +608,10 @@ export const BLOG_POSTS = [
         ['Fotar kvittot eller laddar upp en pdf', 'Läser av datum, belopp, moms och kvittonummer'],
         ['Skriver och skickar fakturan', 'Bokför den, matchar kortbetalningen och håller koll på förfallodatum'],
         ['Läser in kontoutdraget från banken', 'Matchar raderna mot dina obetalda fakturor'],
-        ['Avgör det som är osäkert', 'Samlar det i Granskning, med anledningen utskriven'],
+        ['Avgör det som är osäkert', 'Samlar det i Underlag, med anledningen utskriven'],
         ['Lämnar in momsdeklarationen', 'Sammanställer den ruta för ruta och påminner i god tid'],
       ] },
-      { t: 'diagram', id: 'enkel-flow', caption: 'Varje händelse tar en av två vägar. Det säkra blir en verifikation, det osäkra stannar i Granskning tills du har avgjort det.' },
+      { t: 'diagram', id: 'enkel-flow', caption: 'Varje händelse tar en av två vägar. Det säkra blir en verifikation, det osäkra stannar i Underlag tills du har avgjort det.' },
 
       { t: 'h2', x: 'Kvitton: fota, så läser Bokix' },
       { t: 'p', x: 'Du behöver inte skriva in datum och belopp själv:' },
@@ -632,11 +632,11 @@ export const BLOG_POSTS = [
         '**Din avsändare.** Fakturan kan skickas från din egen e-postdomän i stället för en delad avsändaradress.',
       ] },
 
-      { t: 'h2', x: 'Granskning: det osäkra stannar hos dig' },
+      { t: 'h2', x: 'Underlag: det osäkra stannar hos dig' },
       { t: 'p', x: 'Ett suddigt kvitto, en Swish utan tydlig avsändare eller en summa som inte går ihop. Där blir en gissning dyr.' },
-      { t: 'diagram', id: 'review-queue', caption: 'Så kan Granskning se ut. Varje rad har en tydlig anledning till att Bokix stannade.' },
-      { t: 'p', x: 'Därför hamnar sådant i Granskning, med anledningen utskriven. Bokix föreslår konto utifrån det du bokfört förut, men du bestämmer. Du ser felet samma dag, inte tre månader senare.' },
-      { t: 'callout', kind: 'info', title: 'Tyst gissning är det som blir dyrt', x: 'Ett fel som bokförts i tysthet syns först vid bokslut eller när revisorn frågar. Ett fel som Bokix stannar på syns direkt, med orsaken bredvid. Därför är Granskning en funktion och inte ett undantag.' },
+      { t: 'diagram', id: 'review-queue', caption: 'Så kan det se ut i Underlag. Varje rad har en tydlig anledning till att Bokix stannade.' },
+      { t: 'p', x: 'Därför markeras sådant i Underlag, med anledningen utskriven. Bokix föreslår konto utifrån det du bokfört förut, men du bestämmer. Du ser felet samma dag, inte tre månader senare.' },
+      { t: 'callout', kind: 'info', title: 'Tyst gissning är det som blir dyrt', x: 'Ett fel som bokförts i tysthet syns först vid bokslut eller när revisorn frågar. Ett fel som Bokix stannar på syns direkt, med orsaken bredvid. Därför är det en funktion och inte ett undantag.' },
 
       { t: 'h2', x: 'Kontoutdrag: läs in filen, ingen bankinloggning' },
       { t: 'steps', x: [
@@ -673,9 +673,9 @@ export const BLOG_POSTS = [
       { t: 'p', x: 'De första 30 dagarna är gratis. Avslutar du innan dess kostar det ingenting. Se [Priser](/priser).' },
     ],
     faq: [
-      { q: 'Behöver jag kunna bokföring sedan innan?', a: 'Nej. Verifikationer skapas automatiskt utifrån dina kvitton och fakturor. Det enda som kräver din uppmärksamhet hamnar i Granskning, med tydlig anledning till varför. Resten sköts av Bokix.' },
+      { q: 'Behöver jag kunna bokföring sedan innan?', a: 'Nej. Verifikationer skapas automatiskt utifrån dina kvitton och fakturor. Det enda som kräver din uppmärksamhet markeras i Underlag, med tydlig anledning till varför. Resten sköts av Bokix.' },
       { q: 'Hur läser Bokix av mina kvitton?', a: 'Fota kvittot eller ladda upp en bild eller pdf. Bokix läser av datum, belopp, momssats och kvittonummer. Kontot fylls i när du har bokfört samma butik förut. Allt går att ändra innan det bokförs.' },
-      { q: 'Vad händer med det Bokix är osäker på?', a: 'Det bokförs inte i tysthet. Det hamnar i Granskning med anledningen utskriven, till exempel en betalning utan tydlig avsändare eller ett kvitto som inte gick att läsa fullt ut, och du avgör hur det ska bokföras.' },
+      { q: 'Vad händer med det Bokix är osäker på?', a: 'Det bokförs inte i tysthet. Det markeras i Underlag med anledningen utskriven, till exempel en betalning utan tydlig avsändare eller ett kvitto som inte gick att läsa fullt ut, och du avgör hur det ska bokföras.' },
       { q: 'Kan jag koppla banken till Bokix?', a: 'Du exporterar kontoutdraget som en fil ur din internetbank och läser in det i Bokix. Raderna matchas mot dina obetalda kund- och leverantörsfakturor. Du behöver aldrig lämna ut några bankuppgifter eller inloggningar.' },
       { q: 'Ingår moms och lön i priset?', a: 'Ja. Momsdeklarationen ingår i båda prisnivåerna. Lönekörning med skatteavdrag, AGI-fil och betalfil ingår i nivån med personal, 179 kr/mån. Inget av det är ett separat tillägg.' },
       { q: 'Kan jag ta med mig bokföringen om jag vill byta senare?', a: 'Ja. Din bokföring går att exportera som SIE4-fil, standardformatet svenska bokföringsprogram och redovisningskonsulter använder. Din data är aldrig inlåst.' },
@@ -912,7 +912,7 @@ export const BLOG_POSTS = [
         '**Kvitton:** fota och lägg upp, så läser Bokix av datum, belopp och moms.',
         '**Bokföring:** BAS-kontoplanen används automatiskt, så ni behöver inte veta vilka konton som finns.',
         '**Bank:** läs in kontoutdraget så matchas raderna mot era fakturor.',
-        '**Granskning:** fångar det som ser fel ut i stället för att gissa i tysthet.',
+        '**Underlag:** fångar det som ser fel ut i stället för att gissa i tysthet.',
         '**Rapporter och årsbokslut:** resultat och balans, och ett sätt att stänga året när ni är klara.',
       ] },
       { t: 'p', x: 'Menyn är kortare än i ett vanligt företag. Offerter, projekt och lön finns inte, eftersom ett UF-företag normalt inte har anställda och säljer direkt. Ni skriver fakturan när affären är klar.' },
@@ -983,7 +983,7 @@ export const BLOG_POSTS = [
 
       { t: 'h2', x: 'Så gör du i fyra steg' },
       { t: 'steps', x: [
-        { h: '1. Kontrollera att allt är bokfört', p: 'Gå igenom att kvartalets kvitton, fakturor och kontoutdrag faktiskt kommit in i bokföringen. Ligger något kvar i Granskning ska det avgöras innan deklarationen sammanställs, annars saknas det i uträkningen.' },
+        { h: '1. Kontrollera att allt är bokfört', p: 'Gå igenom att kvartalets kvitton, fakturor och kontoutdrag faktiskt kommit in i bokföringen. Ligger något kvar i Underlag ska det avgöras innan deklarationen sammanställs, annars saknas det i uträkningen.' },
         { h: '2. Granska rutorna', p: 'Bokix räknar ihop utgående och ingående moms ur verifikationerna och sammanställer dem ruta för ruta. Stäm av att beloppen ser rimliga ut mot vad du minns av kvartalet, särskilt om något ovanligt hänt: en stor engångsförsäljning, ett dyrare inköp eller en tjänst köpt från utlandet.' },
         { h: '3. Låt momsen bokföras', p: 'När du är klar bokförs momsskulden (eller momsfordran, om du ska få tillbaka) automatiskt mot rätt konto, så att bokföringen och deklarationen stämmer mot varandra.' },
         { h: '4. Lämna in hos Skatteverket', p: 'Ladda upp filen i Skatteverkets e-tjänst, eller fyll i rutorna för hand efter pdf:en om du föredrar det. Du loggar in och signerar med BankID hos Skatteverket, det är alltid du som lämnar in, aldrig Bokix.' },
@@ -1000,7 +1000,7 @@ export const BLOG_POSTS = [
       { t: 'p', x: 'Det bestämmer Skatteverket utifrån omsättningen. Bokix följer perioden i ditt registreringsbevis.' },
 
       { t: 'h2', x: 'Ingen gissning, ingen automatisk inlämning' },
-      { t: 'p', x: 'Rutorna räknas ur din bokföring, aldrig ur en uppskattning. Det som är osäkert stannar i Granskning.' },
+      { t: 'p', x: 'Rutorna räknas ur din bokföring, aldrig ur en uppskattning. Det som är osäkert stannar i Underlag.' },
       { t: 'p', x: 'Ingenting skickas till Skatteverket åt dig. Bokix förbereder, du lämnar in med BankID.' },
     ],
     faq: [

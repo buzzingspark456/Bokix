@@ -17,6 +17,7 @@ import { orderStatus, rowLeftToInvoice, rowLeftToDeliver, applyInvoiceExistence,
 import { activeFiscalYear } from './fiscalYear';
 import { numberFormat } from './intlCache';
 import { staleDocuments } from './looseDocuments';
+import { needsUnderlagWork } from './underlagStep';
 import { computeVatPeriod } from './vatCalculation';
 import { computeEmployeePayroll, summarizePayrollRun } from './payrollCalculation';
 
@@ -62,7 +63,7 @@ const fmtKr = (val) => {
 export function buildTodoItems({
   t, company = {}, invoices = [], expenses = [], contacts = [], verifications = [],
   payrollRuns = [], employees = [], agiReports = [], bankTransactions = [], documents = [],
-  vatPeriods = {}, reviewTotal = 0, hiddenNavIds = [], dismissedKeys = new Set(), today = new Date(),
+  vatPeriods = {}, paymentSources = {}, hiddenNavIds = [], dismissedKeys = new Set(), today = new Date(),
 }) {
   const fmt = fmtKr;
   const shows = (tab) => !hiddenNavIds.includes(tab);
@@ -211,22 +212,40 @@ export function buildTodoItems({
     });
   }
 
-  // Granskning: kvitton utan konto plus betalningar från Stripe och Zettle
-  // (reviewTotal är samma siffra som menyns märke).
-  const unhandledReceipts = expenses.filter(e => !e.costAccount && !e.filedAs);
-  const reviewCount = Math.max(reviewTotal ?? 0, unhandledReceipts.length);
-  if (reviewCount > 0) {
-    const receipts = unhandledReceipts.length;
-    const payments = reviewCount - receipts;
+  // Kvitton och leverantörsfakturor med leverantör och belopp men utan konto
+  // (Granskning togs bort 2026-12-02; de bokförs i Underlag). Underlag som
+  // saknar leverantör eller belopp syns i Underlag självt.
+  const bookableReceipts = expenses.filter(e => !e.costAccount && !e.filedAs && !needsUnderlagWork(e));
+  if (bookableReceipts.length > 0 && shows('expenses')) {
     rows.push({
-      kind: 'review', group: 'bookkeeping', sev: 'success', tone: 'brand', primary: true,
-      action: t('dashboard.todo.actionReview'), target: { tab: 'review' },
-      title: reviewCount === 1 ? t('dashboard.todo.reviewOneTitle') : t('dashboard.todo.reviewManyTitle', { count: reviewCount }),
-      detail: receipts && payments
-        ? t('dashboard.todo.reviewDetailBoth', { receipts, payments })
-        : receipts
-          ? (receipts === 1 ? t('dashboard.todo.reviewDetailReceiptOne') : t('dashboard.todo.reviewDetailReceipts', { count: receipts }))
-          : t('dashboard.todo.reviewDetailPayments', { count: payments }),
+      kind: 'receipts_unbooked', group: 'bookkeeping', sev: 'success', tone: 'brand', primary: true,
+      action: t('dashboard.todo.actionReceipts'), target: { tab: 'expenses' },
+      title: bookableReceipts.length === 1 ? t('dashboard.todo.receiptsOneTitle') : t('dashboard.todo.receiptsManyTitle', { count: bookableReceipts.length }),
+      detail: t('dashboard.todo.receiptsDetail'),
+    });
+  }
+
+  // Stripe och Zettle: en rad var, öppnar panelen (PaymentsPanel.jsx).
+  // paymentSources = { stripe, zettle, zettleDays }; null = inte anslutet.
+  const zettleOpen = Number(paymentSources.zettle) || 0;
+  if (zettleOpen > 0) {
+    const days = Number(paymentSources.zettleDays) || 0;
+    rows.push({
+      kind: 'zettle_pending', group: 'bookkeeping', sev: 'success', tone: 'brand', primary: true,
+      action: t('dashboard.todo.actionPayments'), target: { payments: 'zettle' },
+      title: days === zettleOpen
+        ? (days === 1 ? t('dashboard.todo.zettleOneTitle') : t('dashboard.todo.zettleDaysTitle', { count: days }))
+        : t('dashboard.todo.zettleManyTitle', { count: zettleOpen }),
+      detail: t('dashboard.todo.paymentsDetail'),
+    });
+  }
+  const stripeOpen = Number(paymentSources.stripe) || 0;
+  if (stripeOpen > 0) {
+    rows.push({
+      kind: 'stripe_pending', group: 'bookkeeping', sev: 'success', tone: 'brand', primary: true,
+      action: t('dashboard.todo.actionPayments'), target: { payments: 'stripe' },
+      title: stripeOpen === 1 ? t('dashboard.todo.stripeOneTitle') : t('dashboard.todo.stripeManyTitle', { count: stripeOpen }),
+      detail: t('dashboard.todo.paymentsDetail'),
     });
   }
 

@@ -155,7 +155,7 @@ function EnkelFlow() {
           </div>
           <div className="bxd-fb warn">
             <div className="bxd-fb-k">Osäkert</div>
-            <div className="bxd-fb-t">Stannar i Granskning</div>
+            <div className="bxd-fb-t">Stannar i Underlag</div>
             <div className="bxd-fb-s">Med anledningen utskriven. Du avgör.</div>
           </div>
         </div>
@@ -174,7 +174,7 @@ function ReviewQueue() {
   return (
     <div className="bxd-card">
       <div className="bxd-rq">
-        <div className="bxd-rq-h"><b>Granskning</b><span className="bxd-rq-tag">Exempel</span></div>
+        <div className="bxd-rq-h"><b>Underlag</b><span className="bxd-rq-tag">Exempel</span></div>
         {REVIEW_ROWS.map(r => (
           <div className="bxd-rq-r" key={r.t}>
             <span className="bxd-rq-d" aria-hidden="true" />
@@ -191,7 +191,7 @@ function ReviewQueue() {
 }
 
 const MOMS_STEPS = [
-  { n: 1, h: 'Kontrollera', when: 'Innan du lämnar in', items: ['Alla kvitton och fakturor för perioden är bokförda', 'Inget ligger kvar i Granskning'] },
+  { n: 1, h: 'Kontrollera', when: 'Innan du lämnar in', items: ['Alla kvitton och fakturor för perioden är bokförda', 'Inget ligger kvar i Underlag'] },
   { n: 2, h: 'Granska', when: 'Rutorna', items: ['Utgående och ingående moms stämmer mot verifikationerna', 'Ovanliga rader (omvänd moms, EU-inköp) ser rimliga ut'] },
   { n: 3, h: 'Bokför', when: 'Momsen själv', items: ['Bokix bokför momsskulden eller -fordran automatiskt', 'Kontot stäms av mot ruta 49'] },
   { n: 4, h: 'Lämna in', when: 'Hos Skatteverket', items: ['Ladda upp eSKD-filen eller fyll i e-tjänsten för hand', 'Signera med BankID, betalningen ska vara framme samma dag'] },

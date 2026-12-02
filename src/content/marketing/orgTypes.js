@@ -40,7 +40,7 @@ export const ORG_TYPE_PAGES = [
     ],
     steps: [
       { title: 'Skapa kontot med organisationsnumret', body: 'Bokix hämtar företagets uppgifter och väljer räkenskapsår och momsperiod åt dig. Det tar några minuter.' },
-      { title: 'Lägg in kvitton och fakturor löpande', body: 'Fota kvittot eller skicka fakturan från Bokix. Det som är osäkert hamnar i Att granska i stället för att gissas.' },
+      { title: 'Lägg in kvitton och fakturor löpande', body: 'Fota kvittot eller skicka fakturan från Bokix. Det som är osäkert markeras i Underlag i stället för att gissas.' },
       { title: 'Deklarera moms och gör bokslutet', body: 'Momsen och NE-bilagan räknas fram ur bokföringen. Du laddar ned filerna och lämnar in hos Skatteverket med BankID.' },
     ],
     facts: [
@@ -74,7 +74,7 @@ export const ORG_TYPE_PAGES = [
       ],
       featuresTitle: 'Det här gör du i Bokix',
       features: [
-        { kicker: 'Kvitton', title: 'Fota kvittot, resten fylls i', shot: 'mk:underlag', body: 'Datum, belopp och moms läses av från fotot. Det som är osäkert hamnar i Att granska i stället för att gissas.', points: ['Flera momssatser på samma kvitto', 'Foto, PDF eller en hel mapp på en gång', 'Kvittot sparas med verifikationen i sju år'] },
+        { kicker: 'Kvitton', title: 'Fota kvittot, resten fylls i', shot: 'mk:underlag', body: 'Datum, belopp och moms läses av från fotot. Det som är osäkert markeras i Underlag i stället för att gissas.', points: ['Flera momssatser på samma kvitto', 'Foto, PDF eller en hel mapp på en gång', 'Kvittot sparas med verifikationen i sju år'] },
         { kicker: 'Fakturering', title: 'Fakturor med din logga', shot: 'mk:fak', body: 'Skicka fakturan med e-post från Bokix. När kunden betalar bokförs betalningen mot fakturan.', points: ['ROT- och RUT-avdrag på fakturan', 'Bankgiro och OCR-nummer på fakturan', 'Påminnelse när fakturan har förfallit'] },
         { kicker: 'Moms', title: 'Momsdeklarationen räknas fram', shot: 'mk:moms', body: 'Rutorna fylls i ur bokföringen. Du kontrollerar, granskar och bokför, och laddar ner filen till Skatteverket.', points: ['Per år, kvartal eller månad', 'Kontroll av perioden innan du lämnar in', 'Momsen bokförs mot skattekontot'] },
         { kicker: 'Deklaration', title: 'NE-bilagan ur bokföringen', shot: 'mk:ne', body: 'Bokix fyller i det som går från bokföringen. Du skriver över ett fält om det är fel och laddar ner filen.', points: ['SRU-fil att läsa in hos Skatteverket', 'PDF att kontrollera siffrorna mot', 'Du lämnar in med BankID, som privatperson'] },
@@ -271,7 +271,7 @@ export const ORG_TYPE_PAGES = [
       featuresTitle: 'Det här gör ni i Bokix',
       features: [
         { kicker: 'Fakturering', title: 'Fakturera och få betalt', shot: 'mk:fak', body: 'Skicka fakturan med e-post från Bokix. När kunden betalar bokförs betalningen mot fakturan.', points: ['Offerten blir en faktura när kunden säger ja', 'Bankgiro och OCR-nummer på fakturan', 'Påminnelse när fakturan har förfallit'] },
-        { kicker: 'Kvitton', title: 'Fota kvittot, resten fylls i', shot: 'mk:underlag', body: 'Datum, belopp och moms läses av från fotot. Det som är osäkert hamnar i Att granska i stället för att gissas.', points: ['Flera momssatser på samma kvitto', 'Foto, PDF eller en hel mapp på en gång', 'Kvittot sparas med verifikationen i sju år'] },
+        { kicker: 'Kvitton', title: 'Fota kvittot, resten fylls i', shot: 'mk:underlag', body: 'Datum, belopp och moms läses av från fotot. Det som är osäkert markeras i Underlag i stället för att gissas.', points: ['Flera momssatser på samma kvitto', 'Foto, PDF eller en hel mapp på en gång', 'Kvittot sparas med verifikationen i sju år'] },
         { kicker: 'Delägare', title: 'Resultatet delas på delägarna', shot: 'mk:delagare', body: 'Lägg in delägarna och deras andelar. När året låses bokförs varje delägares andel på hans eller hennes resultatkonto.', points: ['Egen kontoserie per delägare', 'Insättningar och uttag per delägare', 'Underlag till varje delägares N3A'] },
         { kicker: 'Deklaration', title: 'INK4 steg för steg', shot: 'mk:ink4', body: 'Räkenskaperna hämtas från bokföringen. Du går igenom justeringar och delägare, och laddar ner SRU-filen.', points: ['Räkenskapsschema (INK4R)', 'Skattemässiga justeringar (INK4S)', 'Delägaruppgifter (INK4DU) för varje delägare'] },
         { kicker: 'Moms', title: 'Momsdeklarationen räknas fram', shot: 'mk:moms', body: 'Rutorna fylls i ur bokföringen. Du kontrollerar, granskar och bokför, och laddar ner filen till Skatteverket.', points: ['Per år, kvartal eller månad', 'Kontroll av perioden innan du lämnar in', 'Momsen bokförs mot skattekontot'] },
@@ -470,7 +470,7 @@ ORG_TYPE_PAGES.push({
       ],
       featuresTitle: 'Det här gör ni i Bokix',
       features: [
-        { kicker: 'Kvitton', title: 'Fota kvittot, resten fylls i', shot: 'mk:underlag', body: 'Datum, belopp och moms läses av från fotot. Det som är osäkert hamnar i Att granska i stället för att gissas.', points: ['Utan moms om föreningen inte är momsregistrerad', 'Foto, PDF eller en hel mapp på en gång', 'Kvittot sparas med verifikationen i sju år'] },
+        { kicker: 'Kvitton', title: 'Fota kvittot, resten fylls i', shot: 'mk:underlag', body: 'Datum, belopp och moms läses av från fotot. Det som är osäkert markeras i Underlag i stället för att gissas.', points: ['Utan moms om föreningen inte är momsregistrerad', 'Foto, PDF eller en hel mapp på en gång', 'Kvittot sparas med verifikationen i sju år'] },
         { kicker: 'Fakturering', title: 'Medlemsavgifter och sponsring', shot: 'mk:fak', body: 'Skicka fakturan med e-post från Bokix. När den betalas bokförs betalningen mot fakturan.', points: ['Bankgiro och OCR-nummer på fakturan', 'Påminnelse när fakturan har förfallit', 'Se vilka som har betalat'] },
         { kicker: 'Rapporter', title: 'Siffrorna till styrelsen och årsmötet', shot: 'mk:resultat', body: 'Resultaträkningen med en kort sammanfattning i ord, att visa på styrelsemötet eller skriva ut till årsmötet.', points: ['Resultat- och balansräkning', 'Utveckling per månad', 'Skriv ut eller spara som PDF'] },
         { kicker: 'Deklaration', title: 'Bilagorna till INK3', shot: 'mk:ink3', body: 'Svara på några frågor om föreningen, så tar Bokix fram de bilagor som gäller er som SRU-fil.', points: ['Särskild uppgift för allmännyttiga föreningar', 'Räkenskapsschema om det finns skattepliktig verksamhet', 'Första sidan fyller ni i hos Skatteverket'] },

@@ -153,3 +153,32 @@ describe('order i Att göra', () => {
     expect(run([order()], { hiddenNavIds: ['orders'] }).some(i => i.group === 'orders')).toBe(false);
   });
 });
+
+describe('Underlag, Stripe och Zettle i Att göra (2026-12-02)', () => {
+  it('kvitton med leverantör och belopp men utan konto leder till Underlag', () => {
+    const expenses = [
+      { id: 'e1', supplier: 'Clas Ohlson', amount: 120 },
+      { id: 'e2', supplier: '', amount: 0 },
+      { id: 'e3', supplier: 'Ica', amount: 50, costAccount: '5460' },
+    ];
+    const row = buildTodoItems({ ...base, verifications: established, expenses }).find(i => i.kind === 'receipts_unbooked');
+    expect(row.target).toEqual({ tab: 'expenses' });
+    expect(row.title).toBe('dashboard.todo.receiptsOneTitle');
+  });
+
+  it('Zettle-dagsavslut och Stripe öppnar panelen, en rad per källa', () => {
+    const items = buildTodoItems({ ...base, verifications: established, paymentSources: { zettle: 3, zettleDays: 3, stripe: 2 } });
+    const z = items.find(i => i.kind === 'zettle_pending');
+    const s = items.find(i => i.kind === 'stripe_pending');
+    expect(z.target).toEqual({ payments: 'zettle' });
+    expect(z.title).toBe('dashboard.todo.zettleDaysTitle {"count":3}');
+    expect(s.target).toEqual({ payments: 'stripe' });
+    expect(s.title).toBe('dashboard.todo.stripeManyTitle {"count":2}');
+  });
+
+  it('inget anslutet eller inget som väntar ger inga rader', () => {
+    const items = buildTodoItems({ ...base, verifications: established, paymentSources: { zettle: null, stripe: 0 } });
+    expect(kinds(items)).not.toEqual(expect.arrayContaining(['zettle_pending']));
+    expect(kinds(items)).not.toEqual(expect.arrayContaining(['stripe_pending']));
+  });
+});
