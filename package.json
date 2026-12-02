@@ -14,6 +14,7 @@
     "test:e2e": "playwright test",
     "db:push": "supabase db push",
     "db:verify": "node scripts/restore-offsite-backup.mjs verify",
+    "db:prov": "node scripts/aterstallningsprov.mjs",
     "indexnow": "node scripts/indexnow.mjs"
   },
   "dependencies": {

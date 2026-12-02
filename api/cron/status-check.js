@@ -57,13 +57,14 @@ async function handler(req, res) {
       await logSystemEvent('status_down', `${name}: ${r.note || 'nere'}`);
     }
   }
-  // En gång om dagen (kl. 08 UTC): fanns en lyckad nattkopia (backup_ok) det
-  // senaste dygnet? Körs kopian inte alls loggas annars inget fel.
+  // En timme efter varje kopia (02, 08, 14, 20 UTC, vercel.json): finns en
+  // lyckad körning (backup_ok) de senaste 3 timmarna? Körs kopian inte alls
+  // loggas annars inget fel.
   const nowUtc = new Date();
-  if (nowUtc.getUTCHours() === 8 && nowUtc.getUTCMinutes() < 5) {
+  if ([3, 9, 15, 21].includes(nowUtc.getUTCHours()) && nowUtc.getUTCMinutes() < 5) {
     const { data: okRows } = await admin.from('system_events').select('created_at')
-      .eq('kind', 'backup_ok').gte('created_at', new Date(Date.now() - 26 * 3600000).toISOString()).limit(1);
-    if (!okRows?.length) await logSystemEvent('backup_stale', 'Ingen backup_ok från /api/cron/offsite-backup de senaste 26 timmarna.');
+      .eq('kind', 'backup_ok').gte('created_at', new Date(Date.now() - 3 * 3600000).toISOString()).limit(1);
+    if (!okRows?.length) await logSystemEvent('backup_stale', 'Ingen backup_ok från /api/cron/offsite-backup de senaste 3 timmarna.');
   }
 
   if (failed.length) {

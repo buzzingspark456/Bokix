@@ -9,7 +9,7 @@ import { AwsClient } from 'aws4fetch';
 // leverantör (Cloudflare R2 med EU-jurisdiktion, Backblaze B2 i Amsterdam
 // eller liknande, inom EU):
 //
-//   db/YYYY-MM-DD/<tabell>-NNNN.json.gz.enc
+//   db/YYYY-MM-DD[THH]/<tabell>-NNNN.json.gz.enc
 //                               alla tabeller + användarlistan, en mapp per
 //                               natt i bitar, så att minnet räcker även med
 //                               många kunder. index.json.gz.enc i mappen
@@ -30,6 +30,7 @@ import { AwsClient } from 'aws4fetch';
 // oavsiktlig radering fortfarande går att ångra ur kopian.
 
 const DB_KEEP_DAYS = 35;
+const INTRADAY_KEEP_HOURS = 48;
 const FILE_GRACE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -182,10 +183,24 @@ async function readAllUsers(admin) {
   return users;
 }
 
-// Skriver nattens dump bit för bit till db/<datum>/ och returnerar
-// { parts, bytes }. parts listar varje sparad bit (för gallringen).
-export async function writeDatabaseDump(admin, store, key, now = new Date()) {
+// Vilken mapp en körning skriver till. Nattkörningen (02 UTC, allt före 06)
+// blir db/YYYY-MM-DD/ och sparas DB_KEEP_DAYS dagar. Dagkörningarna (08, 14,
+// 20 UTC, vercel.json) blir db/YYYY-MM-DDTHH/ och sparas INTRADAY_KEEP_HOURS
+// timmar, så att högst sex timmar går förlorade utan att nattkopian skrivs över.
+export function dumpSlot(now = new Date()) {
   const day = now.toISOString().slice(0, 10);
+  const hour = now.getUTCHours();
+  return hour < 6 ? day : `${day}T${String(hour).padStart(2, '0')}`;
+}
+
+function isExpiredDump(slot, now) {
+  if (slot.includes('T')) return now.getTime() - Date.parse(`${slot}:00:00Z`) > INTRADAY_KEEP_HOURS * 3600_000;
+  return slot < new Date(now.getTime() - DB_KEEP_DAYS * DAY_MS).toISOString().slice(0, 10);
+}
+
+// Skriver körningens dump bit för bit till db/<slot>/ och returnerar
+// { parts, bytes }. parts listar varje sparad bit (för gallringen).
+export async function writeDatabaseDump(admin, store, key, now = new Date(), day = dumpSlot(now)) {
   const index = { format: 'bokix-offsite-2', createdAt: now.toISOString(), users: [], tables: {} };
   const parts = [];
   let bytes = 0;
@@ -263,7 +278,7 @@ async function listBucket(admin, bucket, prefix = '') {
  * minns vad som redan är kopierat.
  */
 export async function runOffsiteBackup(admin, store, key, { now = new Date(), deadline = Date.now() + 200_000 } = {}) {
-  const today = now.toISOString().slice(0, 10);
+  const today = dumpSlot(now);
   const summary = { dbBytes: 0, filesCopied: 0, filesDeleted: 0, filesPending: 0, errors: [] };
 
   const manifest = (await store.get('manifest.json.gz.enc').then(b => (b ? unpackJson(b, key) : null))) || { dumps: [], files: {} };
@@ -274,12 +289,11 @@ export async function runOffsiteBackup(admin, store, key, { now = new Date(), de
   for (const path of manifest.dumpParts[today] || []) {
     try { await store.del(path); } catch (err) { summary.errors.push(err.message); }
   }
-  const { parts, bytes } = await writeDatabaseDump(admin, store, key, now);
+  const { parts, bytes } = await writeDatabaseDump(admin, store, key, now, today);
   manifest.dumpParts[today] = parts;
   summary.dbBytes = bytes;
   manifest.dumps = [...new Set([...(manifest.dumps || []), today])].sort();
-  const cutoff = new Date(now.getTime() - DB_KEEP_DAYS * DAY_MS).toISOString().slice(0, 10);
-  for (const date of manifest.dumps.filter(d => d < cutoff)) {
+  for (const date of manifest.dumps.filter(d => isExpiredDump(d, now))) {
     try {
       for (const path of manifest.dumpParts[date] || [`db/${date}.json.gz.enc`]) await store.del(path);
       manifest.dumps = manifest.dumps.filter(d => d !== date);

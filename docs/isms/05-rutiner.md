@@ -51,16 +51,35 @@ när ärendet är löst och noteras i bevisloggen.
 
 ## Säkerhetskopior och återställning
 
-- Varje natt kl. 02.00 krypteras databasens tabeller och filerna och kopieras
-  till R2-bucketen `bokix-backup` (EU) av api/cron/offsite-backup.js.
+- Fyra gånger per dygn (02, 08, 14 och 20 UTC) krypteras databasens tabeller
+  och filerna och kopieras till R2-bucketen `bokix-backup` (EU) av
+  api/cron/offsite-backup.js. Nattkopian (02) sparas i 35 dagar, dagkopiorna
+  i 48 timmar, så att högst sex timmar går förlorade. Uteblir en körning
+  larmar status-check (backup_stale) en timme senare.
+- Kopian innehåller data, inte databasens struktur (tabeller, RLS, triggrar,
+  funktioner). Strukturen finns i `supabase/schema/produktion.sql` (pg_dump
+  `--schema-only --no-owner --schema=public --schema=private`) och lagringens
+  buckets och regler i `supabase/schema/produktion-lagring.sql`. Tas om vid
+  varje kvartalsprov och jämförs med bokix-test, som ska ha samma struktur
+  innan `npm run db:prov` körs.
 - Räkenskapsinformation arkiveras i sjuårsarkivet (bucket `bokix-arkiv`)
   innan något raderas.
 - När en kunds data krymper kraftigt sparas förra versionen i
   `user_data_history` i 30 dagar.
 - Supabase Pro ger dessutom dagliga säkerhetskopior hos Supabase (Å7).
-- **Varje kvartal**: återställ ett företag från nattkopian till ett testkonto
-  med `scripts/restore-offsite-backup.mjs`. Notera tid, resultat och fel i
+- **Varje kvartal**: kör `npm run db:prov`. Det återställer alla konton ur
+  senaste kopian till bokix-test, jämför dem med kopian, avkrypterar alla
+  filer och tar bort testkontona efteråt. Notera tid, resultat och fel i
   bevisloggen (Å6). Ett misslyckat prov är en avvikelse.
+  Ordning för ett konto i tabelläget: user_data med `state.companies = {}`,
+  sedan storage_modes (`tables_only`), sedan companies utan
+  `settings.lockedFiscalYears`, sedan company_records och sist låsen.
+  Läggs user_data in med företagen före storage_modes bygger triggern
+  sync_companies ett eget företag ur blobben. Finns låsen när posterna läggs
+  in kastar guard_verification_records tyst varje bokförd verifikation i ett
+  låst år. Stripe-konto och Zettle-nycklar
+  rensas av kopplingsskyddet och läggs tillbaka med
+  set_company_stripe_account / set_company_zettle_tokens.
 - Systemstatus i `/internal` visar om nattkopian gått igenom; ett
   misslyckande ger larmmejl (backup_failed).
 

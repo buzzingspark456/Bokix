@@ -160,6 +160,22 @@ describe('runOffsiteBackup', () => {
     expect(store.objects.has('db/2026-11-10/index.json.gz.enc')).toBe(true)
   })
 
+  it('dagkopior skriver inte över nattkopian och gallras efter 48 timmar', async () => {
+    const tables = { user_data: [{ id: '1', user_id: 'u1', state: { v: 'natt' } }] }
+    const admin = makeAdmin({ tables })
+    const store = makeStore()
+    await runOffsiteBackup(admin, store, KEY, { now })
+    tables.user_data = [{ id: '1', user_id: 'u1', state: { v: 'dag' } }]
+    await runOffsiteBackup(admin, store, KEY, { now: new Date('2026-10-01T14:00:00Z') })
+    expect((await readDatabaseDump(store, KEY, '2026-10-01')).tables.user_data[0].state.v).toBe('natt')
+    expect((await readDatabaseDump(store, KEY, '2026-10-01T14')).tables.user_data[0].state.v).toBe('dag')
+    await runOffsiteBackup(admin, store, KEY, { now: new Date('2026-10-03T13:00:00Z') })
+    expect(store.objects.has('db/2026-10-01T14/index.json.gz.enc')).toBe(true)
+    await runOffsiteBackup(admin, store, KEY, { now: new Date('2026-10-03T15:00:00Z') })
+    expect([...store.objects.keys()].some(k => k.startsWith('db/2026-10-01T14/'))).toBe(false)
+    expect(store.objects.has('db/2026-10-01/index.json.gz.enc')).toBe(true)
+  })
+
   it('delar upp stora tabeller i bitar och läser tillbaka allt', async () => {
     const rows = Array.from({ length: 120 }, (_, i) => ({ id: String(i).padStart(3, '0'), user_id: 'u' + i, state: {} }))
     const admin = makeAdmin({ tables: { user_data: rows } })

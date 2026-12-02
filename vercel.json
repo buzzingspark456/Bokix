@@ -6,7 +6,7 @@
   "crons": [
     {
       "path": "/api/cron/offsite-backup",
-      "schedule": "0 2 * * *"
+      "schedule": "0 2,8,14,20 * * *"
     },
     {
       "path": "/api/cron/unpaid-signups",

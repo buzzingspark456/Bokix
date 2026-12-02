@@ -2,7 +2,11 @@
 // den dekrypterad på den här datorn. Skriver ALDRIG till Supabase: att lägga
 // tillbaka data görs medvetet för hand, ett konto i taget.
 //
-// Kräver samma OFFSITE_S3_* och BACKUP_ENCRYPTION_KEY som i Vercel, i .env.
+// Kräver samma OFFSITE_S3_* och BACKUP_ENCRYPTION_KEY som i Vercel. De läses ur
+// .env och, om de saknas där, ur .env.produktion (bara de nycklarna).
+//
+// Datum är YYYY-MM-DD för nattkopian (02 UTC, 35 dagar) eller YYYY-MM-DDTHH
+// för dagkopiorna (08, 14, 20 UTC, 48 timmar). Utan datum: den senaste.
 //
 //   node scripts/restore-offsite-backup.mjs status
 //       senaste körningen, antal filer och vilka databasdumpar som finns
@@ -20,18 +24,19 @@ import path from 'path';
 import { readBackupConfig, createOffsiteStore, unpackJson, decrypt, readDatabaseDump } from '../api/_offsiteBackup.js';
 import { buildCompany } from '../src/utils/companyTables.js';
 
-function loadDotEnv() {
-  if (!fs.existsSync('.env')) return;
-  for (const line of fs.readFileSync('.env', 'utf8').split(/\r?\n/)) {
+function loadDotEnv(file, only) {
+  if (!fs.existsSync(file)) return;
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
     const m = /^([A-Z0-9_]+)=(.*)$/.exec(line);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^"|"$/g, '');
+    if (m && (!only || only.test(m[1])) && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^"|"$/g, '');
   }
 }
 
-loadDotEnv();
+loadDotEnv('.env');
+loadDotEnv('.env.produktion', /^(OFFSITE_S3_|BACKUP_ENCRYPTION_KEY$)/);
 const config = readBackupConfig();
 if (config.missing.length) {
-  console.error(`Saknas i .env: ${config.missing.join(', ')}`);
+  console.error(`Saknas i .env och .env.produktion: ${config.missing.join(', ')}`);
   process.exit(1);
 }
 const store = createOffsiteStore(config);
