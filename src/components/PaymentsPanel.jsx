@@ -18,6 +18,7 @@ import {
   groupZettleQueue, isSafeZettleEntry, summarizeZettleDay, buildZettleDayVerification, buildZettleFinanceVerification,
   zettleEntryItems, guessVatRate, isCertainZettleVat, VAT_RATES,
 } from '../utils/zettleLedger';
+import { summarizeOnslipDay, isSafeOnslipItem, buildOnslipVerification, unknownOnslipPayments, isBalanced } from '../utils/onslipLedger';
 import { uploadFileToStorage } from '../utils/fileUpload';
 import { numberFormat } from '../utils/intlCache';
 
@@ -39,7 +40,18 @@ function stripeEntries(items) {
   }).sort((a, b) => b.date.localeCompare(a.date));
 }
 
+/** Onslip: en rad per dagsavslut (Z-rapport), redan summerad av Onslip. */
+function onslipEntries(items) {
+  return items.map(item => ({ key: `o:${item.id}`, kind: 'onslip_day', item, date: String(item.report_date || '').slice(0, 10) }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+const onslipMethodLabel = (p) => (['card', 'cash', 'swish', 'credit'].includes(p.method) ? t(`onslip.method_${p.method}`) : (p.name || t('onslip.method_other')));
+
 function entryGroup(entry) {
+  if (entry.kind === 'onslip_day') {
+    if (isSafeOnslipItem(entry.item)) return 'safe';
+    return Math.abs(summarizeOnslipDay(entry.item).diff) >= 1 ? 'manual' : 'choice';
+  }
   if (entry.kind === 'stripe') return entry.safe ? 'safe' : entry.manual ? 'manual' : 'choice';
   if (entry.kind === 'zettle_manual') return 'manual';
   return isSafeZettleEntry(entry) ? 'safe' : 'choice';
@@ -48,6 +60,7 @@ function entryGroup(entry) {
 function entryTitle(entry) {
   switch (entry.kind) {
     case 'zettle_day': return t('payments.dayTitle', { date: dayLabel(entry.date) });
+    case 'onslip_day': return t('onslip.dayTitle', { date: dayLabel(entry.date) });
     case 'zettle_payout': return t('payments.payoutTitle');
     case 'zettle_fee': return t('payments.feeTitle');
     case 'zettle_manual': return entry.item.is_refund ? t('payments.refundTitle') : t('payments.splitTitle');
@@ -56,12 +69,17 @@ function entryTitle(entry) {
 }
 
 function entryAmount(entry) {
+  if (entry.kind === 'onslip_day') return summarizeOnslipDay(entry.item).sales;
   if (entry.kind === 'zettle_day') return summarizeZettleDay(entry).total;
   if (entry.kind === 'stripe') return Math.abs(Number(entry.item.amount) || 0) || Number(entry.item.platform_fee_amount) || 0;
   return Number(entry.item.amount) || 0;
 }
 
 function entrySub(entry) {
+  if (entry.kind === 'onslip_day') {
+    const sum = summarizeOnslipDay(entry.item);
+    return t('onslip.daySub', { till: entry.item.till_name ? `${entry.item.till_name} · ` : '', n: entry.item.summary?.receipts || 0, rates: sum.vat.map(v => `${v.rate} %`).join(', ') });
+  }
   if (entry.kind === 'zettle_day') {
     const sum = summarizeZettleDay(entry);
     return t('payments.daySub', { n: entry.sales.length, rates: sum.rates.map(r => `${r.rate} %`).join(', ') });
@@ -177,6 +195,80 @@ function ZettleDayDetail({ entry, accounts, onBook, busy }) {
   );
 }
 
+function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy }) {
+  const item = entry.item;
+  const [payAccounts, setPayAccounts] = useState({});
+  const [revenue, setRevenue] = useState({});
+  const sum = summarizeOnslipDay(item);
+  const unknown = unknownOnslipPayments(item);
+  const verification = buildOnslipVerification(item, { payAccounts, revenue });
+  const balanced = isBalanced(verification);
+  const offBy = Math.abs(sum.diff) >= 1;
+  return (
+    <>
+      <div className="pq-facts">
+        <div><span>{t('onslip.sales')}</span><b>{kr(sum.sales)}</b></div>
+        <div><span>{t('onslip.paid')}</span><b>{kr(sum.paid)}</b></div>
+        {sum.diff !== 0 && <div><span>{t('onslip.diff')}</span><b>{kr(sum.diff)}</b></div>}
+      </div>
+      <div className="pq-section">
+        <h3>{t('payments.vatPerRate')}</h3>
+        <table className="pq-table">
+          <thead><tr><th>{t('payments.rate')}</th><th className="num">{t('payments.gross')}</th><th className="num">{t('payments.vat')}</th><th className="num">{t('payments.net')}</th></tr></thead>
+          <tbody>
+            {sum.vat.map(v => (
+              <tr key={v.rate}><td>{v.rate} %</td><td className="num">{kr(v.gross)}</td><td className="num">{kr(v.vat)}</td><td className="num">{kr(v.net)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        {Number(item.summary?.returns) > 0 && <p className="pq-note">{t('onslip.returns', { amount: kr(item.summary.returns) })}</p>}
+      </div>
+      <div className="pq-section">
+        <h3>{t('onslip.payments')}</h3>
+        <table className="pq-table">
+          <tbody>
+            {sum.payments.map((p, i) => <tr key={i}><td>{onslipMethodLabel(p)}</td><td className="num">{kr(p.amount)}</td></tr>)}
+          </tbody>
+        </table>
+      </div>
+      {offBy && <p className="pq-note">{t('onslip.diffNote', { diff: kr(sum.diff) })}</p>}
+      {!offBy && unknown.length > 0 && (
+        <div className="pq-section">
+          <h3>{t('onslip.chooseAccount')}</h3>
+          <p className="pq-note">{t('onslip.chooseAccountNote')}</p>
+          {unknown.map(p => (
+            <div key={p.method + (p.name || '')} className="pq-choice">
+              <span>{onslipMethodLabel(p)} · {kr(p.amount)}</span>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <AccountSearch value={payAccounts[p.method] || ''} onChange={v => setPayAccounts(prev => ({ ...prev, [p.method]: v }))} accounts={accounts} placeholder={t('payments.account')} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {!offBy && (
+        <details className="pq-more">
+          <summary>{t('payments.changeRevenue')}</summary>
+          {sum.vat.map(v => (
+            <div key={v.rate} className="pq-choice">
+              <span>{v.rate} %</span>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <AccountSearch value={revenue[v.rate] || REVENUE_ACCOUNTS[v.rate]} onChange={val => setRevenue(prev => ({ ...prev, [v.rate]: val }))} accounts={accounts} placeholder={t('ui.intaktskonto')} />
+              </div>
+            </div>
+          ))}
+        </details>
+      )}
+      {!offBy && <Booking rows={verification.rows} accounts={accounts} />}
+      {!offBy && !balanced && <p className="pq-note">{t('onslip.unbalanced')}</p>}
+      <div className="pq-actions">
+        {!offBy && <button type="button" className="pq-btn primary" disabled={busy || !balanced} onClick={() => onBook(verification)}><Check size={15} /> {t('payments.approveDay')}</button>}
+        {offBy && <button type="button" className="pq-btn" disabled={busy} onClick={onHandled}>{t('ui.markera_som_hanterad')}</button>}
+      </div>
+    </>
+  );
+}
+
 function ZettleSingleDetail({ entry, accounts, onBook, onHandled, busy }) {
   const item = entry.item;
   if (entry.kind === 'zettle_manual') {
@@ -249,16 +341,21 @@ function StripeDetail({ entry, accounts, onBook, onHandled, onOpenInvoice, lastC
   );
 }
 
-const ICON = { zettle_day: CreditCard, zettle_payout: Landmark, zettle_fee: Receipt, zettle_manual: RotateCcw };
+const ICON = { onslip_day: CreditCard, zettle_day: CreditCard, zettle_payout: Landmark, zettle_fee: Receipt, zettle_manual: RotateCcw };
 
 // Bor i Bank som fliken Stripe och Zettle. `source` + `requestKey`: Att göra
 // och notiser väljer källa; ny requestKey byter till den även om fliken redan
 // är öppen.
-export default function PaymentsPanel({ source: initialSource = 'zettle', requestKey, user, company, accounts = [], onAddVerification, onOpenInvoice, onChanged, demoStripeItems, demoZettleItems }) {
+export default function PaymentsPanel({ source: initialSource = 'zettle', requestKey, user, company, accounts = [], onAddVerification, onOpenInvoice, onChanged, demoStripeItems, demoZettleItems, onslipConnected = false }) {
   const isDemo = Array.isArray(demoStripeItems) || Array.isArray(demoZettleItems);
   const hasStripe = Boolean(company?.stripeAccountId) || Array.isArray(demoStripeItems);
   const hasZettle = Boolean(company?.zettleAccessToken) || Array.isArray(demoZettleItems);
-  const [source, setSource] = useState(initialSource);
+  const hasOnslip = Boolean(onslipConnected) && !isDemo;
+  // Kopplade källor i den ordning de visas. Saknas den begärda väljs den första.
+  const sources = [hasZettle && 'zettle', hasOnslip && 'onslip', hasStripe && 'stripe'].filter(Boolean);
+  const pickSource = (wanted) => (sources.includes(wanted) ? wanted : sources[0] || 'zettle');
+  const [source, setSource] = useState(() => pickSource(initialSource));
+  const [onslipItems, setOnslipItems] = useState([]);
   const [stripeItems, setStripeItems] = useState(demoStripeItems || []);
   const [zettleItems, setZettleItems] = useState(demoZettleItems || []);
   const [loading, setLoading] = useState(!isDemo);
@@ -267,7 +364,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
   const [message, setMessage] = useState('');
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 860);
 
-  useEffect(() => { setSource(initialSource === 'stripe' ? (hasStripe ? 'stripe' : 'zettle') : (hasZettle ? 'zettle' : 'stripe')); setSelectedKey(null); }, [initialSource, requestKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setSource(pickSource(initialSource)); setSelectedKey(null); }, [initialSource, requestKey, hasOnslip]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onResize = () => setNarrow(window.innerWidth < 860);
     window.addEventListener('resize', onResize);
@@ -278,19 +375,24 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
     if (isDemo || !user?.id || !company?.id) { setLoading(false); return; }
     setLoading(true);
     const pick = (table, order) => supabase.from(table).select('*').eq('user_id', user.id).eq('company_id', company.id).is('reviewed_at', null).order(order, { ascending: false });
-    const [s, z] = await Promise.all([
+    const [s, z, o] = await Promise.all([
       hasStripe ? pick('stripe_ledger_events', 'created_at_stripe') : Promise.resolve({ data: [] }),
       hasZettle ? pick('zettle_ledger_events', 'created_at_zettle') : Promise.resolve({ data: [] }),
+      hasOnslip ? pick('onslip_ledger_events', 'report_date') : Promise.resolve({ data: [] }),
     ]);
     setStripeItems(s.data || []);
     setZettleItems(z.data || []);
+    setOnslipItems(o.data || []);
     setLoading(false);
   };
-  useEffect(() => { load(); }, [user?.id, company?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [user?.id, company?.id, hasOnslip]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const zEntries = useMemo(() => groupZettleQueue(zettleItems), [zettleItems]);
   const sEntries = useMemo(() => stripeEntries(stripeItems), [stripeItems]);
-  const entries = source === 'stripe' ? sEntries : zEntries;
+  const oEntries = useMemo(() => onslipEntries(onslipItems), [onslipItems]);
+  const entries = source === 'stripe' ? sEntries : source === 'onslip' ? oEntries : zEntries;
+  const sourceName = { zettle: 'Zettle', onslip: 'Onslip', stripe: 'Stripe' };
+  const sourceCount = { zettle: zEntries.length, onslip: oEntries.length, stripe: sEntries.length };
   const selected = entries.find(e => e.key === selectedKey) || (!narrow ? entries[0] : null) || null;
   const safeEntries = entries.filter(e => entryGroup(e) === 'safe');
 
@@ -304,6 +406,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
   const removeEntry = (entry) => {
     const next = entries[entries.findIndex(e => e.key === entry.key) + 1];
     if (entry.kind === 'stripe') setStripeItems(prev => prev.filter(i => i.id !== entry.item.id));
+    else if (entry.kind === 'onslip_day') setOnslipItems(prev => prev.filter(i => i.id !== entry.item.id));
     else { const ids = new Set(zettleEntryItems(entry).map(i => i.id)); setZettleItems(prev => prev.filter(i => !ids.has(i.id))); }
     setSelectedKey(narrow ? null : next?.key || null);
     onChanged?.();
@@ -327,6 +430,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
         try { localStorage.setItem(choiceKey, JSON.stringify(next)); } catch { /* bara en bekvämlighet */ }
       }
       if (entry.kind === 'stripe') await markReviewed('stripe_ledger_events', [entry.item.id]);
+      else if (entry.kind === 'onslip_day') await markReviewed('onslip_ledger_events', [entry.item.id]);
       else await markReviewed('zettle_ledger_events', zettleEntryItems(entry).map(i => i.id));
       removeEntry(entry);
     } catch (error) {
@@ -342,6 +446,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
     for (const entry of safeEntries) {
       let v = null;
       if (entry.kind === 'stripe') v = buildStripeVerification(entry.item, lastChoice || {});
+      else if (entry.kind === 'onslip_day') v = buildOnslipVerification(entry.item);
       else if (entry.kind === 'zettle_day') v = buildZettleDayVerification(entry);
       else v = buildZettleFinanceVerification(entry.item);
       // eslint-disable-next-line no-await-in-loop
@@ -372,6 +477,28 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
     }
   };
 
+  const syncOnslip = async () => {
+    if (isDemo || syncing || !company?.id) return;
+    setSyncing(true);
+    setMessage('');
+    try {
+      const { data: { session } = {} } = await supabase.auth.getSession();
+      const res = await fetch('/api/onslip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+        body: JSON.stringify({ company_id: company.id, action: 'sync' }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(payload?.error || String(res.status));
+      await load();
+      setMessage(t('onslip.synced', { n: payload.count || 0 }));
+    } catch (error) {
+      setMessage(t('onslip.syncFailed', { v0: error.message || error }));
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const showList = !narrow || !selected;
   const showReader = !narrow || Boolean(selected);
 
@@ -381,11 +508,11 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
           <div className="mc-list">
             <div className="mc-list-head">
               {/* Två kopplade: välj med namnen. En kopplad: fliken i Bank har redan namnet. */}
-              {((hasStripe && hasZettle) || (source === 'stripe' && !isDemo)) && (
+              {(sources.length > 1 || ((source === 'stripe' || source === 'onslip') && !isDemo)) && (
                 <div className="mc-title">
-                  {hasStripe && hasZettle ? (
+                  {sources.length > 1 ? (
                     <div className="pq-sources" role="tablist">
-                      {[['zettle', 'Zettle', zEntries.length], ['stripe', 'Stripe', sEntries.length]].map(([id, name, n]) => (
+                      {sources.map(id => [id, sourceName[id], sourceCount[id]]).map(([id, name, n]) => (
                         <button key={id} type="button" role="tab" aria-selected={source === id} className={source === id ? 'on' : undefined} onClick={() => { setSource(id); setSelectedKey(null); }}>
                           {name} {n > 0 && <span className="pq-count">{n}</span>}
                         </button>
@@ -394,6 +521,9 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
                   ) : <span />}
                   {source === 'stripe' && hasStripe && !isDemo && (
                     <button type="button" className="mc-icon" onClick={syncStripe} disabled={syncing} title={t('ui.stripe_rq_hamta_nu')} aria-label={t('ui.stripe_rq_hamta_nu')}><RotateCcw size={17} className={syncing ? 'ut-spin' : undefined} /></button>
+                  )}
+                  {source === 'onslip' && hasOnslip && (
+                    <button type="button" className="mc-icon" onClick={syncOnslip} disabled={syncing} title={t('onslip.sync')} aria-label={t('onslip.sync')}><RotateCcw size={17} className={syncing ? 'ut-spin' : undefined} /></button>
                   )}
                 </div>
               )}
@@ -404,7 +534,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
             </div>
             <div className="mc-items">
               {loading ? <div className="mc-empty">{t('ui.laser_in')}</div> : entries.length === 0 ? (
-                <div className="mc-empty"><CheckCircle2 size={28} color="var(--status-green-text)" /><b>{t('ui.allt_ar_genomganget')}</b><span>{t(source === 'stripe' ? 'payments.emptyStripe' : 'payments.emptyZettle')}</span></div>
+                <div className="mc-empty"><CheckCircle2 size={28} color="var(--status-green-text)" /><b>{t('ui.allt_ar_genomganget')}</b><span>{t(source === 'stripe' ? 'payments.emptyStripe' : source === 'onslip' ? 'onslip.empty' : 'payments.emptyZettle')}</span></div>
               ) : GROUPS.map(([g, label]) => {
                 const list = entries.filter(e => entryGroup(e) === g);
                 if (!list.length) return null;
@@ -434,7 +564,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
           <div className="mc-reader">
             {narrow && (
               <div className="mc-reader-bar">
-                <button type="button" className="pq-back" onClick={() => setSelectedKey(null)}><ChevronLeft size={18} /> {hasStripe && hasZettle ? t('payments.title') : source === 'stripe' ? 'Stripe' : 'Zettle'}</button>
+                <button type="button" className="pq-back" onClick={() => setSelectedKey(null)}><ChevronLeft size={18} /> {sources.length > 1 ? t('payments.title') : sourceName[source]}</button>
               </div>
             )}
             {selected ? (
@@ -443,6 +573,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
                   <h2 className="mc-subject">{entryTitle(selected)}</h2>
                   <p className="pq-date">{entrySub(selected)}</p>
                 </div>
+                {selected.kind === 'onslip_day' && <OnslipDayDetail entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} onHandled={() => resolve(selected, null)} />}
                 {selected.kind === 'zettle_day' && <ZettleDayDetail entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} />}
                 {(selected.kind === 'zettle_payout' || selected.kind === 'zettle_fee' || selected.kind === 'zettle_manual') && (
                   <ZettleSingleDetail entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} onHandled={() => resolve(selected, null)} />

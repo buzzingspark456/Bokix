@@ -2879,6 +2879,8 @@ export default function Settings({
   company = {}, setCompanyInfo, accounts = [], verifications = [], invoices = [], quotes = [], expenses = [],
   contacts = [], projects = [], documents = [], onImport, onReset, onBulkImportSie, onRepairSieOpenings, onDeleteSieImport, onCloseImportedYears, onOpenRotRutImport, enabledFeatures = null, onAttachVerificationFiles, stripeAccountId, onConnectStripe, onDisconnectStripe,
   zettleConnected = false, onConnectZettle,
+  // Onslip (bara admin än): { status, onConnect(keyId, key), onDisconnect() } eller null.
+  onslip = null,
   user,
   // Aktiva företagets abonnemang, för användargränsen (utils/plans.js).
   subscriptionPlan = null, subscriptionCreatedAt = null,
@@ -2959,6 +2961,10 @@ export default function Settings({
   // idé som openIntegration: listan först, en egen sida när man valt.
   const [advancedView, setAdvancedView] = useState(null);
   const [calendarCopied, setCalendarCopied] = useState(false);
+  const [onslipKeyId, setOnslipKeyId] = useState('');
+  const [onslipKey, setOnslipKey] = useState('');
+  const [onslipBusy, setOnslipBusy] = useState(false);
+  const [onslipError, setOnslipError] = useState('');
   const backupInputRef = useRef(null);
   const [invoiceNumberError, setInvoiceNumberError] = useState('');
 
@@ -3118,7 +3124,7 @@ export default function Settings({
   // Undersidor (en koppling, eller radering i Import och export): egen
   // rubrik och en väg tillbaka till listan.
   const subPage = activeTab === 'integrations' && openIntegration
-    ? { title: ({ stripe: 'Stripe', zettle: 'Zettle', calendar: tr('ui.kalender'), gmail: 'Gmail', 'business-email': tr('ui.egen_e_postadress'), bank: tr('ui.din_bank') })[openIntegration] || '', back: () => setOpenIntegration(null) }
+    ? { title: ({ stripe: 'Stripe', zettle: 'Zettle', onslip: 'Onslip', calendar: tr('ui.kalender'), gmail: 'Gmail', 'business-email': tr('ui.egen_e_postadress'), bank: tr('ui.din_bank') })[openIntegration] || '', back: () => setOpenIntegration(null) }
     : activeTab === 'advanced' && advancedView
       ? { title: advancedView === 'delete-data' ? tr('ui.radera_foretagets_bokforingsdata') : tr('ui.radera_foretag'), back: () => setAdvancedView(null) }
       : null;
@@ -3357,6 +3363,69 @@ export default function Settings({
         </SettingRow>
       </SettingCard>
     </>
+  );
+
+  // Onslip: kunden skapar en API-nyckel i Onslip Backoffice och klistrar in
+  // den här (api/onslip.js provar den direkt mot Onslip och sparar den krypterad).
+  const onslipStatus = onslip?.status || { connected: false };
+  const connectOnslip = async () => {
+    if (readOnly || !onslip) { window.alert(DEMO_BLOCKED_MSG); return; }
+    setOnslipBusy(true);
+    setOnslipError('');
+    try {
+      await onslip.onConnect(onslipKeyId.trim(), onslipKey.trim());
+      setOnslipKeyId('');
+      setOnslipKey('');
+    } catch (err) {
+      setOnslipError(err.message || String(err));
+    } finally {
+      setOnslipBusy(false);
+    }
+  };
+  const disconnectOnslip = async () => {
+    if (readOnly || !onslip) { window.alert(DEMO_BLOCKED_MSG); return; }
+    if (!(await confirmDialog(tr('onslip.disconnectConfirm')))) return;
+    setOnslipBusy(true);
+    try { await onslip.onDisconnect(); } catch (err) { setOnslipError(err.message || String(err)); } finally { setOnslipBusy(false); }
+  };
+  const onslipWhen = (iso) => { try { return new Date(iso).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' }); } catch { return iso; } };
+  const onslipCard = !onslip ? null : (
+    <div style={card}>
+      <div style={{ marginBottom: '10px' }}><SectionHeading>{tr('ui.kassaforsaljning')}</SectionHeading></div>
+      <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0 0 16px', maxWidth: '560px', lineHeight: 1.5 }}>{tr('onslip.intro')}</p>
+      {onslipStatus.connected ? (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+          <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
+            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{tr('onslip.connected', { name: onslipStatus.companyName || onslipStatus.realm })}</div>
+            <div style={{ color: 'var(--text-secondary)' }}>{onslipStatus.lastSyncedAt ? tr('onslip.lastSynced', { when: onslipWhen(onslipStatus.lastSyncedAt) }) : tr('onslip.neverSynced')}</div>
+            {onslipStatus.lastError && <div style={{ color: 'var(--status-red-text)' }}>{tr('onslip.lastError', { v0: onslipStatus.lastError })}</div>}
+          </div>
+          <button type="button" onClick={disconnectOnslip} disabled={onslipBusy} style={btnSecondary}>{tr('onslip.disconnect')}</button>
+        </div>
+      ) : (
+        <>
+          <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>{tr('onslip.stepsTitle')}</div>
+          <ol style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0 0 16px', paddingLeft: '20px', lineHeight: 1.7 }}>
+            {['step1', 'step2', 'step3', 'step4'].map(k => <li key={k}>{tr(`onslip.${k}`)}</li>)}
+          </ol>
+          <div style={{ display: 'grid', gap: '10px', maxWidth: '460px' }}>
+            <label style={{ display: 'grid', gap: '4px', fontSize: '13px', color: 'var(--text-primary)' }}>
+              {tr('onslip.keyId')}
+              <input value={onslipKeyId} onChange={e => setOnslipKeyId(e.target.value)} placeholder={tr('onslip.keyIdPlaceholder')} autoComplete="off" spellCheck={false} style={{ ...inputBase, fontFamily: 'ui-monospace, monospace', fontSize: '12px' }} />
+            </label>
+            <label style={{ display: 'grid', gap: '4px', fontSize: '13px', color: 'var(--text-primary)' }}>
+              {tr('onslip.key')}
+              <input type="password" value={onslipKey} onChange={e => setOnslipKey(e.target.value)} autoComplete="off" spellCheck={false} style={{ ...inputBase, fontFamily: 'ui-monospace, monospace', fontSize: '12px' }} />
+            </label>
+            {onslipError && <p role="alert" style={{ margin: 0, fontSize: '13px', color: 'var(--status-red-text)' }}>{onslipError}</p>}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+              <button type="button" onClick={connectOnslip} disabled={onslipBusy || !onslipKeyId.trim() || !onslipKey.trim()} style={btnPrimary}>{onslipBusy ? tr('onslip.connecting') : tr('onslip.connect')}</button>
+              <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{tr('onslip.keyNote')}</span>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
   );
 
   const zettleCard = (
@@ -3902,6 +3971,16 @@ export default function Settings({
         </button>
       ),
     },
+    ...(onslip ? [{
+      id: 'onslip',
+      name: 'Onslip',
+      tagline: tr('onslip.tagline'),
+      logo: <Store size={26} color="#1f2937" />,
+      connected: Boolean(onslipStatus.connected),
+      connectedAs: onslipStatus.connected ? (onslipStatus.companyName || onslipStatus.realm) : null,
+      detail: true,
+      keywords: 'kassa kassasystem butik restaurang z-rapport dagsavslut',
+    }] : []),
     {
       id: 'calendar',
       name: tr('ui.kalender'),
@@ -4925,7 +5004,7 @@ export default function Settings({
           {activeTab === 'integrations' && !openIntegration && (
             <div style={{ animation: 'fadeIn 0.2s ease' }}>
               <SettingCard flush>
-                {['stripe', 'zettle', 'gmail', 'business-email', 'calendar'].map(id => integrationCatalogue.find(i => i.id === id)).filter(Boolean).map(item => (
+                {['stripe', 'zettle', 'onslip', 'gmail', 'business-email', 'calendar'].map(id => integrationCatalogue.find(i => i.id === id)).filter(Boolean).map(item => (
                   <SettingsLinkRow
                     key={item.id}
                     logo={item.logo}
@@ -4946,6 +5025,7 @@ export default function Settings({
             <div style={{ animation: 'fadeIn 0.2s ease' }}>
               {openIntegration === 'stripe' && stripeCard}
               {openIntegration === 'zettle' && zettleCard}
+              {openIntegration === 'onslip' && onslipCard}
               {openIntegration === 'calendar' && calendarCard}
               {openIntegration === 'gmail' && gmailCard}
               {openIntegration === 'business-email' && businessEmailCard}

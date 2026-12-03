@@ -23,6 +23,7 @@ import requestPasswordResetHandler from './api/auth/request-password-reset.js'
 import companyAccessHandler from './api/company-access.js'
 import archiveHandler from './api/archive.js'
 import calendarHandler from './api/calendar.js'
+import onslipHandler from './api/onslip.js'
 import adminHandler from './api/admin/index.js'
 import createSubscriptionCheckoutHandler from './api/stripe/_subscriptionCheckout.js'
 import createCheckoutSessionHandler from './api/stripe/create-checkout-session.js'
@@ -323,6 +324,8 @@ app.use('/api/archive', sensitiveLimiter)
 app.all('/api/archive', (req, res) => archiveHandler(req, res))
 // Kalenderlänken (.ics), samma handler som i produktion.
 app.all('/api/calendar', (req, res) => calendarHandler(req, res))
+app.use('/api/onslip', sensitiveLimiter)
+app.all('/api/onslip', (req, res) => onslipHandler(req, res))
 
 // GET/POST /api/admin — samma "importera produktionens handler rakt av"-
 // mönster som company-access.js ovan, av samma skäl: en handkopierad

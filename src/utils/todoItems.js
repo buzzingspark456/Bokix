@@ -226,7 +226,7 @@ export function buildTodoItems({
   }
 
   // Stripe och Zettle: en rad var, öppnar panelen (PaymentsPanel.jsx).
-  // paymentSources = { stripe, zettle, zettleDays }; null = inte anslutet.
+  // paymentSources = { stripe, zettle, zettleDays, onslip }; null = inte anslutet.
   const zettleOpen = Number(paymentSources.zettle) || 0;
   if (zettleOpen > 0) {
     const days = Number(paymentSources.zettleDays) || 0;
@@ -236,6 +236,15 @@ export function buildTodoItems({
       title: days === zettleOpen
         ? (days === 1 ? t('dashboard.todo.zettleOneTitle') : t('dashboard.todo.zettleDaysTitle', { count: days }))
         : t('dashboard.todo.zettleManyTitle', { count: zettleOpen }),
+      detail: t('dashboard.todo.paymentsDetail'),
+    });
+  }
+  const onslipOpen = Number(paymentSources.onslip) || 0;
+  if (onslipOpen > 0) {
+    rows.push({
+      kind: 'onslip_pending', group: 'bookkeeping', sev: 'success', tone: 'brand', primary: true,
+      action: t('dashboard.todo.actionPayments'), target: { payments: 'onslip' },
+      title: onslipOpen === 1 ? t('dashboard.todo.onslipOneTitle') : t('dashboard.todo.onslipManyTitle', { count: onslipOpen }),
       detail: t('dashboard.todo.paymentsDetail'),
     });
   }

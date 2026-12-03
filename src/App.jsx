@@ -1287,6 +1287,14 @@ const isNewUnderlagUser = (email) => {
   return Boolean(normalized) && NEW_UNDERLAG_EMAIL_HASHES.includes(cyrb53(normalized));
 };
 
+// Onslip (kassasystem, 2026-12-03) syns först bara för grundarens konto och
+// lokalt, tills kopplingen är provad mot ett riktigt Onslip-konto.
+const isOnslipUser = (email) => {
+  if (import.meta.env.DEV) return true;
+  const normalized = String(email || '').trim().toLowerCase();
+  return Boolean(normalized) && NEW_UNDERLAG_EMAIL_HASHES.includes(cyrb53(normalized));
+};
+
 // ──────────────────────────────────────────────
 // APP COMPONENT
 // ──────────────────────────────────────────────
@@ -3691,7 +3699,28 @@ function App() {
   // (utils/zettleLedger.js). Körs om när panelen stängs, så att siffran följer
   // med när man godkänt det sista. Måste stå INNAN
   // `if (isLoadingAuth) return ...` (hooks-ordningen).
-  const [paymentCounts, setPaymentCounts] = useState({ stripe: 0, zettle: 0, zettleDays: 0 });
+  const [paymentCounts, setPaymentCounts] = useState({ stripe: 0, zettle: 0, zettleDays: 0, onslip: 0 });
+  // Onslip-kopplingen bor i en egen tabell som bara servern läser
+  // (api/onslip.js), så statusen hämtas därifrån när företaget byts.
+  const onslipOn = isOnslipUser(user?.email);
+  const [onslipStatus, setOnslipStatus] = useState({ connected: false });
+  const onslipApi = useCallback(async (action, extra = {}) => {
+    const { data: { session } = {} } = await supabase.auth.getSession();
+    const res = await fetch('/api/onslip', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+      body: JSON.stringify({ company_id: data.activeCompanyId, action, ...extra }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(payload?.error || String(res.status));
+    return payload;
+  }, [data.activeCompanyId]);
+  useEffect(() => {
+    if (!onslipOn || !user?.id || !supabaseEnabled || !data.activeCompanyId) { setOnslipStatus({ connected: false }); return undefined; }
+    let cancelled = false;
+    onslipApi('status').then(st => { if (!cancelled) setOnslipStatus(st || { connected: false }); }).catch(() => { if (!cancelled) setOnslipStatus({ connected: false }); });
+    return () => { cancelled = true; };
+  }, [onslipOn, user?.id, supabaseEnabled, data.activeCompanyId, onslipApi]);
   // De senaste ogranskade raderna, till notisklockan.
   const [integrationEvents, setIntegrationEvents] = useState([]);
   const onBankTab = resolveTab(activeTab) === 'bank';
@@ -3710,7 +3739,7 @@ function App() {
     return () => clearInterval(id);
   }, [isLoggedIn]);
   useEffect(() => {
-    if (!user?.id || !supabaseEnabled || !data.activeCompanyId) { setPaymentCounts({ stripe: 0, zettle: 0, zettleDays: 0 }); setIntegrationEvents([]); return undefined; }
+    if (!user?.id || !supabaseEnabled || !data.activeCompanyId) { setPaymentCounts({ stripe: 0, zettle: 0, zettleDays: 0, onslip: 0 }); setIntegrationEvents([]); return undefined; }
     let cancelled = false;
     const countPending = async (table, columns, limit) => {
       try {
@@ -3728,14 +3757,15 @@ function App() {
       }
     };
     (async () => {
-      const [stripe, zettle] = await Promise.all([
+      const [stripe, zettle, onslip] = await Promise.all([
         countPending('stripe_ledger_events', 'id, created_at', 20),
         countPending('zettle_ledger_events', 'id, created_at, created_at_zettle, kind, is_refund, payment_type', 2000),
+        onslipStatus.connected ? countPending('onslip_ledger_events', 'id, created_at', 20) : Promise.resolve({ count: 0, rows: [] }),
       ]);
       if (cancelled) return;
       const zettleItems = zettle.rows;
       const zettleEntries = groupZettleQueue(zettleItems);
-      setPaymentCounts({ stripe: stripe.count, zettle: zettleEntries.length, zettleDays: zettleEntries.filter(e => e.kind === 'zettle_day').length });
+      setPaymentCounts({ stripe: stripe.count, zettle: zettleEntries.length, zettleDays: zettleEntries.filter(e => e.kind === 'zettle_day').length, onslip: onslip.count });
       zettle.rows = zettle.rows.slice(0, 20);
       setIntegrationEvents([
         ...stripe.rows.map(r => ({ id: r.id, source: 'stripe', at: r.created_at })),
@@ -3743,7 +3773,7 @@ function App() {
       ]);
     })();
     return () => { cancelled = true; };
-  }, [user?.id, supabaseEnabled, data.activeCompanyId, onBankTab, notifTick]);
+  }, [user?.id, supabaseEnabled, data.activeCompanyId, onBankTab, notifTick, onslipStatus.connected]);
 
   // Sidomenyns grupper kan fällas ihop genom att klicka på rubriken. Valet sparas
   // i webbläsaren. Alla grupper är uppfällda som standard, och gruppen som
@@ -4476,6 +4506,19 @@ function App() {
       console.error(error);
       setToast({ message: tr('ui.kunde_inte_ansluta_zettle', { v0: error.message || error }), variant: 'error' });
     }
+  };
+
+  // Onslip: nyckeln klistras in i Inställningar och provas direkt mot Onslip.
+  // Kastar vidare vid fel så att Settings kan visa felet vid fälten.
+  const handleConnectOnslip = async (keyId, key) => {
+    const st = await onslipApi('connect', { key_id: keyId, key });
+    setOnslipStatus(st);
+    setToast({ message: tr('onslip.connectedToast', { n: st.count || 0 }), variant: 'success' });
+    return st;
+  };
+  const handleDisconnectOnslip = async () => {
+    const st = await onslipApi('disconnect');
+    setOnslipStatus(st);
   };
 
   // ── E-postavsändare (Sida 33, Steg 2) ──────────────────────────────────
@@ -6022,11 +6065,12 @@ function App() {
   const AccrualsView = newUnderlagOn ? Accruals : AccrualsLegacy;
   const FixedAssetsView = newUnderlagOn ? FixedAssets : FixedAssetsLegacy;
   const underlagWorkCount = expenses.filter(needsUnderlagWork).length;
-  const openPayments = (source) => { setPaymentsRequest({ source: source === 'stripe' ? 'stripe' : 'zettle', n: Date.now() }); handleNavTabChange('bank'); };
+  const openPayments = (source) => { setPaymentsRequest({ source: ['stripe', 'onslip'].includes(source) ? source : 'zettle', n: Date.now() }); handleNavTabChange('bank'); };
   const paymentSources = {
     stripe: company?.stripeAccountId ? paymentCounts.stripe : null,
     zettle: company?.zettleAccessToken ? paymentCounts.zettle : null,
     zettleDays: paymentCounts.zettleDays,
+    onslip: onslipOn && onslipStatus.connected ? paymentCounts.onslip : null,
   };
 
   // Notisklockan: det som hänt (utils/notificationFeed.js). Att göra finns
@@ -6741,6 +6785,7 @@ function App() {
             onDisconnectStripe={handleDisconnectStripe}
             zettleConnected={Boolean(company.zettleAccessToken)}
             onConnectZettle={handleOpenZettleOnboarding}
+            onslip={onslipOn ? { status: onslipStatus, onConnect: handleConnectOnslip, onDisconnect: handleDisconnectOnslip } : null}
             onConnectEmailDomain={handleConnectEmailDomain}
             onCheckEmailDomainStatus={handleCheckEmailDomainStatus}
             onDisconnectEmailDomain={handleDisconnectEmailDomain}

@@ -132,10 +132,12 @@ export default function Bank({
   // Två uppgifter: gå igenom transaktionerna eller kontrollera mot banken.
   // Statusarna (Ej hanterade m.fl.) är filter inuti Transaktioner.
   const [view, setView] = useState(paymentsRequest ? 'payments' : 'transactions');
-  const hasPayments = paymentSources.stripe != null || paymentSources.zettle != null;
-  // Fliken heter efter det som är kopplat: Stripe, Zettle eller båda.
-  const paymentsLabel = paymentSources.stripe != null && paymentSources.zettle != null
-    ? tr('payments.title') : paymentSources.stripe != null ? 'Stripe' : 'Zettle';
+  // Fliken heter efter det som är kopplat: Stripe, Zettle, Onslip eller flera.
+  const connectedSources = [['stripe', 'Stripe'], ['zettle', 'Zettle'], ['onslip', 'Onslip']].filter(([id]) => paymentSources[id] != null);
+  const hasPayments = connectedSources.length > 0;
+  const paymentsLabel = connectedSources.length === 1 ? connectedSources[0][1]
+    : paymentSources.onslip == null ? tr('payments.title') : connectedSources.map(([, name]) => name).join(', ');
+  const paymentsShort = connectedSources.length === 1 ? connectedSources[0][1] : connectedSources.map(([, name]) => name).join('/');
   useEffect(() => { if (paymentsRequest && hasPayments) setView('payments'); }, [paymentsRequest?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // Finns det rader att hantera öppnas sidan på dem, utan datumgräns: de är
   // det man ska göra något med, och en gammal ohanterad rad får inte gömmas
@@ -438,7 +440,7 @@ export default function Bank({
           items: [
             { id: 'transactions', label: tr('ui.transaktioner_rubrik') },
             { id: 'reconcile', label: tr('ui.avstamning'), shortLabel: tr('bankUi.reconcileShort') },
-            ...(hasPayments ? [{ id: 'payments', label: paymentsLabel, shortLabel: paymentsLabel === 'Stripe' || paymentsLabel === 'Zettle' ? paymentsLabel : tr('payments.tabShort'), badge: (paymentSources.stripe || 0) + (paymentSources.zettle || 0) }] : []),
+            ...(hasPayments ? [{ id: 'payments', label: paymentsLabel, shortLabel: paymentsShort, badge: (paymentSources.stripe || 0) + (paymentSources.zettle || 0) + (paymentSources.onslip || 0) }] : []),
           ],
           activeId: view,
           onChange: setView,
@@ -448,7 +450,8 @@ export default function Bank({
       {view === 'payments' && (
         <Suspense fallback={null}>
           <PaymentsPanel
-            source={paymentsRequest?.source || (paymentSources.zettle != null ? 'zettle' : 'stripe')}
+            source={paymentsRequest?.source || (paymentSources.zettle != null ? 'zettle' : paymentSources.onslip != null ? 'onslip' : 'stripe')}
+            onslipConnected={paymentSources.onslip != null}
             requestKey={paymentsRequest?.n}
             user={user} company={company} accounts={accounts}
             onAddVerification={onAddVerification}

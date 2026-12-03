@@ -11,6 +11,7 @@ import { planFromId } from '../../src/utils/plans.js';
 import { runDataRetention } from './_dataRetention.js';
 import { logSystemEvent } from '../_systemEvents.js';
 import { hasPaidAccess } from '../_auth.js';
+import { syncOnslipConnection } from '../_onslip.js';
 import { refreshZettleToken, fetchZettlePurchases, fetchZettleFinanceTransactions, zettleFinanceRows } from '../zettle/_client.js';
 import { invoiceCustomerRemaining } from '../../src/utils/rotRutConfig.js';
 import { withSentry } from '../_sentry.js';
@@ -762,6 +763,35 @@ async function handler(req, res) {
     }
     summary.truncatedByTimeBudget = !completedFullPass;
     if (!completedFullPass) summary.resumeFrom = lastCompletedUserId;
+
+    // ── 7) Onslip-dagsavslut (2026-12-03) ──
+    // Kopplingarna ligger i en egen tabell (api/_onslip.js), inte på
+    // företaget, så de gås igenom här för sig. Bara betalande konton, och
+    // inte i provläget. Två veckor bakåt varje gång: missas en natt kommer
+    // dagarna med nästa, dubbletter hoppas över.
+    summary.onslipLedgerEvents = 0;
+    if (!dryRun) {
+      try {
+        const { data: onslipRows, error: onslipError } = await admin.from('onslip_connections').select('*');
+        // Tabellen finns inte förrän 20261203_onslip.sql är körd: inget att hämta, inget fel.
+        const tableMissing = onslipError && (onslipError.code === '42P01' || onslipError.code === 'PGRST205');
+        if (onslipError && !tableMissing) throw onslipError;
+        for (const conn of onslipRows || []) {
+          // Huvudgenomgången får ta 240 s av 300; Onslip får det mesta av resten.
+          if (Date.now() - startTime > TIME_BUDGET_MS + 40_000) break;
+          try {
+            // eslint-disable-next-line no-await-in-loop
+            if (!(await hasPaidAccess(admin, conn.user_id))) continue;
+            // eslint-disable-next-line no-await-in-loop
+            summary.onslipLedgerEvents += await syncOnslipConnection(admin, conn, { days: 14 });
+          } catch (err) {
+            summary.errors.push(`onslip ${conn.company_id}: ${err.message}`);
+          }
+        }
+      } catch (err) {
+        summary.errors.push(`onslip scan: ${err.message}`);
+      }
+    }
 
     // Datastädning (dataminimering) — se _dataRetention.js för vad som
     // städas och, viktigare, vad som ALDRIG rörs: allt som är
