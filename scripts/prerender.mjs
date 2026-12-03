@@ -143,6 +143,14 @@ function imagesFromHtml(html) {
   for (const [, attributes] of html.matchAll(/<video\b([^>]*)>/gi)) {
     addImage(attributes.match(/\bposter=["']([^"']+)["']/i)?.[1]);
   }
+  // Sidans egen delningsbild (public/og/bokix-*.jpg, 2026-12-03): Bokix-loggan
+  // och sidans rubrik, så att bildsök på "bokix" har fler egna bilder.
+  // Standardbilden (og-image.png) hoppas över, den står på många sidor.
+  for (const [, attributes] of html.matchAll(/<meta\b([^>]*)>/gi)) {
+    if (!/\bproperty=["']og:image["']/i.test(attributes)) continue;
+    const content = attributes.match(/\bcontent=["']([^"']+)["']/i)?.[1];
+    if (content && new URL(content, SITE_URL).pathname.startsWith('/og/')) addImage(content);
+  }
   return [...images];
 }
 
@@ -209,6 +217,7 @@ const SITEMAP_MANIFEST = [
   { path: '/lon', changefreq: 'monthly', priority: '0.7' },
   { path: '/om-oss', changefreq: 'monthly', priority: '0.5' },
   { path: '/bokix-i-korthet', changefreq: 'monthly', priority: '0.7' },
+  { path: '/bilder', changefreq: 'monthly', priority: '0.6' },
   { path: '/lagg-till-pa-hemskarmen', changefreq: 'monthly', priority: '0.6' },
   { path: '/kontakt', changefreq: 'monthly', priority: '0.5' },
   { path: '/verktyg', changefreq: 'monthly', priority: '0.7' },
@@ -259,7 +268,11 @@ function generateSitemap() {
         lastmod: entry.lastmod || pageLastmod[localizedPath(locale, entry.path)],
         changefreq: entry.changefreq,
         priority: entry.priority,
-        images: pageImages.get(localizedPath(locale, entry.path)) || [],
+        // Startsidan får också loggan, det man väntar sig vid bildsök på "bokix".
+        images: [
+          ...(pageImages.get(localizedPath(locale, entry.path)) || []),
+          ...(entry.path === '/' ? [versionAssets(`${SITE_URL}/bokix-logo.png`)] : []),
+        ],
         video: entry.video || null,
         alternates: isMarketingRoute && locales.length > 1
           ? [...locales.map((l) => ({ hreflang: LOCALE_META[l].hreflang, href: `${SITE_URL}${localizedPath(l, entry.path)}` })),

@@ -86,7 +86,7 @@ export default function OrgTypePage({ path }) {
     offers: { '@type': 'Offer', price: '129', priceCurrency: 'SEK' },
     // Riktiga skärmbilder ur appen (hjältens flikar), så att Google har en
     // bild att visa i sökresultat och bildsök. Delningsbilden som reserv.
-    image: assetUrl(`${SITE_URL}/og/${page.path.slice(1)}.jpg`),
+    image: assetUrl(`${SITE_URL}/og/bokix-${page.path.slice(1)}.jpg`),
     ...(page.product?.heroTabs ? {
       screenshot: page.product.heroTabs.filter(t => !String(t.shot).startsWith('mk:')).map(t => ({ '@type': 'ImageObject', url: assetUrl(`${SITE_URL}/product/bokix-${t.shot}.jpg`), caption: t.caption })),
     } : {}),

@@ -1,314 +1,318 @@
 {
   "/": {
-    "hash": "6e6712af82207f00",
-    "date": "2026-11-30"
+    "hash": "bb871c89f0f14bdf",
+    "date": "2026-12-03"
   },
   "/funktioner": {
-    "hash": "37bd260efdfc94d4",
-    "date": "2026-11-30"
+    "hash": "525a550b80e29987",
+    "date": "2026-12-03"
   },
   "/priser": {
-    "hash": "5affce3761c5e8be",
-    "date": "2026-11-30"
+    "hash": "2a58e54795f258a1",
+    "date": "2026-12-03"
   },
   "/om-oss": {
-    "hash": "b19c090923b58e73",
-    "date": "2026-11-30"
+    "hash": "a259230e8d2e6db1",
+    "date": "2026-12-03"
   },
   "/kontakt": {
-    "hash": "9f9003901ce14fc1",
-    "date": "2026-11-30"
+    "hash": "8a2269798b052fe8",
+    "date": "2026-12-03"
   },
   "/byt-bokforingsprogram": {
-    "hash": "22eedb063604594d",
-    "date": "2026-11-30"
+    "hash": "d689010dfa2d5d8a",
+    "date": "2026-12-03"
   },
   "/koppla-bank": {
-    "hash": "6f51c4253ea59fd6",
-    "date": "2026-11-30"
+    "hash": "a3d9cbd27f3cbf3c",
+    "date": "2026-12-03"
   },
   "/integrationer": {
-    "hash": "8007c0be37c2fd27",
-    "date": "2026-11-30"
+    "hash": "878d55ec944d595a",
+    "date": "2026-12-03"
   },
   "/sakerhet": {
-    "hash": "c7181b3cca8a4bb3",
-    "date": "2026-11-30"
+    "hash": "306c15bb1b4f8474",
+    "date": "2026-12-03"
   },
   "/lon": {
-    "hash": "dcdc44ee68ce88e8",
-    "date": "2026-11-30"
+    "hash": "d3d99a0f78e7fcb7",
+    "date": "2026-12-03"
   },
   "/ordlista": {
-    "hash": "2bd34c20a89a9202",
-    "date": "2026-11-30"
+    "hash": "211642780939c805",
+    "date": "2026-12-03"
   },
   "/guider": {
-    "hash": "ad89285d86017a69",
-    "date": "2026-11-30"
+    "hash": "345e0ba6294ae3c4",
+    "date": "2026-12-03"
   },
   "/bokix-i-korthet": {
-    "hash": "5f02c795cfbebf40",
-    "date": "2026-11-30"
+    "hash": "31eced7fb26b255f",
+    "date": "2026-12-03"
   },
   "/lagg-till-pa-hemskarmen": {
-    "hash": "d0c55cc9ce90a164",
-    "date": "2026-11-30"
+    "hash": "3a7619dd6e85acfa",
+    "date": "2026-12-03"
   },
   "/vanliga-fragor": {
-    "hash": "2ab085ba26ab2c27",
-    "date": "2026-11-30"
+    "hash": "1ec7d050e841b2cf",
+    "date": "2026-12-03"
   },
   "/blogg": {
-    "hash": "471d8c1bb3c39ee7",
-    "date": "2026-11-30"
+    "hash": "1b16f1458307f6e0",
+    "date": "2026-12-03"
   },
   "/nyheter": {
-    "hash": "ee916c79d4c6b4a3",
-    "date": "2026-11-30"
+    "hash": "8708396136572033",
+    "date": "2026-12-03"
   },
   "/verktyg": {
-    "hash": "ee40855f2cfb0d02",
-    "date": "2026-11-30"
+    "hash": "feaae87607273e28",
+    "date": "2026-12-03"
   },
   "/verktyg/skanna-kvitto": {
-    "hash": "59e638165c97df0e",
-    "date": "2026-11-30"
+    "hash": "e72cbc724fe5eda3",
+    "date": "2026-12-03"
   },
   "/verktyg/momskalkylator": {
-    "hash": "93b8c4c6b71aa4d9",
-    "date": "2026-11-30"
+    "hash": "9e88e4d264092e14",
+    "date": "2026-12-03"
   },
   "/verktyg/lonekalkylator": {
-    "hash": "6618bad0053c8a0e",
-    "date": "2026-11-30"
+    "hash": "a11a43b1d649e025",
+    "date": "2026-12-03"
   },
   "/verktyg/egenavgifter": {
-    "hash": "78b19d76221b8126",
-    "date": "2026-11-30"
+    "hash": "1f142d4ad9f30454",
+    "date": "2026-12-03"
   },
   "/verktyg/rot-rut": {
-    "hash": "78a69155f9ce6008",
-    "date": "2026-11-30"
+    "hash": "b2b730b0fb3f5717",
+    "date": "2026-12-03"
   },
   "/verktyg/drojsmalsranta": {
-    "hash": "86e2381843ec3013",
-    "date": "2026-11-30"
+    "hash": "ab0b7e231100d224",
+    "date": "2026-12-03"
   },
   "/verktyg/utdelning": {
-    "hash": "91eb1c719454610d",
-    "date": "2026-11-30"
+    "hash": "f421c02c5dbf245c",
+    "date": "2026-12-03"
   },
   "/verktyg/momsdatum": {
-    "hash": "7e516ea9da757409",
-    "date": "2026-11-30"
+    "hash": "b1a64c5c9b58b570",
+    "date": "2026-12-03"
   },
   "/verktyg/arsredovisning": {
-    "hash": "5cf614d0e5cfa70f",
-    "date": "2026-11-30"
+    "hash": "f95b1e9df4cae98f",
+    "date": "2026-12-03"
   },
   "/enkel-bokforing": {
-    "hash": "8a171d5773be43b2",
-    "date": "2026-11-30"
+    "hash": "cdbf082a5c992c53",
+    "date": "2026-12-03"
   },
   "/blogg/sie4-flytta-bokforing": {
-    "hash": "28239e9883605714",
-    "date": "2026-11-30"
+    "hash": "d4341c75342c3cb0",
+    "date": "2026-12-03"
   },
   "/blogg/bokforing-uf-foretag": {
-    "hash": "371eaa34e7eb1034",
-    "date": "2026-11-30"
+    "hash": "7b7ae4f896b556a7",
+    "date": "2026-12-03"
   },
   "/blogg/moms-deklaration-steg-for-steg": {
-    "hash": "fb509c7b9b7f8b2f",
-    "date": "2026-11-30"
+    "hash": "71f3f881cab2499e",
+    "date": "2026-12-03"
   },
   "/blogg/spara-kvitton-bokforingslagen": {
-    "hash": "fe774d8c9dceee1c",
-    "date": "2026-11-30"
+    "hash": "78ea87cc0c23088a",
+    "date": "2026-12-03"
   },
   "/blogg/bokslut-checklista": {
-    "hash": "6b0ee5ea4f1ccc33",
-    "date": "2026-11-30"
+    "hash": "ea1a639a90ce3a7e",
+    "date": "2026-12-03"
   },
   "/blogg/lon-eller-utdelning-ab": {
-    "hash": "b0bea6dfbbed8064",
-    "date": "2026-11-30"
+    "hash": "36a3d5c6c696ab28",
+    "date": "2026-12-03"
   },
   "/blogg/enskild-firma-bokforing-ne": {
-    "hash": "fea06bbb831b6bcc",
-    "date": "2026-11-30"
+    "hash": "de3c9a12e1b945db",
+    "date": "2026-12-03"
   },
   "/nyheter/agi-fil-och-arbetsgivaravgift-efter-alder": {
-    "hash": "1676c628007aa13f",
-    "date": "2026-11-30"
+    "hash": "bb62c7fa0a1e0d00",
+    "date": "2026-12-03"
   },
   "/nyheter/bokforingen-sparas-i-sju-ar": {
-    "hash": "4d33da1e0f9b6a9c",
-    "date": "2026-11-30"
+    "hash": "4d1d94948f7959d5",
+    "date": "2026-12-03"
   },
   "/nyheter/kvittoavlasning-flera-momssatser-och-returer": {
-    "hash": "c37661b22b4de594",
-    "date": "2026-11-30"
+    "hash": "1233d0c5b7f2d083",
+    "date": "2026-12-03"
   },
   "/nyheter/ta-betalt-med-kort-och-stripe": {
-    "hash": "99c511bfb5f4e8a9",
-    "date": "2026-11-30"
+    "hash": "51367ec8fdf5f410",
+    "date": "2026-12-03"
   },
   "/nyheter/kassaforsaljning-och-dagsavslut-med-zettle": {
-    "hash": "6b5f3e7875eeb107",
-    "date": "2026-11-30"
+    "hash": "029b73879e5177ab",
+    "date": "2026-12-03"
   },
   "/nyheter/skicka-fakturor-fran-din-egen-gmail": {
-    "hash": "5f9872560f79c4fe",
-    "date": "2026-11-30"
+    "hash": "aa2ada231e140c65",
+    "date": "2026-12-03"
   },
   "/guider/lagg-upp-kund": {
-    "hash": "bfa39aa823ca4839",
-    "date": "2026-11-30"
+    "hash": "a541cfef28ad5e1d",
+    "date": "2026-12-03"
   },
   "/guider/skapa-faktura": {
-    "hash": "09f47736948177ce",
-    "date": "2026-11-30"
+    "hash": "d22a817efba63e28",
+    "date": "2026-12-03"
   },
   "/guider/skicka-faktura": {
-    "hash": "89cd49017f947cc6",
-    "date": "2026-11-30"
+    "hash": "c4cfc4068b935a8c",
+    "date": "2026-12-03"
   },
   "/guider/registrera-betalning": {
-    "hash": "7fd625a9c110605c",
-    "date": "2026-11-30"
+    "hash": "048f61f0375bc7b7",
+    "date": "2026-12-03"
   },
   "/guider/skapa-offert": {
-    "hash": "57913752af78d47b",
-    "date": "2026-11-30"
+    "hash": "dcb0131fa31980c0",
+    "date": "2026-12-03"
   },
   "/guider/ny-artikel": {
-    "hash": "3133102f7f8c30db",
-    "date": "2026-11-30"
+    "hash": "b266de4eebce7ca5",
+    "date": "2026-12-03"
   },
   "/guider/ladda-upp-kvitto": {
-    "hash": "bf8490590c51a236",
-    "date": "2026-11-30"
+    "hash": "70050db16a95a8c0",
+    "date": "2026-12-03"
   },
   "/guider/ny-verifikation": {
-    "hash": "dffd65e68584a0e7",
-    "date": "2026-11-30"
+    "hash": "eed88e5369f82a36",
+    "date": "2026-12-03"
   },
   "/guider/ny-anstalld": {
-    "hash": "60edfab2a7515116",
-    "date": "2026-11-30"
+    "hash": "d2250177507fc37c",
+    "date": "2026-12-03"
   },
   "/guider/nytt-projekt": {
-    "hash": "b71aa07b1baee8fd",
-    "date": "2026-11-30"
+    "hash": "307ef4e47f61867d",
+    "date": "2026-12-03"
   },
   "/guider/momsdeklaration": {
-    "hash": "d7e5c06f66541e1f",
-    "date": "2026-11-30"
+    "hash": "b975c54dd7cf8ad6",
+    "date": "2026-12-03"
   },
   "/guider/rapporter": {
-    "hash": "652a8e520b73176d",
-    "date": "2026-11-30"
+    "hash": "22688be5cd075c95",
+    "date": "2026-12-03"
   },
   "/bokforingsprogram-enskild-firma": {
-    "hash": "916ae1437b486893",
-    "date": "2026-11-30"
+    "hash": "451d71113557bb62",
+    "date": "2026-12-03"
   },
   "/bokforingsprogram-aktiebolag": {
-    "hash": "a340368ef5958585",
-    "date": "2026-11-30"
+    "hash": "bede8585e9d78b91",
+    "date": "2026-12-03"
   },
   "/bokforingsprogram-handelsbolag": {
-    "hash": "0552dda72f330bea",
-    "date": "2026-11-30"
+    "hash": "ba8f121d5ee27c4c",
+    "date": "2026-12-03"
   },
   "/bokforingsprogram-ekonomisk-forening": {
-    "hash": "0c83968558c1bfe6",
-    "date": "2026-11-30"
+    "hash": "bbc86e086d483962",
+    "date": "2026-12-03"
   },
   "/blogg/valja-bokforingsprogram": {
-    "hash": "8885f0de58187304",
-    "date": "2026-11-30"
+    "hash": "ff7029b7e6a89765",
+    "date": "2026-12-03"
   },
   "/faktureringsprogram": {
-    "hash": "fd35bd83e43f068c",
-    "date": "2026-11-30"
+    "hash": "dde2c689a2702c56",
+    "date": "2026-12-03"
   },
   "/bokforingsprogram-med-lager": {
-    "hash": "098e5225d4d670a4",
-    "date": "2026-11-30"
+    "hash": "96abe6c769eebc8a",
+    "date": "2026-12-03"
   },
   "/anlaggningsregister": {
-    "hash": "ed6464f24e0d7133",
-    "date": "2026-11-30"
+    "hash": "ecc031646a59fe29",
+    "date": "2026-12-03"
   },
   "/billigt-bokforingsprogram": {
-    "hash": "e3fec817a896647c",
-    "date": "2026-11-30"
+    "hash": "4f9b7451bf6755a2",
+    "date": "2026-12-03"
   },
   "/bokforingsprogram-nystartat-foretag": {
-    "hash": "92330b409f9807b4",
-    "date": "2026-11-30"
+    "hash": "7c9261c854c35908",
+    "date": "2026-12-03"
   },
   "/alternativ-till-fortnox": {
-    "hash": "e7e94ee9f7bad02d",
-    "date": "2026-11-30"
+    "hash": "58bb9fc17e771767",
+    "date": "2026-12-03"
   },
   "/blogg/bokfora-stripe": {
-    "hash": "facddd80acba75e9",
-    "date": "2026-11-30"
+    "hash": "faeb6eed0d7922e2",
+    "date": "2026-12-03"
   },
   "/bokforingsprogram-ideell-forening": {
-    "hash": "793118bc6fca575f",
-    "date": "2026-11-30"
+    "hash": "4a3a738bae3532cd",
+    "date": "2026-12-03"
   },
   "/blogg/bokfora-milersattning": {
-    "hash": "779aeba8ee2046b1",
-    "date": "2026-11-30"
+    "hash": "68e113783386e9eb",
+    "date": "2026-12-03"
   },
   "/blogg/bokfora-friskvard": {
-    "hash": "227767449cfbb630",
-    "date": "2026-11-30"
+    "hash": "15f9067ec6e0f22f",
+    "date": "2026-12-03"
   },
   "/blogg/bokfora-representation": {
-    "hash": "95a2703c5ad8e231",
-    "date": "2026-11-30"
+    "hash": "08a239f83ebdfdb0",
+    "date": "2026-12-03"
   },
   "/nyheter/skicka-en-skarmbild-till-supporten": {
-    "hash": "a2810a1bf6d61d5a",
-    "date": "2026-11-30"
+    "hash": "55a82db3a904987b",
+    "date": "2026-12-03"
   },
   "/nyheter/logga-in-med-face-id": {
-    "hash": "47ff4311fb6baedb",
-    "date": "2026-11-30"
+    "hash": "78b21650fa64ffc2",
+    "date": "2026-12-03"
   },
   "/logotyper": {
-    "hash": "49c56bb63dc96c66",
-    "date": "2026-11-30"
+    "hash": "3133e2524067b3fe",
+    "date": "2026-12-03"
   },
   "/blogg/bolagsskatt-aktiebolag": {
-    "hash": "b4fb74f545688eb2",
-    "date": "2026-11-30"
+    "hash": "2b90b0c8a8d70fc1",
+    "date": "2026-12-03"
   },
   "/blogg/periodiseringsfond": {
-    "hash": "b18e716e276f32ff",
-    "date": "2026-11-30"
+    "hash": "8a46b93411ab8a66",
+    "date": "2026-12-03"
   },
   "/blogg/arsredovisning-aktiebolag": {
-    "hash": "8c08d403c55680b5",
-    "date": "2026-11-30"
+    "hash": "1f55ba9e84ce406b",
+    "date": "2026-12-03"
   },
   "/bokforing": {
-    "hash": "c7d180f7d3434c10",
-    "date": "2026-11-30"
+    "hash": "327183f518082c68",
+    "date": "2026-12-03"
   },
   "/alternativ-till-spiris": {
-    "hash": "0cbc107bcb363591",
-    "date": "2026-11-30"
+    "hash": "b9aee58d0f515910",
+    "date": "2026-12-03"
   },
   "/alternativ-till-bokio": {
-    "hash": "e78950094a19820e",
-    "date": "2026-11-30"
+    "hash": "53144872106b7319",
+    "date": "2026-12-03"
+  },
+  "/bilder": {
+    "hash": "e1d696b551112012",
+    "date": "2026-12-03"
   }
 }

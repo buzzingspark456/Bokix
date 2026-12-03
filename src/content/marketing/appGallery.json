@@ -1,0 +1,167 @@
+[
+  {
+    "name": "startsida",
+    "page": "Startsidan",
+    "tab": null
+  },
+  {
+    "name": "underlag",
+    "page": "Kvitton och underlag",
+    "tab": "Underlag"
+  },
+  {
+    "name": "underlag-mejl",
+    "page": "Kvitton och underlag",
+    "tab": "Mejl"
+  },
+  {
+    "name": "underlag-saknas",
+    "page": "Kvitton och underlag",
+    "tab": "Saknas"
+  },
+  {
+    "name": "kundfakturor",
+    "page": "Kundfakturor",
+    "tab": null
+  },
+  {
+    "name": "offerter",
+    "page": "Offerter",
+    "tab": null
+  },
+  {
+    "name": "kunder-och-leverantorer",
+    "page": "Kunder och leverantörer",
+    "tab": "Kunder"
+  },
+  {
+    "name": "kunder-och-leverantorer-leverantorer",
+    "page": "Kunder och leverantörer",
+    "tab": "Leverantörer"
+  },
+  {
+    "name": "bokforing",
+    "page": "Bokföringen",
+    "tab": "Verifikationer"
+  },
+  {
+    "name": "bokforing-kontoplan",
+    "page": "Bokföringen",
+    "tab": "Kontoplan"
+  },
+  {
+    "name": "bokforing-periodiseringar",
+    "page": "Bokföringen",
+    "tab": "Periodiseringar"
+  },
+  {
+    "name": "bank",
+    "page": "Bank",
+    "tab": "Transaktioner"
+  },
+  {
+    "name": "bank-kontroll-mot-banken",
+    "page": "Bank",
+    "tab": "Kontroll mot banken"
+  },
+  {
+    "name": "bank-stripe-och-zettle",
+    "page": "Bank",
+    "tab": "Stripe och Zettle"
+  },
+  {
+    "name": "rapporter",
+    "page": "Rapporter",
+    "tab": "Översikt"
+  },
+  {
+    "name": "rapporter-resultatrakning",
+    "page": "Rapporter",
+    "tab": "Resultaträkning"
+  },
+  {
+    "name": "rapporter-balansrakning",
+    "page": "Rapporter",
+    "tab": "Balansräkning"
+  },
+  {
+    "name": "rapporter-huvudbok",
+    "page": "Rapporter",
+    "tab": "Huvudbok"
+  },
+  {
+    "name": "rapporter-fler-rapporter",
+    "page": "Rapporter",
+    "tab": "Fler rapporter"
+  },
+  {
+    "name": "skatt-och-bokslut",
+    "page": "Skatt och bokslut",
+    "tab": "Översikt"
+  },
+  {
+    "name": "skatt-och-bokslut-moms",
+    "page": "Skatt och bokslut",
+    "tab": "Moms"
+  },
+  {
+    "name": "skatt-och-bokslut-lon",
+    "page": "Skatt och bokslut",
+    "tab": "Lön"
+  },
+  {
+    "name": "skatt-och-bokslut-bokslut",
+    "page": "Skatt och bokslut",
+    "tab": "Bokslut"
+  },
+  {
+    "name": "lon",
+    "page": "Lön",
+    "tab": "Lönekörningar"
+  },
+  {
+    "name": "lon-anstallda",
+    "page": "Lön",
+    "tab": "Anställda"
+  },
+  {
+    "name": "projekt",
+    "page": "Projekt",
+    "tab": "Projekt"
+  },
+  {
+    "name": "projekt-tidrapportering",
+    "page": "Projekt",
+    "tab": "Tidrapportering"
+  },
+  {
+    "name": "installningar",
+    "page": "Inställningar",
+    "tab": "Företag och profil"
+  },
+  {
+    "name": "installningar-anvandare",
+    "page": "Inställningar",
+    "tab": "Användare"
+  },
+  {
+    "name": "installningar-funktioner",
+    "page": "Inställningar",
+    "tab": "Funktioner"
+  },
+  {
+    "name": "artiklar",
+    "page": "Artiklar",
+    "tab": "Alla"
+  },
+  {
+    "name": "artiklar-varor",
+    "page": "Artiklar",
+    "tab": "Varor"
+  },
+  {
+    "name": "artiklar-tjanster",
+    "page": "Artiklar",
+    "tab": "Tjänster"
+  }
+]

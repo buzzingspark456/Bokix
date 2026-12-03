@@ -1,5 +1,5 @@
 // Ritar en delningsbild (og:image, 1200×630) per marknadssida till
-// public/og/<namn>.jpg, utifrån src/content/marketing/ogImages.js.
+// public/og/bokix-<namn>.jpg, utifrån src/content/marketing/ogImages.js.
 // Samma stil på alla: mörkgrön bakgrund, Bokix-loggan, sidans rubrik till
 // vänster och ett kort med sidans viktigaste punkter till höger.
 // Kör: node scripts/render-og-images.mjs [sökväg] (utan argument ritas alla om)
@@ -168,7 +168,7 @@ for (const [p, cfg] of entries) {
     const limit = chips ? 540 - chips.getBoundingClientRect().height - 26 : 520;
     while (h.getBoundingClientRect().bottom > limit && size > 34) { size -= 2; h.style.fontSize = size + 'px'; }
   });
-  const out = path.join(outDir, `${cfg.file}.jpg`);
+  const out = path.join(outDir, `bokix-${cfg.file}.jpg`);
   await page.screenshot({ path: out, type: 'jpeg', quality: 88 });
   console.log('OK', p, '->', path.relative(root, out), Math.round(fs.statSync(out).size / 1024) + ' kB');
 }

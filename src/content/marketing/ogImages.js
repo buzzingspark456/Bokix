@@ -46,4 +46,5 @@ export const OG_PAGES = {
   '/bokforingsprogram-ekonomisk-forening': { file: 'bokforingsprogram-ekonomisk-forening', eyebrow: 'Bokföringsprogram för ekonomisk förening', title: 'Bokföring för ekonomisk förening', items: ['Revisorn ingår gratis', 'INK2 med SRU-fil', 'Återbäring till medlemmarna'] },
 };
 
-export const ogImageFor = (path) => (OG_PAGES[path] ? `/og/${OG_PAGES[path].file}.jpg` : null);
+// Filnamnen börjar med bokix- (2026-12-03): Google bildsök väger in filnamnet.
+export const ogImageFor = (path) => (OG_PAGES[path] ? `/og/bokix-${OG_PAGES[path].file}.jpg` : null);

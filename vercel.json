@@ -121,6 +121,10 @@
       "destination": "/guider/:slug/index.html"
     },
     {
+      "source": "/bilder",
+      "destination": "/bilder/index.html"
+    },
+    {
       "source": "/bokix-i-korthet",
       "destination": "/bokix-i-korthet/index.html"
     },
@@ -483,6 +487,11 @@
     }
   ],
   "redirects": [
+    {
+      "source": "/og/:name((?!bokix-)[a-z0-9-]+\\.jpg)",
+      "destination": "/og/bokix-:name",
+      "permanent": true
+    },
     {
       "source": "/:path((?!api/|assets/|invite|internal|koppla-mejl|dev/|privacy|terms|cookies|pub|gdpr|manifest|icon|apple-touch|favicon|email-logo|sw\\.js|robots\\.txt|app-shell)[^.]+)",
       "has": [
