@@ -305,13 +305,14 @@ function TodayRow({ item, onClick, onDismiss, big = false }) {
         onTouchCancel={onTouchEnd}
       >
         <button type="button" className={`dash-today-btn dash-today-btn--${item.tone || 'neu'}`} onClick={() => (open ? setOffset(0) : onClick())}>
+          {/* En rad per sak (2026-12-06): ikon, rubrik och detalj, och vad man
+              gör som knapp längst till höger. */}
+          {Icon && <span className="dash-today-ic" aria-hidden="true"><Icon size={big ? 20 : 17} /></span>}
           <span className="dash-today-lines">
             <span className="dash-today-title">{item.title}</span>
             {(item.detail || item.when) && <span className={`dash-today-detail${item.late ? ' is-late' : ''}`}>{item.detail || item.when}</span>}
-            {/* Vad man ska göra, sist och i kategorins färg (2026-12-05). */}
-            {item.action && <span className="dash-today-go">{item.action}<ChevronRight size={14} aria-hidden="true" /></span>}
           </span>
-          {Icon && <span className="dash-today-ic" aria-hidden="true"><Icon size={big ? 24 : 20} /></span>}
+          {item.action && <span className="dash-today-go">{item.action}<ChevronRight size={14} aria-hidden="true" /></span>}
         </button>
         {hideable && (
           <button type="button" className="dash-today-x" onClick={onDismiss} aria-label={t('dashboard.todo.later')} title={t('dashboard.todo.later')}>

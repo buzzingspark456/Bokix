@@ -4,6 +4,8 @@ import {
   LogIn, UserPlus, Mail, Lock,
   ArrowRight, ArrowLeft, ShieldCheck, User,
   RefreshCw, GraduationCap,
+  BookOpen, ScanLine, Users, Landmark, Briefcase, NavUnderlagIcon,
+  NavReceiptsIcon, NavCustomerInvoicesIcon, NavSupplierInvoicesIcon, NavTaxesIcon, NavPayrollIcon, NavReportsIcon,
 } from './icons';
 import { supabase } from '../supabaseClient';
 import { sendSignupCode, verifySignupCode, confirmSignupEmail } from '../utils/signupVerification';
@@ -108,6 +110,35 @@ function offerToSavePassword(email, password, name) {
  * fanns, så en registrering som startar någon annanstans än prissidan
  * fungerar oförändrat. Servern validerar värdet igen — det här är ett
  * val, inte ett löfte om vad som debiteras. */
+// Svävande ikoner bakom inloggningen (2026-12-06): samma menyikoner som
+// startsidans första sektion, vita brickor med svart ikon. De ligger på
+// sidorna om kortet, aldrig bakom det. Dolda på smal skärm.
+// [ikon, x 0–30 vänster / 70–100 höger, topp %, storlek, lutning, tid s]
+const AUTH_FLOATERS = [
+  [BookOpen, 6, 12, 58, -8, 11.9, 'b'], [NavTaxesIcon, 22, 26, 44, 9, 14.4, 'g'], [Users, 10, 44, 48, 12, 15.3, 't'],
+  [NavReceiptsIcon, 26, 60, 44, -6, 12.8, 'b'], [NavPayrollIcon, 8, 76, 50, 6, 13.6, 'g'], [Briefcase, 22, 92, 40, -12, 16.1, 't'],
+  [NavCustomerInvoicesIcon, 94, 12, 56, 7, 12.2, 'g'], [NavReportsIcon, 78, 26, 44, -9, 15, 'b'], [Landmark, 90, 44, 48, -6, 15.6, 'g'],
+  [NavUnderlagIcon, 74, 60, 44, 8, 14.9, 't'], [ScanLine, 92, 76, 52, 4, 13.3, 'b'], [NavSupplierInvoicesIcon, 78, 92, 42, -10, 14.1, 'g'],
+];
+// Sidled räknat från kortets kant (kortet är 640 px brett), som på startsidan.
+const authSideLeft = (x) => {
+  const f = x < 50 ? x / 30 : (100 - x) / 30;
+  return x < 50 ? `calc(28px + (50% - 400px) * ${f})` : `calc(100% - 28px - (50% - 400px) * ${f})`;
+};
+function AuthBackdrop() {
+  return (
+    <div className="auth-bg" aria-hidden="true">
+      <div className="auth-floats">
+        {AUTH_FLOATERS.map(([Icon, x, y, size, rot, dur], i) => (
+          <span key={i} className="auth-ico" style={{ left: authSideLeft(x), top: `calc(40px + (100% - 120px) * ${y / 100})`, '--s': `calc(${size}px * var(--k, 1))`, '--r': `${rot}deg`, '--d': `${dur}s`, '--dl': `${-i * 1.3}s` }}>
+            <Icon size={Math.round(size * 0.42)} />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'employer_monthly', initialUf = false }) {
   // Inloggning och registrering är alltid på svenska, som resten av
   // webbplatsen. Ett sparat språkval (engelska) gäller igen inne i appen.
@@ -739,10 +770,27 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
            ska se bra ut i mörkt läge; startsidans blå himmel bakom ett grönt
            kort krockade). Ljust: ljus grågrön sida, vitt kort. Mörkt: samma
            djupgröna som appen, kortet ett steg ljusare. */
-        /* Ingen himmel längre (2026-12-06): lugn grön yta med ett mjukt ljus uppifrån. */
-        #auth-root { background: radial-gradient(1200px 600px at 50% -10%, rgba(22, 128, 58, 0.10), transparent 70%), #f4f7f5; }
+        /* Neutral bakgrund (2026-12-06): en enda lugn färg och vita brickor
+           med appens ikoner, som startsidans första sektion. */
+        #auth-root { background: #f3f5f4; }
+        .auth-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+        .auth-floats { position: absolute; inset: 0; }
+        .auth-ico { position: absolute; display: grid; place-items: center; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+          border-radius: calc(var(--s) * .3); background: #fff; border: 1px solid rgba(17, 26, 20, .08); color: #111a14;
+          box-shadow: 0 14px 28px -16px rgba(10, 30, 20, .35); transform: rotate(var(--r));
+          animation: authBob var(--d) ease-in-out infinite; animation-delay: var(--dl); }
+        @keyframes authBob {
+          0%, 100% { transform: translate(0, 0) rotate(var(--r)); }
+          25% { transform: translate(14px, -12px) rotate(calc(var(--r) * .3)); }
+          50% { transform: translate(4px, -22px) rotate(calc(var(--r) * -1)); }
+          75% { transform: translate(-12px, -8px) rotate(calc(var(--r) * -.4)); }
+        }
+        @media (max-width: 1400px) { .auth-floats { --k: .86; } }
+        @media (max-width: 1200px) { .auth-floats { --k: .72; } }
+        @media (max-width: 1000px) { .auth-floats { display: none; } }
         #auth-root .auth-card { border: 1px solid #e3e8e4; box-shadow: 0 24px 60px -30px rgba(15, 40, 25, 0.28); }
-        :root[data-theme="dark"] #auth-root { background: radial-gradient(1200px 600px at 50% -10%, rgba(143, 214, 122, 0.10), transparent 70%), #0f1a13; }
+        :root[data-theme="dark"] #auth-root { background: #0f1a13; }
+        :root[data-theme="dark"] .auth-ico { color: #f3f6f2; background: #1a2a1f; border-color: rgba(255, 255, 255, .1); box-shadow: 0 14px 28px -16px rgba(0, 0, 0, .8); }
         :root[data-theme="dark"] #auth-root .auth-card { border-color: #243a2a; box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.7); }
 
         .auth-tabs { background: #eef2ef; }
@@ -764,7 +812,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
         .auth-pulse { animation: authPulseRing 1.8s ease-out infinite; }
 
         @media (prefers-reduced-motion: reduce) {
-          .auth-spin, .auth-brandblock, .auth-card, .auth-step-fade, .auth-pulse { animation: none !important; }
+          .auth-spin, .auth-brandblock, .auth-card, .auth-step-fade, .auth-pulse, .auth-ico { animation: none !important; }
           .auth-btn-primary:hover:not(:disabled) { transform: none; }
         }
         @media (max-width: 560px) {
@@ -772,6 +820,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
         }
       `}</style>
 
+      <AuthBackdrop />
       <div className="auth-column">
       {/* Kundfeedback: den tidigare tvåkolumns-layouten (varumärkespanel med
           funktionslista + "100% Säkert/GDPR/Krypterat"-märken bredvid

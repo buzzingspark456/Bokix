@@ -13201,3 +13201,40 @@ table th.fit-gap, table td.fit-gap { padding-left: 32px !important; }
 /* Rapportens period i sidhuvudet (2026-12-05). */
 .rp-head-range { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 760px) { .rp-head-range { display: none; } }
+
+/* Att göra som en lista, en rad per sak (2026-12-06). Varje grupp är en
+   ruta med tunna linjer mellan raderna; färgen sitter i en smal vänsterkant,
+   ikonen och knappen till höger. */
+.dash-todo-group .dash-todo-group-list { gap: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--bg-card); }
+.dash-todo-card .dash-todo-group .dash-today-row { border-radius: 0; }
+.dash-todo-card .dash-todo-group .dash-today-row + .dash-today-row { border-top: 1px solid var(--border-light, var(--border)); }
+.dash-todo-card .dash-todo-group .dash-today-slide,
+.dash-todo-card .dash-todo-group .dash-today-row:hover .dash-today-slide {
+  border: none; border-radius: 0; box-shadow: inset 3px 0 0 var(--g);
+}
+.dash-todo-card .dash-todo-group .dash-today-row:hover .dash-today-slide { background: color-mix(in srgb, var(--g) 4%, var(--bg-card)); }
+.dash-todo-group .dash-today-btn { padding: 11px 44px 11px 18px !important; gap: 12px; min-height: 56px; }
+.dash-todo-group .dash-today-ic { width: 32px; height: 32px; border-radius: 9px; box-shadow: none; }
+.dash-todo-group .dash-today-lines { flex-direction: row; align-items: baseline; gap: 10px; flex-wrap: wrap; row-gap: 1px; }
+.dash-todo-group .dash-today-btn .dash-today-title { font-size: 14.5px; font-weight: 600; }
+.dash-todo-group .dash-today-btn .dash-today-detail { margin-top: 0; font-size: 13px; color: var(--text-muted); }
+.dash-todo-group .dash-today-go { flex: none; margin: 0 0 0 auto; height: 30px; padding: 0 10px 0 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+  color: var(--text-main); background: var(--bg-card); border: 1px solid var(--border); }
+.dash-todo-group .dash-today-btn:hover .dash-today-go { border-color: color-mix(in srgb, var(--g) 45%, var(--border)); color: var(--g); }
+.dash-todo-card .dash-todo-group .dash-today-x { top: 50%; right: 10px; transform: translateY(-50%); }
+.dash-todo-group .dash-today-row--big .dash-today-btn { padding: 16px 44px 16px 20px !important; min-height: 72px; }
+.dash-todo-group .dash-today-row--big .dash-today-ic { width: 40px; height: 40px; border-radius: 11px; }
+.dash-todo-group .dash-today-row--big .dash-today-btn .dash-today-title { font-size: 16px; }
+:root[data-theme="dark"] .dash-todo-group .dash-todo-group-list { border-color: rgba(255, 255, 255, .14); }
+:root[data-theme="dark"] .dash-todo-card .dash-todo-group .dash-today-slide { background: var(--bg-card); }
+:root[data-theme="dark"] .dash-todo-group .dash-today-go { background: transparent; border-color: rgba(255, 255, 255, .16); }
+@media (max-width: 640px) {
+  .dash-todo-group .dash-today-btn { padding: 11px 14px !important; }
+  .dash-todo-group .dash-today-lines { flex-direction: column; align-items: flex-start; gap: 1px; }
+  .dash-todo-group .dash-today-go { display: none; }
+}
+.dash-todo-group .dash-today-row[data-sev] .dash-today-go { color: var(--text-main); }
+.dash-todo-group .dash-today-row[data-sev] .dash-today-btn:hover .dash-today-go { color: var(--g); }
+/* Alltid rubrik överst och detalj under, så alla rader ser likadana ut i både bred och smal kolumn. */
+.dash-todo-group .dash-today-lines { flex-direction: column; align-items: flex-start; gap: 2px; }
+.dash-todo-group .dash-today-btn { min-height: 60px; }
