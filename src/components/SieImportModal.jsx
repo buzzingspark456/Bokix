@@ -10,6 +10,7 @@ import { fileFiscalYear, sortFilesByYear, closableImportedYears } from '../utils
 import { fiscalYearLabel } from '../utils/sieAttachments';
 import { numberFormat } from '../utils/intlCache';
 import DateField from './shared/DateField';
+import SieMoveAnimation from './SieMoveAnimation';
 
 // ── SIE4-import — ladda upp fil → kontomappning → förhandsgranskning →
 // commit. Samma fyrstegsstruktur (modal-overlay/-content/-footer, steg-
@@ -46,6 +47,10 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
   const [busy, setBusy] = useState(false);
   // Förlopp för stora filer, som läses i bitar (parseSieStream, 2026-12-05).
   const [progress, setProgress] = useState(null);
+  // Programmet kunden flyttar från (steg 1) och sparförloppet, för
+  // flyttanimationen (SieMoveAnimation, 2026-12-05).
+  const [sourceId, setSourceId] = useState(null);
+  const [saving, setSaving] = useState(null); // { done, total } medan verifikationerna sparas
   const [error, setError] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [sieMod, setSieMod] = useState(null); // lazy-laddad src/utils/sieImport.js
@@ -81,7 +86,7 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
       const mod = await loadSieModule();
       const read = [];
       for (const file of picked) {
-        const result = await mod.parseSieStream(file, { onProgress: (p) => setProgress({ ...p, name: file.name }) });
+        const result = await mod.parseSieStream(file, { onProgress: (p) => setProgress(prev => ({ ...p, name: file.name, sawCount: Boolean(prev?.sawCount) || p.phase === 'count' })) });
         setProgress(null);
         if (result.accounts.length === 0 && result.verifications.length === 0) {
           const msg = t('ui.hittade_varken_konton_eller_verifikationer_i_fil');
@@ -215,18 +220,24 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
   const countOf = (p) => p.verificationsToImport.length + (p.openingVerification ? 1 : 0);
   const totalCount = previews.reduce((s, p) => s + countOf(p), 0);
 
-  const handleCommit = () => {
+  const handleCommit = async () => {
     if (previews.length === 0) return;
     setBusy(true);
+    const paint = () => new Promise(r => setTimeout(r, 40));
+    setSaving({ done: 0, total: previews.length });
     try {
+      // Låt animationen ritas innan sparandet tar huvudtråden.
+      await paint();
       // Äldst först: varje års ingående balans räknas då mot året före
       // (App.jsx kör sieOpeningReconcile efter varje fil). Nya konton
       // läggs till med den första filen.
-      previews.forEach((p, i) => {
+      for (let i = 0; i < previews.length; i += 1) {
+        const p = previews[i];
         const toCommit = p.openingVerification ? [...p.verificationsToImport, p.openingVerification] : p.verificationsToImport;
-        if (toCommit.length === 0 && i > 0) return;
-        onImport(toCommit, i === 0 ? p.accountsToAdd : [], p.sourceTag);
-      });
+        if (toCommit.length > 0 || i === 0) onImport(toCommit, i === 0 ? p.accountsToAdd : [], p.sourceTag);
+        setSaving({ done: i + 1, total: previews.length });
+        await paint();
+      }
       // Bara år som verifikationer faktiskt importerades till kan stängas:
       // med Bara 2024 ur en fil som också har 2025 ska 2025 inte erbjudas.
       const importedYears = yearOptions.filter(y => previews.some(p => p.verificationsToImport.some(v => v.date >= y.start && v.date <= y.end)));
@@ -241,8 +252,16 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
       }
     } finally {
       setBusy(false);
+      setSaving(null);
     }
   };
+
+  // Läsningen: stora filer räknas först ('count', första halvan) och läses
+  // sedan ('read'); andra filer har bara läsningen.
+  const share = progress?.total ? progress.done / progress.total : null;
+  const readPctShown = share == null ? null
+    : progress.phase === 'count' ? share * 50
+      : progress.sawCount ? 50 + share * 50 : share * 100;
 
   const hasIncompleteMapping = accountRows.some(r => !r.add && r.status === 'new' && !r.remapTo);
   const canCommit = previews.length > 0 && totalCount > 0 && previews.every(p => !p.blocked) && !hasIncompleteMapping;
@@ -250,7 +269,7 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
   const closableLabel = joinYears(closableYears.map(y => y.label));
 
   return (
-    <div className="modal-overlay" onClick={step === 4 ? undefined : onClose}>
+    <div className="modal-overlay" onClick={step === 4 || busy ? undefined : onClose}>
       <div className="modal-content" style={{ maxWidth: '760px' }} onClick={e => e.stopPropagation()}>
         <div className="modal-header">
           <span className="modal-title">{t('ui.importera_bokforing_sie4')}</span>
@@ -271,9 +290,22 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
           </div>
         )}
 
-        {step === 0 && <ProgramStep onContinue={() => setStep(1)} />}
+        {step === 0 && <ProgramStep onContinue={(id) => { setSourceId(id || null); setStep(1); }} />}
 
-        {step === 1 && (
+        {step === 1 && busy && (
+          <SieMoveAnimation
+            sourceId={sourceId}
+            stage={progress?.phase === 'read' ? 1 : 0}
+            pct={readPctShown}
+            detail={progress?.name || ''}
+          />
+        )}
+
+        {saving && (
+          <SieMoveAnimation sourceId={sourceId} stage={2} pct={(saving.done / saving.total) * 100} />
+        )}
+
+        {step === 1 && !busy && (
           <div
             onDragOver={e => { e.preventDefault(); setIsDragging(true); }}
             onDragLeave={() => setIsDragging(false)}
@@ -303,7 +335,7 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
           <AccountMappingStep rows={accountRows} setRows={setAccountRows} existingAccounts={accounts} />
         )}
 
-        {step === 3 && (yearOptions.length > 1 || period !== 'all') && (
+        {step === 3 && !saving && (yearOptions.length > 1 || period !== 'all') && (
           <div className="sie-period">
             <label htmlFor="sie-period" style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', marginBottom: '6px' }}>{t('ui.sie_period_titel')}</label>
             <select id="sie-period" value={period} onChange={e => setPeriod(e.target.value)} style={{ padding: '8px 10px', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '13px', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit', minWidth: '220px' }}>
@@ -324,11 +356,11 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
           </div>
         )}
 
-        {step === 3 && previews.length === 1 && (
+        {step === 3 && !saving && previews.length === 1 && (
           <SiePreviewStep preview={previews[0]} meta={files[0].parsed.meta} fixes={fixesByFile[0] || {}} setFixes={setFixesFor(0)} onReupload={() => setStep(1)} />
         )}
 
-        {step === 3 && previews.length > 1 && (
+        {step === 3 && !saving && previews.length > 1 && (
           <div>
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0 0 14px', lineHeight: 1.6 }}>
               {t('ui.sie_flera_ar_intro', { n: previews.length, years: joinYears(previews.map(yearLabelOf)) })}
@@ -478,7 +510,7 @@ function ProgramStep({ onContinue }) {
       )}
 
       <button
-        onClick={onContinue}
+        onClick={() => onContinue(selected)}
         style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px', background: BRAND.green, color: 'white', border: 'none', borderRadius: '8px', fontSize: '13.5px', fontWeight: 700, cursor: 'pointer' }}
       >
         {t('ui.jag_har_filen_fortsatt')} <ArrowRight size={15} />

@@ -87,9 +87,11 @@ export function buildOnslipVerification(item, { payAccounts = {}, revenue = {} }
   const d = round2(rows.reduce((s, r) => s + r.debet - r.kredit, 0));
   if (d !== 0 && Math.abs(d) < 1) rows.push(d > 0 ? { account: ONSLIP_ROUNDING_ACCOUNT, debet: 0, kredit: d } : { account: ONSLIP_ROUNDING_ACCOUNT, debet: -d, kredit: 0 });
   const till = item.till_name ? ` ${item.till_name}` : '';
+  // Egen koppling (source = 'custom'): systemets namn i stället för Onslip.
+  const label = item.source === 'custom' ? `${item.till_name || 'Egen koppling'} dagsavslut` : `Onslip dagsavslut${till}`;
   return {
     date: item.report_date,
-    description: `Onslip dagsavslut${till} ${item.report_date}${item.summary?.receipts ? ` (${item.summary.receipts} kvitton)` : ''}`,
+    description: `${label} ${item.report_date}${item.summary?.receipts ? ` (${item.summary.receipts} kvitton)` : ''}`,
     source: 'onslip_ledger',
     sourceId: item.id,
     rows,

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Search, ChevronDown, ChevronRight, Lock, X } from '../icons';
+import { Search, ChevronDown, ChevronRight, Lock, X, Plus } from '../icons';
 import { accountMatches } from '../../utils/accountSearch';
 import { t } from '../../i18n';
 import { BAS_ACCOUNT_GROUPS } from '../AccountsData';
@@ -101,21 +101,19 @@ export default function AccountsPanel({ accounts = [], balances = {}, verificati
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '10px 10px 0 0', padding: '8px 14px', display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0, flexWrap: 'wrap' }}>
-        <div style={{ position: 'relative' }}>
-          <Search size={13} style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-          <input value={accountSearch} onChange={e => setAccountSearch(e.target.value)} placeholder={t('ui.sok_kontonummer_eller_namn')} style={{ padding: '5px 8px 5px 26px', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '12px', fontFamily: 'inherit', width: '220px', outline: 'none' }} />
+      {/* Samma verktygsrad som de andra listorna (2026-12-05): sökfält,
+          filterknappar och huvudknapp till höger. */}
+      <div className="acc-tools">
+        <label className="ar-search">
+          <Search size={16} />
+          <input value={accountSearch} onChange={e => setAccountSearch(e.target.value)} placeholder={t('ui.sok_kontonummer_eller_namn')} aria-label={t('ui.sok_kontonummer_eller_namn')} />
+        </label>
+        <div className="ar-chips" role="tablist">
+          <button type="button" role="tab" aria-selected={accountView === 'mine'} onClick={() => setAccountView('mine')} className={`ar-chip${accountView === 'mine' ? ' on' : ''}`}>{t('ui.mina_konton')}</button>
+          <button type="button" role="tab" aria-selected={accountView === 'all'} onClick={() => setAccountView('all')} className={`ar-chip${accountView === 'all' ? ' on' : ''}`}>{t('ui.alla_konton')}</button>
         </div>
-        <div className="rc-segmented">
-          <button type="button" onClick={() => setAccountView('mine')} className={accountView === 'mine' ? 'active' : ''}>{t('ui.mina_konton')}</button>
-          <button type="button" onClick={() => setAccountView('all')} className={accountView === 'all' ? 'active' : ''}>{t('ui.alla_konton')}</button>
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowNewAccountForm(v => !v)}
-          style={{ padding: '5px 12px', background: 'var(--accent)', border: 'none', borderRadius: '999px', color: 'white', fontWeight: 700, fontSize: '12px', cursor: 'pointer', marginLeft: 'auto' }}
-        >
-          {t('ui.nytt_konto')}
+        <button type="button" className="acc-new" onClick={() => setShowNewAccountForm(v => !v)} aria-expanded={showNewAccountForm}>
+          <Plus size={15} /> {t('ui.nytt_konto')}
         </button>
       </div>
 

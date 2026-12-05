@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp } from '../icons';
 import { useTranslation } from '../../i18n';
 import { haptic } from '../../utils/haptics';
 import SwipeRow from './SwipeRow';
+import ListFooter, { usePaged } from './ListFooter';
 
 // Sida 43 (uppföljning): en enda delad tabell-komponent för listsidornas
 // rader — riktig <table>/<thead>/<tbody>, aldrig fritt staplade <div>:er
@@ -105,17 +106,20 @@ function MoreRows({ left, onMore }) {
  *   cirklig och inte rak". Det som ligger sist i kortet ska bära
  *   rundningen, inte tabellen mitt i.
  */
-// pageSize (2026-11-24, listans inställningar): antal rader innan Visa fler;
-// 0 = alla. Utan pageSize gäller standard som förut.
-export default function ListTable({ columns, rows, rowKey, onRowClick, emptyMessage, selectable, isExpanded, renderExpanded, rowStyle, sort, bordered = true, roundedBottom = true, mobileList, groupBy, renderGroupHeader, pageSize }) {
+// pageSize (2026-11-24, listans inställningar): rader per sida, 0 = alla.
+// Med pageSize delas listan i sidor med sidfoten (ListFooter, 2026-12-05);
+// onPageSizeChange visar Rader 25/50/100/Alla i den. Utan pageSize gäller
+// standard som förut (Visa fler).
+export default function ListTable({ columns, rows, rowKey, onRowClick, emptyMessage, selectable, isExpanded, renderExpanded, rowStyle, sort, bordered = true, roundedBottom = true, mobileList, groupBy, renderGroupHeader, pageSize, onPageSizeChange }) {
   const { t } = useTranslation();
   const resolvedEmptyMessage = emptyMessage ?? t('shared.listTable.emptyMessage');
   const colSpan = columns.length + (selectable ? 1 : 0);
-  const step = pageSize === 0 ? Infinity : (pageSize || ROWS_AT_ONCE);
+  const paged = pageSize !== undefined && pageSize !== null;
+  const pager = usePaged(rows, paged ? pageSize : undefined);
+  const step = ROWS_AT_ONCE;
   const [shownCount, setShownCount] = useState(step);
-  useEffect(() => { setShownCount(step); }, [step]);
   const showMore = useCallback(() => setShownCount(n => n + step), [step]);
-  const shownRows = rows.length > shownCount ? rows.slice(0, shownCount) : rows;
+  const shownRows = paged ? pager.pageRows : (rows.length > shownCount ? rows.slice(0, shownCount) : rows);
 
   // Markering på telefon, som i iPhones Mail och Filer: inga kryssrutor
   // förrän man håller fingret på en rad. Då markeras raden, kryssrutorna
@@ -393,7 +397,10 @@ export default function ListTable({ columns, rows, rowKey, onRowClick, emptyMess
           })}
         </div>
       )}
-      {rows.length > shownCount && <MoreRows left={rows.length - shownCount} onMore={showMore} />}
+      {!paged && rows.length > shownCount && <MoreRows left={rows.length - shownCount} onMore={showMore} />}
+      {paged && (
+        <ListFooter total={rows.length} page={pager.page} pages={pager.pages} pageSize={pageSize} onPage={pager.setPage} onPageSize={onPageSizeChange} />
+      )}
     </div>
   );
 }

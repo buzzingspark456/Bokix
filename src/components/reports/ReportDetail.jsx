@@ -11,7 +11,7 @@ import {
   ReportDisplayProvider, useReportDisplay,
   CHART_H_MAIN, CHART_H_SIDE,
   ReportSheet, SheetPanel, InlineLegend, StatTile, MarginLinesChart, MARGIN_SERIES,
-  PeriodPicker, PeriodHeading, OVERVIEW_PERIODS, RevenueExpenseChart, CashflowComparisonChart,
+  PeriodPicker, fmtDateRange, OVERVIEW_PERIODS, RevenueExpenseChart, CashflowComparisonChart,
   ResultPaceChart, ResultWaterfallChart, BalanceTrendChart, StatementTable, statementChange,
 } from './ReportUI';
 import {
@@ -167,6 +167,9 @@ export default function ReportDetail({
   const openItems = reportId === 'receivables' || reportId === 'payables';
   const periodLabel = openItems ? t('rpt.per_datum', { date: toISO(end) }) : `${bounds.label} · ${fmtMonthYear(start)}–${fmtMonthYear(end)}`;
   const [excelBusy, setExcelBusy] = useState(false);
+  // Översiktens period väljs i sidhuvudet (2026-12-05), bredvid Skriv ut.
+  const [overviewPeriod, setOverviewPeriod] = useState('year');
+  const ovBounds = useMemo(() => (reportId === 'overview' ? overviewPeriodBounds(overviewPeriod, { fiscalYearStart: companyFiscalYearSetting(company), verifications }) : null), [reportId, overviewPeriod, company?.fiscalYear, verifications]);
   // Excel: grundbok och huvudbok ger bokföringens rader för perioden,
   // reskontran sina öppna poster.
   const excelExport = (reportId === 'journal' || reportId === 'ledger')
@@ -226,6 +229,8 @@ export default function ReportDetail({
               och den koden finns redan i webbläsaren. */}
           <div className="no-print" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           {!OWN_PERIOD_REPORTS.includes(reportId) && periodControl}
+          {ovBounds && <span className="rp-head-range">{fmtDateRange(ovBounds.start, ovBounds.end)}</span>}
+          {ovBounds && <PeriodPicker value={overviewPeriod} onChange={setOverviewPeriod} options={OVERVIEW_PERIODS} />}
           {excelExport && (
             <button type="button" onClick={runExcel} disabled={excelBusy} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '13.5px', fontWeight: 600, color: 'var(--text-main)', cursor: excelBusy ? 'wait' : 'pointer', fontFamily: 'inherit' }}>
               <Download size={14} /> {t('rpt.excel')}
@@ -243,7 +248,7 @@ export default function ReportDetail({
       </div>
 
       <div className="report-scroll" style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
-        {reportId === 'overview' && <OverviewReport {...{ verifications, accounts, company, isMobile }} />}
+        {reportId === 'overview' && <OverviewReport {...{ verifications, accounts, company, isMobile }} periodId={overviewPeriod} />}
         {reportId === 'result' && <ResultReport {...{ verifications, accounts, bounds, isMobile, payrollRuns, company }} />}
         {reportId === 'balance' && <BalanceReport {...{ verifications, accounts, bounds, isMobile }} />}
         {reportId === 'cashflow' && <CashflowReport {...{ verifications, accounts, start, end, prevStart, prevEnd, isMobile }} />}
@@ -299,8 +304,7 @@ export default function ReportDetail({
 // kommentar — Dashboard.jsx:s "Intäkter vs Utgifter"-widget (kundönskemål:
 // "ska vara på startsidan också") delar nu EXAKT samma flikuppsättning,
 // inte en lokal, potentiellt avvikande kopia.
-function OverviewReport({ verifications, accounts, company, isMobile }) {
-  const [periodId, setPeriodId] = useState('year');
+function OverviewReport({ verifications, accounts, company, isMobile, periodId = 'year' }) {
   // Ett formval per panel, lokalt i vyn: det är ett sätt att TITTA på
   // siffrorna, inte en inställning som ska överleva sidbytet. Förvalen är
   // de former respektive data faktiskt läses bäst i — staplar när två
@@ -368,12 +372,8 @@ function OverviewReport({ verifications, accounts, company, isMobile }) {
   // nedan): en besökare måste kunna SE vilket datumspann en tom period
   // faktiskt täcker, och kunna byta till en flik som har data, utan att
   // rubrikraden försvinner i tomt-läget.
-  const periodHeader = (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
-      <PeriodHeading label={periodLabel} start={start} end={end} />
-      <PeriodPicker value={periodId} onChange={setPeriodId} options={OVERVIEW_PERIODS} />
-    </div>
-  );
+  // Perioden visas och väljs i sidhuvudet sedan 2026-12-05.
+  const periodHeader = null;
   const hasActivity = series.some(m => m.intakt !== 0 || m.kostnad !== 0);
 
   if (!hasActivity) {

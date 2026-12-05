@@ -1155,7 +1155,7 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
     { value: 'invoiced', label: t('ui.offert_fakturerad'), bg: 'var(--status-green-bg)', color: 'var(--status-green-text)' },
   ];
   const effPageSize = adminList ? (lp.pageSize || 'all') : pageSize;
-  const visible = effPageSize === 'all' ? filtered : filtered.slice(0, effPageSize);
+  const visible = adminList || effPageSize === 'all' ? filtered : filtered.slice(0, effPageSize);
 
   const handleDelete = async (id, e) => {
     e?.stopPropagation();
@@ -1450,6 +1450,7 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
             };
           }}
           pageSize={adminList ? lp.pageSize : undefined}
+          onPageSizeChange={adminList ? (n) => setLp({ pageSize: n }) : undefined}
           columns={[
             {
               key: 'invoiceNumber', label: t('ui.offertnr'), fontWeight: 600, color: 'var(--text-main)', render: q => (

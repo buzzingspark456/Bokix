@@ -1,3 +1,4 @@
+import { readPageWidth } from './shared/ListSettings';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Download, Upload, Trash2, Pencil, Check, AlertTriangle, Search, ChevronDown, ChevronRight } from './icons';
 import ListPageHeader, { ListFilterBar, listSearchInputStyle } from './shared/ListPageHeader';
@@ -91,7 +92,7 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
   // dem (t.ex. demoläget) visas bara registret.
   const [tab, setTab] = useState('articles');
   // Sidbredd (Smal/Bred) från artikellistans inställningar gäller alla tre flikarna.
-  const readWidth = () => { try { return JSON.parse(localStorage.getItem('bokix.artReg.prefs') || '{}').width === 'narrow' ? 'narrow' : 'wide'; } catch { return 'wide'; } };
+  const readWidth = () => { let old; try { old = JSON.parse(localStorage.getItem('bokix.artReg.prefs') || '{}').width; } catch { /* privat läge */ } return readPageWidth(old); };
   const [pageWidth, setPageWidth] = useState(readWidth);
   const [regSettingsOpen, setRegSettingsOpen] = useState(false);
   useEffect(() => {

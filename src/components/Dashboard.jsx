@@ -5,7 +5,7 @@ import {
   FileText, Receipt,
   ChevronRight, ArrowUpRight, ArrowDownRight,
   CheckCircle2, BarChart2,
-  UserPlus, Users, AlertCircle, X, MessageSquare, Upload, Calendar, Banknote, ClipboardCheck,
+  UserPlus, Users, AlertCircle, X, Check, Maximize2, MessageSquare, Upload, Calendar, Banknote, ClipboardCheck,
   TodoOverdueIcon, TodoReviewIcon, TodoDraftIcon, TodoVatIcon, TodoPayrollIcon, TodoBankIcon,
   // Aliasat — 'LineChart' krockar annars med recharts-komponenten med
   // samma namn som redan importeras nedan (två helt olika saker: en ikon
@@ -13,6 +13,40 @@ import {
   LineChart as LineChartIcon, AreaChart as AreaChartIcon, Table2,
 } from './icons';
 import { buildTodoItems, todoDismissedKey, calendarDaysOverdue } from '../utils/todoItems';
+import { playNotifySound, notifySoundEnabled, notifySoundChoice } from '../utils/notifySound';
+
+// "Visa senare" (2026-12-05): raden döljs bara så länge sidan är öppen.
+// Nästa gång appen öppnas kommer den tillbaka, och efter några sekunder
+// kommer en påminnelse med notisljudet, så att inget glöms bort.
+// Bara lokalt (scripts/live-demo.mjs, TODOS=25,5,0): fyller eller kortar
+// Att göra till ett visst antal, för att se hur listan ser ut. Byggs bort ur
+// produktionen (import.meta.env.DEV).
+function demoTodos(real) {
+  let n = 0;
+  try { n = Number(sessionStorage.getItem('bokix_demo_todos') || 0); } catch { /* inget */ }
+  if (!n) return real;
+  if (n <= real.length) return real.slice(0, n);
+  const names = ['Exempelbygg AB', 'Testdesign AB', 'Norrsken Konsult', 'Bergs Måleri', 'Lindqvist El', 'Kafé Solgläntan', 'Fjällvind AB', 'Ekströms Bygg'];
+  const kinds = [
+    { group: 'invoices', sev: 'danger', kind: 'overdue', icon: TodoOverdueIcon, title: (i) => `Faktura ${1010 + i} till ${names[i % names.length]}`, detail: (i) => `${((i + 3) * 1250).toLocaleString('sv-SE')} kr · förföll för ${i + 2} dagar sedan`, action: 'Visa faktura' },
+    { group: 'invoices', sev: 'success', kind: 'draft', icon: TodoDraftIcon, title: (i) => `Utkast till ${names[i % names.length]}`, detail: () => 'Inte skickat än', action: 'Öppna utkast' },
+    { group: 'bookkeeping', sev: 'success', kind: 'bank', icon: TodoBankIcon, title: (i) => `Banktransaktion ${((i + 1) * 340).toLocaleString('sv-SE')} kr att bokföra`, detail: () => 'Koppla till en faktura eller välj konto', action: 'Bokför' },
+    { group: 'tax', sev: 'warning', kind: 'vat', icon: TodoVatIcon, title: (i) => `Momsdeklaration ${['januari', 'februari', 'mars', 'april'][i % 4]}`, detail: () => 'Lämnas om 6 dagar', action: 'Gå till moms' },
+    { group: 'payroll', sev: 'warning', kind: 'payroll', icon: TodoPayrollIcon, title: (i) => `Lönekörning för ${names[i % names.length].split(' ')[0]}`, detail: () => 'Väntar på godkännande', action: 'Granska lön' },
+  ];
+  const extra = Array.from({ length: n - real.length }, (_, i) => {
+    const k = kinds[i % kinds.length];
+    return { dismissKey: `demo-${i}`, group: k.group, sev: k.sev, kind: k.kind, icon: k.icon, title: k.title(i), detail: k.detail(i), action: k.action, late: k.sev === 'danger', target: { tab: 'invoices' } };
+  });
+  const order = ['invoices', 'orders', 'payroll', 'tax', 'bookkeeping', 'start', 'other'];
+  return [...real, ...extra].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+}
+
+const TODO_SESSION = Math.random().toString(36).slice(2);
+const TODO_REMIND_AFTER_MS = 8000;
+const todoSnoozeKey = (companyId) => `bokix_todo_snoozed_${companyId || 'default'}`;
+const readSnoozed = (companyId) => { try { const v = JSON.parse(localStorage.getItem(todoSnoozeKey(companyId)) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+const writeSnoozed = (companyId, list) => { try { localStorage.setItem(todoSnoozeKey(companyId), JSON.stringify(list.slice(-100))); } catch { /* privat läge */ } };
 import { getGreeting } from '../utils/greeting';
 import SieImportModal from './SieImportModal';
 import GetStarted, { readGetStarted, shouldShowGetStarted, buildSteps, writeGetStarted } from './dashboard/GetStarted';
@@ -228,7 +262,7 @@ function KpiCard({ role, label, value, sub, delta, deltaUp, dot, negative, tint 
    som en kryssruta men bockade inte av något: en förfallen faktura är lika obetald när
    raden är dold. ── */
 const SWIPE_OPEN = 84;
-function TodayRow({ item, onClick, onDismiss }) {
+function TodayRow({ item, onClick, onDismiss, big = false }) {
   const { t } = useTranslation();
   const Icon = item.icon;
   const [offset, setOffset] = useState(0);
@@ -256,10 +290,10 @@ function TodayRow({ item, onClick, onDismiss }) {
   };
   const open = offset !== 0;
   return (
-    <li className="dash-today-row" data-open={open ? 'true' : undefined}>
+    <li className={`dash-today-row${big ? ' dash-today-row--big' : ''}`} data-sev={item.sev === 'danger' ? 'late' : item.sev === 'warning' ? 'soon' : 'info'} data-open={open ? 'true' : undefined}>
       {hideable && (
         <button type="button" className="dash-today-swipe-hide" onClick={onDismiss} tabIndex={open ? 0 : -1} aria-hidden={!open}>
-          {t('dashboard.todo.hide')}
+          {t('dashboard.todo.later')}
         </button>
       )}
       <div
@@ -272,14 +306,15 @@ function TodayRow({ item, onClick, onDismiss }) {
       >
         <button type="button" className={`dash-today-btn dash-today-btn--${item.tone || 'neu'}`} onClick={() => (open ? setOffset(0) : onClick())}>
           <span className="dash-today-lines">
-            {item.action && <span className="dash-today-kicker">{item.action}</span>}
             <span className="dash-today-title">{item.title}</span>
             {(item.detail || item.when) && <span className={`dash-today-detail${item.late ? ' is-late' : ''}`}>{item.detail || item.when}</span>}
+            {/* Vad man ska göra, sist och i kategorins färg (2026-12-05). */}
+            {item.action && <span className="dash-today-go">{item.action}<ChevronRight size={14} aria-hidden="true" /></span>}
           </span>
-          {Icon && <span className="dash-today-ic" aria-hidden="true"><Icon size={20} /></span>}
+          {Icon && <span className="dash-today-ic" aria-hidden="true"><Icon size={big ? 24 : 20} /></span>}
         </button>
         {hideable && (
-          <button type="button" className="dash-today-x" onClick={onDismiss} aria-label={t('dashboard.today.dismiss')} title={t('dashboard.today.dismiss')}>
+          <button type="button" className="dash-today-x" onClick={onDismiss} aria-label={t('dashboard.todo.later')} title={t('dashboard.todo.later')}>
             <X size={15} />
           </button>
         )}
@@ -373,7 +408,16 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   const readLocalDismissed = () => { try { return JSON.parse(localStorage.getItem(todoDismissedKey(company?.id)) || '[]'); } catch { return []; } };
   const [localDismissed, setLocalDismissed] = useState(readLocalDismissed);
   useEffect(() => { setLocalDismissed(readLocalDismissed()); }, [company?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dismissedTodoKeys = useMemo(() => new Set([...(company?.todoDismissed || []), ...localDismissed]), [company?.todoDismissed, localDismissed]);
+  const [snoozed, setSnoozed] = useState(() => readSnoozed(company?.id));
+  useEffect(() => { setSnoozed(readSnoozed(company?.id)); }, [company?.id]);
+  const snoozedNow = useMemo(() => snoozed.filter(s => s.s === TODO_SESSION).map(s => s.key), [snoozed]);
+  const dismissedTodoKeys = useMemo(() => new Set([...(company?.todoDismissed || []), ...localDismissed, ...snoozedNow]), [company?.todoDismissed, localDismissed, snoozedNow]);
+  const snoozeTodo = (todo) => {
+    const next = [...snoozed.filter(s => s.key !== todo.dismissKey), { key: todo.dismissKey, title: String(todo.title || ''), s: TODO_SESSION, at: Date.now() }];
+    setSnoozed(next);
+    writeSnoozed(company?.id, next);
+  };
+  const [todoReminder, setTodoReminder] = useState(null);
   const dismissTodo = (key) => {
     // De senaste 300 räcker: en rad kommer ändå tillbaka när texten ändras.
     const next = [...new Set([...dismissedTodoKeys, key])].slice(-300);
@@ -480,15 +524,53 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
     else setActiveTab(st.tab || 'company'); // Kontot är skapat: företagets uppgifter
   };
   const [kigUndo, setKigUndo] = useState(false);
-  useEffect(() => { if (!kigUndo) return undefined; const id = setTimeout(() => setKigUndo(false), 7000); return () => clearTimeout(id); }, [kigUndo]);
+  useEffect(() => { if (!kigUndo) return undefined; const id = setTimeout(() => setKigUndo(false), 5000); return () => clearTimeout(id); }, [kigUndo]);
   const closeKig = () => { const next = { ...gsState, path: kigPath, dismissed: true, dismissedAt: Date.now() }; writeGetStarted(company.id, next); changeGsState(next); setKigUndo(true); };
   const undoCloseKig = () => { const next = { ...gsState, path: kigPath, dismissed: false }; writeGetStarted(company.id, next); changeGsState(next); setKigUndo(false); };
 
   // ── Att göra ── (utils/todoItems.js, samma lista som notisklockan)
-  const todos = buildTodoItems({
+  const realTodos = buildTodoItems({
     t, company, invoices, expenses, contacts, verifications, payrollRuns, employees, agiReports, bankTransactions, documents,
     vatPeriods, paymentSources, hiddenNavIds, dismissedKeys: dismissedTodoKeys,
   }).filter(item => !((showGetStarted || showKigPanel || gsState.path || gsState.dismissed) && item.group === 'start')).map(item => ({ ...item, icon: TODO_ICONS[item.kind] || TodoDraftIcon }));
+  const todos = import.meta.env.DEV ? demoTodos(realTodos) : realTodos;
+
+  // Påminnelse om det som sköts upp förra gången (se TODO_SESSION ovan).
+  const todoKeysJoined = todos.map(x => x.dismissKey).join('|');
+  useEffect(() => {
+    const due = snoozed.filter(s => s.s !== TODO_SESSION);
+    if (!due.length) return undefined;
+    const timer = setTimeout(() => {
+      const open = new Set(todoKeysJoined.split('|'));
+      const still = due.filter(s => open.has(s.key));
+      const rest = readSnoozed(company?.id).filter(s => s.s === TODO_SESSION);
+      writeSnoozed(company?.id, rest);
+      setSnoozed(rest);
+      if (!still.length) return;
+      setTodoReminder(still);
+      if (notifySoundEnabled(user)) playNotifySound(notifySoundChoice(user));
+    }, TODO_REMIND_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [company?.id, todoKeysJoined, snoozed.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Helvyn finns bara när listan är lång (fler än 20); annars räcker kortet.
+  const TODO_FULL_FROM = 20;
+  const [todoFull, setTodoFull] = useState(false);
+  const [fullFilter, setFullFilter] = useState('all');
+  const [fullOpenGroups, setFullOpenGroups] = useState(() => new Set());
+  const FULL_GROUP_VISIBLE = 5;
+  const todoCardRef = useRef(null);
+  const showAllTodos = () => {
+    if (todos.length > TODO_FULL_FROM) { setTodoFull(true); return; }
+    if (todosCollapsed) toggleTodosCollapsed();
+    setTodosExpanded(true);
+    requestAnimationFrame(() => todoCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
+  useEffect(() => {
+    if (!todoFull) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setTodoFull(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [todoFull]);
 
   // ── Onboarding ──
   const hasCustomers  = contacts.some(c => c.type === 'customer');
@@ -752,39 +834,138 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
     return acc;
   }, []);
   const showGroupTitles = todoGroups.length > 1;
+  const groupTodos = (items) => items.reduce((acc, item) => {
+    const id = item.group || 'other';
+    const g = acc.find(x => x.id === id);
+    if (g) g.items.push(item); else acc.push({ id, items: [item] });
+    return acc;
+  }, []);
+  const renderTodoGroups = (groups, { big = false, titles = groups.length > 1, after } = {}) => groups.map(g => (
+    <section key={g.id} className="dash-todo-group" data-group={g.id} aria-label={titles ? t(`dashboard.todo.group.${g.id}`) : undefined}>
+      {titles && <h3 className="dash-todo-group-title">{t(`dashboard.todo.group.${g.id}`)}</h3>}
+      <ul className="dash-todo-group-list">
+        {g.items.map(todo => (
+          <TodayRow key={todo.dismissKey} item={todo} big={big} onClick={() => { after?.(); if (todo.task) setOpenTask(todo.task); else openTarget(todo.target); }} onDismiss={() => snoozeTodo(todo)} />
+        ))}
+      </ul>
+    </section>
+  ));
   const todoCard = todos.length > 0 ? (
-    <section className="dash-todo-card" aria-label={t('dashboard.today.title')}>
+    // En enda sak (2026-12-05): samma radkort som i listan, bara större.
+    // Minimera fungerar som vanligt.
+    <section ref={todoCardRef} className={`dash-todo-card${todos.length === 1 ? ' dash-todo-card--single' : ''}${todosCollapsed ? ' dash-todo-card--collapsed' : ''}`} aria-label={t('dashboard.today.title')}>
       <div className="dash-todo-head">
         <h2 className="dash-todo-title">
           {t('dashboard.today.title')}
           <span className="dash-todo-badge" aria-label={todos.length === 1 ? t('dashboard.todo.countOne') : t('dashboard.todo.countMany', { count: todos.length })}>{todos.length}</span>
         </h2>
+        <span className="dash-todo-head-actions">
+        {todos.length > TODO_FULL_FROM && <button type="button" className="dash-todo-full-btn" onClick={() => setTodoFull(true)} aria-label={t('dashboard.todo.openFull')} title={t('dashboard.todo.openFull')}>
+          <Maximize2 size={15} aria-hidden="true" />
+        </button>}
         <button type="button" className="dash-todo-toggle" onClick={toggleTodosCollapsed} aria-expanded={!todosCollapsed}>
           {todosCollapsed ? t('dashboard.todo.expand') : t('dashboard.todo.minimize')}
           <ChevronRight size={16} aria-hidden="true" style={{ transform: todosCollapsed ? 'rotate(90deg)' : 'rotate(-90deg)' }} />
         </button>
+        </span>
       </div>
       {!todosCollapsed && (<>
       <div className="dash-todo-list">
-        {todoGroups.map(g => (
-          <section key={g.id} className="dash-todo-group" aria-label={showGroupTitles ? t(`dashboard.todo.group.${g.id}`) : undefined}>
-            {showGroupTitles && <h3 className="dash-todo-group-title">{t(`dashboard.todo.group.${g.id}`)}</h3>}
-            <ul className="dash-todo-group-list">
-              {g.items.map(todo => (
-                <TodayRow key={todo.dismissKey} item={todo} onClick={() => (todo.task ? setOpenTask(todo.task) : openTarget(todo.target))} onDismiss={() => dismissTodo(todo.dismissKey)} />
+        {renderTodoGroups(todoGroups, { big: todos.length === 1, titles: showGroupTitles })}
+      </div>
+      {/* En eller två saker (2026-12-05): visa vad som redan är i ordning,
+          så kortet inte står tomt och man ser att resten är kollat. */}
+      {todos.length <= 2 && (() => {
+        const done = ['invoices', 'bookkeeping', 'tax', ...(payrollIncluded && employees.length > 0 ? ['payroll'] : []), ...(hiddenNavIds.includes('orders') ? [] : ['orders'])].filter(id => !todos.some(x => x.group === id));
+        return done.length > 0 ? (
+          <div className="dash-todo-done">
+            <div className="dash-todo-done-title">{t('dashboard.todo.doneTitle')}</div>
+            <ul>
+              {done.map(id => (
+                <li key={id}><Check size={14} aria-hidden="true" /><span>{t(`dashboard.todo.group.${id}`)}</span><small>{t('dashboard.todo.doneRow')}</small></li>
               ))}
             </ul>
-          </section>
-        ))}
-      </div>
+          </div>
+        ) : null;
+      })()}
       {todos.length > TODO_VISIBLE && (
-        <button type="button" className="dash-todo-more" onClick={() => setTodosExpanded(v => !v)} aria-expanded={todosExpanded}>
+        <button type="button" className="dash-todo-more" onClick={() => (todos.length > TODO_FULL_FROM ? setTodoFull(true) : setTodosExpanded(v => !v))} aria-expanded={todosExpanded}>
           {todosExpanded ? t('dashboard.todo.showLess') : t('dashboard.todo.showAll', { count: todos.length })}
           <ChevronRight size={15} aria-hidden="true" style={{ transform: todosExpanded ? 'rotate(-90deg)' : 'rotate(90deg)' }} />
         </button>
       )}
       </>)}
     </section>
+  ) : null;
+  // Hela Att göra i en egen vy (2026-12-05): alla saker, inget annat.
+  const todoFullView = todoFull ? (
+    <div className="dash-todo-full" role="dialog" aria-modal="true" aria-label={t('dashboard.today.title')} onClick={(e) => { if (e.target === e.currentTarget) setTodoFull(false); }}>
+      <div className="dash-todo-full-panel">
+        <div className="dash-todo-full-head">
+          <h2 className="dash-todo-title">
+            {t('dashboard.today.title')}
+            <span className="dash-todo-badge">{todos.length}</span>
+          </h2>
+          <button type="button" className="dash-todo-full-close" onClick={() => setTodoFull(false)} aria-label={t('common.close', 'Stäng')}><X size={18} /></button>
+        </div>
+        <div className="dash-todo-card dash-todo-full-body">
+          {/* Filter efter hur bråttom (2026-12-05), så att även 200 saker går att överblicka. */}
+          <div className="dash-todo-filter" role="tablist">
+            {[
+              ['all', t('dashboard.todo.filterAll'), todos.length],
+              ['late', t('dashboard.todo.filterLate'), todos.filter(x => x.sev === 'danger').length],
+              ['soon', t('dashboard.todo.filterSoon'), todos.filter(x => x.sev === 'warning').length],
+            ].map(([id, label, n]) => (
+              <button key={id} type="button" role="tab" aria-selected={fullFilter === id} className={`dash-todo-chip dash-todo-chip--${id}${fullFilter === id ? ' is-on' : ''}`} onClick={() => setFullFilter(id)} disabled={n === 0 && id !== 'all'}>
+                {label}<span>{n}</span>
+              </button>
+            ))}
+          </div>
+          {(() => {
+            const items = todos.filter(x => fullFilter === 'all' || (fullFilter === 'late' ? x.sev === 'danger' : x.sev === 'warning'));
+            if (!items.length) return <p className="dash-todo-full-empty">{t('dashboard.todo.empty')}</p>;
+            return (
+              <div className="dash-todo-list">
+                {groupTodos(items).map(g => {
+                  const open = fullOpenGroups.has(g.id);
+                  const shown = open ? g.items : g.items.slice(0, FULL_GROUP_VISIBLE);
+                  return (
+                    <section key={g.id} className="dash-todo-group" data-group={g.id}>
+                      <h3 className="dash-todo-group-title">{t(`dashboard.todo.group.${g.id}`)}<span className="dash-todo-group-count">{g.items.length}</span></h3>
+                      <ul className="dash-todo-group-list">
+                        {shown.map(todo => (
+                          <TodayRow key={todo.dismissKey} item={todo} onClick={() => { setTodoFull(false); if (todo.task) setOpenTask(todo.task); else openTarget(todo.target); }} onDismiss={() => snoozeTodo(todo)} />
+                        ))}
+                      </ul>
+                      {g.items.length > FULL_GROUP_VISIBLE && (
+                        <button type="button" className="dash-todo-more dash-todo-group-more" onClick={() => setFullOpenGroups(prev => { const n = new Set(prev); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n; })}>
+                          {open ? t('dashboard.todo.showLess') : t('dashboard.todo.showAll', { count: g.items.length })}
+                          <ChevronRight size={15} aria-hidden="true" style={{ transform: open ? 'rotate(-90deg)' : 'rotate(90deg)' }} />
+                        </button>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </div>
+      </div>
+    </div>
+  ) : null;
+  // Påminnelsen om det som sköts upp, nere i hörnet.
+  const todoReminderToast = todoReminder ? (
+    <div className="dash-todo-remind" role="status">
+      <div className="dash-todo-remind-head">
+        <span className="dash-todo-remind-dot" aria-hidden="true" />
+        <strong>{todoReminder.length === 1 ? t('dashboard.todo.remindOne') : t('dashboard.todo.remindMany', { count: todoReminder.length })}</strong>
+        <button type="button" onClick={() => setTodoReminder(null)} aria-label={t('common.close', 'Stäng')}><X size={14} /></button>
+      </div>
+      <ul>{todoReminder.slice(0, 3).map(r => <li key={r.key}>{r.title}</li>)}</ul>
+      <button type="button" className="dash-todo-remind-go" onClick={() => { setTodoReminder(null); showAllTodos(); }}>
+        {t('dashboard.todo.remindOpen')}<ChevronRight size={14} aria-hidden="true" />
+      </button>
+    </div>
   ) : null;
   // Tomt läge, bara på telefon: en liten lugn rad så man ser att listan är
   // kollad och tom, i stället för att kortet bara saknas. På datorn
@@ -822,14 +1003,10 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
       const body = slot.closest('.dash-body');
       const todo = body && body.querySelector(':scope > .dash-todo-card');
       const out = body && body.querySelector('.dash-outstanding');
+      // Utestående står alltid under Hur det går på bred dator (användaren
+      // 2026-12-05), Att göra får hela högerkolumnen.
       if (body && todo && out) {
-        const chartCardH = layoutRect(slot.closest('.dash-chart-card') || slot).height;
-        const todoH = layoutRect(todo).height;
-        const outH = layoutRect(out).height;
-        const imbRight = Math.abs(chartCardH - (todoH + 16 + outH));
-        const imbLeft = Math.abs(chartCardH + 16 + outH - todoH);
-        // 40 px marginal åt båda hållen, så att den inte hoppar fram och tillbaka.
-        setOutLeft(prev => (prev ? !(imbRight < imbLeft - 40) : imbLeft < imbRight - 40));
+        setOutLeft(true);
       } else {
         setOutLeft(false);
       }
@@ -929,6 +1106,7 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
         <div className="kig-undo" role="status">
           <span>{t('gettingStarted.closedText')}</span>
           <button type="button" onClick={undoCloseKig}>{t('gettingStarted.undo')}</button>
+          <button type="button" className="kig-undo-x" onClick={() => setKigUndo(false)} aria-label={t('common.close', 'Stäng')}><X size={15} /></button>
         </div>
       )}
       {showGetStarted && !showKigPanel && (
@@ -945,6 +1123,8 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
         />
       )}
 
+      {todoFullView}
+      {todoReminderToast}
       {todoFirst && (todoCard || todoEmpty)}
 
       {/* ─── ATT GÖRA IDAG — sidans mest konkreta, klickbara lista, nu i full
@@ -1199,7 +1379,7 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
                     </li>
                   ))}
                 </ul>
-                {outstanding.items.length > 4 && (
+                {outstanding.items.length > (outLeft ? 3 : 4) && (
                   <button type="button" className="dash-todo-more dash-out-more" onClick={() => setOutExpanded(v => !v)} aria-expanded={outExpanded}>
                     {outExpanded ? t('dashboard.todo.showLess') : t('dashboard.todo.showAll', { count: outstanding.items.length })}
                     <ChevronRight size={15} aria-hidden="true" style={{ transform: outExpanded ? 'rotate(-90deg)' : 'rotate(90deg)' }} />

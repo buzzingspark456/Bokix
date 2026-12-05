@@ -69,7 +69,7 @@ if (typeof Node === 'function' && Node.prototype) {
 // inte på de publika sidorna hen råkar bläddra till. Körs synkront, före
 // första målning, så ingen flimrar-till-synlig-sen-döljs-flimmer uppstår.
 try {
-  const hideScrollbar = localStorage.getItem('bokix_hide_scrollbar') === 'true';
+  const hideScrollbar = localStorage.getItem('bokix_hide_scrollbar_v2') !== 'false';
   document.documentElement.setAttribute('data-hide-scrollbar', String(hideScrollbar));
 } catch { /* privat läge/blockerad storage — App.jsx:s egen kopia (om/när den mountas) försöker igen och faller tillbaka på samma sätt där */ }
 

@@ -9,10 +9,9 @@ import { getDebtorAccountError } from '../utils/salaryPaymentFile';
 import { AccountSearch, ProjectSearch } from './shared/SearchInputs';
 import ListPageHeader, { listHeaderButtonStyle, listSearchInputStyle, listFilterFieldStyle, PAGE_SIZE_OPTIONS } from './shared/ListPageHeader';
 import RowActionMenu from './shared/RowActionMenu';
-import { STRONG_PAID, STRONG_UNPAID, STRONG_OVERDUE, getRowBg, STATUS_PILL } from './shared/invoiceStatusStyle';
+import { STRONG_PAID, STRONG_REVIEW, STRONG_UNPAID, STRONG_OVERDUE, getRowBg, STATUS_PILL } from './shared/invoiceStatusStyle';
 import ListTable from './shared/ListTable';
 import ListSettings, { useListPrefs } from './shared/ListSettings';
-import ChipFilter from './shared/ChipFilter';
 import { isAdminPreview } from '../utils/adminPreview';
 import { uploadFileToStorage } from '../utils/fileUpload';
 import { useSignedUrl } from '../utils/signedUrls';
@@ -1146,7 +1145,7 @@ export default function SupplierInvoices({
     const c = a < b ? -1 : a > b ? 1 : 0;
     return sortDir === 'asc' ? c : -c;
   });
-  const visibleRows = pageSize === 'all' ? sorted : sorted.slice(0, pageSize);
+  const visibleRows = adminList || pageSize === 'all' ? sorted : sorted.slice(0, pageSize);
   const sumTotal = sorted.reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0);
   const toggleSort = (key) => {
     setSortDir(d => (sortKey === key ? (d === 'asc' ? 'desc' : 'asc') : 'asc'));
@@ -1154,19 +1153,47 @@ export default function SupplierInvoices({
   };
   const statusOptions = [
     { value: 'all', label: t('ui.alla') },
-    { value: 'review', label: t('ui.granska'), bg: BRAND.amberBg, color: BRAND.amberText },
+    { value: 'review', label: t('ui.granska'), bg: STRONG_REVIEW.bg, color: STRONG_REVIEW.text, strong: true },
     { value: 'sent', label: t('ui.obetald'), bg: STRONG_UNPAID.bg, color: STRONG_UNPAID.text, strong: true },
     { value: 'overdue', label: t('ui.forfallen'), bg: STRONG_OVERDUE.bg, color: STRONG_OVERDUE.text, strong: true },
     { value: 'paid', label: t('ui.betald'), bg: STRONG_PAID.bg, color: STRONG_PAID.text, strong: true },
   ];
 
-  const statusChips = [
-    ['all', t('ui.alla'), filtered.length],
-    ['review', t('ui.granska'), statusCounts.review || 0, 'dot-review'],
-    ['sent', t('ui.obetald'), statusCounts.sent || 0, 'dot-toinvoice'],
-    ['overdue', t('ui.forfallen'), statusCounts.overdue || 0, 'dot-late'],
-    ['paid', t('ui.betald'), statusCounts.paid || 0, 'dot-invoiced'],
-  ].filter(([id, , n]) => id === 'all' || n > 0 || id === statusFilter);
+
+  const statusPillButtons = (showEmpty) => statusOptions.map(opt => {
+    const count = opt.value === 'all' ? filtered.length : (statusCounts[opt.value] || 0);
+    // Tomma statusar visas inte, men den valda gömmer sig aldrig så
+    // vägen tillbaka finns kvar.
+    if (!showEmpty && count === 0 && opt.value !== statusFilter && opt.value !== 'all') return null;
+    const isActive = statusFilter === opt.value;
+    const neutral = opt.value === 'all';
+    return (
+      <button
+        key={opt.value}
+        onClick={() => setStatusFilter(opt.value)}
+        aria-pressed={isActive}
+        className={count === 0 && !isActive && !neutral ? 'sup-pill-empty' : undefined}
+        style={{
+          display: 'flex', alignItems: 'center', gap: '5px', padding: '4px 10px',
+          background: neutral ? (isActive ? 'var(--bg-muted)' : 'transparent') : opt.bg,
+          border: '1.5px solid transparent',
+          boxShadow: isActive ? '0 0 0 2px var(--bg-card), 0 0 0 3.5px ' + (neutral ? 'var(--text-secondary)' : opt.color) : 'none',
+          borderRadius: '999px', fontSize: '12px', fontWeight: isActive ? 700 : 600,
+          color: neutral ? 'var(--text-secondary)' : opt.color, cursor: 'pointer',
+        }}
+      >
+        {opt.label}
+        <span style={{
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 16, height: 16, padding: '0 4px',
+          borderRadius: '999px', fontSize: '10px', fontWeight: 700,
+          // Siffran i chipets egen textfärg på en mörkare platta, så den går att
+          // läsa på både gult och rött (vit siffra på gult syntes inte).
+          background: opt.color === '#ffffff' ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.08)',
+          color: neutral ? 'var(--text-secondary)' : opt.color,
+        }}>{count}</span>
+      </button>
+    );
+  });
 
   const renderList = () => (
     <div className={adminList && lp.width === 'narrow' ? 'lt-page-narrow' : undefined} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, background: 'var(--bg-page)' }}>
@@ -1196,13 +1223,18 @@ export default function SupplierInvoices({
                   <Search size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                   <input type="search" placeholder={t('ui.fakturanr_eller_leverantor')} value={search} onChange={e => setSearch(e.target.value)} style={{ ...listSearchInputStyle, width: '240px' }} />
                 </div>
-                {list.length > 0 && <ChipFilter label={t('ui.status')} value={statusFilter} onChange={setStatusFilter} items={statusChips} />}
               </div>
             </div>
             <span className="lfb-count" style={{ marginLeft: 'auto', fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{t(sorted.length === 1 ? 'supSet.countOne' : 'supSet.countMany', { n: sorted.length })}</span>
           </div>
         </div>
-      ) : (<>
+      ) : null}
+      {adminList && list.length > 0 && (
+        <div className="inv-pills" style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)', padding: '10px 20px', display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0, flexWrap: 'wrap' }}>
+          {statusPillButtons(true)}
+        </div>
+      )}
+      {adminList ? null : (<>
       <div style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
         <div className="inv-searchrow" style={{ padding: '12px 20px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <div className="inv-search" style={{ position: 'relative' }}>
@@ -1222,39 +1254,7 @@ export default function SupplierInvoices({
           är bara brus på en tom sida. */}
       {list.length > 0 && (
         <div className="inv-pills" style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)', padding: '10px 20px', display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0, flexWrap: 'wrap' }}>
-          {statusOptions.map(opt => {
-            const count = opt.value === 'all' ? filtered.length : (statusCounts[opt.value] || 0);
-            // Tomma statusar visas inte, men den valda gömmer sig aldrig så
-            // vägen tillbaka finns kvar.
-            if (count === 0 && opt.value !== statusFilter && opt.value !== 'all') return null;
-            const isActive = statusFilter === opt.value;
-            const neutral = opt.value === 'all';
-            return (
-              <button
-                key={opt.value}
-                onClick={() => setStatusFilter(opt.value)}
-                aria-pressed={isActive}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '5px', padding: '4px 10px',
-                  background: neutral ? (isActive ? 'var(--bg-muted)' : 'transparent') : opt.bg,
-                  border: '1.5px solid transparent',
-                  boxShadow: isActive ? '0 0 0 2px var(--bg-card), 0 0 0 3.5px ' + (neutral ? 'var(--text-secondary)' : opt.color) : 'none',
-                  borderRadius: '999px', fontSize: '12px', fontWeight: isActive ? 700 : 600,
-                  color: neutral ? 'var(--text-secondary)' : opt.color, cursor: 'pointer',
-                }}
-              >
-                {opt.label}
-                <span style={{
-                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 16, height: 16, padding: '0 4px',
-                  borderRadius: '999px', fontSize: '10px', fontWeight: 700,
-                  // Siffran i chipets egen textfärg på en mörkare platta, så den går att
-                  // läsa på både gult och rött (vit siffra på gult syntes inte).
-                  background: opt.color === '#ffffff' ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.08)',
-                  color: neutral ? 'var(--text-secondary)' : opt.color,
-                }}>{count}</span>
-              </button>
-            );
-          })}
+          {statusPillButtons(false)}
           <div className="inv-pills-spacer" style={{ flex: 1 }} />
           <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-muted)' }}>
             {t('ui.visa')}
@@ -1297,9 +1297,11 @@ export default function SupplierInvoices({
               rowStyle={inv => ({ background: getRowBg(statusOf(inv) === 'review' ? 'draft' : statusOf(inv)) })}
               sort={{ key: sortKey, dir: sortDir, onSort: toggleSort }}
               rows={visibleRows}
+              pageSize={adminList ? lp.pageSize : undefined}
+              onPageSizeChange={adminList ? (n) => setLp({ pageSize: n }) : undefined}
               mobileList={inv => {
                 const st = statusOf(inv);
-                const dot = st === 'review' ? BRAND.amberText : st === 'overdue' ? STRONG_OVERDUE.bg : st === 'paid' ? STRONG_PAID.bg : STRONG_UNPAID.bg;
+                const dot = st === 'review' ? STRONG_REVIEW.bg : st === 'overdue' ? STRONG_OVERDUE.bg : st === 'paid' ? STRONG_PAID.bg : STRONG_UNPAID.bg;
                 const dueLabel = st === 'paid' ? 'betald' : st === 'overdue' ? t('ui.forfoll_2') : t('ui.forfaller_2');
                 // Numret bär identiteten när leverantören saknas, annars blev
                 // raden en anonym "Okänd leverantör". Samma mönster som kundfakturorna.
@@ -1312,7 +1314,7 @@ export default function SupplierInvoices({
                     ? `#${inv.invoiceNumber} · ${dueLabel} ${formatDate(inv.dueDate)}`
                     : t('ui.ingen_leverantor_vald', { dueLabel, v1: formatDate(inv.dueDate) }),
                   pill: st === 'review' ? (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 8px', borderRadius: '999px', fontSize: '10.5px', fontWeight: 700, background: BRAND.amberBg, color: BRAND.amberText }}><AlertCircle size={11} /> {t('ui.granska')}</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 8px', borderRadius: '999px', fontSize: '10.5px', fontWeight: 700, background: STRONG_REVIEW.bg, color: STRONG_REVIEW.text }}><AlertCircle size={11} /> {t('ui.granska')}</span>
                   ) : <StatusBadge status={st === 'paid' ? 'paid' : st === 'overdue' ? 'overdue' : 'unpaid'} />,
                 };
               }}
@@ -1328,7 +1330,7 @@ export default function SupplierInvoices({
                   key: 'status', label: t('ui.status'), render: inv => {
                     const st = statusOf(inv);
                     if (st === 'review') {
-                      return <span style={{ ...STATUS_PILL, background: BRAND.amberBg, color: BRAND.amberText }}><AlertCircle size={12} /> {t('ui.granska')}</span>;
+                      return <span style={{ ...STATUS_PILL, background: STRONG_REVIEW.bg, color: STRONG_REVIEW.text }}><AlertCircle size={12} /> {t('ui.granska')}</span>;
                     }
                     if (st === 'paid') {
                       return (

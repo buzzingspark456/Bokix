@@ -40,58 +40,68 @@ const id = company.company.id;
 const server = { row: { id: 'r1', user_id: UID, state: { activeCompanyId: id, companies: { [id]: company } }, updated_at: newTs(), onboarding_completed: true, onboarding_skipped: false, company_name: company.company.name } };
 const saved = () => server.row.state.companies[id];
 
-const page = await ctx.newPage();
-await page.addInitScript((d) => localStorage.setItem('bokix_theme_pref', d ? 'dark' : 'light'), Boolean(process.env.DARK));
-const errors = [];
-page.on('pageerror', e => errors.push(String(e).slice(0, 300)));
-await page.addInitScript(([key, val]) => { sessionStorage.setItem(key, val); localStorage.setItem('bokix_tour_done_v3_11111111-1111-4111-8111-111111111111', '1'); }, [`sb-${REF}-auth-token`, JSON.stringify(session)]);
-const DEMO_SUB = process.env.NOPAY
-  ? { user_id: UID, company_id: '', status: 'active', plan: 'employer_monthly', current_period_end: '2030-01-01T00:00:00Z', cancel_at_period_end: false }
-  : { user_id: UID, company_id: '', status: 'past_due', plan: 'employer_monthly', created_at: '2026-09-01T00:00:00Z', current_period_end: '2026-12-20T00:00:00Z', cancel_at_period_end: false, payment_failed_at: new Date(Date.now() - 2 * 86400000).toISOString() };
-let demoRetries = 0;
-const reply = (route, data, wantsObject) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(wantsObject ? data : (data == null ? [] : Array.isArray(data) ? data : [data])) });
-await page.route(`${SUPA}/**`, async (route) => {
-  const req = route.request();
-  const url = new URL(req.url());
-  const wantsObject = (req.headers()['accept'] || '').includes('vnd.pgrst.object');
-  if (url.pathname.startsWith('/auth/v1/user')) return route.fulfill({ json: user });
-  if (url.pathname.startsWith('/auth/v1/token')) return route.fulfill({ json: session });
-  if (url.pathname.startsWith('/auth/v1/')) return route.fulfill({ json: {} });
-  if (url.pathname.startsWith('/storage/')) return route.fulfill({ json: [] });
-  if (url.pathname.startsWith('/rest/v1/rpc/')) return route.fulfill({ json: null });
-  const table = url.pathname.replace('/rest/v1/', '');
-  if (table === 'user_data') {
-    if (req.method() === 'GET' || req.method() === 'HEAD') return reply(route, server.row, wantsObject);
-    const body = JSON.parse(req.postData() || '{}');
-    Object.assign(server.row, Array.isArray(body) ? body[0] : body, { updated_at: newTs() });
-    return reply(route, { updated_at: server.row.updated_at }, wantsObject);
-  }
-  if (table === 'subscriptions') return reply(route, DEMO_SUB, wantsObject);
-  return reply(route, wantsObject ? null : [], wantsObject);
-});
-// Betalningsbannern i demon (2026-11-27): kortet nekades för två dagar sedan.
-// Försök igen nekas första gången och går igenom andra. NOPAY=1 stänger av.
-await page.route("**/api/**", async (r) => {
-  const url = r.request().url();
-  let body = {};
-  try { body = JSON.parse(r.request().postData() || '{}'); } catch { /* inget */ }
-  if (url.includes('/api/inbox')) return r.fulfill({ json: { address: 'kvitto-7k2m9q@inbox.bokix.se', lastReceivedAt: new Date(Date.now() - 12 * 60000).toISOString(), allowedSenders: [] } });
-  if (url.includes('create-subscription-checkout') && body.action === 'payment-issue') {
-    return r.fulfill({ json: { status: DEMO_SUB.status, card: { brand: 'visa', last4: '4242', expMonth: 11, expYear: 2026 }, issue: DEMO_SUB.status === 'active' ? null : { amount: 179, currency: 'sek', attempts: 2, nextAttempt: new Date(Date.now() + 2 * 86400000).toISOString(), requiresAction: false, declineReason: 'Kortet saknar täckning.', hostedUrl: null } } });
-  }
-  if (url.includes('create-subscription-checkout') && body.action === 'retry-payment') {
-    demoRetries += 1;
-    if (demoRetries === 1) return r.fulfill({ json: { ok: false, reason: 'Kortet saknar täckning.' } });
-    Object.assign(DEMO_SUB, { status: 'active', payment_failed_at: null });
-    return r.fulfill({ json: { ok: true, status: 'active' } });
-  }
-  return r.fulfill({ json: {} });
-});
-const tag = "-" + WIDTH + (process.env.DARK ? "-dark" : "");
-const shot = async (name) => { await page.waitForTimeout(700); await page.screenshot({ path: `test-results/mejl-${name}${tag}.png`, fullPage: false }); };
-
-await page.goto(BASE + "/?app=1#dashboard");
-page.on("close", () => process.exit(0));
+// TODOS=25,5,0 öppnar en flik per antal saker i Att göra (0 = som datan är).
+const todoCounts = (process.env.TODOS || '0').split(',').map(x => Number(x.trim()) || 0);
+async function openDemoTab(todoCount) {
+  const page = await ctx.newPage();
+  await page.addInitScript((n) => { if (n) sessionStorage.setItem('bokix_demo_todos', String(n)); }, todoCount);
+  await page.addInitScript((d) => localStorage.setItem('bokix_theme_pref', d ? 'dark' : 'light'), Boolean(process.env.DARK));
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e).slice(0, 300)));
+  await page.addInitScript(([key, val]) => { sessionStorage.setItem(key, val); localStorage.setItem('bokix_tour_done_v3_11111111-1111-4111-8111-111111111111', '1'); }, [`sb-${REF}-auth-token`, JSON.stringify(session)]);
+  const DEMO_SUB = process.env.NOPAY
+    ? { user_id: UID, company_id: '', status: 'active', plan: 'employer_monthly', current_period_end: '2030-01-01T00:00:00Z', cancel_at_period_end: false }
+    : { user_id: UID, company_id: '', status: 'past_due', plan: 'employer_monthly', created_at: '2026-09-01T00:00:00Z', current_period_end: '2026-12-20T00:00:00Z', cancel_at_period_end: false, payment_failed_at: new Date(Date.now() - 2 * 86400000).toISOString() };
+  let demoRetries = 0;
+  const reply = (route, data, wantsObject) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(wantsObject ? data : (data == null ? [] : Array.isArray(data) ? data : [data])) });
+  await page.route(`${SUPA}/**`, async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const wantsObject = (req.headers()['accept'] || '').includes('vnd.pgrst.object');
+    if (url.pathname.startsWith('/auth/v1/user')) return route.fulfill({ json: user });
+    if (url.pathname.startsWith('/auth/v1/token')) return route.fulfill({ json: session });
+    if (url.pathname.startsWith('/auth/v1/')) return route.fulfill({ json: {} });
+    if (url.pathname.startsWith('/storage/')) return route.fulfill({ json: [] });
+    if (url.pathname.startsWith('/rest/v1/rpc/')) return route.fulfill({ json: null });
+    const table = url.pathname.replace('/rest/v1/', '');
+    if (table === 'user_data') {
+      if (req.method() === 'GET' || req.method() === 'HEAD') return reply(route, server.row, wantsObject);
+      const body = JSON.parse(req.postData() || '{}');
+      Object.assign(server.row, Array.isArray(body) ? body[0] : body, { updated_at: newTs() });
+      return reply(route, { updated_at: server.row.updated_at }, wantsObject);
+    }
+    if (table === 'subscriptions') return reply(route, DEMO_SUB, wantsObject);
+    return reply(route, wantsObject ? null : [], wantsObject);
+  });
+  // Betalningsbannern i demon (2026-11-27): kortet nekades för två dagar sedan.
+  // Försök igen nekas första gången och går igenom andra. NOPAY=1 stänger av.
+  await page.route("**/api/**", async (r) => {
+    const url = r.request().url();
+    let body = {};
+    try { body = JSON.parse(r.request().postData() || '{}'); } catch { /* inget */ }
+    if (url.includes('/api/inbox')) return r.fulfill({ json: { address: 'kvitto-7k2m9q@inbox.bokix.se', lastReceivedAt: new Date(Date.now() - 12 * 60000).toISOString(), allowedSenders: [] } });
+    if (url.includes('create-subscription-checkout') && body.action === 'payment-issue') {
+      return r.fulfill({ json: { status: DEMO_SUB.status, card: { brand: 'visa', last4: '4242', expMonth: 11, expYear: 2026 }, issue: DEMO_SUB.status === 'active' ? null : { amount: 179, currency: 'sek', attempts: 2, nextAttempt: new Date(Date.now() + 2 * 86400000).toISOString(), requiresAction: false, declineReason: 'Kortet saknar täckning.', hostedUrl: null } } });
+    }
+    if (url.includes('create-subscription-checkout') && body.action === 'retry-payment') {
+      demoRetries += 1;
+      if (demoRetries === 1) return r.fulfill({ json: { ok: false, reason: 'Kortet saknar täckning.' } });
+      Object.assign(DEMO_SUB, { status: 'active', payment_failed_at: null });
+      return r.fulfill({ json: { ok: true, status: 'active' } });
+    }
+    return r.fulfill({ json: {} });
+  });
+  const tag = "-" + WIDTH + (process.env.DARK ? "-dark" : "");
+  const shot = async (name) => { await page.waitForTimeout(700); await page.screenshot({ path: `test-results/mejl-${name}${tag}.png`, fullPage: false }); };
+  
+  await page.goto(BASE + "/?app=1#dashboard");
+  return page;
+}
+const pages = [];
+for (const n of todoCounts) pages.push(await openDemoTab(n));
+const page = pages[0];
+await page.bringToFront();
+// Demon stängs när webbläsaren stängs.
 browser.on("disconnected", () => process.exit(0));
 console.log("Demon är öppen:", BASE);
 await new Promise(() => {});

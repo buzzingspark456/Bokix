@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { usePageWidth } from './shared/ListSettings';
 import { ChevronRight, TrendingUp, Users, Truck, BarChart3, ListChecks, Percent, ClipboardCheck, NavPayrollIcon, FileText, BookOpen } from './icons';
 
 // En lugn ikon per rapport i Fler rapporter (2026-11-20).
@@ -43,6 +44,7 @@ export default function Reports({
   accounts = [], verifications = [], invoices = [], expenses = [], documents = [], payrollRuns = [], contacts = [],
   company = {}, setCompanyInfo, onNavigate, hiddenReportIds = NO_HIDDEN_REPORTS,
 }) {
+  const pageWidth = usePageWidth(); // Smal/Bred, gemensam för alla sidor
   const isMobile = useIsMobileViewport();
   const [period, setPeriod] = useState('year');
   const [customStart, setCustomStart] = useState('');
@@ -112,8 +114,12 @@ export default function Reports({
     display: company?.reportDisplay,
     onDisplayChange: (patch) => setCompanyInfo?.(prev => ({ ...prev, reportDisplay: { ...(prev.reportDisplay || {}), ...patch } })),
   };
+  // Smal sidbredd även i rapportvyerna (2026-12-05).
+  const narrowWrap = (el) => (pageWidth === 'narrow'
+    ? <div className="page-narrow page-narrow--plain" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>{el}</div>
+    : el);
   if (!openReportId && tab !== 'more' && visibleIds.has(tab)) {
-    return <ReportDetail key={tab} reportId={tab} tabs={tabBar} {...detailProps} onBack={() => setTab('more')} />;
+    return narrowWrap(<ReportDetail key={tab} reportId={tab} tabs={tabBar} {...detailProps} onBack={() => setTab('more')} />);
   }
 
   if (openReportId) {
@@ -140,7 +146,7 @@ export default function Reports({
   }
 
   return (
-    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>
+    <div className={pageWidth === 'narrow' ? 'page-narrow' : undefined} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>
       <div className="rp-head">
         {tabBar}
         <div style={{ marginTop: '12px' }}>{periodControl}</div>

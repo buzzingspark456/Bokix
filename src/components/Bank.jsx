@@ -24,7 +24,7 @@ import { buildBankHistory, suggestFromHistory } from '../utils/bankLearning';
 import { suggestMatch, findSureMatches, receiptCandidates } from '../utils/bankMatching';
 import Reconciliation from './Reconciliation';
 import { bankHeaderLabel } from '../utils/bankHeaderLabels';
-import { t as tr } from '../i18n';
+import { t as tr, dateLocale } from '../i18n';
 import { invoiceCustomerRemaining } from '../utils/rotRutConfig';
 import { reconcileImportedSales } from '../utils/importedSalesReconcile';
 import { numberFormat, dateTimeFormat } from '../utils/intlCache';
@@ -77,6 +77,14 @@ function StatusBadge({ status }) {
   const m = STATUS_META[status] || STATUS_META.unmatched;
   return <span style={{ padding: '2px 10px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, background: m.bg, color: m.text, whiteSpace: 'nowrap' }}>{m.label}</span>;
 }
+// Nya banklistan (2026-12-05): lugn status som text med punkt, bara det som
+// ska hanteras sticker ut.
+function BankStatus({ status }) {
+  const key = STATUS_META[status] ? status : 'unmatched';
+  return <span className={`bank-st bank-st--${key}`}>{key === 'unmatched' ? tr('bankList.todo') : STATUS_META[key].label}</span>;
+}
+const bankInitial = (text) => (String(text || '').replace(/^(kortköp|kortkop|betalning|swish|bg|pg|överföring)\s+/i, '').trim().charAt(0) || '·').toUpperCase();
+const bankDay = (iso) => { try { return dateTimeFormat(dateLocale(), { day: 'numeric', month: 'short' }).format(new Date(`${iso}T12:00:00`)); } catch { return iso; } };
 
 // ── Matchningskandidater (fullständig lista, inte bara "bästa gissning") ──
 function invoiceCandidates(invoices, contacts) {
@@ -133,10 +141,10 @@ export default function Bank({
   // Statusarna (Ej hanterade m.fl.) är filter inuti Transaktioner.
   const [view, setView] = useState(paymentsRequest ? 'payments' : 'transactions');
   // Fliken heter efter det som är kopplat: Stripe, Zettle, Onslip eller flera.
-  const connectedSources = [['stripe', 'Stripe'], ['zettle', 'Zettle'], ['onslip', 'Onslip']].filter(([id]) => paymentSources[id] != null);
+  const connectedSources = [['stripe', 'Stripe'], ['zettle', 'Zettle'], ['onslip', 'Onslip'], ['custom', tr('custom.name')]].filter(([id]) => paymentSources[id] != null);
   const hasPayments = connectedSources.length > 0;
   const paymentsLabel = connectedSources.length === 1 ? connectedSources[0][1]
-    : paymentSources.onslip == null ? tr('payments.title') : connectedSources.map(([, name]) => name).join(', ');
+    : paymentSources.onslip == null && paymentSources.custom == null ? tr('payments.title') : connectedSources.map(([, name]) => name).join(', ');
   const paymentsShort = connectedSources.length === 1 ? connectedSources[0][1] : connectedSources.map(([, name]) => name).join('/');
   useEffect(() => { if (paymentsRequest && hasPayments) setView('payments'); }, [paymentsRequest?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // Finns det rader att hantera öppnas sidan på dem, utan datumgräns: de är
@@ -224,7 +232,7 @@ export default function Bank({
       .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
   }, [bankTransactions, activeTab, selectedAccountId, dateFrom, dateTo, search]);
 
-  const visibleTransactions = pageSize === 'all' ? filtered : filtered.slice(0, pageSize);
+  const visibleTransactions = adminList || pageSize === 'all' ? filtered : filtered.slice(0, pageSize);
 
   const tabCounts = useMemo(() => {
     const c = { all: bankTransactions.length, unmatched: 0, matched: 0, booked: 0, ignored: 0 };
@@ -412,7 +420,7 @@ export default function Bank({
   const listMode = adminList && view === 'transactions';
 
   return (
-    <div className={listMode && lp.width === 'narrow' ? 'lt-page-narrow' : undefined} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>
+    <div className={lp.width === 'narrow' ? (listMode ? 'lt-page-narrow' : 'page-narrow') : undefined} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>
       <ListPageHeader
         title={tr('ui.bank')}
         onSettings={adminList ? () => setSettingsOpen(true) : null}
@@ -420,7 +428,7 @@ export default function Bank({
           ...(sureMatches.length ? [{ key: 'match-all', label: tr('bankLearning.matchButton', { count: sureMatches.length }), icon: CheckCircle2, onClick: handleMatchAll }] : []),
           ...(autoBookable.length ? [{ key: 'auto-book', label: tr('bankLearning.button', { count: autoBookable.length }), icon: CheckCircle2, onClick: handleAutoBook }] : []),
           // fab: på telefon en flytande knapp nere till höger, som Ny lönekörning.
-          { key: 'import', label: tr('ui.importera_transaktioner'), icon: Upload, onClick: () => setShowImportModal(true), variant: 'primary', fab: true },
+          { key: 'import', label: tr('bankList.import'), icon: Upload, onClick: () => setShowImportModal(true), variant: (sureMatches.length || autoBookable.length) ? undefined : 'primary', fab: true },
         ] : [
           // Kundönskemål: flera bankkonton, namngivna, med egen import och
           // eget bokföringskonto. Knappen ligger kvar även med bara ett
@@ -440,7 +448,7 @@ export default function Bank({
           items: [
             { id: 'transactions', label: tr('ui.transaktioner_rubrik') },
             { id: 'reconcile', label: tr('ui.avstamning'), shortLabel: tr('bankUi.reconcileShort') },
-            ...(hasPayments ? [{ id: 'payments', label: paymentsLabel, shortLabel: paymentsShort, badge: (paymentSources.stripe || 0) + (paymentSources.zettle || 0) + (paymentSources.onslip || 0) }] : []),
+            ...(hasPayments ? [{ id: 'payments', label: paymentsLabel, shortLabel: paymentsShort, badge: (paymentSources.stripe || 0) + (paymentSources.zettle || 0) + (paymentSources.onslip || 0) + (paymentSources.custom || 0) }] : []),
           ],
           activeId: view,
           onChange: setView,
@@ -450,8 +458,9 @@ export default function Bank({
       {view === 'payments' && (
         <Suspense fallback={null}>
           <PaymentsPanel
-            source={paymentsRequest?.source || (paymentSources.zettle != null ? 'zettle' : paymentSources.onslip != null ? 'onslip' : 'stripe')}
+            source={paymentsRequest?.source || (paymentSources.zettle != null ? 'zettle' : paymentSources.onslip != null ? 'onslip' : paymentSources.custom != null ? 'custom' : 'stripe')}
             onslipConnected={paymentSources.onslip != null}
+            customConnected={paymentSources.custom != null}
             requestKey={paymentsRequest?.n}
             user={user} company={company} accounts={accounts}
             onAddVerification={onAddVerification}
@@ -602,6 +611,8 @@ export default function Bank({
             rowKey={t => t.id}
             emptyMessage={tr('ui.inga_transaktioner_matchar_filtret')}
             rows={visibleTransactions}
+            pageSize={adminList ? lp.pageSize : undefined}
+            onPageSizeChange={adminList ? (n) => setLp({ pageSize: n }) : undefined}
             onRowClick={t => t.status === 'unmatched' && setExpandedId(expandedId === t.id ? null : t.id)}
             isExpanded={t => expandedId === t.id}
             renderExpanded={t => (
@@ -623,7 +634,48 @@ export default function Bank({
                 onDelete={() => handleDeleteRow(t)}
               />
             )}
-            columns={[
+            groupBy={adminList ? (t => (t.date || '').slice(0, 7) || null) : undefined}
+            renderGroupHeader={adminList ? ((key, rows) => {
+              const net = rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+              let label = key;
+              try { label = dateTimeFormat(dateLocale(), { month: 'long', year: 'numeric' }).format(new Date(`${key}-15T12:00:00`)); } catch { /* behåll nyckeln */ }
+              return (
+                <div className="bank-group">
+                  <span className="bank-group-label">{label}</span>
+                  <span className="bank-group-sum">{tr('bankList.groupCount', { n: rows.length })} · <b className={net >= 0 ? 'is-in' : ''}>{net > 0 ? '+' : ''}{fmt(net)} {tr('ui.kr')}</b></span>
+                </div>
+              );
+            }) : undefined}
+            columns={adminList ? [
+              {
+                key: 'date', label: tr('ui.datum'), render: t => <span className="bank-day">{bankDay(t.date)}</span>,
+              },
+              {
+                key: 'description', label: tr('ui.beskrivning'), color: 'var(--text-main)', wrap: true, render: t => {
+                  const sug = t.status === 'unmatched' ? suggestMatch(t, { invoices, expenses }) : null;
+                  const sugInv = sug ? (sug.type === 'invoice' ? invoices.find(i => i.id === sug.id) : expenses.find(e => e.id === sug.id)) : null;
+                  const sub = [hasMultipleAccounts ? accountById(accountIdOf(t)).name : null, t.reference ? tr('ui.ref') + ' ' + t.reference : null].filter(Boolean).join(' · ');
+                  return (
+                    <div className="bank-who">
+                      <span className={`bank-avatar${t.amount > 0 ? ' is-in' : ''}`} aria-hidden="true">{bankInitial(t.description)}</span>
+                      <span className="bank-who-text">
+                        <span className="bank-who-name">{t.description || (t.amount > 0 ? tr('ui.insattning') : tr('ui.uttag'))}</span>
+                        {sugInv ? (
+                          <span className="bank-sug">{tr(sug.type === 'invoice' ? 'bankList.sugInvoice' : 'bankList.sugSupplier', { n: sugInv.invoiceNumber || sugInv.number || '' })}</span>
+                        ) : sub ? <span className="bank-who-sub">{sub}</span> : null}
+                      </span>
+                    </div>
+                  );
+                },
+              },
+              {
+                key: 'amount', label: tr('ui.belopp'), align: 'right', render: t => (
+                  <span className={`bank-amt${t.amount > 0 ? ' is-in' : ''}`}>{t.amount > 0 ? '+' : '−'}{fmt(Math.abs(t.amount))} {tr('ui.kr')}</span>
+                ),
+              },
+              { key: 'status', label: tr('ui.status'), align: 'right', render: t => <BankStatus status={t.status} /> },
+              { key: 'chevron', label: '', align: 'right', render: t => (t.status === 'unmatched' ? <span className="bank-open">{expandedId === t.id ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</span> : null) },
+            ] : [
               {
                 key: 'date', label: tr('ui.datum'), render: t => (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>

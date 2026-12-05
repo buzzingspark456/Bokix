@@ -28,6 +28,8 @@ export const STRONG_UNPAID = { bg: 'var(--invoice-unpaid-bg)', text: '#3d2e00' }
 export const STRONG_OVERDUE = { bg: 'var(--invoice-overdue-bg)', text: '#ffffff' };
 
 // Ej bokförd: raden är grå, så märket får en egen vit ruta med kant för att synas.
+// Leverantörsfaktura som behöver granskas (saknar konto), 2026-12-05: tydlig orange.
+export const STRONG_REVIEW = { bg: '#ea7a1f', text: '#ffffff' };
 export const STRONG_DRAFT = { bg: 'var(--invoice-draft-bg)', text: 'var(--invoice-draft-text)', border: '1px solid var(--invoice-draft-border)' };
 
 // Statusmärket i listornas statuskolumn: alla lika breda och lika höga, så de

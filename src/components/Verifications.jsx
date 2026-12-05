@@ -1473,7 +1473,7 @@ export default function Bokforing({ seriesNames, verifications = [], accounts = 
     .slice()
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || compareNumeric(String(b.number ?? ''), String(a.number ?? '')));
 
-  const visibleVers = pageSize === 'all' ? filteredVers : filteredVers.slice(0, pageSize);
+  const visibleVers = adminList || pageSize === 'all' ? filteredVers : filteredVers.slice(0, pageSize);
 
   // Är ett specifikt kalendermånadsfilter aktivt grupperas det som
   // återstår per ÅR istället (månaden är redan bestämd) — samma resonemang
@@ -1585,7 +1585,7 @@ export default function Bokforing({ seriesNames, verifications = [], accounts = 
   const listMode = adminList && activeTab === 'verifications';
 
   return (
-    <div className={listMode && lp.width === 'narrow' ? 'lt-page-narrow' : undefined} style={{ flex: 1, minHeight: '100%', display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>
+    <div className={adminList && lp.width === 'narrow' ? `lt-page-narrow ver-page ver-page--${activeTab}` : `ver-page ver-page--${activeTab}`} style={{ flex: 1, minHeight: '100%', display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>
 
       {/* ── Top section: title + tabs ─────────────────────────── */}
       <ListPageHeader
@@ -1718,6 +1718,8 @@ export default function Bokforing({ seriesNames, verifications = [], accounts = 
               isExpanded={openAsPage ? undefined : (v => expandedId === v.id)}
               emptyMessage={tr('ui.inga_verifikationer_bokforda')}
               rows={visibleVers}
+              pageSize={adminList ? lp.pageSize : undefined}
+              onPageSizeChange={adminList ? (n) => setLp({ pageSize: n }) : undefined}
               groupBy={verGroupKey}
               renderGroupHeader={renderVerGroupHeader}
               columns={[
@@ -1725,12 +1727,24 @@ export default function Bokforing({ seriesNames, verifications = [], accounts = 
                   key: 'number', label: tr('ui.bokning_rubrik'), fontWeight: 700, color: 'var(--text-main)', render: v => (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }} id={`ver-row-${v.id}`}>
                       {!openAsPage && (expandedId === v.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />)}
-                      {v.number}
+                      <span className="ver-no">{v.number}</span>
                     </div>
                   ),
                 },
                 { key: 'date', label: tr('ui.datum'), render: v => v.date },
-                { key: 'description', label: tr('ui.beskrivning'), color: 'var(--text-main)', wrap: true, render: v => v.description },
+                {
+                  // Motpart under texten och ett gem när underlag finns (2026-12-05).
+                  key: 'description', label: tr('ui.beskrivning'), color: 'var(--text-main)', wrap: true, render: v => {
+                    const who = contacts.find(c => c.id === v.counterpartyId)?.name;
+                    const hasDoc = Boolean(v.attachmentUrl || v.extraAttachments?.length);
+                    return (
+                      <span className="ver-desc">
+                        <span className="ver-desc-main">{v.description}{hasDoc && <Paperclip size={12} className="ver-desc-clip" aria-label={tr('ui.underlag')} />}</span>
+                        {who && <span className="ver-desc-sub">{who}</span>}
+                      </span>
+                    );
+                  },
+                },
                 {
                   key: 'amount', label: tr('ui.belopp'), align: 'right', fontWeight: 600, color: 'var(--text-main)',
                   render: v => fmt(v.rows?.reduce((s, r) => s + getDebet(r), 0) || v.amount || 0),
@@ -1738,10 +1752,11 @@ export default function Bokforing({ seriesNames, verifications = [], accounts = 
                 {
                   key: 'status', label: tr('ui.status'), align: 'center', render: v => {
                     const isDraft = (v.status || 'booked') === 'draft';
+                    // Bokförd är det vanliga och står lugnt; bara utkast får färg.
                     return isDraft ? (
-                      <span style={{ padding: '2px 10px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, background: 'var(--status-amber-bg)', color: 'var(--status-amber-text)' }}>{tr('ui.utkast')}</span>
+                      <span className="ver-status ver-status--draft">{tr('ui.utkast')}</span>
                     ) : (
-                      <span style={{ padding: '2px 10px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, background: 'var(--status-green-bg)', color: 'var(--status-green-text)' }}>{tr('ui.bokford')}</span>
+                      <span className="ver-status"><CheckCircle2 size={13} /> {tr('ui.bokford')}</span>
                     );
                   },
                 },
@@ -1749,7 +1764,7 @@ export default function Bokforing({ seriesNames, verifications = [], accounts = 
                   key: 'actions', label: '', render: v => {
                     const isDraft = (v.status || 'booked') === 'draft';
                     return (
-                      <div onClick={e => e.stopPropagation()} style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+                      <div className={isDraft ? 'ver-act ver-act--draft' : 'ver-act'} onClick={e => e.stopPropagation()} style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
                         {isDraft ? (
                           <>
                             <button
@@ -1929,7 +1944,7 @@ export default function Bokforing({ seriesNames, verifications = [], accounts = 
       {activeTab === 'accounts' && (
         // Ingen egen overflow här: sidan scrollar, och då kan kontoplanens
         // klassrubrik stå kvar överst (sticky fastnar annars mot den här).
-        <div style={{ flex: 1, minHeight: 0, padding: '14px 20px' }}>
+        <div className="ver-tab-body" style={{ flex: 1, minHeight: 0, padding: '14px 20px' }}>
           <AccountsPanel accounts={accounts} balances={balances} verifications={verifications} setAccounts={setAccounts} fmt={fmt} />
         </div>
       )}
@@ -1938,7 +1953,7 @@ export default function Bokforing({ seriesNames, verifications = [], accounts = 
           tidigare under Skatt och bokslut, men hör till den löpande bokföringen.
           Flex-kolumn så att flikens arbetsyta (ws-page) fyller hela höjden. */}
       {extraTabs.map(tab => activeTab === tab.id && (
-        <div key={tab.id} style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>{tab.content}</div>
+        <div key={tab.id} className="ver-tab-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>{tab.content}</div>
       ))}
     </div>
   );

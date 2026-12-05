@@ -5,6 +5,7 @@ import { getRowBg, STATUS_PILL as INV_PILL, STRONG_PAID, STRONG_UNPAID, STRONG_O
 import RowActionMenu from './shared/RowActionMenu';
 import ListPageHeader, { ListFilterBar, listSearchInputStyle } from './shared/ListPageHeader';
 import ListSettings, { useListPrefs } from './shared/ListSettings';
+import ListFooter from './shared/ListFooter';
 import { downloadCsv } from '../utils/csvRegister';
 import ArticleCombobox from './shared/ArticleCombobox';
 import { confirmDialog } from './shared/ConfirmDialog';
@@ -296,16 +297,7 @@ export default function Orders({ activeCompanyId, onSyncBeforeServerCall, compan
                     </tbody>
                   </table>
                 </div>
-                {rows.length > PAGE && (
-                  <div className="ar-foot">
-                    <span>{t('artReg.showing', { from: current * PAGE + 1, to: Math.min(rows.length, (current + 1) * PAGE), n: rows.length })}</span>
-                    <span className="ar-pager">
-                      <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)} aria-label={t('artReg.prev')}><ChevronLeft size={16} /></button>
-                      <span>{current + 1} / {pages}</span>
-                      <button type="button" disabled={current >= pages - 1} onClick={() => setPage(current + 1)} aria-label={t('artReg.next')}><ChevronRight size={16} /></button>
-                    </span>
-                  </div>
-                )}
+                <ListFooter total={rows.length} page={current} pages={pages} pageSize={lp.pageSize} onPage={setPage} onPageSize={(n) => { setLp({ pageSize: n }); setPage(0); }} />
               </div>
             )}
           </>

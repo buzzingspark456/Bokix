@@ -309,6 +309,7 @@ export default function Payroll({
           <div className={lp.density === 'compact' ? 'lt-compact' : undefined} style={{ width: '100%' }}>
           <ListTable
             pageSize={lp.pageSize}
+            onPageSizeChange={(n) => setLp({ pageSize: n })}
             rowKey={e => e.id}
             onRowClick={e => { setSelectedEmployee(e); setViewState('edit'); }}
             rows={filteredEmployees}

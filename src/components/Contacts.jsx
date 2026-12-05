@@ -53,9 +53,10 @@ function Section({ title, children }) {
 }
 
 // ─── Kundformulär (Sida 9) ─────────────────────────────────────────────────
+// Privatperson först, sedan företagen (2026-12-05).
 const CUSTOMER_TYPES = [
-  { id: 'se_company', labelKey: 'types.seCompany' },
   { id: 'se_individual', labelKey: 'types.seIndividual' },
+  { id: 'se_company', labelKey: 'types.seCompany' },
   { id: 'eu_company', labelKey: 'types.euCompany' },
   { id: 'non_eu_company', labelKey: 'types.nonEuCompany' },
 ];
@@ -866,7 +867,7 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
   // "Visa N åt gången" skär bara av VYN — export/import ovan använder
   // fortfarande hela `filtered`/den obeskurna listan, inte den här.
   const effPageSize = adminList ? (lp.pageSize || 'all') : pageSize;
-  const visible = effPageSize === 'all' ? filtered : filtered.slice(0, effPageSize);
+  const visible = adminList || effPageSize === 'all' ? filtered : filtered.slice(0, effPageSize);
 
   const isCustomerTab = activeTab === 'customer';
   const title = c(isCustomerTab ? 'list.customers' : 'list.suppliers');
@@ -1089,6 +1090,7 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
                   } : undefined}
                   rows={visible}
                   pageSize={adminList ? lp.pageSize : undefined}
+                  onPageSizeChange={adminList ? (n) => setLp({ pageSize: n }) : undefined}
                   mobileList={ct => ({
                     dot: ct.active !== false ? 'var(--status-green-text)' : 'var(--text-muted)',
                     primary: ct.name || c('list.unnamed'),

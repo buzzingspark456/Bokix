@@ -238,6 +238,16 @@
         "start": "Kom igång",
         "orders": "Order"
       },
+      "later": "Visa senare",
+      "openFull": "Öppna hela listan",
+      "remindOne": "Påminnelse: det här väntar fortfarande",
+      "remindMany": "Påminnelse: {{count}} saker väntar fortfarande",
+      "remindOpen": "Visa Att göra",
+      "filterAll": "Alla",
+      "filterLate": "Försenade",
+      "filterSoon": "Snart",
+      "doneTitle": "Det här är i ordning",
+      "doneRow": "Inget väntar",
       "minimize": "Minimera",
       "expand": "Visa",
       "showAll": "Visa alla ({{count}})",
@@ -335,6 +345,8 @@
       "stripeManyTitle": "{{count}} Stripe-transaktioner att bokföra",
       "paymentsDetail": "Försäljning, moms och avgifter är redan ifyllda",
       "actionPayments": "Öppna",
+      "customOneTitle": "1 dagsavslut från din egen koppling att godkänna",
+      "customManyTitle": "{{count}} dagsavslut från din egen koppling att godkänna",
       "onslipOneTitle": "1 dagsavslut från Onslip att godkänna",
       "onslipManyTitle": "{{count}} dagsavslut från Onslip att godkänna"
     },
@@ -4290,7 +4302,22 @@
     "bk_fine_one": "1 kontroll stämmer",
     "bk_fine_many": "{{n}} kontroller stämmer",
     "beskrivning_eller_artikel": "Beskrivning eller sök artikel",
-    "support_kanske_hjalper": "Det här kanske hjälper direkt"
+    "support_kanske_hjalper": "Det här kanske hjälper direkt",
+    "gmail_kopplas_med_google": "Gmail kopplas med din Google-inloggning. Inget lösenord behövs.",
+    "koppla_gmail": "Koppla Gmail",
+    "gmail_workspace_via_google": "Gmail / Google Workspace (logga in med Google)",
+    "sie_flytt_steg_las": "Läser filen",
+    "sie_flytt_steg_las_titel": "Läser filen från {{program}}",
+    "sie_flytt_steg_hamta": "Hämtar konton och verifikationer",
+    "sie_flytt_steg_hamta_titel": "Hämtar konton och verifikationer",
+    "sie_flytt_steg_spara": "Sparar i Bokix",
+    "sie_flytt_steg_spara_titel": "Flyttar in bokföringen i Bokix",
+    "sie_flytt_tidigare_program": "Tidigare program",
+    "sie_flytt_arbetar": "Arbetar …",
+    "sie_flytt_sek": "{{s}} s",
+    "sie_flytt_min": "{{m}} min {{s}} s",
+    "sie_flytt_tips": "Låt fönstret vara öppet medan bokföringen flyttas.",
+    "sie_flytt_tips_lang": "Flera års bokföring kan ta några minuter. Låt fönstret vara öppet, du behöver inte göra något under tiden."
   },
   "glossary": {
     "g01": {
@@ -6714,6 +6741,8 @@
     "moreHint": "Valuta, leveransdatum, öresavrundning, projekt och anteckningar"
   },
   "gettingStarted": {
+    "next": "Nästa steg",
+    "doneCount": "{{count}} klara",
     "closedText": "Kom igång är borttagen.",
     "undo": "Ångra",
     "done": "Klart",
@@ -6933,6 +6962,46 @@
     "tabShort": "Stripe/Zettle",
     "cardOnly": "Kort {{card}}. Kortpengarna ligger hos Zettle (1686) tills de betalas ut till banken."
   },
+  "custom": {
+    "name": "Egen koppling",
+    "tagline": "Ditt eget system skickar dagens försäljning till Bokix",
+    "connectedAs": "{{name}} skickar försäljning",
+    "intro": "Använder du en kassa, webbshop eller annat system som inte finns i listan? Skapa en nyckel, så kan systemet skicka dagens försäljning till Bokix. Den hamnar i Bank för godkännande, och inget bokförs utan att du godkänner det.",
+    "systemName": "Systemets namn (valfritt)",
+    "systemNamePlaceholder": "Till exempel Min kassa",
+    "create": "Skapa nyckel",
+    "creating": "Skapar …",
+    "newKeyTitle": "Din nyckel",
+    "newKeyNote": "Nyckeln visas bara nu. Kopiera den och lägg in den i ditt system. Tappar du bort den skapar du en ny.",
+    "copy": "Kopiera",
+    "copied": "Kopierad",
+    "connected": "{{name}} är kopplat",
+    "keyLine": "Nyckel {{prefix}}…",
+    "lastUsed": "senast använd {{when}}",
+    "neverUsed": "inte använd än",
+    "newKey": "Skapa ny nyckel",
+    "revoke": "Ta bort",
+    "replaceConfirm": "Skapa en ny nyckel? Den gamla slutar fungera direkt.",
+    "revokeConfirm": "Ta bort nyckeln? Ditt system kan inte skicka något mer förrän du skapar en ny. Det som redan skickats står kvar i Bank.",
+    "devTitle": "För den som kopplar systemet",
+    "devIntro": "Systemet skickar ett dagsavslut per dag och kassa med nyckeln i Authorization-huvudet. Samma id två gånger hoppas över, så det går bra att skicka om.",
+    "endpoint": "Adress",
+    "example": "Exempel på ett dagsavslut",
+    "f1": "id: unikt per dag och kassa, högst 80 tecken (a–z, 0–9, . _ : -).",
+    "f2": "date: dagen som ÅÅÅÅ-MM-DD.",
+    "f3": "sales: försäljningen inklusive moms per momssats (25, 12, 6 eller 0).",
+    "f4": "payments: betalsätt med belopp. card, cash, swish och credit konteras direkt, andra namn väljer du konto för i Bank.",
+    "f5": "Flera dagar på en gång: { \"days\": [ … ] }, högst 100 per anrop.",
+    "empty": "Inga dagsavslut från din egen koppling väntar.",
+    "group_payments": "Betalningar",
+    "groupNote_payments": "Kunden betalar fakturan med kort",
+    "group_till": "Kassa",
+    "groupNote_till": "Dagens försäljning blir underlag i Bank",
+    "group_mail": "E-post och kalender",
+    "groupNote_mail": "Fakturor från din egen adress, datum i din kalender",
+    "group_custom": "Eget system",
+    "groupNote_custom": "Koppla det som inte finns i listan"
+  },
   "onslip": {
     "title": "Onslip",
     "dayTitle": "Dagsavslut {{date}}",
@@ -6975,5 +7044,21 @@
     "disconnect": "Koppla bort",
     "disconnectConfirm": "Koppla bort Onslip? Dagsavslut som redan hämtats står kvar.",
     "keyNote": "Nyckeln sparas krypterad och används bara för att läsa dagsavsluten."
+  },
+  "listFoot": {
+    "rows": "Rader",
+    "all": "Alla",
+    "prev": "Föregående sida",
+    "next": "Nästa sida",
+    "pageOf": "Sida {{p}} av {{n}}",
+    "total": "{{n}} totalt",
+    "of": "av {{n}}"
+  },
+  "bankList": {
+    "import": "Importera",
+    "todo": "Att hantera",
+    "groupCount": "{{n}} st",
+    "sugInvoice": "Förslag: kundfaktura {{n}}",
+    "sugSupplier": "Förslag: leverantörsfaktura {{n}}"
   }
 }

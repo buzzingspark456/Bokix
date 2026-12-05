@@ -304,6 +304,15 @@ export function buildTodoItems({
       detail: t('dashboard.todo.paymentsDetail'),
     });
   }
+  const customOpen = Number(paymentSources.custom) || 0;
+  if (customOpen > 0) {
+    rows.push({
+      kind: 'custom_pending', group: 'bookkeeping', sev: 'success', tone: 'brand', primary: true,
+      action: t('dashboard.todo.actionPayments'), target: { payments: 'custom' },
+      title: customOpen === 1 ? t('dashboard.todo.customOneTitle') : t('dashboard.todo.customManyTitle', { count: customOpen }),
+      detail: t('dashboard.todo.paymentsDetail'),
+    });
+  }
   const stripeOpen = Number(paymentSources.stripe) || 0;
   if (stripeOpen > 0) {
     rows.push({

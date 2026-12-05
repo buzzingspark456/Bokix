@@ -19,7 +19,8 @@ import { uploadFileToStorage } from '../utils/fileUpload';
 import { useSignedUrl } from '../utils/signedUrls';
 import { BRAND } from '../utils/brandColors';
 import { confirmDialog } from './shared/ConfirmDialog';
-import ListSettings, { useListPrefs, ListSettingsButton } from './shared/ListSettings';
+import ListSettings, { useListPrefs, ListSettingsButton, readPageWidth, writePageWidth } from './shared/ListSettings';
+import ListFooter, { usePaged } from './shared/ListFooter';
 import { OCR_DRAFT_VERSION } from '../utils/ocrReceipt';
 import { readDocumentText } from '../utils/ocrCache';
 import { captureEvent } from '../utils/posthog';
@@ -2252,6 +2253,9 @@ function UnderlagTable({ receipts: allRows, statusOf, stepOf, onMarkSeen, readin
       ? [r.inbox?.from, r.inbox?.subject]
       : [r.supplier, r.description, r.date, r.amount != null ? String(r.amount) : '', r.ocrDraft?.form?.supplier, r.inbox?.from, r.inbox?.subject, r.inbox?.fileName, r.uploadedBy?.name]
     ).some(v => String(v || '').toLowerCase().includes(needle)));
+  // Sidor med sidfot (ListFooter, 2026-12-05); mejlvyn som förut.
+  const paged = usePaged(shown, onlyEmail ? undefined : lp.pageSize);
+  const pager = onlyEmail ? { ...paged, pageRows: lp.pageSize ? shown.slice(0, lp.pageSize) : shown } : paged;
   const deletable = (r) => ['unhandled', 'pending'].includes(statusOf(r));
   const pickable = shown.filter(deletable);
   const allPicked = pickable.length > 0 && pickable.every(r => picked.has(r.id));
@@ -2431,7 +2435,7 @@ function UnderlagTable({ receipts: allRows, statusOf, stepOf, onMarkSeen, readin
                       : <UtEmpty title={tr('underlag.empty')} />}
               </td></tr>
             )}
-            {(lp.pageSize ? shown.slice(0, lp.pageSize) : shown).map(r => {
+            {pager.pageRows.map(r => {
               const s = statusOf(r);
               const src = sourceLabel(r);
               const rs = readState(r, s, readingId);
@@ -2479,6 +2483,9 @@ function UnderlagTable({ receipts: allRows, statusOf, stepOf, onMarkSeen, readin
             })}
           </tbody>
         </table>
+        {!onlyEmail && (
+          <ListFooter total={shown.length} page={pager.page} pages={pager.pages} pageSize={lp.pageSize} onPage={pager.setPage} onPageSize={(n) => setLp({ pageSize: n })} />
+        )}
       </div>
     </div>
   );
@@ -3065,8 +3072,8 @@ export default function Expenses({
   const [mailInOpen, setMailInOpen] = useState(false);
   const [utSettingsOpen, setUtSettingsOpen] = useState(false);
   // Smal eller Bred för hela Underlag (alla flikar), som på de andra sidorna.
-  const [utWidth, setUtWidthState] = useState(() => { try { return localStorage.getItem('bokix.underlag.width') === 'narrow' ? 'narrow' : 'wide'; } catch { return 'wide'; } });
-  const setUtWidth = (w) => { setUtWidthState(w); try { localStorage.setItem('bokix.underlag.width', w); } catch { /* privat läge */ } };
+  const [utWidth, setUtWidthState] = useState(() => { let old = null; try { old = localStorage.getItem('bokix.underlag.width'); } catch { /* privat läge */ } return readPageWidth(old); });
+  const setUtWidth = (w) => { setUtWidthState(w); writePageWidth(w); };
   const { info: inboxInfo, saveSenders, reload: reloadInbox } = useInboxAddress(newUnderlag ? companyId : null, { poll: mailboxOpen || uwView === 'mailbox' });
   // Den gamla listan finns kvar bakom "Visa som lista". Valet sparas i webbläsaren.
   const [listView, setListViewState] = useState(() => { try { return localStorage.getItem('bokix.underlagView') === 'list'; } catch { return false; } });

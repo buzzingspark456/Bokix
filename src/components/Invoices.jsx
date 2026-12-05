@@ -2454,7 +2454,7 @@ export default function Invoices({ activeCompanyId, ufQuota = { limited: false }
   // status). Markera-alla-rutan ska matcha exakt det som syns — och aldrig
   // försöka markera exempelfakturan, som inte är en riktig post.
   const effPageSize = adminList ? (lp.pageSize || 'all') : pageSize;
-  const visibleRows = effPageSize === 'all' ? sortedWithDemo : sortedWithDemo.slice(0, effPageSize);
+  const visibleRows = adminList || effPageSize === 'all' ? sortedWithDemo : sortedWithDemo.slice(0, effPageSize);
   const selectableRows = visibleRows.filter(inv => !inv.isDemo);
 
   const sumTotal = filtered.reduce((sum, inv) => sum + grossOf(inv), 0);
@@ -3111,6 +3111,7 @@ export default function Invoices({ activeCompanyId, ufQuota = { limited: false }
             rows={visibleRows}
             columns={invoiceColumnsShown}
             pageSize={adminList ? lp.pageSize : undefined}
+            onPageSizeChange={adminList ? (n) => setLp({ pageSize: n }) : undefined}
             roundedBottom={false}
             mobileList={invoiceMobileRow}
           />

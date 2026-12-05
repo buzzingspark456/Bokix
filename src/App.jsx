@@ -469,6 +469,10 @@ import { reportClientError } from './utils/errorReporting';
 import { setOcrCompany } from './utils/ocrCloud';
 import { finishLoginTiming } from './utils/loginTiming';
 
+// Egen koppling (api/integration.js) är inte släppt: syns bara lokalt tills
+// den är klar (2026-12-06).
+const CUSTOM_INTEGRATION = import.meta.env.DEV;
+
 // Fallback under den enda <Suspense> som omsluter App-komponentens JSX (se
 // return-satsen längre ner) — visas bara under den korta stund en lazy-flik
 // (t.ex. Skatt och bokslut) laddar sin egen JS-bunt för första gången,
@@ -1288,13 +1292,10 @@ const isNewUnderlagUser = (email) => {
   return Boolean(normalized) && NEW_UNDERLAG_EMAIL_HASHES.includes(cyrb53(normalized));
 };
 
-// Onslip (kassasystem, 2026-12-03) syns först bara för grundarens konto och
-// lokalt, tills kopplingen är provad mot ett riktigt Onslip-konto.
-const isOnslipUser = (email) => {
-  if (import.meta.env.DEV) return true;
-  const normalized = String(email || '').trim().toLowerCase();
-  return Boolean(normalized) && NEW_UNDERLAG_EMAIL_HASHES.includes(cyrb53(normalized));
-};
+// Onslip (kassasystem, 2026-12-03): släppt till alla 2026-12-05. Kunden
+// kopplar själv med sin egen API-nyckel (Inställningar → Kopplingar),
+// precis som Stripe och Zettle kopplas av kunden själv.
+const isOnslipUser = () => true;
 
 // ──────────────────────────────────────────────
 // APP COMPONENT
@@ -1667,12 +1668,12 @@ function App() {
   // spara-i-localStorage/sätt-attribut-på-<html>-mönster som temat ovan;
   // index.css läser `data-hide-scrollbar` på <html> för att slå av/på den.
   const [hideScrollbar, setHideScrollbar] = useState(() => {
-    try { return localStorage.getItem('bokix_hide_scrollbar') === 'true'; }
-    catch { return false; /* privat läge/blockerad storage — visa scrollbaren (standard) */ }
+    try { return localStorage.getItem('bokix_hide_scrollbar_v2') !== 'false'; }
+    catch { return true; /* privat läge: dold, som standard (2026-12-05) */ }
   });
   useEffect(() => {
     document.documentElement.setAttribute('data-hide-scrollbar', hideScrollbar ? 'true' : 'false');
-    try { localStorage.setItem('bokix_hide_scrollbar', String(hideScrollbar)); } catch { /* samma reservläge som temat */ }
+    try { localStorage.setItem('bokix_hide_scrollbar_v2', String(hideScrollbar)); } catch { /* samma reservläge som temat */ }
   }, [hideScrollbar]);
   const toggleHideScrollbar = () => setHideScrollbar(v => !v);
 
@@ -3715,7 +3716,7 @@ function App() {
   // (utils/zettleLedger.js). Körs om när panelen stängs, så att siffran följer
   // med när man godkänt det sista. Måste stå INNAN
   // `if (isLoadingAuth) return ...` (hooks-ordningen).
-  const [paymentCounts, setPaymentCounts] = useState({ stripe: 0, zettle: 0, zettleDays: 0, onslip: 0 });
+  const [paymentCounts, setPaymentCounts] = useState({ stripe: 0, zettle: 0, zettleDays: 0, onslip: 0, custom: 0 });
   // Onslip-kopplingen bor i en egen tabell som bara servern läser
   // (api/onslip.js), så statusen hämtas därifrån när företaget byts.
   const onslipOn = isOnslipUser(user?.email);
@@ -3737,6 +3738,26 @@ function App() {
     onslipApi('status').then(st => { if (!cancelled) setOnslipStatus(st || { connected: false }); }).catch(() => { if (!cancelled) setOnslipStatus({ connected: false }); });
     return () => { cancelled = true; };
   }, [onslipOn, user?.id, supabaseEnabled, data.activeCompanyId, onslipApi]);
+  // Egen koppling (2026-12-05, api/integration.js): kundens eget system skickar
+  // dagsavslut med en nyckel som skapas i Inställningar.
+  const [customStatus, setCustomStatus] = useState({ connected: false });
+  const customApi = useCallback(async (action, extra = {}) => {
+    const { data: { session } = {} } = await supabase.auth.getSession();
+    const res = await fetch('/api/integration', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+      body: JSON.stringify({ company_id: data.activeCompanyId, action, ...extra }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(payload?.error || String(res.status));
+    return payload;
+  }, [data.activeCompanyId]);
+  useEffect(() => {
+    if (!CUSTOM_INTEGRATION || !user?.id || !supabaseEnabled || !data.activeCompanyId) { setCustomStatus({ connected: false }); return undefined; }
+    let cancelled = false;
+    customApi('status').then(st => { if (!cancelled) setCustomStatus(st || { connected: false }); }).catch(() => { if (!cancelled) setCustomStatus({ connected: false }); });
+    return () => { cancelled = true; };
+  }, [user?.id, supabaseEnabled, data.activeCompanyId, customApi]);
   // De senaste ogranskade raderna, till notisklockan.
   const [integrationEvents, setIntegrationEvents] = useState([]);
   const onBankTab = resolveTab(activeTab) === 'bank';
@@ -3755,16 +3776,18 @@ function App() {
     return () => clearInterval(id);
   }, [isLoggedIn]);
   useEffect(() => {
-    if (!user?.id || !supabaseEnabled || !data.activeCompanyId) { setPaymentCounts({ stripe: 0, zettle: 0, zettleDays: 0, onslip: 0 }); setIntegrationEvents([]); return undefined; }
+    if (!user?.id || !supabaseEnabled || !data.activeCompanyId) { setPaymentCounts({ stripe: 0, zettle: 0, zettleDays: 0, onslip: 0, custom: 0 }); setIntegrationEvents([]); return undefined; }
     let cancelled = false;
-    const countPending = async (table, columns, limit) => {
+    const countPending = async (table, columns, limit, source = null) => {
       try {
-        const { data: rows, count, error } = await supabase
+        let q = supabase
           .from(table)
           .select(columns, { count: 'exact' })
           .eq('user_id', user.id)
           .eq('company_id', data.activeCompanyId)
-          .is('reviewed_at', null)
+          .is('reviewed_at', null);
+        if (source) q = q.eq('source', source);
+        const { data: rows, count, error } = await q
           .order('created_at', { ascending: false })
           .limit(limit);
         return error ? { count: 0, rows: [] } : { count: count || 0, rows: rows || [] };
@@ -3773,15 +3796,16 @@ function App() {
       }
     };
     (async () => {
-      const [stripe, zettle, onslip] = await Promise.all([
+      const [stripe, zettle, onslip, custom] = await Promise.all([
         countPending('stripe_ledger_events', 'id, created_at', 20),
         countPending('zettle_ledger_events', 'id, created_at, created_at_zettle, kind, is_refund, payment_type', 2000),
-        onslipStatus.connected ? countPending('onslip_ledger_events', 'id, created_at', 20) : Promise.resolve({ count: 0, rows: [] }),
+        onslipStatus.connected ? countPending('onslip_ledger_events', 'id, created_at', 20, customStatus.connected ? 'onslip' : null) : Promise.resolve({ count: 0, rows: [] }),
+        customStatus.connected ? countPending('onslip_ledger_events', 'id, created_at', 20, 'custom') : Promise.resolve({ count: 0, rows: [] }),
       ]);
       if (cancelled) return;
       const zettleItems = zettle.rows;
       const zettleEntries = groupZettleQueue(zettleItems);
-      setPaymentCounts({ stripe: stripe.count, zettle: zettleEntries.length, zettleDays: zettleEntries.filter(e => e.kind === 'zettle_day').length, onslip: onslip.count });
+      setPaymentCounts({ stripe: stripe.count, zettle: zettleEntries.length, zettleDays: zettleEntries.filter(e => e.kind === 'zettle_day').length, onslip: onslip.count, custom: custom.count });
       zettle.rows = zettle.rows.slice(0, 20);
       setIntegrationEvents([
         ...stripe.rows.map(r => ({ id: r.id, source: 'stripe', at: r.created_at })),
@@ -3789,7 +3813,7 @@ function App() {
       ]);
     })();
     return () => { cancelled = true; };
-  }, [user?.id, supabaseEnabled, data.activeCompanyId, onBankTab, notifTick, onslipStatus.connected]);
+  }, [user?.id, supabaseEnabled, data.activeCompanyId, onBankTab, notifTick, onslipStatus.connected, customStatus.connected]);
 
   // Sidomenyns grupper kan fällas ihop genom att klicka på rubriken. Valet sparas
   // i webbläsaren. Alla grupper är uppfällda som standard, och gruppen som
@@ -4535,6 +4559,16 @@ function App() {
   const handleDisconnectOnslip = async () => {
     const st = await onslipApi('disconnect');
     setOnslipStatus(st);
+  };
+  // Egen koppling: ny nyckel visas en gång i Inställningar.
+  const handleCreateCustomKey = async (systemName) => {
+    const st = await customApi('create', { system_name: systemName });
+    setCustomStatus(st);
+    return st;
+  };
+  const handleRevokeCustomKey = async () => {
+    const st = await customApi('revoke');
+    setCustomStatus(st);
   };
 
   // ── E-postavsändare (Sida 33, Steg 2) ──────────────────────────────────
@@ -6092,6 +6126,7 @@ function App() {
     zettle: company?.zettleAccessToken ? paymentCounts.zettle : null,
     zettleDays: paymentCounts.zettleDays,
     onslip: onslipOn && onslipStatus.connected ? paymentCounts.onslip : null,
+    custom: customStatus.connected ? paymentCounts.custom : null,
   };
 
   // Notisklockan: det som hänt (utils/notificationFeed.js). Att göra finns
@@ -6809,6 +6844,7 @@ function App() {
             zettleConnected={Boolean(company.zettleAccessToken)}
             onConnectZettle={handleOpenZettleOnboarding}
             onslip={onslipOn ? { status: onslipStatus, onConnect: handleConnectOnslip, onDisconnect: handleDisconnectOnslip } : null}
+            customIntegration={CUSTOM_INTEGRATION ? { status: customStatus, onCreate: handleCreateCustomKey, onRevoke: handleRevokeCustomKey } : null}
             onConnectEmailDomain={handleConnectEmailDomain}
             onCheckEmailDomainStatus={handleCheckEmailDomainStatus}
             onDisconnectEmailDomain={handleDisconnectEmailDomain}

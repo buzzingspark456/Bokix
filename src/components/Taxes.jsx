@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { usePageWidth } from './shared/ListSettings';
 import {
   CheckCircle2, Clock, Circle, Lock, Calculator, ChevronRight, ExternalLink, Info, Download, Users, Loader2, AlertTriangle, TrendingUp, TrendingDown, ArrowRight, RotateCcw, ClipboardList, Plus, Trash2,
 } from './icons';
@@ -373,6 +374,7 @@ export default function Taxes({
   onAddVerification, setCompanyInfo, setAccounts, onNavigateToTab, initialSection, showInventoryStep = true, payrollIncluded = true,
   authorityPackage = null,
 }) {
+  const pageWidth = usePageWidth(); // Smal/Bred, gemensam för alla sidor
   // Underlag till Skatteverket eller revisor (bara admin än, AuthorityPackageModal.jsx).
   const [showPackage, setShowPackage] = useState(false);
   // Kalenderåret styr bara AGI och kontrolluppgifter, som alltid följer
@@ -1198,7 +1200,7 @@ export default function Taxes({
     // page-shell-scroll i index.css, för att inte äta en fjärdedel av
     // telefonskärmen — onödigt nu när headern är lika kompakt som överallt
     // annars i appen).
-    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>
+    <div className={pageWidth === 'narrow' ? 'page-narrow' : undefined} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>
       <ListPageHeader
         title={tr('nav.taxes')}
         tabs={{
@@ -1666,3 +1668,4 @@ export default function Taxes({
     </div>
   );
 }
+

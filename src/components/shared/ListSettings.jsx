@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Settings2 } from '../icons';
 import { t } from '../../i18n';
@@ -9,16 +9,44 @@ import { t } from '../../i18n';
 // lista (bara bekvämlighet).
 export const PAGE_SIZES = [25, 50, 100, 0];
 
+// Sidbredd (Smal/Bred) är gemensam för alla sidor sedan 2026-12-05: väljer
+// man Smal i en lista gäller det överallt. Sparas i PAGE_WIDTH_KEY.
+export const PAGE_WIDTH_KEY = 'bokix.pageWidth';
+export function readPageWidth(fallback) {
+  try {
+    const v = localStorage.getItem(PAGE_WIDTH_KEY);
+    if (v === 'narrow' || v === 'wide') return v;
+  } catch { /* privat läge */ }
+  // Smal är standard för alla sedan 2026-12-06. Äldre sparade värden per
+  // lista (fallback) räknas inte: där stod oftast bara gamla förvalet Bred.
+  void fallback;
+  return 'narrow';
+}
+export function writePageWidth(w) {
+  try { localStorage.setItem(PAGE_WIDTH_KEY, w === 'narrow' ? 'narrow' : 'wide'); } catch { /* privat läge */ }
+  try { window.dispatchEvent(new CustomEvent('bokix:pagewidth', { detail: w })); } catch { /* gammal webbläsare */ }
+}
+/** Sidbredden för sidor utan egna listinställningar (Rapporter, Skatt m.fl.). */
+export function usePageWidth() {
+  const [w, setW] = useState(() => readPageWidth());
+  useEffect(() => {
+    const on = (e) => setW(e.detail === 'narrow' ? 'narrow' : 'wide');
+    window.addEventListener('bokix:pagewidth', on);
+    return () => window.removeEventListener('bokix:pagewidth', on);
+  }, []);
+  return w;
+}
+
 export function useListPrefs(storageKey, defaultCols) {
   const load = () => {
-    const base = { cols: { ...defaultCols }, density: 'normal', width: 'wide', pageSize: 50 };
+    const base = { cols: { ...defaultCols }, density: 'normal', width: readPageWidth(), pageSize: 50 };
     try {
       const v = JSON.parse(localStorage.getItem(storageKey) || 'null');
       if (v && typeof v === 'object') {
         return {
           cols: { ...defaultCols, ...(v.cols || {}) },
           density: v.density === 'compact' ? 'compact' : 'normal',
-          width: v.width === 'narrow' ? 'narrow' : 'wide',
+          width: readPageWidth(v.width),
           pageSize: PAGE_SIZES.includes(v.pageSize) ? v.pageSize : 50,
         };
       }
@@ -29,6 +57,7 @@ export function useListPrefs(storageKey, defaultCols) {
   const update = (patch) => setPrefs(prev => {
     const next = { ...prev, ...patch, cols: { ...prev.cols, ...(patch.cols || {}) } };
     try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* privat läge */ }
+    if (patch.width) writePageWidth(patch.width);
     return next;
   });
   return [prefs, update];

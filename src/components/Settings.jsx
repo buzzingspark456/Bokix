@@ -2879,8 +2879,10 @@ export default function Settings({
   company = {}, setCompanyInfo, accounts = [], verifications = [], invoices = [], quotes = [], expenses = [],
   contacts = [], projects = [], documents = [], onImport, onReset, onBulkImportSie, onRepairSieOpenings, onDeleteSieImport, onCloseImportedYears, onOpenRotRutImport, enabledFeatures = null, onAttachVerificationFiles, stripeAccountId, onConnectStripe, onDisconnectStripe,
   zettleConnected = false, onConnectZettle, tradeIncluded = true,
-  // Onslip (bara admin än): { status, onConnect(keyId, key), onDisconnect() } eller null.
+  // Onslip (alla sedan 2026-12-05): { status, onConnect(keyId, key), onDisconnect() } eller null.
   onslip = null,
+  // Egen koppling (2026-12-05): { status, onCreate(systemName), onRevoke() } eller null.
+  customIntegration = null,
   user,
   // Aktiva företagets abonnemang, för användargränsen (utils/plans.js).
   subscriptionPlan = null, subscriptionCreatedAt = null,
@@ -2965,6 +2967,11 @@ export default function Settings({
   const [onslipKey, setOnslipKey] = useState('');
   const [onslipBusy, setOnslipBusy] = useState(false);
   const [onslipError, setOnslipError] = useState('');
+  const [customName, setCustomName] = useState('');
+  const [customBusy, setCustomBusy] = useState(false);
+  const [customError, setCustomError] = useState('');
+  const [customNewKey, setCustomNewKey] = useState('');
+  const [customCopied, setCustomCopied] = useState('');
   const backupInputRef = useRef(null);
   const [invoiceNumberError, setInvoiceNumberError] = useState('');
 
@@ -3124,7 +3131,7 @@ export default function Settings({
   // Undersidor (en koppling, eller radering i Import och export): egen
   // rubrik och en väg tillbaka till listan.
   const subPage = activeTab === 'integrations' && openIntegration
-    ? { title: ({ stripe: 'Stripe', zettle: 'Zettle', onslip: 'Onslip', calendar: tr('ui.kalender'), gmail: 'Gmail', 'business-email': tr('ui.egen_e_postadress'), bank: tr('ui.din_bank') })[openIntegration] || '', back: () => setOpenIntegration(null) }
+    ? { title: ({ stripe: 'Stripe', zettle: 'Zettle', onslip: 'Onslip', custom: tr('custom.name'), calendar: tr('ui.kalender'), gmail: 'Gmail', 'business-email': tr('ui.egen_e_postadress'), bank: tr('ui.din_bank') })[openIntegration] || '', back: () => setOpenIntegration(null) }
     : activeTab === 'advanced' && advancedView
       ? { title: advancedView === 'delete-data' ? tr('ui.radera_foretagets_bokforingsdata') : tr('ui.radera_foretag'), back: () => setAdvancedView(null) }
       : null;
@@ -3428,6 +3435,86 @@ export default function Settings({
     </div>
   );
 
+  // Egen koppling: kundens eget system skickar dagsavslut med en nyckel
+  // (api/integration.js). Nyckeln visas bara direkt efter att den skapats.
+  const customStatus = customIntegration?.status || { connected: false };
+  const customEndpoint = (typeof window !== 'undefined' ? window.location.origin : 'https://app.bokix.se') + '/api/integration';
+  const customExample = JSON.stringify({ id: '2026-12-05-kassa1', date: '2026-12-05', system: customStatus.systemName || 'Min kassa', sales: [{ rate: 25, amount: 1250 }, { rate: 12, amount: 336 }], payments: [{ method: 'card', amount: 1300 }, { method: 'swish', amount: 286 }], receipts: 14 }, null, 2);
+  const customCurl = `curl -X POST ${customEndpoint} \\\n  -H "Authorization: Bearer ${customNewKey || 'bx_live_...'}" \\\n  -H "Content-Type: application/json" \\\n  -d @dagsavslut.json`;
+  const copyText = async (text, id) => { try { await navigator.clipboard.writeText(text); setCustomCopied(id); setTimeout(() => setCustomCopied(''), 1500); } catch { /* inget urklipp */ } };
+  const createCustomKey = async () => {
+    if (readOnly || !customIntegration) { window.alert(DEMO_BLOCKED_MSG); return; }
+    if (customStatus.connected && !window.confirm(tr('custom.replaceConfirm'))) return;
+    setCustomBusy(true); setCustomError('');
+    try { const st = await customIntegration.onCreate(customName.trim()); setCustomNewKey(st.key || ''); setCustomName(''); }
+    catch (err) { setCustomError(err.message || String(err)); }
+    finally { setCustomBusy(false); }
+  };
+  const revokeCustomKey = async () => {
+    if (readOnly || !customIntegration) { window.alert(DEMO_BLOCKED_MSG); return; }
+    if (!window.confirm(tr('custom.revokeConfirm'))) return;
+    setCustomBusy(true); setCustomError('');
+    try { await customIntegration.onRevoke(); setCustomNewKey(''); }
+    catch (err) { setCustomError(err.message || String(err)); }
+    finally { setCustomBusy(false); }
+  };
+  const codeBox = { margin: 0, padding: '12px 14px', borderRadius: '10px', background: 'var(--bg-muted)', border: '1px solid var(--border)', fontFamily: 'ui-monospace, monospace', fontSize: '12px', lineHeight: 1.55, color: 'var(--text-main)', overflowX: 'auto', whiteSpace: 'pre' };
+  const customCard = !customIntegration ? null : (
+    <div style={card}>
+      <div style={{ marginBottom: '10px' }}><SectionHeading>{tr('custom.name')}</SectionHeading></div>
+      <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0 0 16px', maxWidth: '600px', lineHeight: 1.55 }}>{tr('custom.intro')}</p>
+      {customNewKey && (
+        <div style={{ marginBottom: '16px', padding: '14px', borderRadius: '12px', border: '1px solid color-mix(in srgb, #16803a 35%, var(--border))', background: 'color-mix(in srgb, #16803a 6%, var(--bg-card))', maxWidth: '640px' }}>
+          <div style={{ fontSize: '13px', fontWeight: 650, color: 'var(--text-main)', marginBottom: '6px' }}>{tr('custom.newKeyTitle')}</div>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <code style={{ ...codeBox, padding: '8px 10px', flex: 1, minWidth: 0 }}>{customNewKey}</code>
+            <button type="button" onClick={() => copyText(customNewKey, 'key')} style={btnSecondary}><Copy size={14} /> {customCopied === 'key' ? tr('custom.copied') : tr('custom.copy')}</button>
+          </div>
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '8px' }}>{tr('custom.newKeyNote')}</div>
+        </div>
+      )}
+      {customStatus.connected ? (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '14px', flexWrap: 'wrap', marginBottom: '18px' }}>
+          <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
+            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{tr('custom.connected', { name: customStatus.systemName || tr('custom.name') })}</div>
+            <div style={{ color: 'var(--text-secondary)' }}>{tr('custom.keyLine', { prefix: customStatus.keyPrefix })} · {customStatus.lastUsedAt ? tr('custom.lastUsed', { when: new Date(customStatus.lastUsedAt).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' }) }) : tr('custom.neverUsed')}</div>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button type="button" onClick={createCustomKey} disabled={customBusy} style={btnSecondary}>{tr('custom.newKey')}</button>
+            <button type="button" onClick={revokeCustomKey} disabled={customBusy} style={btnSecondary}>{tr('custom.revoke')}</button>
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: '18px', maxWidth: '560px' }}>
+          <label style={{ display: 'grid', gap: '4px', fontSize: '13px', color: 'var(--text-primary)', flex: 1, minWidth: '220px' }}>
+            {tr('custom.systemName')}
+            <input value={customName} onChange={e => setCustomName(e.target.value)} placeholder={tr('custom.systemNamePlaceholder')} maxLength={60} style={inputBase} />
+          </label>
+          <button type="button" onClick={createCustomKey} disabled={customBusy} style={btnPrimary}>{customBusy ? tr('custom.creating') : tr('custom.create')}</button>
+        </div>
+      )}
+      {customError && <p role="alert" style={{ margin: '0 0 12px', fontSize: '13px', color: 'var(--status-red-text)' }}>{customError}</p>}
+      <details style={{ maxWidth: '680px' }}>
+        <summary style={{ cursor: 'pointer', fontSize: '13px', fontWeight: 650, color: 'var(--text-main)' }}>{tr('custom.devTitle')}</summary>
+        <div style={{ display: 'grid', gap: '12px', marginTop: '12px', fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+          <p style={{ margin: 0 }}>{tr('custom.devIntro')}</p>
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}><b style={{ color: 'var(--text-main)' }}>{tr('custom.endpoint')}</b><button type="button" onClick={() => copyText(customEndpoint, 'url')} style={{ ...btnSecondary, padding: '4px 10px', fontSize: '12px' }}>{customCopied === 'url' ? tr('custom.copied') : tr('custom.copy')}</button></div>
+            <code style={{ ...codeBox, display: 'block' }}>POST {customEndpoint}</code>
+          </div>
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}><b style={{ color: 'var(--text-main)' }}>{tr('custom.example')}</b><button type="button" onClick={() => copyText(customExample, 'json')} style={{ ...btnSecondary, padding: '4px 10px', fontSize: '12px' }}>{customCopied === 'json' ? tr('custom.copied') : tr('custom.copy')}</button></div>
+            <pre style={codeBox}>{customExample}</pre>
+          </div>
+          <pre style={codeBox}>{customCurl}</pre>
+          <ul style={{ margin: 0, paddingLeft: '18px' }}>
+            {['f1', 'f2', 'f3', 'f4', 'f5'].map(k => <li key={k}>{tr(`custom.${k}`)}</li>)}
+          </ul>
+        </div>
+      </details>
+    </div>
+  );
+
   const zettleCard = (
     <div style={card}>
       <div style={{ marginBottom: '14px' }}><SectionHeading>{tr('ui.kassaforsaljning')}</SectionHeading></div>
@@ -3597,7 +3684,11 @@ export default function Settings({
   const activeProvider = ownSenderProviders.find(pr => pr.id === ownSenderForm.provider) || null;
 
   const handleOwnSenderEmailChange = (value) => {
-    const guess = pickProviderFor(value);
+    // Gmail kopplas med Google-inloggningen, inte med app-lösenord
+    // (2026-12-05). En gmail-adress byter alltså inte leverantör här, i
+    // stället visas en knapp till Gmail-kopplingen under fältet.
+    const hit = pickProviderFor(value);
+    const guess = hit?.id === 'gmail' ? null : hit;
     setOwnSenderForm(f => ({
       ...f,
       fromEmail: value,
@@ -3606,7 +3697,15 @@ export default function Settings({
     setOwnSenderError('');
   };
 
+  // Gmail och Google Workspace i listan går till Gmail-kopplingen (Google-
+  // inloggning, bara sändbehörighet) i stället för att visa SMTP-fälten.
+  const openGmailIntegration = () => {
+    setOpenIntegration('gmail');
+    if (!isGoogleSender && ownSenderGoogle && !readOnly) handleConnectGoogle();
+  };
+
   const handleOwnSenderProviderChange = (id) => {
+    if (id === 'gmail') { openGmailIntegration(); return; }
     const pr = ownSenderProviders.find(x => x.id === id);
     setOwnSenderForm(f => ({ ...f, provider: id, host: pr?.host || '', port: pr?.port || 465, secure: pr?.secure ?? true }));
     setOwnSenderError('');
@@ -3679,6 +3778,9 @@ export default function Settings({
   // den egna verksamhetens domän en annan.
   const isGoogleSender = ownSender?.provider === 'google';
   const isManualSender = Boolean(ownSender) && !isGoogleSender;
+  // Gmail i listan pekar på Google-kopplingen, se openGmailIntegration.
+  const smtpProviders = ownSenderProviders.filter(pr => pr.id !== 'gmail');
+  const gmailOption = ownSenderProviders.find(pr => pr.id === 'gmail');
 
   const gmailCard = (
     <div style={card}>
@@ -3799,9 +3901,20 @@ export default function Settings({
                 onChange={e => handleOwnSenderProviderChange(e.target.value)}
                 style={{ ...inputBase, width: '100%', maxWidth: '360px' }}
               >
-                {ownSenderProviders.map(pr => <option key={pr.id} value={pr.id}>{pr.label}</option>)}
+                {smtpProviders.map(pr => <option key={pr.id} value={pr.id}>{pr.label}</option>)}
+                {gmailOption && <option value="gmail">{tr('ui.gmail_workspace_via_google')}</option>}
               </select>
             </div>
+
+            {/@(gmail|googlemail).com$/i.test(ownSenderForm.fromEmail.trim()) && (
+              <div className="own-sender-gmail-hint">
+                <span>{tr('ui.gmail_kopplas_med_google')}</span>
+                <button type="button" onClick={openGmailIntegration} style={btnSecondary}>
+                  <GoogleGlyph size={16} />
+                  {tr('ui.koppla_gmail')}
+                </button>
+              </div>
+            )}
 
             {activeProvider?.help && (
               <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '8px', lineHeight: 1.55, maxWidth: '620px' }}>
@@ -3980,6 +4093,16 @@ export default function Settings({
       connectedAs: onslipStatus.connected ? (onslipStatus.companyName || onslipStatus.realm) : null,
       detail: true,
       keywords: 'kassa kassasystem butik restaurang z-rapport dagsavslut',
+    }] : []),
+    ...(customIntegration ? [{
+      id: 'custom',
+      name: tr('custom.name'),
+      tagline: tr('custom.tagline'),
+      logo: <Plug size={26} color="#1f2937" />,
+      connected: Boolean(customStatus.connected),
+      connectedAs: customStatus.connected ? (customStatus.systemName ? tr('custom.connectedAs', { name: customStatus.systemName }) : tr('custom.tagline')) : null,
+      detail: true,
+      keywords: 'api nyckel egen integration webbshop kassa system utvecklare',
     }] : []),
     {
       id: 'calendar',
@@ -5004,21 +5127,42 @@ export default function Settings({
               det fortfarande går att ansluta med ett klick. */}
           {activeTab === 'integrations' && !openIntegration && (
             <div style={{ animation: 'fadeIn 0.2s ease' }}>
-              <SettingCard flush>
-                {['stripe', 'zettle', 'onslip', 'gmail', 'business-email', 'calendar'].map(id => integrationCatalogue.find(i => i.id === id)).filter(Boolean).map(item => (
-                  <SettingsLinkRow
-                    key={item.id}
-                    logo={item.logo}
-                    logoLarge
-                    title={item.name}
-                    status={<span className="settings-link-status-inline"><LinkStatus on={item.connected}>{item.statusLabel || (item.connected ? tr('ui.ansluten') : tr('ui.inte_ansluten'))}</LinkStatus></span>}
-                    description={item.connectedAs || item.tagline}
-                    aside={<LinkStatus on={item.connected}>{item.statusLabel || (item.connected ? tr('ui.ansluten') : tr('ui.inte_ansluten'))}</LinkStatus>}
-                    onClick={item.detail ? () => setOpenIntegration(item.id) : undefined}
-                    right={item.detail ? undefined : item.action}
-                  />
-                ))}
-              </SettingCard>
+              {/* Sorterad i grupper (2026-12-05): betalningar, kassa, e-post och
+                  kalender, egen koppling. Det som är kopplat står först i varje grupp. */}
+              <div className="integ-groups">
+                {[
+                  ['payments', ['stripe']],
+                  ['till', ['zettle', 'onslip']],
+                  ['mail', ['gmail', 'business-email', 'calendar']],
+                  ['custom', ['custom']],
+                ].map(([groupId, ids]) => {
+                  const items = ids.map(id => integrationCatalogue.find(i => i.id === id)).filter(Boolean)
+                    .sort((a, b) => Number(Boolean(b.connected)) - Number(Boolean(a.connected)));
+                  if (!items.length) return null;
+                  return (
+                    <div key={groupId} className="integ-group">
+                      <div className="integ-group-head">
+                        <h3>{tr(`custom.group_${groupId}`)}</h3>
+                      </div>
+                      <SettingCard flush>
+                        {items.map(item => (
+                          <SettingsLinkRow
+                            key={item.id}
+                            logo={item.logo}
+                            logoLarge
+                            title={item.name}
+                            status={<span className="settings-link-status-inline"><LinkStatus on={item.connected}>{item.statusLabel || (item.connected ? tr('ui.ansluten') : tr('ui.inte_ansluten'))}</LinkStatus></span>}
+                            // Ingen text under namnet (2026-12-05); beskrivningen står på kopplingens egen sida.
+                            aside={<LinkStatus on={item.connected}>{item.statusLabel || (item.connected ? tr('ui.ansluten') : tr('ui.inte_ansluten'))}</LinkStatus>}
+                            onClick={item.detail ? () => setOpenIntegration(item.id) : undefined}
+                            right={item.detail ? undefined : item.action}
+                          />
+                        ))}
+                      </SettingCard>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -5027,6 +5171,7 @@ export default function Settings({
               {openIntegration === 'stripe' && stripeCard}
               {openIntegration === 'zettle' && zettleCard}
               {openIntegration === 'onslip' && onslipCard}
+              {openIntegration === 'custom' && customCard}
               {openIntegration === 'calendar' && calendarCard}
               {openIntegration === 'gmail' && gmailCard}
               {openIntegration === 'business-email' && businessEmailCard}

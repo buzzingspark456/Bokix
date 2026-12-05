@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, ChevronRight, X, Minus } from './icons';
+import { Check, ChevronRight, X, Minus, Rocket } from './icons';
 import { t } from '../i18n';
 
 // Kom igång som panel (2026-11-27, efter Bokios lista som grundaren gillade).
@@ -24,10 +24,10 @@ export default function GettingStarted({ companyId, steps, isDone = (s) => s.don
 
   if (mini) {
     return (
-      <button type="button" className="kig-pill" onClick={() => setMinimized(false)} aria-label={t('gettingStarted.open')}>
-        <span className="kig-pill-ring" style={{ '--p': done / steps.length }}><b>{done}</b></span>
-        <span>{t('gettingStarted.short')}</span>
-        <small>{done}/{steps.length}</small>
+      // Liten rund knapp (2026-12-05, som Bokios): stör inte, ringen visar hur långt man kommit.
+      <button type="button" className="kig-fab" onClick={() => setMinimized(false)} aria-label={`${t('gettingStarted.open')} (${done}/${steps.length})`} title={t('gettingStarted.open')} style={{ '--p': done / steps.length }}>
+        <Rocket size={22} aria-hidden="true" />
+        <span className="kig-fab-badge">{done}/{steps.length}</span>
       </button>
     );
   }
@@ -50,23 +50,26 @@ export default function GettingStarted({ companyId, steps, isDone = (s) => s.don
           <span className="kig-count">{t('gettingStarted.count', { done, total: steps.length })}</span>
         </div>
       </div>
-      <ol className="kig-steps">
-        {steps.map((s, i) => {
-          const ok = isDone(s);
-          const isNext = next?.id === s.id;
-          return (
-            <li key={s.id}>
-              <button type="button" className={`kig-step${ok ? ' is-done' : ''}${isNext ? ' is-next' : ''}`} onClick={() => onGo?.(s)}>
-                <span className="kig-num" aria-label={ok ? t('gettingStarted.done') : String(i + 1)}>{ok ? <Check size={16} /> : i + 1}</span>
-                <span className="kig-text">
-                  <b>{s.title}</b>
-                </span>
-                <ChevronRight size={16} />
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+      {/* Strukturerad som Att göra (2026-12-05): det som är kvar som kort,
+          det som är klart ihopfällt på en rad, så att panelen inte skrollar. */}
+      <div className="kig-body">
+        <ul className="kig-cards">
+          {steps.map(s => {
+            const Icon = s.icon;
+            const ok = isDone(s);
+            const isNext = next?.id === s.id;
+            return (
+              <li key={s.id}>
+                <button type="button" className={`kig-card${ok ? ' is-done' : ''}${isNext ? ' is-next' : ''}`} onClick={() => onGo?.(s)}>
+                  <span className="kig-card-ic" aria-label={ok ? t('gettingStarted.done') : undefined}>{ok ? <Check size={14} /> : Icon && <Icon size={14} />}</span>
+                  <span className="kig-card-text"><b>{s.title}</b></span>
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
       {onTour && (
         <footer className="kig-foot">
           <button type="button" onClick={onTour}>{t('gettingStarted.tour')}</button>

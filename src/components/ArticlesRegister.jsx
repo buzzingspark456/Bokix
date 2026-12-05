@@ -1,3 +1,4 @@
+import { readPageWidth, writePageWidth } from './shared/ListSettings';
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, Pencil, Copy, Trash2, X, Download, Percent, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Package, Settings2, Upload, Hash, Tag, CreditCard, Wallet, Truck, Layers, Plus } from './icons';
@@ -10,6 +11,7 @@ import { t } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
 import { valuateInventory, deriveInvoiceMovements } from '../utils/inventory';
 import { articlesToCsv, downloadCsv } from '../utils/csvRegister';
+import ListFooter from './shared/ListFooter';
 
 // Artikelregistret för många artiklar (2026-11-24, bara admin än): en riktig
 // tabell som Fortnox register men lugnare. Sök på allt, filter som räknar,
@@ -24,8 +26,8 @@ const PAGE_SIZES = [25, 50, 100, 0];
 const PREFS_KEY = 'bokix.artReg.prefs';
 const DEFAULT_COLS = { num: true, price: true, cost: true, tg: true, stock: true, value: true, supplier: false, unit: false };
 const loadPrefs = () => {
-  try { const v = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null'); if (v && typeof v === 'object') return { cols: { ...DEFAULT_COLS, ...(v.cols || {}) }, density: v.density === 'compact' ? 'compact' : 'normal', width: v.width === 'narrow' ? 'narrow' : 'wide', pageSize: PAGE_SIZES.includes(v.pageSize) ? v.pageSize : 50 }; } catch { /* privat läge */ }
-  return { cols: { ...DEFAULT_COLS }, density: 'normal', width: 'wide', pageSize: 50 };
+  try { const v = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null'); if (v && typeof v === 'object') return { cols: { ...DEFAULT_COLS, ...(v.cols || {}) }, density: v.density === 'compact' ? 'compact' : 'normal', width: readPageWidth(v.width), pageSize: PAGE_SIZES.includes(v.pageSize) ? v.pageSize : 50 }; } catch { /* privat läge */ }
+  return { cols: { ...DEFAULT_COLS }, density: 'normal', width: readPageWidth(), pageSize: 50 };
 };
 const marginOf = (a) => {
   const p = Number(a.unitPrice) || 0; const c = Number(a.purchasePrice) || 0;
@@ -54,6 +56,7 @@ export default function ArticlesRegister({ articles = [], setArticles, company, 
     const next = { ...prefs, ...patch, cols: { ...prefs.cols, ...(patch.cols || {}) } };
     setPrefs(next);
     try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* privat läge */ }
+    if (patch.width) writePageWidth(patch.width);
     try { window.dispatchEvent(new CustomEvent('bokix:artprefs', { detail: next })); } catch { /* äldre webbläsare */ }
   };
   const setPageSize = (n) => updatePrefs({ pageSize: n });
@@ -291,17 +294,8 @@ export default function ArticlesRegister({ articles = [], setArticles, company, 
             </table>
           </div>
 
-          <div className="ar-foot">
-            <span>{t('artReg.showing', { from: pageSize ? current * pageSize + 1 : 1, to: pageSize ? Math.min(rows.length, (current + 1) * pageSize) : rows.length, n: rows.length })}{stock.any && totalValue > 0 ? ` · ${t('artReg.totalValue', { kr: fmtKr(totalValue) })}` : ''}</span>
-            <span className="ar-pager">
-              {/* Rader per sida ligger i inställningspanelen (2026-11-26). */}
-              {pages > 1 && <>
-                <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)} aria-label={t('artReg.prev')}><ChevronLeft size={16} /></button>
-                <span>{current + 1} / {pages}</span>
-                <button type="button" disabled={current >= pages - 1} onClick={() => setPage(current + 1)} aria-label={t('artReg.next')}><ChevronRight size={16} /></button>
-              </>}
-            </span>
-          </div>
+          <ListFooter total={rows.length} page={current} pages={pages} pageSize={pageSize} onPage={setPage} onPageSize={(n) => { setPageSize(n); setPage(0); }} />
+          {stock.any && totalValue > 0 && <div className="list-foot-note">{t('artReg.totalValue', { kr: fmtKr(totalValue) })}</div>}
         </>
       )}
 

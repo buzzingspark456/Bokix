@@ -238,6 +238,16 @@
         "start": "Get started",
         "orders": "Orders"
       },
+      "later": "Show later",
+      "openFull": "Open the whole list",
+      "remindOne": "Reminder: this is still waiting",
+      "remindMany": "Reminder: {{count}} things are still waiting",
+      "remindOpen": "Show to-do",
+      "filterAll": "All",
+      "filterLate": "Overdue",
+      "filterSoon": "Soon",
+      "doneTitle": "All in order",
+      "doneRow": "Nothing waiting",
       "minimize": "Minimize",
       "expand": "Show",
       "showAll": "Show all ({{count}})",
@@ -335,6 +345,8 @@
       "stripeManyTitle": "{{count}} Stripe transactions to book",
       "paymentsDetail": "Sales, VAT and fees are already filled in",
       "actionPayments": "Open",
+      "customOneTitle": "1 day close from your custom connection to approve",
+      "customManyTitle": "{{count}} day closes from your custom connection to approve",
       "onslipOneTitle": "1 Onslip daily report to approve",
       "onslipManyTitle": "{{count}} Onslip daily reports to approve"
     },
@@ -4290,7 +4302,22 @@
     "bk_fine_one": "1 check is fine",
     "bk_fine_many": "{{n}} checks are fine",
     "beskrivning_eller_artikel": "Description or search item",
-    "support_kanske_hjalper": "This might help right away"
+    "support_kanske_hjalper": "This might help right away",
+    "gmail_kopplas_med_google": "Gmail connects with your Google sign-in. No password needed.",
+    "koppla_gmail": "Connect Gmail",
+    "gmail_workspace_via_google": "Gmail / Google Workspace (sign in with Google)",
+    "sie_flytt_steg_las": "Reading the file",
+    "sie_flytt_steg_las_titel": "Reading the file from {{program}}",
+    "sie_flytt_steg_hamta": "Fetching accounts and vouchers",
+    "sie_flytt_steg_hamta_titel": "Fetching accounts and vouchers",
+    "sie_flytt_steg_spara": "Saving in Bokix",
+    "sie_flytt_steg_spara_titel": "Moving your bookkeeping into Bokix",
+    "sie_flytt_tidigare_program": "Previous program",
+    "sie_flytt_arbetar": "Working …",
+    "sie_flytt_sek": "{{s}} s",
+    "sie_flytt_min": "{{m}} min {{s}} s",
+    "sie_flytt_tips": "Keep this window open while your bookkeeping is moved.",
+    "sie_flytt_tips_lang": "Several years of bookkeeping can take a few minutes. Keep this window open, there is nothing you need to do meanwhile."
   },
   "glossary": {
     "g01": {
@@ -6714,6 +6741,8 @@
     "moreHint": "Currency, delivery date, rounding, project and notes"
   },
   "gettingStarted": {
+    "next": "Next step",
+    "doneCount": "{{count}} done",
     "closedText": "Getting started is removed.",
     "undo": "Undo",
     "done": "Done",
@@ -6933,6 +6962,46 @@
     "tabShort": "Stripe/Zettle",
     "cardOnly": "Card {{card}}. Card money stays with Zettle (1686) until it is paid out to the bank."
   },
+  "custom": {
+    "name": "Custom connection",
+    "tagline": "Your own system sends the day’s sales to Bokix",
+    "connectedAs": "{{name}} sends sales",
+    "intro": "Using a till, web shop or other system that is not in the list? Create a key and the system can send the day’s sales to Bokix. It lands in Bank for approval, and nothing is booked until you approve it.",
+    "systemName": "System name (optional)",
+    "systemNamePlaceholder": "For example My till",
+    "create": "Create key",
+    "creating": "Creating …",
+    "newKeyTitle": "Your key",
+    "newKeyNote": "The key is only shown now. Copy it into your system. If you lose it, create a new one.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "connected": "{{name}} is connected",
+    "keyLine": "Key {{prefix}}…",
+    "lastUsed": "last used {{when}}",
+    "neverUsed": "not used yet",
+    "newKey": "Create new key",
+    "revoke": "Remove",
+    "replaceConfirm": "Create a new key? The old one stops working immediately.",
+    "revokeConfirm": "Remove the key? Your system cannot send anything until you create a new one. What was already sent stays in Bank.",
+    "devTitle": "For whoever connects the system",
+    "devIntro": "The system sends one day close per day and till with the key in the Authorization header. The same id twice is skipped, so resending is fine.",
+    "endpoint": "Address",
+    "example": "Example day close",
+    "f1": "id: unique per day and till, at most 80 characters (a–z, 0–9, . _ : -).",
+    "f2": "date: the day as YYYY-MM-DD.",
+    "f3": "sales: sales including VAT per VAT rate (25, 12, 6 or 0).",
+    "f4": "payments: payment methods with amounts. card, cash, swish and credit are booked directly; for other names you choose an account in Bank.",
+    "f5": "Several days at once: { \"days\": [ … ] }, at most 100 per call.",
+    "empty": "No day closes from your custom connection are waiting.",
+    "group_payments": "Payments",
+    "groupNote_payments": "Customers pay invoices by card",
+    "group_till": "Till",
+    "groupNote_till": "The day’s sales become documents in Bank",
+    "group_mail": "Email and calendar",
+    "groupNote_mail": "Invoices from your own address, dates in your calendar",
+    "group_custom": "Your own system",
+    "groupNote_custom": "Connect what is not in the list"
+  },
   "onslip": {
     "title": "Onslip",
     "dayTitle": "Daily report {{date}}",
@@ -6975,5 +7044,21 @@
     "disconnect": "Disconnect",
     "disconnectConfirm": "Disconnect Onslip? Daily reports already fetched stay.",
     "keyNote": "The key is stored encrypted and only used to read the daily reports."
+  },
+  "listFoot": {
+    "rows": "Rows",
+    "all": "All",
+    "prev": "Previous page",
+    "next": "Next page",
+    "pageOf": "Page {{p}} of {{n}}",
+    "total": "{{n}} total",
+    "of": "of {{n}}"
+  },
+  "bankList": {
+    "import": "Import",
+    "todo": "To handle",
+    "groupCount": "{{n}}",
+    "sugInvoice": "Suggestion: invoice {{n}}",
+    "sugSupplier": "Suggestion: supplier invoice {{n}}"
   }
 }
