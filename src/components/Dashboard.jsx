@@ -815,14 +815,11 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   const [todosExpanded, setTodosExpanded] = useState(false);
   // Utestående: fyra fakturor syns i smalt fönster, resten bakom Visa alla.
   const [outExpanded, setOutExpanded] = useState(false);
-  // "Minimera" fäller ihop listan till bara rubriken; valet sparas i webbläsaren.
-  const [todosCollapsed, setTodosCollapsed] = useState(() => {
-    try { return localStorage.getItem('bokix_todo_collapsed') === '1'; } catch { return false; }
-  });
-  const toggleTodosCollapsed = () => setTodosCollapsed(v => {
-    try { localStorage.setItem('bokix_todo_collapsed', v ? '0' : '1'); } catch { /* privat läge */ }
-    return !v;
-  });
+  // "Minimera" fäller ihop listan till bara rubriken. Att göra är alltid
+  // öppen när man kommer till startsidan (2026-12-06), valet sparas inte.
+  const [todosCollapsed, setTodosCollapsed] = useState(false);
+  useEffect(() => { try { localStorage.removeItem('bokix_todo_collapsed'); } catch { /* privat läge */ } }, []);
+  const toggleTodosCollapsed = () => setTodosCollapsed(v => !v);
   const visibleTodos = todosExpanded ? todos : todos.slice(0, TODO_VISIBLE);
   // Sakerna grupperade per ämne (Kundfakturor, Bokföring, Moms och skatt, Lön),
   // gruppen med det viktigaste först. Rubrikerna visas bara när det finns
@@ -873,21 +870,6 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
       <div className="dash-todo-list">
         {renderTodoGroups(todoGroups, { big: todos.length === 1, titles: showGroupTitles })}
       </div>
-      {/* En eller två saker (2026-12-05): visa vad som redan är i ordning,
-          så kortet inte står tomt och man ser att resten är kollat. */}
-      {todos.length <= 2 && (() => {
-        const done = ['invoices', 'bookkeeping', 'tax', ...(payrollIncluded && employees.length > 0 ? ['payroll'] : []), ...(hiddenNavIds.includes('orders') ? [] : ['orders'])].filter(id => !todos.some(x => x.group === id));
-        return done.length > 0 ? (
-          <div className="dash-todo-done">
-            <div className="dash-todo-done-title">{t('dashboard.todo.doneTitle')}</div>
-            <ul>
-              {done.map(id => (
-                <li key={id}><Check size={14} aria-hidden="true" /><span>{t(`dashboard.todo.group.${id}`)}</span><small>{t('dashboard.todo.doneRow')}</small></li>
-              ))}
-            </ul>
-          </div>
-        ) : null;
-      })()}
       {todos.length > TODO_VISIBLE && (
         <button type="button" className="dash-todo-more" onClick={() => (todos.length > TODO_FULL_FROM ? setTodoFull(true) : setTodosExpanded(v => !v))} aria-expanded={todosExpanded}>
           {todosExpanded ? t('dashboard.todo.showLess') : t('dashboard.todo.showAll', { count: todos.length })}

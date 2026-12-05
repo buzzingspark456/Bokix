@@ -18,7 +18,6 @@ import { planFromId } from '../utils/plans';
 import { UF_FREE_MONTHS } from '../utils/ufMode';
 import Turnstile from './Turnstile';
 import OnboardingFlow from './OnboardingFlow';
-import CloudShaderBackground from './marketing/CloudShaderBackground';
 import Recaptcha from './Recaptcha';
 import { TERMS_VERSION } from '../utils/legalVersion';
 import { t, useForcedLanguage } from '../i18n';
@@ -740,9 +739,10 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
            ska se bra ut i mörkt läge; startsidans blå himmel bakom ett grönt
            kort krockade). Ljust: ljus grågrön sida, vitt kort. Mörkt: samma
            djupgröna som appen, kortet ett steg ljusare. */
-        #auth-root { background: #f4f7f5; }
+        /* Ingen himmel längre (2026-12-06): lugn grön yta med ett mjukt ljus uppifrån. */
+        #auth-root { background: radial-gradient(1200px 600px at 50% -10%, rgba(22, 128, 58, 0.10), transparent 70%), #f4f7f5; }
         #auth-root .auth-card { border: 1px solid #e3e8e4; box-shadow: 0 24px 60px -30px rgba(15, 40, 25, 0.28); }
-        :root[data-theme="dark"] #auth-root { background: #0f1a13; }
+        :root[data-theme="dark"] #auth-root { background: radial-gradient(1200px 600px at 50% -10%, rgba(143, 214, 122, 0.10), transparent 70%), #0f1a13; }
         :root[data-theme="dark"] #auth-root .auth-card { border-color: #243a2a; box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.7); }
 
         .auth-tabs { background: #eef2ef; }
@@ -772,8 +772,6 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
         }
       `}</style>
 
-      {/* Startsidans molnhimmel, samma som i registreringens företagssteg. */}
-      <CloudShaderBackground style={{ position: 'absolute', inset: 0, minHeight: 0, zIndex: 0 }} />
       <div className="auth-column">
       {/* Kundfeedback: den tidigare tvåkolumns-layouten (varumärkespanel med
           funktionslista + "100% Säkert/GDPR/Krypterat"-märken bredvid
