@@ -6,6 +6,7 @@ import { enforceCardTrialLimit } from './_trialGuard.js';
 import { notifyAdminsAboutEvent } from './_adminNotify.js';
 import { scheduleTrustpilotInvite } from './_trustpilotInvites.js';
 import { sendBillingCc } from './_billingCc.js';
+import { syncCustomerProfile } from './_customerProfile.js';
 import { createClient } from '@supabase/supabase-js';
 import { readOwnerCompany } from '../_companyStore.js';
 import { withSentry } from '../_sentry.js';
@@ -257,6 +258,8 @@ async function handler(req, res) {
         // (se _trialGuard.js). Stripe skickar då en ny updated-händelse med
         // den nya statusen, som sparas av raden ovan.
         if (event.type === 'customer.subscription.created') await enforceCardTrialLimit(stripe, sub);
+        // Företag, kontaktperson och org.nr på Stripe-kunden (_customerProfile.js).
+        if (event.type === 'customer.subscription.created') await syncCustomerProfile(stripe, sub);
         await sendFirstDunningEmail(upserted);
         await cancelReplacedSubscription(upserted);
         break;

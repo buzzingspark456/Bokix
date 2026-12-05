@@ -78,7 +78,8 @@ async function handler(req, res) {
   // Tyst, inget larmmejl.
   if (body?.source === 'login_timing') {
     const s = body?.summary && typeof body.summary === 'object' ? body.summary : {};
-    const ms = (v) => (Number.isFinite(Number(v)) ? `${Math.round(Number(v))} ms` : '-');
+    // null betyder att steget inte mättes: visa '-', inte 0 ms.
+    const ms = (v) => (v != null && Number.isFinite(Number(v)) ? `${Math.round(Number(v))} ms` : '-');
     const userId = user?.id || 'okänt';
     const method = s.method === 'passkey' ? 'Face ID' : 'lösenord';
     await logSystemEvent('login_slow', `Konto: ${userId}\nTotalt ${ms(s.total)} (${method}): robotkontroll ${ms(s.captcha)}, Supabase ${ms(s.auth)}, laddning ${ms(s.data)}\n${clip(req.headers['user-agent'], 160)}`);

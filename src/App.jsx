@@ -3197,6 +3197,12 @@ function App() {
         // de svaren (UF, äldre registreringar) får onboardingen i appen.
         const setupDone = metadata.setup_done === true && Boolean(metadata.org_nr);
         const newData = createEmptyCompanyData({
+          // Fast id för kontots första företag. Två flikar som loggar in
+          // samtidigt (bekräftelselänken och registreringen) skapade annars
+          // var sitt företag, och sammanslagningen vid sparning behöll båda
+          // (Njurundagatans Garageförening, 2026-12-05). Med samma id blir
+          // det samma företag.
+          id: `company_${authUser.id}`,
           // UF-registreringen (Auth.jsx) skickar inget org.nummer och ett
           // eget förvalt namn — ett UF-företag som inte hunnit döpa sig
           // ska inte heta "Mitt Företag AB".

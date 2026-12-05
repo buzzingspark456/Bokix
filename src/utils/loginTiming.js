@@ -19,11 +19,20 @@ export function markLoginStep(step) {
   if (marks && marks[step] == null) marks[step] = performance.now();
 }
 
+/** Försöket misslyckades eller avbröts: glöm starttiden, annars räknas
+ * väntan fram till nästa inloggning (registrering, återställning) med. */
+export function cancelLoginTiming() {
+  marks = null;
+}
+
 /** Appen syns: räkna ihop och skicka om det var långsamt. Körs en gång per inloggning. */
 export function finishLoginTiming() {
   if (!marks) return;
   const m = marks;
   marks = null;
+  // Supabase svarade aldrig på just det här försöket: inloggningen kom
+  // någon annan väg, och tiden säger ingenting.
+  if (m.auth == null) return;
   // Efter nästa ritning, så att tiden räknar med att appen faktiskt syns.
   requestAnimationFrame(() => setTimeout(() => {
     const shown = performance.now();

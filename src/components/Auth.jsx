@@ -22,7 +22,7 @@ import CloudShaderBackground from './marketing/CloudShaderBackground';
 import Recaptcha from './Recaptcha';
 import { TERMS_VERSION } from '../utils/legalVersion';
 import { t, useForcedLanguage } from '../i18n';
-import { markLoginStart, markLoginStep } from '../utils/loginTiming';
+import { markLoginStart, markLoginStep, cancelLoginTiming } from '../utils/loginTiming';
 
 // ── Litet Stripe-märke — se motsvarande kommentar i PaymentRequiredGate.jsx
 // (samma lokala-kopia-mönster). ──
@@ -385,6 +385,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
       clearAttempts(loginEmail);
       offerToSavePassword(loginEmail, loginPassword);
     } catch (err) {
+      cancelLoginTiming();
       const rec = isWrongCredentials(err?.message) ? recordFailure(loginEmail) : null;
       if (rec) { setAttempts(attemptsFor(loginEmail)); setNowTick(Date.now()); }
       // Spärrad: rutan säger redan vad som hänt, inget rött fel ovanpå.
@@ -421,6 +422,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
       setAppLock(data?.user?.id || data?.session?.user?.id || null);
       rememberPasskeyOnDevice(true);
     } catch (err) {
+      cancelLoginTiming();
       if (!isPasskeyCancel(err)) {
         console.error('signInWithPasskey:', err?.code || err?.name, err?.message);
         setErrorMsg(t('ui.passkey_inloggning_misslyckades'));
