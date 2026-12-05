@@ -50,7 +50,7 @@ export const BOKIX_FEATURES = [
   'Alla Stripe-transaktioner (betalningar, avgifter, återbetalningar och utbetalningar) hämtas in varje morgon och bokförs under Stripe i Bank. Stripe-saldot bokförs på 1686.',
   'Fakturor skickas från din egen Gmail eller e-postadress.',
   'Kassaförsäljning via Zettle blir färdiga dagsavslut.',
-  'Artikelregister för fakturor och offerter i alla planer. Order och lager (lagervärdering enligt FIFO eller vägt genomsnitt, påslag och marginal) ingår i Handel, som ännu inte går att välja.',
+  'Artikelregister, order och lager (lagervärdering enligt FIFO eller vägt genomsnitt, påslag och marginal) ingår i Handel, som ännu inte går att välja.',
   'Anläggningsregister där avskrivningarna räknas och bokförs varje månad.',
   'Kontoutdrag från banken läses in som fil och matchas mot fakturorna.',
   'Momsdeklarationen räknas fram per månad, kvartal eller år, som fil att lämna in hos Skatteverket.',

@@ -182,3 +182,39 @@ describe('Underlag, Stripe och Zettle i Att göra (2026-12-02)', () => {
     expect(kinds(items)).not.toEqual(expect.arrayContaining(['stripe_pending']));
   });
 });
+
+describe('Att göra 2026-12-05: kvitto och bank som en rad, låsta datum', () => {
+  const established2 = Array.from({ length: 30 }, (_, i) => ({ id: `v${i}`, date: '2026-01-01', rows: [] }))
+  const base2 = { t, company: { orgNr: '5560360793', address: 'x', bankgiro: '1' }, verifications: established2, today: new Date('2026-10-15T12:00:00') }
+  it('kvittot och bankraden för samma köp blir en rad', () => {
+    const expenses = [
+      { id: 'k1', supplier: 'Clas Ohlson', amount: 299, date: '2026-10-10' },
+      { id: 'k2', supplier: 'Biltema', amount: 150, date: '2026-10-11' },
+    ]
+    const bankTransactions = [
+      { id: 'b1', amount: -299, date: '2026-10-12', status: 'unmatched' },
+      { id: 'b2', amount: -4000, date: '2026-10-12', status: 'unmatched' },
+    ]
+    const items = buildTodoItems({ ...base2, expenses, bankTransactions })
+    expect(items.find(i => i.kind === 'receipt_bank_pair')?.title).toContain('pairOneTitle')
+    expect(items.find(i => i.kind === 'receipts_unbooked')?.title).toBe('dashboard.todo.receiptsOneTitle')
+    expect(items.find(i => i.kind === 'bank_unmatched')?.title).toBe('dashboard.todo.bankOneTitle')
+  })
+  it('ett kvitto paras bara med en bankrad, och inte över en vecka', async () => {
+    const { receiptBankPairs } = await import('./todoItems')
+    const pairs = receiptBankPairs(
+      [{ id: 'k1', amount: 100, date: '2026-10-01' }],
+      [{ id: 'b1', amount: -100, date: '2026-10-02', status: 'unmatched' }, { id: 'b2', amount: -100, date: '2026-10-03', status: 'unmatched' }, { id: 'b3', amount: -100, date: '2026-10-20', status: 'unmatched' }],
+    )
+    expect(pairs).toEqual([{ receiptId: 'k1', bankId: 'b1' }])
+  })
+  it('momsdatum går inte att dölja, andra rader gör det', () => {
+    const items = buildTodoItems({ ...base2, company: { ...base2.company, vatPeriod: 'quarterly' }, invoices: [{ id: 'f1', status: 'sent', dueDate: '2026-10-01', invoiceNumber: 7, amount: 100 }] })
+    const vat = items.find(i => i.kind === 'vat_deadline')
+    const overdue = items.find(i => i.kind === 'overdue_invoices')
+    if (vat) expect(vat.hideable).toBe(false)
+    expect(overdue.hideable).toBe(true)
+    const all = buildTodoItems({ ...base2, company: { ...base2.company, vatPeriod: 'quarterly' }, dismissedKeys: new Set(items.map(i => i.dismissKey)) })
+    if (vat) expect(all.some(i => i.kind === 'vat_deadline')).toBe(true)
+  })
+})

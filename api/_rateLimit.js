@@ -71,6 +71,31 @@ export async function hitShared(bucketKey, windowMs, max) {
   }
 }
 
+async function rpcWithTimeout(name, args) {
+  const admin = getAdmin();
+  if (!admin) return { error: new Error('no admin') };
+  let timer;
+  const timeout = new Promise(resolve => { timer = setTimeout(() => resolve({ error: new Error('timeout') }), 1500); });
+  try {
+    return await Promise.race([admin.rpc(name, args), timeout]).finally(() => clearTimeout(timer));
+  } catch (error) {
+    return { error };
+  }
+}
+
+/** Hur många som räknats i en delad räknare (utan att räkna upp), eller
+ * null om det inte gick att fråga (t.ex. innan 20261205_ocr_kvot.sql körts). */
+export async function peekShared(bucketKey) {
+  const { data, error } = await rpcWithTimeout('peek_rate_limit', { p_key: bucketKey });
+  return error || typeof data !== 'number' ? null : data;
+}
+
+/** Lämnar tillbaka en räkning, när det som räknades inte blev av. */
+export async function giveBackShared(bucketKey) {
+  const { error } = await rpcWithTimeout('give_back_rate_limit', { p_key: bucketKey });
+  return !error;
+}
+
 /** Returnerar (ett promise som blir) true om anropet får fortsätta. Skriver
  * själv ett 429-svar och blir false annars — anropande kod ska bara göra
  * `if (!(await checkRateLimit(req, res, { key: '...' }))) return;` direkt

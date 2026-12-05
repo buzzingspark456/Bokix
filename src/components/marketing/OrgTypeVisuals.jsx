@@ -336,7 +336,7 @@ function FixedAssetVisual() {
   );
 }
 
-// Billigt: ett pris, allt ingår
+// Billigt: ett pris per månad
 function PriceVisual() {
   const [ref, step] = useStepLoop(3);
   const items = ['Bokföring och kvitton', 'Fakturor och offerter', 'Moms och deklarationer', 'Bokslut och årsredovisning', 'Lager och anläggningsregister'];

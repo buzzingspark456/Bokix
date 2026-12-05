@@ -2878,7 +2878,7 @@ function SubscriptionSection({ user, company, sharedAccess, readOnly = false }) 
 export default function Settings({
   company = {}, setCompanyInfo, accounts = [], verifications = [], invoices = [], quotes = [], expenses = [],
   contacts = [], projects = [], documents = [], onImport, onReset, onBulkImportSie, onRepairSieOpenings, onDeleteSieImport, onCloseImportedYears, onOpenRotRutImport, enabledFeatures = null, onAttachVerificationFiles, stripeAccountId, onConnectStripe, onDisconnectStripe,
-  zettleConnected = false, onConnectZettle,
+  zettleConnected = false, onConnectZettle, tradeIncluded = true,
   // Onslip (bara admin än): { status, onConnect(keyId, key), onDisconnect() } eller null.
   onslip = null,
   user,
@@ -4599,7 +4599,8 @@ export default function Settings({
               {enabledFeatures && (
                 <SettingCard title={tr('ui.funktioner_titel')} description={tr('ui.funktioner_beskrivning')}>
                   {[
-                    { id: 'articles', label: tr('ui.funktion_artiklar'), description: tr('ui.funktion_artiklar_desc') },
+                    // Artiklar ingår bara i Handel (2026-12-05).
+                    ...(tradeIncluded ? [{ id: 'articles', label: tr('ui.funktion_artiklar'), description: tr('ui.funktion_artiklar_desc') }] : []),
                     { id: 'projects', label: tr('ui.funktion_projekt'), description: tr('ui.funktion_projekt_desc') },
                     { id: 'accruals', label: tr('ui.funktion_periodiseringar'), description: tr('ui.funktion_periodiseringar_desc') },
                     { id: 'fixed_assets', label: tr('ui.funktion_anlaggningstillgangar'), description: tr('ui.funktion_anlaggningstillgangar_desc') },
@@ -5158,20 +5159,7 @@ export default function Settings({
               </SettingsSection>
               </div>
 
-              {/* Kom igång (dashboard/GetStarted.jsx) visas igen efter att ha dolts. */}
-              {user?.user_metadata?.getstarted_dismissed === true && (
-                <SettingsSection title={t('settings.appearance.getStarted')} description={t('settings.appearance.getStartedHint')}>
-                  <SettingCard>
-                    <button
-                      type="button"
-                      onClick={() => updateUserMeta({ getstarted_dismissed: false, getstarted_reset: Date.now() })}
-                      style={{ padding: '10px 16px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit', fontSize: '14px', fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      {t('settings.appearance.getStartedShow')}
-                    </button>
-                  </SettingCard>
-                </SettingsSection>
-              )}
+              {/* Kom igång: krysset tar bort listan för gott (2026-12-05), inget val här. */}
 
 
               <SettingsSection

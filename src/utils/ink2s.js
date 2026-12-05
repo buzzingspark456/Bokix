@@ -146,7 +146,7 @@ const PERIODISERINGSFOND = /^21[1-4]\d$/;
 
 // Statslåneräntan 30 november året före beskattningsåret, i procent
 // (Riksgälden). Nyckel = året beskattningsåret börjar.
-export const STATSLANERANTA = { 2024: 2.62, 2025: 1.96, 2026: 2.55 };
+export const STATSLANERANTA = { 2024: 2.62, 2025: 1.96, 2026: 2.55, 2027: 2.88 };
 
 // `adjustments` är justeringar som inte syns på kontona, t.ex. återbäring i
 // ekonomisk förening (patronageRefund.js: refundInk2sAdjustments), { '4.4b': kr }.

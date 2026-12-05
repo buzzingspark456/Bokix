@@ -123,7 +123,7 @@ export const TERMS = [
   },
   {
     term: 'Gränsbelopp',
-    def: 'Den utdelning du som delägare i ett fåmansföretag får ta ut till 20 procents skatt under ett år. Det består av ett grundbelopp på fyra inkomstbasbelopp (322 400 kr för 2026), fördelat efter ägarandel, plus hälften av din andel av föregående års löner efter ett avdrag på åtta inkomstbasbelopp. Det du inte använder sparas till kommande år.',
+    def: 'Den utdelning du som delägare i ett fåmansföretag får ta ut till 20 procents skatt under ett år. Det består av ett grundbelopp på fyra inkomstbasbelopp (322 400 kr för 2026 och 333 600 kr för 2027), fördelat efter ägarandel, plus hälften av din andel av föregående års löner efter ett avdrag på åtta inkomstbasbelopp. Det du inte använder sparas till kommande år.',
     tool: '/verktyg/utdelning',
   },
   {

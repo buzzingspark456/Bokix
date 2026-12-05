@@ -7,7 +7,7 @@ import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { applySecurityHeaders } from '../_security.js';
 import { logSystemEvent } from '../_systemEvents.js';
-import { checkCompanyCopy, checkCompanyLinks } from '../_companyCopy.js';
+import { checkCompanyCopy, checkCompanyLinks, checkBookkeeping } from '../_companyCopy.js';
 import { withSentry } from '../_sentry.js';
 
 // Under Vercels gräns (maxDuration 300 s i vercel.json), med marginal.
@@ -45,7 +45,13 @@ async function handler(req, res) {
     const { data: kept } = await admin.from('system_events').select('detail').eq('kind', 'company_settings_kept')
       .gte('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()).limit(5);
     if (kept?.length) await logSystemEvent('company_link_broken', kept.map(e => e.detail).join('\n'));
-    res.status(200).json({ ...summary, missingIds: links.missingIds.length, brokenInvites: links.brokenInvites.length });
+    // Bokföringskontroll (2026-12-05): verifikationer ändrade det senaste
+    // dygnet som inte går jämnt ut, och dubbla verifikationsnummer
+    // (supabase/migrations/20261205_bokforingskontroll.sql). Saknas
+    // funktionen hoppas kontrollen över.
+    const bookkeeping = await checkBookkeeping(admin);
+    if (bookkeeping.detail) await logSystemEvent('bookkeeping_issue', bookkeeping.detail);
+    res.status(200).json({ ...summary, missingIds: links.missingIds.length, brokenInvites: links.brokenInvites.length, bookkeepingIssues: bookkeeping.count });
   } catch (error) {
     console.error('Company copy check error:', error);
     await logSystemEvent('company_mismatch', `Kontrollen kunde inte köras: ${error?.message || error}`);

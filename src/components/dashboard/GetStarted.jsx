@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../i18n';
-import { Check, ChevronRight, Upload, FileText, Receipt, Users, Landmark, Building2, UsersRound, Mail } from '../icons';
+import { Check, ChevronRight, Upload, FileText, Receipt, Users, Landmark, Building2, UsersRound, Mail, Percent, Package, Image as ImageIcon } from '../icons';
+import { detectOrgType } from '../../utils/orgType';
 
 // Kom igång för ett nytt konto (2026-11-10). Ersätter tre saker som
 // tidigare låg om varandra på startsidan: Kom igång-raderna i Att göra, den
@@ -39,7 +40,7 @@ const TONES = {
   pink: { bg: 'var(--status-pink-bg)', fg: 'var(--status-pink-text)' },
 };
 
-export function buildSteps(path, { t, company, verifications, expenses, invoices, contacts, employees, bankTransactions, hiddenNavIds, payrollIncluded = true }) {
+export function buildSteps(path, { t, company, verifications, expenses, invoices, contacts, employees, bankTransactions, hiddenNavIds, payrollIncluded = true, articleCount = 0 }) {
   const s = (k, v) => t(`dashboard.getStarted.${k}`, v);
   const account = { id: 'account', icon: Check, tone: 'green', title: s('stepAccount'), detail: company?.name || '', done: true };
   // Fakturor från kundens egen adress (Gmail eller företagets mejl) i stället
@@ -58,14 +59,26 @@ export function buildSteps(path, { t, company, verifications, expenses, invoices
       { id: 'invoices', icon: FileText, tone: 'blue', title: s('moveInvoices'), detail: s('moveInvoicesDetail'), done: invoices.length > 0, tab: 'invoices', min: 2 },
     ].filter(Boolean);
   }
+  // Stegen följer bolagsform och plan (2026-12-05): det viktigaste för just
+  // det företaget, i den ordning det behövs.
+  const orgType = detectOrgType(company?.orgNr);
+  const isNonProfit = orgType === 'Ideell förening / stiftelse';
   return [
     account,
     { id: 'company', icon: Building2, tone: 'blue', title: s('newCompany'), detail: s('newCompanyDetail'), done: Boolean(company?.orgNr && company?.address && (company?.bankgiro || company?.plusgiro || company?.iban)), tab: 'company', min: 1 },
+    // Momsen styr fakturor, kvitton och deklarationen; fråga om den saknas.
+    !isNonProfit && { id: 'vat', icon: Percent, tone: 'amber', title: s('newVat'), done: company?.vatRegistered === true || company?.vatRegistered === false, tab: 'settings_system', min: 1 },
+    // Logga på fakturorna, innan den första skickas (ersatte "Bokför
+    // aktiekapitalet" 2026-12-05: det sa inget för den som är ny).
+    { id: 'logo', icon: ImageIcon, tone: 'blue', title: s('newLogo'), done: Boolean(company?.logoUrl), tab: 'settings_invoice', min: 1 },
     emailStep,
     { id: 'receipt', icon: Receipt, tone: 'amber', title: s('newReceipt'), detail: s('newReceiptDetail'), done: expenses.length > 0, tab: 'expenses', min: 1 },
-    { id: 'invoice', icon: FileText, tone: 'green', title: s('newInvoice'), detail: s('newInvoiceDetail'), done: invoices.length > 0, tab: 'invoices', openAction: { type: 'new_invoice' }, min: 2 },
-    // Bara för den som betalar för lön (Med personal).
+    { id: 'invoice', icon: FileText, tone: 'green', title: isNonProfit ? s('newInvoiceNonProfit') : s('newInvoice'), detail: s('newInvoiceDetail'), done: invoices.length > 0, tab: 'invoices', openAction: { type: 'new_invoice' }, min: 2 },
+    !hiddenNavIds.includes('bank') && { id: 'bank', icon: Landmark, tone: 'blue', title: s('newBank'), done: bankTransactions.length > 0, tab: 'bank', min: 2 },
+    // Bara för den som betalar för lön (Team).
     payrollIncluded && !hiddenNavIds.includes('payroll') && { id: 'employee', icon: UsersRound, tone: 'pink', title: s('newEmployee'), detail: s('newEmployeeDetail'), done: employees.length > 0, tab: 'payroll', min: 3 },
+    // Bara i Handel, där artiklarna finns.
+    !hiddenNavIds.includes('articles') && { id: 'article', icon: Package, tone: 'green', title: s('newArticle'), done: articleCount > 0, tab: 'articles', min: 2 },
   ].filter(Boolean);
 }
 

@@ -116,3 +116,27 @@ describe('checkCompanyCopy', () => {
 })
 
 const DAY = 24 * 60 * 60 * 1000
+
+describe('checkBookkeeping', async () => {
+  const { checkBookkeeping } = await import('./_companyCopy.js');
+  const adminWith = (result) => ({ rpc: async (name, args) => { adminWith.last = { name, args }; return result; } });
+
+  it('larmar med en rad per verifikation', async () => {
+    const admin = adminWith({ data: [
+      { company_id: 'c1', record_id: 'v1', issue: 'unbalanced', detail: 'A12 (2026-12-01) går inte jämnt ut: debet 100, kredit 90' },
+      { company_id: 'c1', record_id: 'v2', issue: 'duplicate_number', detail: 'A12 finns 2 gånger' },
+    ], error: null });
+    const r = await checkBookkeeping(admin, { now: Date.parse('2026-12-05T02:30:00Z') });
+    expect(r.count).toBe(2);
+    expect(r.detail).toMatch(/2 verifikationer att titta på/);
+    expect(r.detail).toMatch(/Går inte jämnt ut: A12/);
+    expect(r.detail).toMatch(/Dubbelt nummer: A12 finns 2 gånger/);
+    expect(adminWith.last.name).toBe('bookkeeping_issues');
+    expect(adminWith.last.args.p_since).toBe('2026-12-04T00:30:00.000Z');
+  });
+
+  it('tyst när allt stämmer eller funktionen saknas', async () => {
+    expect((await checkBookkeeping(adminWith({ data: [], error: null }))).detail).toBeNull();
+    expect((await checkBookkeeping(adminWith({ data: null, error: { message: 'function does not exist' } }))).detail).toBeNull();
+  });
+});

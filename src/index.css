@@ -6923,6 +6923,10 @@ html[data-hide-scrollbar="true"] *::-webkit-scrollbar {
   .dash-body--no-todo { grid-template-rows: auto; }
   .dash-body--no-todo .dash-chart-card { grid-row: 1; }
   .dash-body--no-todo .dash-outstanding { grid-row: 1; margin-bottom: 0; }
+  /* Utestående under diagrammet när Att göra är lång (Dashboard.jsx, outLeft). */
+  .dash-body--out-left .dash-chart-card { grid-row: 1; }
+  .dash-body--out-left .dash-outstanding { grid-column: 1; grid-row: 2; margin-top: 16px; }
+  .dash-body--out-left .dash-todo-card { grid-row: 1 / span 2; margin-bottom: 0 !important; }
   .dash-body--solo { display: block; }
   .dash-body--solo .dash-chart-card { margin-bottom: 16px !important; }
 }
@@ -12771,3 +12775,10 @@ table th.fit-gap, table td.fit-gap { padding-left: 32px !important; }
   .pq-actions .pq-btn { flex: 1 1 auto; justify-content: center; }
 }
 
+
+/* Kom igång, lugnare (2026-12-05): samma gröna band som förut, bara
+   rubriken och framsteget, ingen accentlinje. */
+.kig-band { padding: 16px 16px 14px; }
+.kig-band .kig-head { align-items: center; }
+.kig-band .kig-head h2 { margin-top: 0; font-size: 21px; }
+.kig-band .kig-meter { margin-top: 12px; }

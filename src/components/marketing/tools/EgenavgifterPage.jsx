@@ -97,7 +97,7 @@ export default function EgenavgifterPage() {
       faq={[
         {
           q: 'Hur mycket är egenavgifterna?',
-          a: 'Fulla egenavgifter är 28,97 % av underlaget. Har du fyllt 66 år vid årets ingång, eller tar ut hel allmän pension, betalar du bara ålderspensionsavgiften på 10,21 %. Underlaget är överskottet efter schablonavdrag.',
+          a: 'Fulla egenavgifter är 28,97 % av underlaget. Har du fyllt 67 år vid årets ingång, eller tar ut hel allmän pension, betalar du bara ålderspensionsavgiften på 10,21 %. Underlaget är överskottet efter schablonavdrag.',
         },
         {
           q: 'Vad är schablonavdrag för egenavgifter?',

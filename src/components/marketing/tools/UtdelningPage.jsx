@@ -177,7 +177,7 @@ export default function UtdelningPage() {
         },
         {
           q: 'Vad ändrades den 1 januari 2026?',
-          a: 'Förenklingsregeln och huvudregeln slogs ihop till en enda regel: alla får ett grundbelopp på fyra inkomstbasbelopp (322 400 kr för 2026) plus ett lönebaserat utrymme på 50 % av löneunderlaget efter avdrag med åtta inkomstbasbelopp. Löneuttagskravet och kravet på minst 4 % ägande togs bort, och sparat utdelningsutrymme räknas inte längre upp med ränta. Guider som fortfarande talar om "2,75 inkomstbasbelopp" beskriver de gamla reglerna.',
+          a: `Förenklingsregeln och huvudregeln slogs ihop till en enda regel: alla får ett grundbelopp på fyra inkomstbasbelopp (${formatKr(DIVIDEND_BASE_AMOUNT)} kr för ${YEAR}) plus ett lönebaserat utrymme på 50 % av löneunderlaget efter avdrag med åtta inkomstbasbelopp. Löneuttagskravet och kravet på minst 4 % ägande togs bort, och sparat utdelningsutrymme räknas inte längre upp med ränta. Guider som fortfarande talar om "2,75 inkomstbasbelopp" beskriver de gamla reglerna.`,
         },
         {
           q: 'Omfattas mitt bolag av 3:12?',

@@ -191,7 +191,7 @@ function ChartDataTable({ data, fmt, hasPrevYearData, comparisonLabel }) {
 const TODO_ICONS = {
   overdue_invoices: TodoOverdueIcon, supplier_due: TodoOverdueIcon, vat_deadline: TodoVatIcon, agi_deadline: TodoVatIcon,
   year_end: TodoVatIcon, income_declaration: TodoVatIcon, annual_report: TodoVatIcon, start_vat: TodoVatIcon, payroll_pending: TodoPayrollIcon, employees_tax: TodoPayrollIcon,
-  receipts_unbooked: TodoReviewIcon, zettle_pending: TodoBankIcon, stripe_pending: TodoBankIcon, bank_unmatched: TodoBankIcon, draft_invoices: TodoDraftIcon, documents_unlinked: TodoReviewIcon,
+  receipts_unbooked: TodoReviewIcon, zettle_pending: TodoBankIcon, stripe_pending: TodoBankIcon, bank_unmatched: TodoBankIcon, receipt_bank_pair: TodoBankIcon, draft_invoices: TodoDraftIcon, documents_unlinked: TodoReviewIcon,
   orders_deliver: TodoOverdueIcon, orders_invoice: TodoDraftIcon,
 };
 
@@ -233,7 +233,9 @@ function TodayRow({ item, onClick, onDismiss }) {
   const Icon = item.icon;
   const [offset, setOffset] = useState(0);
   const drag = useRef(null);
+  const hideable = item.hideable !== false && Boolean(onDismiss);
   const onTouchStart = (e) => {
+    if (!hideable) return;
     const p = e.touches[0];
     drag.current = { x: p.clientX, y: p.clientY, base: offset, horizontal: null };
   };
@@ -255,9 +257,11 @@ function TodayRow({ item, onClick, onDismiss }) {
   const open = offset !== 0;
   return (
     <li className="dash-today-row" data-open={open ? 'true' : undefined}>
-      <button type="button" className="dash-today-swipe-hide" onClick={onDismiss} tabIndex={open ? 0 : -1} aria-hidden={!open}>
-        {t('dashboard.todo.hide')}
-      </button>
+      {hideable && (
+        <button type="button" className="dash-today-swipe-hide" onClick={onDismiss} tabIndex={open ? 0 : -1} aria-hidden={!open}>
+          {t('dashboard.todo.hide')}
+        </button>
+      )}
       <div
         className="dash-today-slide"
         style={{ transform: offset ? `translateX(${offset}px)` : undefined, transition: drag.current ? 'none' : undefined }}
@@ -274,9 +278,11 @@ function TodayRow({ item, onClick, onDismiss }) {
           </span>
           {Icon && <span className="dash-today-ic" aria-hidden="true"><Icon size={20} /></span>}
         </button>
-        <button type="button" className="dash-today-x" onClick={onDismiss} aria-label={t('dashboard.today.dismiss')} title={t('dashboard.today.dismiss')}>
-          <X size={15} />
-        </button>
+        {hideable && (
+          <button type="button" className="dash-today-x" onClick={onDismiss} aria-label={t('dashboard.today.dismiss')} title={t('dashboard.today.dismiss')}>
+            <X size={15} />
+          </button>
+        )}
       </div>
     </li>
   );
@@ -296,7 +302,7 @@ function useIsPhone(maxWidth = 640) {
   return phone;
 }
 
-export default function Dashboard({ verifications, accounts = [], invoices, expenses, contacts, setActiveTab, company, user, vatPeriods = {}, payrollRuns = [], employees = [], paymentSources = {}, onOpenPayments, onBulkImportSie, onCloseImportedYears, agiReports = [], bankTransactions = [], documents = [], hiddenNavIds = [], payrollIncluded = true, onOpenItem, onStartTour, onToggleTaxFiling, onSetAgiSubmitted, gettingStarted = false }) {
+export default function Dashboard({ verifications, accounts = [], invoices, expenses, contacts, setActiveTab, company, user, vatPeriods = {}, payrollRuns = [], employees = [], paymentSources = {}, onOpenPayments, onBulkImportSie, onCloseImportedYears, agiReports = [], bankTransactions = [], documents = [], hiddenNavIds = [], payrollIncluded = true, onOpenItem, onStartTour, onToggleTaxFiling, onSetAgiSubmitted, onSetTodoDismissed, gettingStarted = false, articleCount = 0 }) {
   const { t } = useTranslation();
   const FORMAT_MODES = formatModes(t);
   // Har företaget personal? Avgörs på verkliga anställda och lönekörningar,
@@ -362,18 +368,18 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   // gång man byter aktivt företag (company?.id i beroendelistan), annars
   // hade ett företagsbyte visat FÖREGÅENDE företagets avfärdade rader
   // (eller tvärtom) tills sidan laddades om.
-  const [dismissedTodoKeys, setDismissedTodoKeys] = useState(() => {
-    try { return new Set(JSON.parse(localStorage.getItem(todoDismissedKey(company?.id)) || '[]')); } catch { return new Set(); }
-  });
-  useEffect(() => {
-    try { setDismissedTodoKeys(new Set(JSON.parse(localStorage.getItem(todoDismissedKey(company?.id)) || '[]'))); } catch { setDismissedTodoKeys(new Set()); }
-  }, [company?.id]);
+  // Sedan 2026-12-05 sparas de på företaget (company.todoDismissed) så att
+  // de följer med till andra enheter; det som dolts lokalt förut läses in.
+  const readLocalDismissed = () => { try { return JSON.parse(localStorage.getItem(todoDismissedKey(company?.id)) || '[]'); } catch { return []; } };
+  const [localDismissed, setLocalDismissed] = useState(readLocalDismissed);
+  useEffect(() => { setLocalDismissed(readLocalDismissed()); }, [company?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dismissedTodoKeys = useMemo(() => new Set([...(company?.todoDismissed || []), ...localDismissed]), [company?.todoDismissed, localDismissed]);
   const dismissTodo = (key) => {
-    setDismissedTodoKeys(prev => {
-      const next = new Set(prev); next.add(key);
-      try { localStorage.setItem(todoDismissedKey(company?.id), JSON.stringify([...next])); } catch { /* privat läge etc. — inte kritiskt */ }
-      return next;
-    });
+    // De senaste 300 räcker: en rad kommer ändå tillbaka när texten ändras.
+    const next = [...new Set([...dismissedTodoKeys, key])].slice(-300);
+    setLocalDismissed(next);
+    try { localStorage.setItem(todoDismissedKey(company?.id), JSON.stringify(next)); } catch { /* privat läge etc. — inte kritiskt */ }
+    onSetTodoDismissed?.(next);
   };
 
   // Bugvakt (Sida 32): `maximumFractionDigits: 0` avrundar t.ex. -0.4 till
@@ -463,7 +469,10 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   // inte valde väg i registreringen. Ersätter då kortet ovanför Att göra.
   const showKigPanel = gettingStarted && Boolean(company?.id) && !gsState.dismissed;
   const kigPath = gsState.path || 'new';
-  const kigSteps = showKigPanel ? buildSteps(kigPath, { t, company, verifications: verifications || [], expenses: expenses || [], invoices: invoices || [], contacts: contacts || [], employees, bankTransactions, hiddenNavIds, payrollIncluded }) : [];
+  // Högst tre steg (2026-12-05): de som gör mest för ett nytt företag.
+  // "Kontot är skapat" och mejlkopplingen hör inte dit; mejlet finns under
+  // Inställningar → Kopplingar.
+  const kigSteps = showKigPanel ? buildSteps(kigPath, { t, company, verifications: verifications || [], expenses: expenses || [], invoices: invoices || [], contacts: contacts || [], employees, bankTransactions, hiddenNavIds, payrollIncluded, articleCount }).filter(st => st.id !== 'account' && st.id !== 'email') : [];
   const kigSkipped = gsState.skipped || [];
   const openKigStep = (st) => {
     if (st.action === 'sie') setShowSieImportModal(true);
@@ -716,7 +725,11 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   const todoFirst = useIsPhone(768);
   // Högst fyra rader syns; listan är redan sorterad med det viktigaste först.
   // Resten ligger bakom "Visa alla", så kortet aldrig blir en lång vägg.
-  const TODO_VISIBLE = 4;
+  // Utestående under diagrammet i stället för under Att göra, när det gör
+  // kolumnerna jämnare (2026-12-05: annars tomt under Hur det går). Då har
+  // Att göra hela högerkolumnen och visar upp till åtta rader.
+  const [outLeft, setOutLeft] = useState(false);
+  const TODO_VISIBLE = outLeft ? 8 : 4;
   const [todosExpanded, setTodosExpanded] = useState(false);
   // Utestående: fyra fakturor syns i smalt fönster, resten bakom Visa alla.
   const [outExpanded, setOutExpanded] = useState(false);
@@ -809,7 +822,18 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
       const body = slot.closest('.dash-body');
       const todo = body && body.querySelector(':scope > .dash-todo-card');
       const out = body && body.querySelector('.dash-outstanding');
-      if (body && (todo || out)) {
+      if (body && todo && out) {
+        const chartCardH = layoutRect(slot.closest('.dash-chart-card') || slot).height;
+        const todoH = layoutRect(todo).height;
+        const outH = layoutRect(out).height;
+        const imbRight = Math.abs(chartCardH - (todoH + 16 + outH));
+        const imbLeft = Math.abs(chartCardH + 16 + outH - todoH);
+        // 40 px marginal åt båda hållen, så att den inte hoppar fram och tillbaka.
+        setOutLeft(prev => (prev ? !(imbRight < imbLeft - 40) : imbLeft < imbRight - 40));
+      } else {
+        setOutLeft(false);
+      }
+      if (body && (todo || out) && !body.classList.contains('dash-body--out-left')) {
         const outMin = out ? layoutRect(out).height : 0;
         const rightH = (todo ? layoutRect(todo).height + 16 : 0) + outMin;
         h = Math.max(h, layoutRect(body).top + rightH - layoutRect(slot).top - 19);
@@ -893,14 +917,12 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
       {showKigPanel && (
         <GettingStarted
           companyId={company.id}
-          companyName={company?.name || ''}
           onTour={onStartTour}
           steps={kigSteps}
           isDone={(st) => st.done || kigSkipped.includes(st.id)}
           onGo={openKigStep}
           onClose={closeKig}
           title={t(kigPath === 'move' ? 'dashboard.getStarted.titleMove' : 'dashboard.getStarted.titleNew')}
-          subtitle={t('gettingStarted.subtitle')}
         />
       )}
       {gettingStarted && kigUndo && gsState.dismissed && (
@@ -939,7 +961,7 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
       {/* På bred dator (index.css, .dash-body) ligger diagrammet till vänster och
           Att göra, Utestående och Moms i en smal kolumn till höger, så att hela
           översikten syns utan att skrolla. Smalare än så staplas allt som förut. */}
-      <div className={`dash-body${isNew || (todos.length === 0 && !hasOutstanding) ? ' dash-body--solo' : (todos.length > 0 ? '' : ' dash-body--no-todo')}${stackLayout ? ' dash-body--stack' : ''}`}>
+      <div className={`dash-body${outLeft && todos.length > 0 && hasOutstanding && !stackLayout ? ' dash-body--out-left' : ''}${isNew || (todos.length === 0 && !hasOutstanding) ? ' dash-body--solo' : (todos.length > 0 ? '' : ' dash-body--no-todo')}${stackLayout ? ' dash-body--stack' : ''}`}>
       {!todoFirst && todoCard}
 
       {/* ─── GRAF — full bredd. Var tidigare en svag cremeton (Sida 31/32) för

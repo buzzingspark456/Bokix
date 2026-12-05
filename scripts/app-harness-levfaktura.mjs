@@ -62,6 +62,9 @@ await page.route(`${SUPA}/**`, async (route) => {
   return reply(route, wantsObject ? null : [], wantsObject);
 });
 await page.route("**/api/**", r => r.fulfill({ json: {} }));
+// En leverantörsfaktura som avläsningen svarar med (SCAN=1), för ifyllningen.
+const INVOICE_TEXT = ['Kontorsbolaget Norr AB', 'Org.nr 556036-0793', 'Faktura', 'Fakturanummer: 4711', 'Fakturadatum: 2026-11-02', 'Förfallodatum: 2026-12-02', 'Bankgiro: 5050-1055', 'OCR: 47110000', 'Kontorsstolar 2 st', 'Summa exkl. moms 1 000,00', 'Moms 25 % 250,00', 'Att betala 1 250,00 kr'].join(String.fromCharCode(10));
+if (process.env.SCAN) await page.route('**/api/ocr-vision', r => r.fulfill({ json: { text: INVOICE_TEXT, lines: [] } }));
 
 const tag = "-" + WIDTH + (process.env.DARK ? "-dark" : "");
 const shot = async (name) => { await page.waitForTimeout(900); await page.screenshot({ path: `test-results/levfaktura-${name}${tag}.png` }); };
@@ -75,6 +78,12 @@ console.log('sidan skrollar i sidled:', scroll);
 await page.locator('.sif input[type=file]').setInputFiles('scripts/guide-assets/exempelkvitto.png');
 await page.waitForTimeout(1500);
 await shot('bild');
+if (process.env.SCAN) {
+  await page.waitForTimeout(2500);
+  console.log('avläsning:', await page.locator('.sif-form [role=status]').first().innerText().catch(() => 'ingen rad'));
+  console.log('fält:', JSON.stringify({ nr: await page.locator('.sif-row3 input').first().inputValue(), total: await page.locator('.sif-stated input').inputValue().catch(() => ''), ocr: await page.locator('input[inputmode=numeric]').first().inputValue().catch(() => '') }));
+  await shot('avlast');
+}
 if (fs.existsSync('test-results/faktura-test.pdf')) {
   await page.locator('.sif input[type=file]').setInputFiles('test-results/faktura-test.pdf');
   await page.waitForTimeout(2500);

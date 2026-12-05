@@ -55,16 +55,52 @@ export function dueDayForMonth(month /* 0-indexerad */) {
   return (month === 7 || month === 0) ? 17 : 12; // 7 = augusti, 0 = januari
 }
 
-/** Framflyttning till nästa vardag om förfallodagen landar på en helg —
- * delad av båda deadline-funktionerna nedan. Tar INTE hänsyn till röda
- * dagar (annandag jul m.fl.) som Skatteverket ibland flyttar fram
- * separat utöver helger — bara helg-regeln, som är den del av
- * "framflyttas om det inte är en vardag"-principen som går att räkna ut
- * generellt utan en hårdkodad kalender över rörliga helgdagar år för år. */
+/** Påskdagen för ett år (gregoriansk kalender, Meeus/Jones/Butcher). */
+function easterSunday(year) {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31) - 1;
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(year, month, day);
+}
+
+const holidayCache = new Map();
+/** Svenska helgdagar och dagar som räknas som helg för förfallodagar
+ * (midsommarafton, julafton, nyårsafton), som "M-D"-nycklar. */
+function swedishHolidays(year) {
+  if (holidayCache.has(year)) return holidayCache.get(year);
+  const key = (dt) => `${dt.getMonth()}-${dt.getDate()}`;
+  const easter = easterSunday(year);
+  const plus = (n) => new Date(year, easter.getMonth(), easter.getDate() + n);
+  // Midsommarafton: fredagen 19–25 juni.
+  const midsommar = [19, 20, 21, 22, 23, 24, 25].map(d => new Date(year, 5, d)).find(dt => dt.getDay() === 5);
+  const set = new Set([
+    '0-1', '0-6', '4-1', '5-6', '11-24', '11-25', '11-26', '11-31',
+    key(plus(-2)), key(plus(1)), key(plus(39)), key(midsommar),
+  ]);
+  holidayCache.set(year, set);
+  return set;
+}
+
+/** True om dagen är en svensk helgdag (lördagar och söndagar räknas inte här). */
+export function isSwedishHoliday(d) {
+  return swedishHolidays(d.getFullYear()).has(`${d.getMonth()}-${d.getDate()}`);
+}
+
+/** Framflyttning till nästa vardag om förfallodagen landar på en lördag,
+ * söndag eller helgdag (Skatteverket: "infaller förfallodagen på en
+ * lördag, söndag eller helgdag flyttas den till närmast följande vardag").
+ * Helgdagarna räknas ut per år (påsk, Kristi himmelsfärd, midsommarafton),
+ * så inget behöver läggas in för hand vid årsskiftet. */
 export function rollForwardPastWeekend(d) {
-  const dow = d.getDay();
-  if (dow === 6) d.setDate(d.getDate() + 2);
-  else if (dow === 0) d.setDate(d.getDate() + 1);
+  for (let i = 0; i < 10; i++) {
+    const dow = d.getDay();
+    if (dow !== 0 && dow !== 6 && !isSwedishHoliday(d)) break;
+    d.setDate(d.getDate() + 1);
+  }
   return d;
 }
 

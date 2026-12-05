@@ -69,6 +69,7 @@ await page.goto(BASE + '/?app=1#dashboard');
 await page.waitForTimeout(5000);
 console.log('Kom igång synlig:', await page.locator('.kig').isVisible().catch(() => false), '| text:', ((await page.locator('.kig-count').innerText().catch(() => '')) || ''));
 await page.screenshot({ path: `test-results/komigang${tag}.png` });
+if (process.env.FULL) { await page.evaluate(() => document.querySelector('.kig')?.remove()); await page.setViewportSize({ width: WIDTH, height: 1900 }); await page.waitForTimeout(800); await page.screenshot({ path: `test-results/komigang-hur${tag}.png` }); }
 await page.locator('.kig-min').click().catch(() => {});
 await page.waitForTimeout(500);
 await page.screenshot({ path: `test-results/komigang-ihop${tag}.png` });

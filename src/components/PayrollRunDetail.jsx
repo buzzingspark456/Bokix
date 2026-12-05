@@ -13,7 +13,8 @@ import { BRAND } from '../utils/brandColors';
 import { loadPdfjs } from '../utils/pdfjs';
 import { computeEmployeePayroll, summarizePayrollRun, FEE_RULES_VERSION } from '../utils/payrollCalculation';
 import { PAY_TYPE_GROUPS, PAY_LINE_KINDS, getPayType, defaultRateFor } from '../utils/payTypes';
-import { PAYROLL_RUN_STEPS, PAYROLL_ACCOUNTS } from '../utils/payrollConfig';
+import { PAYROLL_RUN_STEPS } from '../utils/payrollConfig';
+import { payrollVerificationBlocks } from '../utils/payrollBooking';
 import { generatePayslipPdf, generateAllPayslipsPdf, yearToDate, loadLogoForPdf, hasPayslip } from '../utils/payslipExport';
 import { describeRow } from '../utils/plainBooking';
 import { downloadAgiPdf } from '../utils/agiExport';
@@ -171,6 +172,7 @@ function CarBenefitCalc({ line, year, onApply }) {
           <option value="annat">{tr('payrollUi.carFuelOther')}</option>
           <option value="el">{tr('payrollUi.carFuelEl')}</option>
           <option value="laddhybrid">{tr('payrollUi.carFuelPhev')}</option>
+          <option value="gas">{tr('payrollUi.carFuelGas')}</option>
         </select>
       </label>
       {r && <div style={{ gridColumn: '1 / -1', fontSize: '12px', color: 'var(--text-secondary)' }}>{tr('payrollUi.carResult', { year: fmt(r.yearly), month: fmt(r.monthly) })}</div>}
@@ -910,49 +912,7 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
   const outsideCount = pickList ? pickList.filter(i => !i.inRun).length : 0;
 
   const period = run.period;
-  const verBlocks = useMemo(() => {
-    const acc = PAYROLL_ACCOUNTS;
-    // Skattefria ersättningar (milersättning, traktamente) ingår i
-    // nettobeloppet som betalas ut, men är INTE lön: de har eget
-    // kostnadskonto per löneart och ska aldrig hamna i 7210. Utan en egen
-    // debetrad skulle verifikationen dessutom inte balansera — krediten
-    // mot bankkontot innehåller ju pengarna.
-    const taxFreeByAccount = new Map();
-    computedRows.forEach(({ computed }) => {
-      (computed.payLines || [])
-        .filter(l => l.kind === 'taxFree')
-        .forEach(l => taxFreeByAccount.set(l.account, (taxFreeByAccount.get(l.account) || 0) + l.amount));
-    });
-    const block1 = [
-      { account: acc.grossSalary, description: `Lön ${period}: Bruttolön`, debet: totals.gross, kredit: 0 },
-      ...[...taxFreeByAccount.entries()].map(([account, amount]) => (
-        { account, description: `Lön ${period}: Skattefri ersättning`, debet: Math.round(amount * 100) / 100, kredit: 0 }
-      )),
-      { account: acc.tax, description: `Lön ${period}: Personalskatt`, debet: 0, kredit: totals.tax },
-      { account: acc.netSalaryBank, description: `Lön ${period}: Nettolön`, debet: 0, kredit: totals.net },
-    ];
-    const block2 = [
-      { account: acc.employerFeeCost, description: `Lön ${period}: Arbetsgivaravgifter`, debet: totals.employerFee, kredit: 0 },
-      { account: acc.employerFeeLiability, description: `Lön ${period}: Arbetsgivaravgifter`, debet: 0, kredit: totals.employerFee },
-    ];
-    const block3 = [
-      { account: acc.vacationProvisionCost, description: `Lön ${period}: Semesteravsättning`, debet: totals.vacationProvision, kredit: 0 },
-      { account: acc.vacationProvisionLiability, description: `Lön ${period}: Semesteravsättning`, debet: 0, kredit: totals.vacationProvision },
-      { account: acc.vacationSocialFeeCost, description: `Lön ${period}: Sociala avgifter semester`, debet: totals.vacationFee, kredit: 0 },
-      { account: acc.vacationSocialFeeLiability, description: `Lön ${period}: Sociala avgifter semester`, debet: 0, kredit: totals.vacationFee },
-      // Uttagen semester förbrukar skulden: 2920/2940 minskar och
-      // kostnaden som redan bokats vid intjänandet återförs.
-      ...(totals.vacationUsed ? [
-        { account: acc.vacationProvisionLiability, description: `Lön ${period}: Uttagen semester`, debet: totals.vacationUsed, kredit: 0 },
-        { account: acc.vacationProvisionCost, description: `Lön ${period}: Uttagen semester`, debet: 0, kredit: totals.vacationUsed },
-      ] : []),
-      ...(totals.vacationUsedFee ? [
-        { account: acc.vacationSocialFeeLiability, description: `Lön ${period}: Sociala avgifter uttagen semester`, debet: totals.vacationUsedFee, kredit: 0 },
-        { account: acc.vacationSocialFeeCost, description: `Lön ${period}: Sociala avgifter uttagen semester`, debet: 0, kredit: totals.vacationUsedFee },
-      ] : []),
-    ];
-    return { block1, block2, block3 };
-  }, [totals, period, computedRows]);
+  const verBlocks = useMemo(() => payrollVerificationBlocks({ computedRows, totals, period }), [totals, period, computedRows]);
 
   const handleAdvance = (stepId) => {
     if (stepId === 'booked') {
@@ -1450,7 +1410,7 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
             if (stage === 'done') return primary(tr('ui.tillbaka_till_lonekorningar'), onBack);
             if (done) return primary(`${tr('payrollStages.next')} →`, () => setStage(nextStage(stage)));
             switch (stage) {
-              case 'calculated': return primary(tr('payrollStages.calculatedAction'), () => handleAdvance('calculated'));
+              case 'calculated': return (<>{tablesError && note(tr('payrollStages.calculatedNeedsTables'))}{primary(tr('payrollStages.calculatedAction'), () => handleAdvance('calculated'), !!tablesError)}</>);
               case 'approved': return (<>{totals.gross <= 0 && note(tr('payrollUi.nothingToPay'))}{primary(tr('payrollStages.approvedAction'), () => handleAdvance('approved'), totals.gross <= 0)}</>);
               case 'paid': return primary(tr('ui.markera_som_betald'), async () => { if (!isAdminPreview() || await confirmDialog(tr('payConfirm.paidText', { period: run.period, net: fmt(totals.net) }), { title: tr('payConfirm.paidTitle'), confirmLabel: tr('ui.markera_som_betald') })) markPaid(payMethod); });
               case 'payslips': return primary(tr('payrollStages.payslipsAction'), () => handleAdvance('payslips'));

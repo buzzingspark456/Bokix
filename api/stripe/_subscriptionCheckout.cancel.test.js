@@ -16,7 +16,7 @@ vi.mock('stripe', () => ({
   },
 }));
 vi.mock('../_auth.js', () => ({ requireAuthedUser: vi.fn(async () => ({ id: 'user_1', email: 'a@b.se' })) }));
-vi.mock('../_rateLimit.js', () => ({ checkRateLimit: vi.fn(async () => true), getClientIp: () => '1.1.1.1' }));
+vi.mock('../_rateLimit.js', () => ({ checkRateLimit: vi.fn(async () => true), getClientIp: () => '1.1.1.1', peekShared: async () => null }));
 vi.mock('./_subscriptions.js', async (orig) => ({
   ...(await orig()),
   getSubscriptionRow: vi.fn(async () => ({ stripe_subscription_id: 'sub_1', plan: 'solo_monthly', created_at: '2026-01-01T00:00:00Z' })),

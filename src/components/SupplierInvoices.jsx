@@ -20,6 +20,9 @@ import { BRAND } from '../utils/brandColors';
 import { confirmDialog } from './shared/ConfirmDialog';
 import { useMobileForm, MobileFormBar } from './shared/MobileForm';
 import { t } from '../i18n';
+import { readDocumentText } from '../utils/ocrCache';
+import { analyzeReceipt } from '../utils/receiptScan';
+import { planSupplierInvoiceFill } from '../utils/supplierInvoiceScan';
 import { numberFormat, dateTimeFormat } from '../utils/intlCache';
 
 const formatSEK = (val) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(val || 0);
@@ -252,15 +255,46 @@ function SifDocPanel({ file, previewUrl, onSelect, onRemove, error, busy }) {
   );
 }
 
+// Raden överst i formuläret som säger vad avläsningen fyllde i.
+function ScanNote({ scan, onAddSupplier }) {
+  if (scan.state === 'idle') return null;
+  const box = { display: 'flex', flexDirection: 'column', gap: '6px', padding: '12px 14px', borderRadius: '10px', fontSize: '13px', lineHeight: 1.45, border: '1px solid var(--border)', background: 'var(--bg-card)', color: 'var(--text-main)' };
+  if (scan.state === 'reading') {
+    return <div style={box} role="status"><span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><RefreshCw size={13} className="spin" /> {scan.msg || t('supScan.reading')}</span></div>;
+  }
+  const plan = scan.plan;
+  if (scan.state === 'failed' || !plan || (plan.filled.length === 0 && !plan.newSupplier)) {
+    return <div style={box} role="status"><span style={{ color: 'var(--text-secondary)' }}>{scan.state === 'failed' || plan?.notes?.includes('unreadable') ? t('supScan.failed') : t('supScan.nothing')}</span></div>;
+  }
+  const fields = plan.filled.map(f => t(`supScan.f_${f}`)).join(', ');
+  return (
+    <div style={box} role="status">
+      {plan.filled.length > 0 && <span style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}><Check size={14} color={BRAND.green} style={{ flexShrink: 0, marginTop: '2px' }} /> {t('supScan.filled', { fields })}</span>}
+      {['vatUnclear', 'foreignCurrency', 'reverseCharge'].filter(n => plan.notes.includes(n)).map(n => (
+        <span key={n} style={{ color: BRAND.amberText }}>{t(`supScan.${n}`)}</span>
+      ))}
+      {plan.newSupplier && (
+        <button type="button" onClick={onAddSupplier} style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-page)', color: 'var(--text-main)', fontSize: '13px', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+          <Plus size={13} /> {t('supScan.addSupplier', { name: plan.newSupplier.name })}
+        </button>
+      )}
+    </div>
+  );
+}
+
 // ── Fullsidesformulär: registrera en leverantörsfaktura ──────────────────
 // Samma mönster som Kundfakturans InvoiceForm (Invoices.jsx): fyller HELA
 // sidan (ersätter listan i samma komponent) istället för att öppnas som en
 // liten modal, och lämnas via en vanlig "← Tillbaka"-knapp — ingen
 // sidnavigering, ingen route-ändring.
-function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], user, uploadFn, onSave, onClose }) {
+function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], user, uploadFn, onSave, onClose, company = null, previousInvoices = [] }) {
   useMobileForm();
   const [supplierId, setSupplierId] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
+  const [ocrNumber, setOcrNumber] = useState('');
+  // Avläsningen av underlaget (räknas mot företagets avläsningar, som kvitton).
+  const [scan, setScan] = useState({ state: 'idle', msg: '', plan: null });
+  const scanRunRef = useRef(0);
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [dueDate, setDueDate] = useState('');
   const [rows, setRows] = useState([emptyKonteringRow()]);
@@ -298,6 +332,62 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
     if (file.size > MAX_ATTACHMENT_MB * 1024 * 1024) { setAttachmentError(t('ui.ar_for_stor_max_mb_2', { name: file.name, MAX_ATTACHMENT_MB })); return; }
     setAttachmentError('');
     setAttachment(file);
+    // Läses av när formuläret inte redan är ifyllt för hand.
+    if (!invoiceNumber.trim() && rows.every(r => !r.netAmount)) runScan(file);
+  };
+
+  const dueFromTerms = (id, invoiceDate) => {
+    const terms = Number(contacts.find(c => c.id === id)?.paymentTerms);
+    if (!invoiceDate || !(terms > 0)) return '';
+    const d = new Date(`${invoiceDate}T12:00:00`);
+    d.setDate(d.getDate() + terms);
+    return d.toISOString().slice(0, 10);
+  };
+
+  const runScan = async (file) => {
+    const run = ++scanRunRef.current;
+    const current = () => run === scanRunRef.current;
+    setScan({ state: 'reading', msg: t('supScan.reading'), plan: null });
+    try {
+      const read = await readDocumentText(file, () => {});
+      if (!current()) return;
+      if (!String(read?.text || '').trim()) { setScan({ state: 'failed', msg: '', plan: null }); return; }
+      const res = await analyzeReceipt(read, { ownCompany: { orgNr: company?.orgNr, vatNr: company?.vatNr } });
+      if (!current()) return;
+      const plan = planSupplierInvoiceFill(res, { contacts, previousInvoices });
+      // Bara tomma fält fylls i; det användaren redan skrivit står kvar.
+      if (plan.supplierId) setSupplierId(v => v || plan.supplierId);
+      if (plan.invoiceNumber) setInvoiceNumber(v => v || plan.invoiceNumber);
+      if (plan.date) setDate(plan.date);
+      const due = plan.dueDate || (plan.supplierId ? dueFromTerms(plan.supplierId, plan.date || date) : '');
+      if (due) setDueDate(v => v || due);
+      if (plan.ocrNumber) setOcrNumber(v => v || plan.ocrNumber);
+      if (plan.statedTotal != null) setStatedTotal(v => v || String(plan.statedTotal).replace('.', ','));
+      if (plan.row) {
+        setRows(r => (r.length === 1 && !r[0].netAmount && !r[0].account
+          ? [{ ...r[0], account: plan.row.account || '', netAmount: String(plan.row.netAmount).replace('.', ','), vatRate: VAT_RATES.includes(plan.row.vatRate) ? plan.row.vatRate : r[0].vatRate }]
+          : r));
+      }
+      setScan({ state: 'done', msg: '', plan });
+    } catch {
+      if (current()) setScan({ state: 'failed', msg: '', plan: null });
+    }
+  };
+
+  const addScannedSupplier = () => {
+    const p = scan.plan;
+    if (!p?.newSupplier?.name) return;
+    const id = `contact_${Date.now()}`;
+    setContacts(prev => [...prev, {
+      id, type: 'supplier', supplierType: 'se_company', name: p.newSupplier.name, orgNr: p.newSupplier.orgNr || '',
+      bankgiro: p.bankgiro || '', plusgiro: p.plusgiro || '',
+      contactPerson: '', email: '', phone: '', address: '', postalCode: '', city: '', country: 'Sverige',
+      defaultCurrency: 'SEK', notes: '', active: true,
+    }]);
+    setSupplierId(id);
+    setScan(s => ({ ...s, plan: { ...s.plan, newSupplier: null, filled: [...s.plan.filled, 'supplier'] } }));
+    const due = dueFromTerms(id, date);
+    if (due && !dueDate) setDueDate(due);
   };
 
   const addRow = () => setRows(r => [...r, emptyKonteringRow()]);
@@ -366,11 +456,19 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
       });
     const netTotal = cleanRows.reduce((s, r) => s + r.netAmount, 0);
     const vatTotal = cleanRows.reduce((s, r) => s + r.vatAmount, 0);
-    const supplierName = contacts.find(c => c.id === supplierId)?.name || '';
+    const supplierContact = contacts.find(c => c.id === supplierId);
+    const supplierName = supplierContact?.name || '';
+    // Bankgirot från fakturan sparas på leverantören när det saknas där, så
+    // att betalfilen fungerar. Bara ett nummer som klarade kontrollsiffran.
+    const p = scan.plan;
+    if (supplierContact && p && (p.bankgiro || p.plusgiro) && !supplierContact.bankgiro && !supplierContact.plusgiro) {
+      setContacts(prev => prev.map(c => (c.id === supplierId ? { ...c, bankgiro: p.bankgiro || '', plusgiro: p.bankgiro ? (c.plusgiro || '') : p.plusgiro } : c)));
+    }
 
     onSave({
       supplierId, supplier: supplierName,
       invoiceNumber: invoiceNumber.trim(), date, dueDate: dueDate || undefined,
+      ocrNumber: ocrNumber.replace(/\D/g, '') || undefined,
       description: `Leverantörsfaktura ${invoiceNumber.trim()}`,
       // Totalen med ören; hel krona bara när öresavrundning är vald (2026-11-22).
       rows: cleanRows, netAmount: Math.round(netTotal * 100) / 100, vatAmount: Math.round(vatTotal * 100) / 100,
@@ -421,6 +519,7 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
           </aside>
 
           <div className="sif-form">
+            <ScanNote scan={scan} onAddSupplier={addScannedSupplier} />
             {/* Leverantör och fakturans uppgifter */}
             <section className="sif-card">
               <h3 className="sif-h">{t('supForm.basics')}</h3>
@@ -448,6 +547,10 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
                   <DateField value={dueDate} onChange={e => setDueDate(e.target.value)} placeholder={t('ui.valj_datum')} style={inputStErr(errors.dueDate)} />
                   {errors.dueDate && <div style={errSt}>{errors.dueDate}</div>}
                 </div>
+              </div>
+              <div style={{ marginTop: '12px', maxWidth: '320px' }}>
+                <label style={labelSt}>{t('supScan.ocrLabel')} <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>{t('ui.valfritt_3')}</span></label>
+                <input value={ocrNumber} onChange={e => setOcrNumber(e.target.value)} inputMode="numeric" placeholder={t('supScan.ocrPlaceholder')} style={inputSt} />
               </div>
             </section>
 
@@ -1300,7 +1403,7 @@ export default function SupplierInvoices({
     mainContent = (
       <SupplierInvoiceForm
         contacts={contacts} setContacts={setContacts} accounts={accounts} projects={projects} user={user} uploadFn={uploadFn}
-        onSave={handleSave} onClose={closeForm}
+        onSave={handleSave} onClose={closeForm} company={company} previousInvoices={expenses}
       />
     );
   } else if (viewingInvoice) {

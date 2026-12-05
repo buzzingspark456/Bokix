@@ -720,7 +720,6 @@ const SCENES = {
           <span className="w2 r"><Swap from={<span className="ap-tag warn">Ej hanterad</span>} to={<span className="ap-tag ok">Matchad</span>} at={at} /></span>
         </div>
       ))}
-      <div className="ap-soon fg-in" style={d(2.5)}><Landmark size={13} /> Direkt bankkoppling <span className="ap-tag warn">Under utveckling</span></div>
     </AppWin>
   ),
 
@@ -1164,7 +1163,7 @@ export const META = [
   { key: 'mejl', icon: Mail, points: ['En egen adress att skicka kvitton och fakturor till', 'Mejl utan bilaga sparas som PDF', 'Läs och sortera som i ett mejlprogram, även på telefonen'] },
   { key: 'fak', icon: NavCustomerInvoicesIcon, to: '/faktureringsprogram', points: ['Skickas från din egen Gmail eller annan e-post', 'Betalningen bokförs mot fakturan när den kommer in', 'Påminnelser och kreditfakturor när det behövs'] },
   { key: 'lev', icon: NavSupplierInvoicesIcon, points: ['Se vad som ska betalas och när', 'En betalfil till banken för flera fakturor på en gång', 'Betalningen bokförs när den syns på kontoutdraget'] },
-  { key: 'bank', icon: Landmark, to: '/koppla-bank', points: ['Läs in kontoutdraget från din internetbank', 'Inbetalningar matchas mot fakturor, utbetalningar mot leverantörsfakturor och kvitton', 'Du lämnar aldrig ut någon bankinloggning'], note: 'Direkt bankkoppling är under utveckling.' },
+  { key: 'bank', icon: Landmark, to: '/koppla-bank', points: ['Läs in kontoutdraget från din internetbank', 'Inbetalningar matchas mot fakturor, utbetalningar mot leverantörsfakturor och kvitton', 'Du lämnar aldrig ut någon bankinloggning'] },
   { key: 'moms', icon: NavTaxesIcon, points: ['Momsrutorna fylls i ur det du har bokfört', 'En fil att ladda upp hos Skatteverket', 'Vid årets slut: bokslut och inkomstdeklaration'] },
   { key: 'lon', icon: NavPayrollIcon, to: '/lon', points: ['Skatten räknas med Skatteverkets tabeller', 'Semestersaldot följer med på lönebeskedet', 'Arbetsgivardeklaration som fil och betalfil till banken'] },
   { key: 'off', icon: NavQuotesIcon, points: ['Skicka offerten direkt från Bokix', 'Gör om en accepterad offert till en faktura med ett klick', 'Raderna och priserna följer med'] },

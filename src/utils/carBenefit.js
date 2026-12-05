@@ -9,15 +9,18 @@
 //    + 13 % av nybilspriset
 //    + bilens årliga fordonsskatt
 //  Nybilspriset inkluderar extrautrustning. Miljöbilar: el- och vätgasbilar
-//  sätts ned med 350 000 kr, laddhybrider med 140 000 kr, dock högst 50 %
+//  sätts ned med 350 000 kr, laddhybrider med 140 000 kr, gasbilar med
+//  100 000 kr (Skatteverket, inget slutdatum per 2026-12-05), dock högst 50 %
 //  av nybilspriset. Elhybrider sätts inte ned.
 //
 // Skatteverkets exempel 2026: 322 000 kr, fordonsskatt 4 050 kr ger
 // 17 168 + 8 967 + 41 860 + 4 050 = 72 045 kr per år.
 export const CAR_BENEFIT_YEARS = {
   2026: { priceBaseAmount: 59200, governmentRate: 2.55 },
+  // Prisbasbelopp 2027 och statslåneräntan 30 november 2026 (2,88 %).
+  2027: { priceBaseAmount: 59600, governmentRate: 2.88 },
 };
-const REDUCTION = { el: 350000, laddhybrid: 140000 };
+const REDUCTION = { el: 350000, laddhybrid: 140000, gas: 100000 };
 
 /** Förmånsvärdet per år och månad, eller null om året saknas i tabellen
  * (då ska Skatteverkets egen beräkning användas). */

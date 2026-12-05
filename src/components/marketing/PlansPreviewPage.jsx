@@ -48,7 +48,7 @@ const PLANS = [
 
 const PROMISES = [
   'Prova alla planer gratis i 30 dagar, även Handel',
-  'Allt ingår i planen, inga avgifter per faktura eller kvitto',
+  'Inga avgifter per faktura eller kvitto',
   'Prisändringar meddelas två månader i förväg',
   'Byt plan när du vill',
 ];

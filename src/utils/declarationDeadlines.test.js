@@ -278,3 +278,23 @@ describe('momsregler och räkenskapsår utan beroenden (2026-10-10)', async () =
     expect(iso(d.dueDate)).toBe('2027-08-17')
   })
 })
+
+describe('svenska helgdagar i förfallodagar', () => {
+  it('rörliga helgdagar 2027', async () => {
+    const { isSwedishHoliday } = await import('./declarationDeadlines')
+    expect(isSwedishHoliday(new Date(2027, 2, 26))).toBe(true)  // långfredag
+    expect(isSwedishHoliday(new Date(2027, 2, 29))).toBe(true)  // annandag påsk
+    expect(isSwedishHoliday(new Date(2027, 4, 6))).toBe(true)   // Kristi himmelsfärd
+    expect(isSwedishHoliday(new Date(2027, 5, 25))).toBe(true)  // midsommarafton
+    expect(isSwedishHoliday(new Date(2027, 4, 12))).toBe(false)
+  })
+  it('flyttar förbi helgdag och helg i följd', async () => {
+    const { rollForwardPastWeekend } = await import('./declarationDeadlines')
+    // Julafton 2027 är en fredag: nästa vardag är måndag 27 december.
+    expect(rollForwardPastWeekend(new Date(2027, 11, 24)).getDate()).toBe(27)
+    // Kristi himmelsfärd 2029 är torsdag 10 maj: nästa vardag fredag 11 maj.
+    expect(rollForwardPastWeekend(new Date(2029, 4, 10)).getDate()).toBe(11)
+    // 17 januari 2027 är en söndag.
+    expect(rollForwardPastWeekend(new Date(2027, 0, 17)).getDate()).toBe(18)
+  })
+})

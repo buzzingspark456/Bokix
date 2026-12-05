@@ -44,6 +44,8 @@ function fingerprintFile(file, meta) {
 export default function SieImportModal({ accounts = [], verifications = [], company = null, onImport, onCloseYears, onOpenAttachments, onClose }) {
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
+  // Förlopp för stora filer, som läses i bitar (parseSieStream, 2026-12-05).
+  const [progress, setProgress] = useState(null);
   const [error, setError] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [sieMod, setSieMod] = useState(null); // lazy-laddad src/utils/sieImport.js
@@ -79,7 +81,8 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
       const mod = await loadSieModule();
       const read = [];
       for (const file of picked) {
-        const result = mod.parseSieFile(await file.arrayBuffer());
+        const result = await mod.parseSieStream(file, { onProgress: (p) => setProgress({ ...p, name: file.name }) });
+        setProgress(null);
         if (result.accounts.length === 0 && result.verifications.length === 0) {
           const msg = t('ui.hittade_varken_konton_eller_verifikationer_i_fil');
           throw new Error(picked.length > 1 ? `${file.name}: ${msg}` : msg);
@@ -108,6 +111,7 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
       setError(e.message || t('ui.kunde_inte_lasa_eller_tolka_filen'));
     } finally {
       setBusy(false);
+      setProgress(null);
     }
   };
 
@@ -287,7 +291,7 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
               <UploadCloud size={20} color={BRAND.greenDark} />
             </div>
             <h3 style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-main)', margin: '0 0 4px' }}>
-              {busy ? t('ui.laser_filen') : t('ui.ladda_upp_sie4_fil')}
+              {busy ? (progress && progress.total > 50 * 1024 * 1024 ? `${progress.phase === 'count' ? 'Räknar verifikationerna' : 'Läser filen'} … ${Math.floor((progress.done / progress.total) * 100)} %` : t('ui.laser_filen')) : t('ui.ladda_upp_sie4_fil')}
             </h3>
             <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', margin: '0 0 6px' }}>{t('ui.dra_och_slapp_filen_har_eller_klicka_for_att_val')}</p>
             <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0 }}>{t('ui.si_se_eller_sie_exporterat_fran_ditt_tidigare_bo')}</p>

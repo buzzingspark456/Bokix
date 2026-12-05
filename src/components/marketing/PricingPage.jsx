@@ -72,7 +72,7 @@ const NO = { kind: 'no' };
 const COMPARE_BASE = [
   { group: 'Bokföring och fakturor' },
   { title: 'Bokföring', desc: 'Verifikationer, kontoplan och rapporter.', values: [ALL, ALL] },
-  { title: 'Kvittoavläsning', desc: 'Datum, belopp och moms läses av från ett foto, en PDF eller ett mejl.', values: [{ kind: 'yes', text: `${fmtNum(PLAN_LIMITS.solo.ocrPerMonth)} per månad` }, { kind: 'yes', text: `${fmtNum(PLAN_LIMITS.employer.ocrPerMonth)} per månad` }] },
+  { title: 'Avläsning av kvitton och fakturor', desc: 'Datum, belopp och moms läses av från ett foto, en PDF eller ett mejl, både kvitton och leverantörsfakturor.', values: [{ kind: 'yes', text: `${fmtNum(PLAN_LIMITS.solo.ocrPerMonth)} per månad` }, { kind: 'yes', text: `${fmtNum(PLAN_LIMITS.employer.ocrPerMonth)} per månad` }] },
   { title: 'Kundfakturor och offerter', desc: 'Med din logga, ROT och RUT och kortbetalning om du vill.', values: [ALL, ALL] },
   { title: 'Leverantörsfakturor', desc: 'Registrera, betala och bokför.', values: [ALL, ALL] },
   { title: 'Fakturor från egen e-post', desc: 'Skicka från din Gmail eller egen adress.', values: [IN, IN] },
@@ -88,7 +88,6 @@ const COMPARE_BASE = [
   { title: 'Betalfil till banken', desc: 'Lönerna betalas ut med en fil.', values: [NO, IN] },
   { group: 'Mer' },
   { title: 'Stripe och Zettle', desc: 'Kortbetalningar och kassa bokförs.', values: [IN, IN] },
-  { title: 'Artiklar', desc: 'Artikelregister för fakturor och offerter.', values: [IN, IN] },
   { title: 'Projekt och tid', desc: 'Tid och resultat per uppdrag.', values: [IN, IN] },
   { title: 'Anläggningsregister', desc: 'Avskrivningar varje månad.', values: [IN, IN] },
   { title: 'Bjud in fler', desc: 'Utöver dig själv. Din redovisningskonsult eller revisor räknas inte och ingår gratis.', values: [{ kind: 'yes', text: '1 person' }, { kind: 'yes', text: '2 personer' }] },
@@ -96,8 +95,9 @@ const COMPARE_BASE = [
 ];
 // Handel får samma värde som Personal på varje rad, plus en egen grupp.
 const COMPARE = [
-  ...COMPARE_BASE.map(r => (r.group ? r : { ...r, values: [...r.values, r.title === 'Kvittoavläsning' ? { kind: 'yes', text: `${fmtNum(PLAN_LIMITS.trade.ocrPerMonth)} per månad` } : r.title === 'Bjud in fler' ? { kind: 'yes', text: `${PLAN_LIMITS.trade.invites} personer` } : r.values[1]] })),
+  ...COMPARE_BASE.map(r => (r.group ? r : { ...r, values: [...r.values, r.title === 'Avläsning av kvitton och fakturor' ? { kind: 'yes', text: `${fmtNum(PLAN_LIMITS.trade.ocrPerMonth)} per månad` } : r.title === 'Bjud in fler' ? { kind: 'yes', text: `${PLAN_LIMITS.trade.invites} personer` } : r.values[1]] })),
   { group: 'Handel' },
+  { title: 'Artiklar', desc: 'Artikelregister för fakturor, offerter och order.', values: [NO, NO, IN] },
   { title: 'Lager', desc: 'Saldo som dras automatiskt, lagervärde och inventering.', values: [NO, NO, IN] },
   { title: 'Order', desc: 'Order, delleverans och restorder.', values: [NO, NO, IN] },
   { title: 'Inköpsorder', desc: 'Beställ från leverantörer och ta emot varorna i lagret.', values: [NO, NO, IN] },
@@ -290,7 +290,7 @@ export default function PricingPage({ locale = 'sv' }) {
                 <div className="pp-small">{t.comingSoon ? 'Vi hör av oss när Handel släpps' : interval === 'yearly' ? c.yearlyMinimumNote(YEARLY_MINIMUM_MONTHS) : c.monthlyNote}</div>
                 <hr className="pp-hr" />
                 <div className="prc-limits">
-                  <span><b>{fmtNum(PLAN_LIMITS[t.key]?.ocrPerMonth)}</b> kvittoavläsningar per månad</span>
+                  <span><b>{fmtNum(PLAN_LIMITS[t.key]?.ocrPerMonth)}</b> avläsningar per månad</span>
                   <span><b>{PLAN_LIMITS[t.key]?.invites}</b> {PLAN_LIMITS[t.key]?.invites === 1 ? 'person' : 'personer'} att bjuda in</span>
                   <small className="prc-more">Fler avläsningar vid behov: 25 kr per 100</small>
                 </div>

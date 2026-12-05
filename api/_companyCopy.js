@@ -147,3 +147,14 @@ export async function checkCompanyCopy(admin, { now = Date.now(), deadline = Inf
     alert: remaining.length > 0 || syncFailures > 0 || resynced > 0,
   };
 }
+
+/** Bokföringskontrollen (bookkeeping_issues i databasen): verifikationer
+ * ändrade sedan sinceMs som inte går jämnt ut eller har ett nummer som finns
+ * två gånger. Ger { count, detail }; detail är null när allt stämmer eller
+ * när funktionen inte finns än. */
+export async function checkBookkeeping(admin, { sinceMs = 26 * 60 * 60 * 1000, now = Date.now() } = {}) {
+  const { data, error } = await admin.rpc('bookkeeping_issues', { p_since: new Date(now - sinceMs).toISOString(), p_limit: 50 });
+  if (error || !Array.isArray(data) || data.length === 0) return { count: 0, detail: null };
+  const lines = data.map(r => `${r.issue === 'unbalanced' ? 'Går inte jämnt ut' : 'Dubbelt nummer'}: ${r.detail} (företag ${r.company_id}, post ${r.record_id})`);
+  return { count: data.length, detail: `${data.length} verifikation${data.length === 1 ? '' : 'er'} att titta på:\n${lines.join('\n')}` };
+}

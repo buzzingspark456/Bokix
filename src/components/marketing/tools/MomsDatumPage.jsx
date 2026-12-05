@@ -21,7 +21,7 @@ export default function MomsDatumPage() {
   return (
     <ToolShell
       tool={tool}
-      metaTitle="När ska jag deklarera moms? Momsdatum 2026 | Bokix"
+      metaTitle={`När ska jag deklarera moms? Momsdatum ${new Date().getFullYear()} | Bokix`}
       metaDescription="Se nästa datum för momsdeklarationen, månadsvis, kvartalsvis eller årsvis. Räknar med undantagen i januari och augusti, då det är den 17:e."
       intro="Välj din redovisningsperiod, så räknar vi ut nästa gång momsdeklarationen och betalningen senast ska vara hos Skatteverket."
       calculator={
@@ -82,7 +82,7 @@ export default function MomsDatumPage() {
       ]}
       faq={[
         {
-          q: 'När ska jag deklarera moms 2026?',
+          q: `När ska jag deklarera moms ${new Date().getFullYear()}?`,
           a: 'Beror på din redovisningsperiod. Kvartalsvis moms förfaller den 12:e i andra månaden efter kvartalets slut (t.ex. 12 maj för första kvartalet). Månadsmoms förfaller den 12:e månaden efter. I januari och augusti gäller den 17:e i stället för den 12:e.',
         },
         {

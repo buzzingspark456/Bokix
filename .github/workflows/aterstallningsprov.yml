@@ -1,0 +1,48 @@
+name: Återställningsprov
+
+# Månadens återställningsprov (2026-12-05, docs/isms/05-rutiner.md): läser
+# senaste kopian i R2, lägger tillbaka varje konto som ett testkonto i
+# bokix-test, läser upp det med RLS och jämför (scripts/aterstallningsprov.mjs).
+# Skriptet vägrar köra mot något annat än bokix-test och tar bort testkontona
+# efteråt. Misslyckas provet får repots ägare ett mejl från GitHub.
+#
+# Hemligheter som behövs (Settings → Secrets and variables → Actions):
+#   TEST_SUPABASE_URL, TEST_SUPABASE_ANON_KEY, TEST_SUPABASE_SERVICE_ROLE_KEY
+#   OFFSITE_S3_ENDPOINT, OFFSITE_S3_BUCKET, OFFSITE_S3_REGION,
+#   OFFSITE_S3_READ_ACCESS_KEY_ID, OFFSITE_S3_READ_SECRET_ACCESS_KEY (en
+#   nyckel som bara får läsa), BACKUP_ENCRYPTION_KEY
+on:
+  schedule:
+    - cron: '0 5 1 * *'
+  workflow_dispatch:
+
+jobs:
+  prov:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Skriv .env för bokix-test
+        run: |
+          {
+            echo "VITE_SUPABASE_URL=${{ secrets.TEST_SUPABASE_URL }}"
+            echo "VITE_SUPABASE_ANON_KEY=${{ secrets.TEST_SUPABASE_ANON_KEY }}"
+            echo "SUPABASE_SERVICE_ROLE_KEY=${{ secrets.TEST_SUPABASE_SERVICE_ROLE_KEY }}"
+          } > .env
+      - name: Återställningsprov
+        run: npm run db:prov
+        env:
+          OFFSITE_S3_ENDPOINT: ${{ secrets.OFFSITE_S3_ENDPOINT }}
+          OFFSITE_S3_BUCKET: ${{ secrets.OFFSITE_S3_BUCKET }}
+          OFFSITE_S3_REGION: ${{ secrets.OFFSITE_S3_REGION }}
+          OFFSITE_S3_ACCESS_KEY_ID: ${{ secrets.OFFSITE_S3_READ_ACCESS_KEY_ID }}
+          OFFSITE_S3_SECRET_ACCESS_KEY: ${{ secrets.OFFSITE_S3_READ_SECRET_ACCESS_KEY }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+      - name: Ta bort .env
+        if: always()
+        run: rm -f .env

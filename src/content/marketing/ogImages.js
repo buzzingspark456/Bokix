@@ -43,6 +43,8 @@ export const OG_PAGES = {
   '/billigt-bokforingsprogram': { file: 'billigt-bokforingsprogram', motif: 'billigt', accent: '#a3e635', eyebrow: 'Billigt bokföringsprogram', title: 'Ett komplett program till lågt pris', items: ['129 kr/mån utan anställda', 'Ingen moms tillkommer', 'Bokslut ingår'] },
   '/bokforingsprogram-nystartat-foretag': { file: 'bokforingsprogram-nystartat-foretag', motif: 'nystartat', accent: '#fb8a6e', eyebrow: 'Bokföringsprogram för nystartade företag', title: 'Bokför rätt från dag ett', items: ['Uppgifterna hämtas åt dig', 'Ingen förkunskap behövs', '30 dagar gratis'] },
   '/alternativ-till-fortnox': { file: 'alternativ-till-fortnox', motif: 'flytt', accent: '#a78bfa', eyebrow: 'Alternativ till Fortnox', title: 'Ett enklare alternativ till Fortnox', items: ['Lön och bokslut', 'Flytta med en SIE4-fil', '30 dagar gratis'] },
+  '/alternativ-till-bokio': { file: 'alternativ-till-bokio', motif: 'flytt', accent: '#a78bfa', eyebrow: 'Alternativ till Bokio', title: 'Bokix och Bokio är två olika program', items: ['Lön och bokslut', 'Flytta med en SIE4-fil', '30 dagar gratis'] },
+  '/alternativ-till-spiris': { file: 'alternativ-till-spiris', motif: 'flytt', accent: '#a78bfa', eyebrow: 'Alternativ till Spiris', title: 'Ett enklare alternativ till Spiris', items: ['Lön och bokslut', 'Flytta med en SIE4-fil', '30 dagar gratis'] },
   '/bokforingsprogram-ekonomisk-forening': { file: 'bokforingsprogram-ekonomisk-forening', eyebrow: 'Bokföringsprogram för ekonomisk förening', title: 'Bokföring för ekonomisk förening', items: ['Revisorn ingår gratis', 'INK2 med SRU-fil', 'Återbäring till medlemmarna'] },
 };
 

@@ -15,7 +15,7 @@
 // utanför huvudbunten (papaparse/xlsx-motsvarigheten här är egen
 // parsningslogik, inget tungt bibliotek, men principen — inte belasta
 // alla besökare med kod bara import-flödet behöver — gäller ändå).
-import { decodeSieBuffer } from './sieCharset';
+import { decodeSieBuffer, detectSieEncoding, createSieChunkDecoder } from './sieCharset';
 
 // ── Radtokenisering ──────────────────────────────────────────────────
 // SIE-rader är #TAGG värde1 värde2 "citerad text med mellanslag" ... —
@@ -33,7 +33,12 @@ function tokenizeLine(line) {
     if (ch === '"') {
       let j = i + 1;
       let str = '';
-      while (j < line.length && line[j] !== '"') { str += line[j]; j++; }
+      // \" är ett citattecken i texten (SIE 4, avsnitt 5.7).
+      while (j < line.length && line[j] !== '"') {
+        if (line[j] === '\\' && line[j + 1] === '"') { str += '"'; j += 2; continue; }
+        str += line[j];
+        j++;
+      }
       tokens.push(str);
       i = j + 1;
     } else if (ch === '{') {
@@ -60,34 +65,41 @@ function tokenizeLine(line) {
 
 // Grupperar rå textrader till { tag, tokens, trans? } — #TRANS-rader
 // samlas in under sin omslutande #VER via ett enkelt "aktuell verifikation
-// pågår"-tillstånd, styrt av fristående "{"/"}"-rader.
-function parseLines(text) {
-  const rawLines = text.split(/\r\n|\r|\n/);
-  const records = [];
+// pågår"-tillstånd, styrt av fristående "{"/"}"-rader. En rad i taget, så
+// att stora filer kan läsas i bitar (parseSieStream, 2026-12-05).
+function createLineGrouper(onRecord, { collectTrans = null } = {}) {
   let currentVer = null;
-  for (const rawLine of rawLines) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    if (line === '{') continue;
-    if (line === '}') {
-      if (currentVer) { records.push(currentVer); currentVer = null; }
-      continue;
-    }
-    const tokens = tokenizeLine(line);
-    const tag = tokens[0];
-    if (!tag || tag[0] !== '#') continue; // strunta i skräprader utan taggmarkör
-    if (tag === '#VER') {
-      currentVer = { tag: '#VER', tokens: tokens.slice(1), trans: [] };
-    } else if (tag === '#TRANS' && currentVer) {
-      currentVer.trans.push(tokens.slice(1));
-    } else {
-      records.push({ tag, tokens: tokens.slice(1) });
-    }
-  }
-  // En fil som glömt sista "}" — bevara ändå den sista verifikationen
-  // istället för att tyst tappa den.
-  if (currentVer) records.push(currentVer);
-  return records;
+  let skipTrans = false;
+  return {
+    line(rawLine) {
+      const line = rawLine.trim();
+      if (!line) return;
+      if (line === '{') return;
+      if (line === '}') {
+        if (currentVer) { onRecord(currentVer); currentVer = null; }
+        return;
+      }
+      // Snabbväg: rader som inte börjar med # tokeniseras aldrig, och inte
+      // heller #TRANS i en verifikation som ändå inte sparas.
+      if (line[0] !== '#') return;
+      if (skipTrans && currentVer && line.startsWith('#TRANS')) return;
+      const tokens = tokenizeLine(line);
+      const tag = tokens[0];
+      if (!tag || tag[0] !== '#') return; // strunta i skräprader utan taggmarkör
+      if (tag === '#VER') {
+        if (currentVer) onRecord(currentVer);
+        currentVer = { tag: '#VER', tokens: tokens.slice(1), trans: [] };
+        skipTrans = collectTrans ? !collectTrans(currentVer.tokens) : false;
+      } else if (tag === '#TRANS' && currentVer) {
+        currentVer.trans.push(tokens.slice(1));
+      } else {
+        onRecord({ tag, tokens: tokens.slice(1) });
+      }
+    },
+    // En fil som glömt sista "}" — bevara ändå den sista verifikationen
+    // istället för att tyst tappa den.
+    end() { if (currentVer) { onRecord(currentVer); currentVer = null; } },
+  };
 }
 
 function sieDateToIso(sieDate) {
@@ -109,6 +121,8 @@ function splitSignedAmount(amount) {
 }
 
 const BALANCE_EPSILON = 0.01;
+// Varningslistan växer annars med filen (en trasig fil på flera GB).
+const MAX_WARNINGS = 1000;
 
 // Riktiga SIE4-taggar den här generella importern medvetet INTE sparar
 // någonstans (företagsadress, taxeringsår, valutakod, kontotyp/enhet,
@@ -129,9 +143,17 @@ const KNOWN_UNHANDLED_TAGS = new Set([
  * verkliga exportfiler från andra program aldrig kan antas vara
  * läroboksrena. */
 export function parseSieFile(arrayBuffer) {
-  const text = decodeSieBuffer(arrayBuffer);
-  const records = parseLines(text);
+  const builder = createSieBuilder();
+  const grouper = createLineGrouper(builder.record);
+  for (const line of decodeSieBuffer(arrayBuffer).split(/\r\n|\r|\n/)) grouper.line(line);
+  grouper.end();
+  return builder.result();
+}
 
+/** Bygger resultatet en post i taget. keepVerification(date) väljer vilka
+ * verifikationer som sparas (stora filer läser bara de senaste åren);
+ * countOnly räknar verifikationer per månad utan att spara dem. */
+function createSieBuilder({ keepVerification = null, countOnly = false } = {}) {
   const meta = { program: null, format: null, sieType: null, companyName: null, orgNr: null, generatedDate: null, companyType: null };
   const fiscalYears = [];
   const accountsByCode = new Map();
@@ -140,7 +162,9 @@ export function parseSieFile(arrayBuffer) {
   const closingBalances = [];
   const warnings = [];
 
-  for (const rec of records) {
+  const verificationsPerMonth = new Map();
+  let skippedVerifications = 0;
+  const record = (rec) => {
     switch (rec.tag) {
       case '#PROGRAM':
         meta.program = rec.tokens.join(' ').trim();
@@ -222,6 +246,12 @@ export function parseSieFile(arrayBuffer) {
           warnings.push(`Verifikation utan giltigt datum hoppades över: ${rec.tokens.join(' ')}`);
           break;
         }
+        if (countOnly) {
+          const month = date.slice(0, 7);
+          verificationsPerMonth.set(month, (verificationsPerMonth.get(month) || 0) + 1);
+          break;
+        }
+        if (keepVerification && !keepVerification(date)) { skippedVerifications++; break; }
         const rows = [];
         for (const transTokens of rec.trans) {
           const account = transTokens[0];
@@ -256,10 +286,14 @@ export function parseSieFile(arrayBuffer) {
         // riktiga SIE4-taggar vi medvetet väljer att inte spara, de
         // hamnar aldrig här.
         if (rec.tag && rec.tag.startsWith('#') && !KNOWN_UNHANDLED_TAGS.has(rec.tag)) {
-          warnings.push(`Okänd/ej hanterad post ignorerad: ${rec.tag}`);
+          // En varning per tagg räcker, annars växer listan med filen.
+          const msg = `Okänd/ej hanterad post ignorerad: ${rec.tag}`;
+          if (!warnings.includes(msg)) warnings.push(msg);
         }
     }
-  }
+  };
+
+  const result = () => {
 
   // Konton som förekommer i en #TRANS men aldrig deklarerats via #KONTO
   // — vanligt i lite slarviga exporter. Läggs ändå till (kodnamnet blir
@@ -274,7 +308,7 @@ export function parseSieFile(arrayBuffer) {
     }
   });
 
-  return {
+  const out = {
     meta,
     fiscalYears: fiscalYears.sort((a, b) => b.index - a.index),
     accounts: Array.from(accountsByCode.values()),
@@ -282,7 +316,16 @@ export function parseSieFile(arrayBuffer) {
     openingBalances,
     closingBalances,
     warnings,
+    verificationsPerMonth,
+    skippedVerifications,
   };
+  if (out.warnings.length > MAX_WARNINGS) {
+    const extra = out.warnings.length - MAX_WARNINGS;
+    out.warnings = [...out.warnings.slice(0, MAX_WARNINGS), `… och ${extra.toLocaleString('sv-SE')} varningar till.`];
+  }
+  return out;
+  };
+  return { record, result };
 }
 
 /** SIE4:s #IB-rader (ingående balans per konto) har ingen egen
@@ -319,4 +362,95 @@ export function buildOpeningVerification(openingBalances, fiscalYearStart, { ser
     rows,
     balanced,
   };
+}
+
+// ── Stora filer (2026-12-05) ────────────────────────────────────────────
+// En SIE-fil på flera GB går inte att läsa in som en enda text i
+// webbläsaren. parseSieStream läser filen i bitar om CHUNK_BYTES och
+// bygger resultatet rad för rad. Är filen stor räknas verifikationerna
+// först per räkenskapsår (utan att sparas), och sedan läses bara de senaste
+// åren som ryms i MAX_VERIFICATIONS. Äldre år hoppas över med en varning;
+// de finns kvar i det gamla programmet, och en egen fil per år går att
+// läsa in för sig.
+export const SIE_CHUNK_BYTES = 8 * 1024 * 1024;
+export const SIE_LARGE_FILE_BYTES = 150 * 1024 * 1024;
+export const SIE_MAX_VERIFICATIONS = 250000;
+// En rad längre än så här är inte SIE (t.ex. en binärfil som fått fel namn).
+const MAX_LINE_CHARS = 1024 * 1024;
+
+
+async function streamLines(blob, encoding, onLine, onProgress, phase, chunkBytes = SIE_CHUNK_BYTES) {
+  const decoder = createSieChunkDecoder(encoding);
+  let rest = '';
+  let tooLong = false;
+  const feed = (text, last) => {
+    let start = 0;
+    const all = rest + text;
+    for (let i = 0; i < all.length; i++) {
+      const ch = all.charCodeAt(i);
+      if (ch === 10 || ch === 13) {
+        if (i > start) onLine(all.slice(start, i));
+        start = i + 1;
+      }
+    }
+    rest = all.slice(start);
+    if (last && rest) { onLine(rest); rest = ''; }
+    if (rest.length > MAX_LINE_CHARS) { tooLong = true; rest = ''; }
+  };
+  for (let offset = 0; offset < blob.size; offset += chunkBytes) {
+    const bytes = new Uint8Array(await blob.slice(offset, offset + chunkBytes).arrayBuffer());
+    feed(decoder.decode(bytes), false);
+    onProgress?.({ phase, done: Math.min(blob.size, offset + chunkBytes), total: blob.size });
+  }
+  feed(decoder.flush(), true);
+  return { tooLong };
+}
+
+/** Läser en SIE4-fil (File eller Blob) i bitar. Samma resultat som
+ * parseSieFile för vanliga filer; för stora filer bara de senaste åren
+ * (se ovan). onProgress({ phase: 'count'|'read', done, total }). */
+export async function parseSieStream(blob, { onProgress, maxVerifications = SIE_MAX_VERIFICATIONS, largeFileBytes = SIE_LARGE_FILE_BYTES, chunkBytes = SIE_CHUNK_BYTES } = {}) {
+  const sample = new Uint8Array(await blob.slice(0, Math.min(blob.size, 4 * 1024 * 1024)).arrayBuffer());
+  const encoding = detectSieEncoding(sample);
+
+  let keepVerification = null;
+  let skippedYears = [];
+  if (blob.size > largeFileBytes) {
+    const counter = createSieBuilder({ countOnly: true });
+    const grouper = createLineGrouper(counter.record, { collectTrans: () => false });
+    await streamLines(blob, encoding, grouper.line, onProgress, 'count', chunkBytes);
+    grouper.end();
+    const counted = counter.result();
+    const perMonth = counted.verificationsPerMonth;
+    const total = [...perMonth.values()].reduce((a, b) => a + b, 0);
+    if (total > maxVerifications) {
+      // Räkenskapsåren från #RAR, nyaste först; saknas de räknas kalenderår.
+      const years = counted.fiscalYears.length
+        ? counted.fiscalYears.map(y => ({ start: y.start, end: y.end }))
+        : [...new Set([...perMonth.keys()].map(m => m.slice(0, 4)))].sort().reverse().map(y => ({ start: `${y}-01-01`, end: `${y}-12-31` }));
+      const countFor = (y) => [...perMonth].reduce((sum, [month, n]) => (month >= y.start.slice(0, 7) && month <= y.end.slice(0, 7) ? sum + n : sum), 0);
+      let kept = 0;
+      let cutoff = null;
+      for (const y of years) {
+        const n = countFor(y);
+        if (cutoff && kept + n > maxVerifications) break;
+        kept += n;
+        cutoff = y.start;
+      }
+      skippedYears = years.filter(y => cutoff && y.end < cutoff);
+      if (cutoff) keepVerification = (date) => date >= cutoff;
+    }
+  }
+
+  const builder = createSieBuilder({ keepVerification });
+  const grouper = createLineGrouper(builder.record, keepVerification ? { collectTrans: (tokens) => { const d = sieDateToIso(tokens[2]); return !d || keepVerification(d); } } : {});
+  const { tooLong } = await streamLines(blob, encoding, grouper.line, onProgress, 'read', chunkBytes);
+  grouper.end();
+  const result = builder.result();
+  if (tooLong) result.warnings.push('Filen har rader som är för långa för en SIE-fil. Kontrollera att det är rätt fil.');
+  if (skippedYears.length) {
+    const names = skippedYears.map(y => (y.start.slice(0, 4) === y.end.slice(0, 4) ? y.start.slice(0, 4) : `${y.start.slice(0, 4)}/${y.end.slice(2, 4)}`));
+    result.warnings.unshift(`Filen är mycket stor. De senaste åren lästes in; ${names.join(', ')} hoppades över (${result.skippedVerifications.toLocaleString('sv-SE')} verifikationer). Exportera äldre år som egna filer om du vill ha med dem.`);
+  }
+  return result;
 }

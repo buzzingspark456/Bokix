@@ -14,6 +14,9 @@ import { computeLedger, fiscalYearBounds, companyFiscalYearSetting } from './rep
 // Landningssidans FAQ och prissidan påstår redan idag "SIE4-export — din
 // bokföring är alltid din" — ett påstående som inte varit sant förrän nu.
 const localMidnight = (iso) => { const [y, m, d] = String(iso).split('-').map(Number); return new Date(y, m - 1, d); };
+// Citattecken i en text skrivs som \" (SIE 4, avsnitt 5.7). Utan det blev
+// filen trasig när en beskrivning eller ett kontonamn innehöll citattecken.
+const q = (s) => String(s ?? '').replace(/"/g, '\\"');
 
 export function generateSIE4(company, accounts, verifications, { from = null, to = null } = {}) {
   const currentDate = new Date().toISOString().split('T')[0].replace(/-/g, '');
@@ -28,7 +31,7 @@ export function generateSIE4(company, accounts, verifications, { from = null, to
   sieString += '#FORMAT PC8\r\n';
   sieString += `#GEN ${currentDate}\r\n`;
   sieString += '#SIETYP 4\r\n';
-  sieString += `#FNAMN "${cName}"\r\n`;
+  sieString += `#FNAMN "${q(cName)}"\r\n`;
   if (orgNr) {
     sieString += `#ORGNR "${orgNr}"\r\n`;
   }
@@ -47,7 +50,7 @@ export function generateSIE4(company, accounts, verifications, { from = null, to
 
   // Kontoplan
   accounts.forEach(acc => {
-    sieString += `#KONTO ${acc.code} "${acc.name}"\r\n`;
+    sieString += `#KONTO ${acc.code} "${q(acc.name)}"\r\n`;
   });
 
   // Ingående/utgående balanser — härledda ur samma bokförda historik som
@@ -68,14 +71,18 @@ export function generateSIE4(company, accounts, verifications, { from = null, to
 
   // Verifikationer
   // #VER {serie} {nummer} {datum YYYYMMDD} "{beskrivning}"
+  let fallbackNumber = 0;
   verifications.forEach(ver => {
     if ((ver.status || 'booked') === 'draft') return; // utkast är inte bokförda och exporteras inte
     if (from && to && (String(ver.date).slice(0, 10) < from || String(ver.date).slice(0, 10) > to)) return;
     const verDate = ver.date.replace(/-/g, '');
-    const vNum = ver.number.replace(/\D/g, ''); // Extract numeric part of ver number
+    // Numret ur t.ex. "A012". En verifikation utan nummer fick förut hela
+    // exporten att krascha; den får nu ett löpnummer i filen.
+    fallbackNumber += 1;
+    const vNum = String(ver.number ?? ver.verNumber ?? '').replace(/\D/g, '') || String(fallbackNumber);
     const series = seriesOfVerification(ver);
 
-    sieString += `#VER ${series} ${vNum} ${verDate} "${ver.description}"\r\n`;
+    sieString += `#VER ${series} ${vNum} ${verDate} "${q(ver.description)}"\r\n`;
     sieString += '{\r\n';
 
     ver.rows.forEach(row => {

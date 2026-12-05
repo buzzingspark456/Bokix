@@ -24,12 +24,54 @@ import { computeEmployeePayroll, summarizePayrollRun } from './payrollCalculatio
 // Försenat först, sedan det som närmar sig, sist det som är mindre bråttom.
 export const SEV_RANK = { danger: 0, warning: 1, success: 2 };
 
+/** Rader som inte går att dölja: datum som Skatteverket och Bolagsverket bestämmer. */
+export const LOCKED_TODO_KINDS = new Set(['vat_deadline', 'agi_deadline', 'income_declaration', 'annual_report', 'year_end']);
+
 /** Nyckeln i localStorage för de rader användaren dolt, per företag. */
 export function todoDismissedKey(companyId) { return `bokix_dashboard_todo_dismissed_${companyId || 'default'}`; }
 
 /** De dolda radernas nycklar för företaget (tom mängd om inget går att läsa). */
 export function readDismissedTodoKeys(companyId) {
   try { return new Set(JSON.parse(localStorage.getItem(todoDismissedKey(companyId)) || '[]')); } catch { return new Set(); }
+}
+
+/**
+ * Kvitton och okopplade bankrader som är samma köp: utgående rad, samma
+ * belopp (±1 kr) och datum inom en vecka, samma regel som Banks "Kvitto som
+ * stämmer" (bankMatching.receiptCandidates). Varje kvitto och rad används
+ * en gång, närmast i datum först. Indexerat på belopp, så att tusentals
+ * rader inte jämförs med varandra. Svarar [{ receiptId, bankId }].
+ */
+export function receiptBankPairs(expenses = [], bankTransactions = []) {
+  const taken = new Set(bankTransactions.filter(b => b.matchedType === 'receipt' && b.matchedId).map(b => b.matchedId));
+  const byKrona = new Map();
+  for (const e of expenses) {
+    if (e.type === 'supplier_invoice' || e.paidBy === 'owner' || e.paidBy === 'employee' || !e.date || taken.has(e.id)) continue;
+    const amount = Number(e.amount) || 0;
+    if (!(amount > 0)) continue;
+    const k = Math.round(amount);
+    if (!byKrona.has(k)) byKrona.set(k, []);
+    byKrona.get(k).push(e);
+  }
+  const used = new Set();
+  const out = [];
+  const DAY = 86400000;
+  for (const b of bankTransactions) {
+    if ((b.status || 'unmatched') !== 'unmatched' || !(b.amount < 0) || !b.date) continue;
+    const amount = Math.abs(b.amount);
+    const k = Math.round(amount);
+    let best = null;
+    let bestDays = Infinity;
+    for (const key of [k - 1, k, k + 1]) {
+      for (const e of byKrona.get(key) || []) {
+        if (used.has(e.id) || Math.abs((Number(e.amount) || 0) - amount) > 1) continue;
+        const days = Math.abs(Date.parse(e.date) - Date.parse(b.date)) / DAY;
+        if (days <= 7 && days < bestDays) { best = e; bestDays = days; }
+      }
+    }
+    if (best) { used.add(best.id); out.push({ receiptId: best.id, bankId: b.id }); }
+  }
+  return out;
 }
 
 /** Hela kalenderdagar sedan förfallodagen (0 om den inte passerat). */
@@ -216,11 +258,25 @@ export function buildTodoItems({
   // (Granskning togs bort 2026-12-02; de bokförs i Underlag). Underlag som
   // saknar leverantör eller belopp syns i Underlag självt.
   const bookableReceipts = expenses.filter(e => !e.costAccount && !e.filedAs && !needsUnderlagWork(e));
-  if (bookableReceipts.length > 0 && shows('expenses')) {
+  // Ett kvitto och en banktransaktion för samma köp blir EN rad (2026-12-05),
+  // inte en rad under kvitton och en under banken.
+  const pairs = receiptBankPairs(expenses, bankTransactions);
+  const pairedReceiptIds = new Set(pairs.map(pr => pr.receiptId));
+  const pairedBankIds = new Set(pairs.map(pr => pr.bankId));
+  if (pairs.length > 0 && shows('bank')) {
+    rows.push({
+      kind: 'receipt_bank_pair', group: 'bookkeeping', sev: 'success', tone: 'brand', primary: true,
+      action: t('dashboard.todo.actionPair'), target: { tab: 'bank' },
+      title: pairs.length === 1 ? t('dashboard.todo.pairOneTitle') : t('dashboard.todo.pairManyTitle', { count: pairs.length }),
+      detail: t('dashboard.todo.pairDetail'),
+    });
+  }
+  const receiptsLeft = bookableReceipts.filter(e => !pairedReceiptIds.has(e.id));
+  if (receiptsLeft.length > 0 && shows('expenses')) {
     rows.push({
       kind: 'receipts_unbooked', group: 'bookkeeping', sev: 'success', tone: 'brand', primary: true,
       action: t('dashboard.todo.actionReceipts'), target: { tab: 'expenses' },
-      title: bookableReceipts.length === 1 ? t('dashboard.todo.receiptsOneTitle') : t('dashboard.todo.receiptsManyTitle', { count: bookableReceipts.length }),
+      title: receiptsLeft.length === 1 ? t('dashboard.todo.receiptsOneTitle') : t('dashboard.todo.receiptsManyTitle', { count: receiptsLeft.length }),
       detail: t('dashboard.todo.receiptsDetail'),
     });
   }
@@ -272,7 +328,7 @@ export function buildTodoItems({
   }
 
   // Banktransaktioner som inte är bokförda eller kopplade.
-  const unmatchedBank = bankTransactions.filter(b => b.status === 'unmatched');
+  const unmatchedBank = bankTransactions.filter(b => b.status === 'unmatched' && !pairedBankIds.has(b.id));
   if (unmatchedBank.length > 0) {
     rows.push({
       kind: 'bank_unmatched', group: 'bookkeeping', sev: 'success', tone: 'brand',
@@ -414,7 +470,9 @@ export function buildTodoItems({
   });
   // Nyckeln för att dölja en rad: kind + text, så att en dold rad kommer
   // tillbaka den dag beloppet, antalet eller datumet ändras.
+  // Lagstadgade datum (moms, arbetsgivardeklaration, deklaration,
+  // årsredovisning, bokslut) går inte att dölja (2026-12-05).
   return rows
-    .map(r => ({ ...r, dismissKey: `${r.kind}::${r.text}` }))
-    .filter(r => !dismissedKeys.has(r.dismissKey));
+    .map(r => ({ ...r, dismissKey: `${r.kind}::${r.text}`, hideable: !LOCKED_TODO_KINDS.has(r.kind) }))
+    .filter(r => !r.hideable || !dismissedKeys.has(r.dismissKey));
 }

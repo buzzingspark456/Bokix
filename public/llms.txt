@@ -52,7 +52,7 @@ Senast uppdaterad: {{DATUM}}
 - Kortköp i kontoutdraget kopplas till kvittot, så att samma köp inte bokförs två gånger
 - SIE4-import där man väljer allt i filen, ett visst år eller egna datum
 - Bokslut och SRU-filer till inkomstdeklarationen
-- Artikelregister i alla planer; order och lager (FIFO eller vägt genomsnitt, påslag och marginal) ingår i Handel, som ännu inte går att välja
+- Artikelregister, order och lager (FIFO eller vägt genomsnitt, påslag och marginal) ingår i Handel, som ännu inte går att välja
 - Anläggningsregister där avskrivningarna räknas och bokförs varje månad
 - PDF-export av fakturor, lönebesked och deklarationsunderlag
 - SIE4-import och -export, samt import av kontoutdrag från bank som CSV eller Excel

@@ -20,11 +20,14 @@ vi.mock('./_rateLimit.js', () => ({
   checkRateLimit: async () => true,
   // Samma regel som hit_rate_limit: räkna upp, svara count <= max.
   hitShared: async (key, _w, max) => { const n = (counters.get(key) || 0) + 1; counters.set(key, n); return n <= max; },
+  peekShared: async (key) => counters.get(key) || 0,
+  giveBackShared: async (key) => { counters.set(key, Math.max((counters.get(key) || 0) - 1, 0)); return true; },
 }));
 vi.mock('./stripe/_parseBody.js', () => ({ parseJsonBody: async (req) => req.body }));
+let visionOk = true;
 vi.mock('./_vision.js', async (orig) => {
   const real = await orig();
-  return { ...real, documentFromBody: () => ({ isPdf: false }), readWithVision: async () => ({ ok: true, text: 'ICA 123,00', lines: [] }) };
+  return { ...real, documentFromBody: () => ({ isPdf: false }), readWithVision: async () => (visionOk ? { ok: true, text: 'ICA 123,00', lines: [] } : { ok: false, status: 502, error: 'fel' }) };
 });
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({ from: () => ({ select: () => ({ eq: async () => ({ data: subsRows }) }) }) }),
@@ -42,6 +45,7 @@ function call(companyId = 'f1') {
 
 beforeEach(() => {
   counters.clear();
+  visionOk = true;
   invoiceItems = [];
   process.env.GOOGLE_VISION_API_KEY = 'k';
   process.env.VITE_SUPABASE_URL = 'https://x.supabase.co';
@@ -56,7 +60,7 @@ describe('kvittoavläsningens planspärr', () => {
     const stopped = await call();
     expect(stopped.statusCode).toBe(429);
     expect(stopped.body.code).toBe('plan_quota');
-    expect(stopped.body.error).toMatch(/100 kvittoavläsningar i Solo/);
+    expect(stopped.body.error).toMatch(/100 avläsningar i Solo/);
   });
 
   it('ett köpt paket ger 100 till samma månad', async () => {
@@ -70,7 +74,7 @@ describe('kvittoavläsningens planspärr', () => {
   it('företagets egen prenumeration styr, och Team har 300', async () => {
     subsRows = [{ company_id: '', plan: 'solo_monthly', stripe_customer_id: 'cus_3' }, { company_id: 'f3', plan: 'employer_monthly', stripe_customer_id: 'cus_4' }];
     for (let i = 0; i < 300; i++) expect((await call('f3')).statusCode).toBe(200);
-    expect((await call('f3')).body.error).toMatch(/300 kvittoavläsningar i Team/);
+    expect((await call('f3')).body.error).toMatch(/300 avläsningar i Team/);
   });
 
   it('konto utan sparad plan har ingen planspärr', async () => {
@@ -78,3 +82,28 @@ describe('kvittoavläsningens planspärr', () => {
     for (let i = 0; i < 150; i++) expect((await call('f5')).statusCode).toBe(200);
   });
 });
+
+describe('avläsningar som inte blev av lämnas tillbaka', () => {
+  it('Google svarar fel: kundens räknare är oförändrad', async () => {
+    subsRows = [{ company_id: '', plan: 'solo_monthly', stripe_customer_id: 'cus_1' }];
+    await call()
+    visionOk = false
+    expect((await call()).statusCode).toBe(502)
+    const planKey = [...counters.keys()].find(k => k.startsWith('ocr-vision-foretag:'))
+    expect(counters.get(planKey)).toBe(1)
+  })
+  it('Visions tak nått: ingen av kundens räknare räknas upp', async () => {
+    subsRows = [{ company_id: '', plan: 'solo_monthly', stripe_customer_id: 'cus_1' }];
+    const { monthQuotaKey, MONTHLY_LIMIT } = await import('./_vision.js')
+    counters.set(monthQuotaKey(), MONTHLY_LIMIT)
+    const r = await call()
+    expect(r.statusCode).toBe(429)
+    expect([...counters.keys()].filter(k => k !== monthQuotaKey())).toEqual([])
+  })
+  it('planens räknare går aldrig över planen', async () => {
+    subsRows = [{ company_id: '', plan: 'solo_monthly', stripe_customer_id: 'cus_1' }];
+    for (let i = 0; i < 103; i++) await call()
+    const planKey = [...counters.keys()].find(k => k.startsWith('ocr-vision-foretag:') && !k.endsWith(':extra'))
+    expect(counters.get(planKey)).toBe(100)
+  })
+})

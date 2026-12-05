@@ -141,7 +141,7 @@ export function calcEmployerCost({ gross, feeRate = STANDARD_EMPLOYER_FEE_RATE, 
 // skulle göra resultatet mindre pålitligt för alla andra. Sidan skriver
 // ut den begränsningen, den göms inte.
 export const SOLE_TRADER_FEE_CATEGORIES = [
-  { id: 'full', label: 'Fulla egenavgifter', hint: 'Under 67 år vid årets ingång (född 1959 eller senare)', feeRate: 0.2897, standardDeduction: 0.25 },
+  { id: 'full', label: 'Fulla egenavgifter', hint: `Under 67 år vid årets ingång (född ${new Date().getFullYear() - 67} eller senare)`, feeRate: 0.2897, standardDeduction: 0.25 },
   { id: 'pension', label: 'Endast ålderspensionsavgift', hint: '67 år eller äldre vid årets ingång, eller hel ålderspension hela året', feeRate: 0.1021, standardDeduction: 0.10 },
 ];
 
@@ -260,11 +260,21 @@ export function calcLateInterest({ amount, dueDate, paidDate, referenceRate = DE
 // gamla förenklingsregeln redan använde. Ett fält i verktyget hade varit
 // fel här: det är inte en uppgift användaren har, det är en siffra som
 // ändras en gång om året och som vi ansvarar för att hålla rätt.
+// Inkomstbasbeloppet för året före beskattningsåret, per beskattningsår.
+// 2027 styrs av IBB 2026 (83 400 kr). Verktyget byter år 1 januari.
+export const DIVIDEND_IBB_BY_YEAR = { 2026: 80600, 2027: 83400 };
+const dividendYear = (() => {
+  const now = new Date().getFullYear();
+  const years = Object.keys(DIVIDEND_IBB_BY_YEAR).map(Number);
+  const past = years.filter(y => y <= now);
+  return past.length ? Math.max(...past) : Math.min(...years);
+})();
+
 export const DIVIDEND_RULES = {
   // Beskattningsåret satserna nedan gäller för.
-  year: 2026,
+  year: dividendYear,
   // Inkomstbasbeloppet för året före beskattningsåret.
-  incomeBaseAmount: 80600,
+  incomeBaseAmount: DIVIDEND_IBB_BY_YEAR[dividendYear],
   // Grundbeloppet: 4 IBB (tidigare förenklingsregelns 2,75 IBB).
   baseAmountIbb: 4,
   // Lönebaserat utrymme: 50 % av delägarens andel av löneunderlaget,

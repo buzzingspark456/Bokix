@@ -26,7 +26,7 @@ export default function ArsredovisningPage() {
   return (
     <ToolShell
       tool={tool}
-      metaTitle="Årsredovisning 2026: räkna ut sista dagen | Bokix"
+      metaTitle={`Årsredovisning ${new Date().getFullYear()}: räkna ut sista dagen | Bokix`}
       metaDescription="Räkna ut sista dagen för årsredovisningen hos Bolagsverket, sju månader efter räkenskapsårets slut, och vad förseningsavgiften blir om den är sen."
       intro="Ange räkenskapsårets sista dag, så räknar vi ut Bolagsverkets deadline och hela förseningsavgiftstrappan om den skulle missas."
       calculator={
@@ -94,7 +94,7 @@ export default function ArsredovisningPage() {
       ]}
       faq={[
         {
-          q: 'När ska årsredovisningen senast lämnas in 2026?',
+          q: `När ska årsredovisningen senast lämnas in ${new Date().getFullYear()}?`,
           a: 'Sju månader efter räkenskapsårets utgång. För ett kalenderår som slutar 31 december innebär det senast 31 juli året efter.',
         },
         {

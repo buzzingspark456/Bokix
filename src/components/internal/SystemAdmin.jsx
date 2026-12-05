@@ -14,6 +14,8 @@ const EVENT_LABELS = {
   client_error: 'Appen kraschade hos en användare',
   ocr_error: 'Kvittoläsning',
   vision_error: 'Kvittoläsning (Vision svarade med fel)',
+  vision_quota: 'Avläsningarna närmar sig Visions månadstak',
+  bookkeeping_issue: 'Verifikation som inte stämmer',
   status_down: 'En del av Bokix gick ner (statussidan)',
   login_slow: 'Långsam inloggning',
 };

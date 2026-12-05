@@ -31,12 +31,21 @@ function cacheKey(year, tabellnr) {
   return `${year}:${tabellnr}`;
 }
 
+// Sparade tabeller förnyas efter 30 dagar. Skatteverket rättar ibland en
+// tabell efter publiceringen, och en tabell som sparats en gång ska inte
+// gälla för alltid. Går hämtningen inte då används den sparade.
+const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
 function loadFromLocalStorage(year, tabellnr) {
   try {
     const raw = localStorage.getItem(CACHE_PREFIX + cacheKey(year, tabellnr));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed?.rows) ? parsed.rows : null;
+    // En tom tabell sparades förut när året inte var publicerat än, och gav
+    // sedan 0 kr i skatt för alltid. Den räknas som saknad.
+    if (!Array.isArray(parsed?.rows) || parsed.rows.length === 0) return null;
+    const age = Date.now() - Date.parse(parsed.fetchedAt || '');
+    return { rows: parsed.rows, stale: !Number.isFinite(age) || age > MAX_AGE_MS };
   } catch {
     return null;
   }
@@ -61,11 +70,31 @@ export async function preloadSkattetabell(year, tabellnr) {
   if (memoryCache.has(key)) return memoryCache.get(key);
 
   const fromStorage = loadFromLocalStorage(year, tabellnr);
-  if (fromStorage) {
-    memoryCache.set(key, fromStorage);
-    return fromStorage;
+  if (fromStorage && !fromStorage.stale) {
+    memoryCache.set(key, fromStorage.rows);
+    return fromStorage.rows;
   }
 
+  let rows;
+  try {
+    rows = await fetchTable(year, tabellnr);
+  } catch (err) {
+    if (fromStorage) { memoryCache.set(key, fromStorage.rows); return fromStorage.rows; }
+    throw err;
+  }
+  if (rows.length === 0) {
+    if (fromStorage) { memoryCache.set(key, fromStorage.rows); return fromStorage.rows; }
+    // Året är inte publicerat än (nästa års tabeller kommer i december)
+    // eller tabellnumret finns inte. Sparas inte, så att nästa försök
+    // hämtar på nytt, och skatten blir aldrig tyst 0 kr.
+    throw new Error(`Skatteverket har inte publicerat skattetabell ${tabellnr} för ${year} än. Försök igen när tabellerna finns.`);
+  }
+  memoryCache.set(key, rows);
+  saveToLocalStorage(year, tabellnr, rows);
+  return rows;
+}
+
+async function fetchTable(year, tabellnr) {
   const rows = [];
   let url = `${BASE_URL}?${encodeURIComponent('år')}=${year}&tabellnr=${tabellnr}&_limit=100&_offset=0`;
   let guard = 0;
@@ -77,9 +106,6 @@ export async function preloadSkattetabell(year, tabellnr) {
     url = data.next || null;
     guard++;
   }
-
-  memoryCache.set(key, rows);
-  saveToLocalStorage(year, tabellnr, rows);
   return rows;
 }
 

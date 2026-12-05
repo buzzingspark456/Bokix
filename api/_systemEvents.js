@@ -23,9 +23,13 @@ const ALERT_KINDS = new Set([
   'shadow_read_failed',
   'company_read_failed',
   'company_link_broken',
+  'vision_quota',
+  'bookkeeping_issue',
 ]);
 
 const ALERT_LABELS = {
+  vision_quota: 'Avläsningarna närmar sig månadens tak hos Google Vision',
+  bookkeeping_issue: 'Bokföringskontrollen hittade en verifikation som inte stämmer',
   email_failed: 'Ett mejl till en kund gick inte iväg',
   contact_email_failed: 'Kontaktformuläret kunde inte skicka',
   client_error: 'Appen kraschade hos en användare',

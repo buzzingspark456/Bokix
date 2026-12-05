@@ -106,8 +106,8 @@ export default function LonekalkylatorPage() {
       ]}
       faq={[
         {
-          q: 'Hur mycket är arbetsgivaravgiften 2026?',
-          a: `Standardsatsen är ${feePercent} % av bruttolönen. Lägre satser kan gälla för vissa grupper, till exempel personer som fyllt 66 år vid årets ingång, där bara ålderspensionsavgiften tas ut.`,
+          q: `Hur mycket är arbetsgivaravgiften ${new Date().getFullYear()}?`,
+          a: `Standardsatsen är ${feePercent} % av bruttolönen. Lägre satser kan gälla för vissa grupper, till exempel personer som fyllt 67 år vid årets ingång, där bara ålderspensionsavgiften tas ut.`,
         },
         {
           q: 'Vad kostar en anställd med 30 000 kr i månadslön?',

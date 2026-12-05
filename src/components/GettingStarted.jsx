@@ -14,7 +14,7 @@ const store = {
   set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* privat läge */ } },
 };
 
-export default function GettingStarted({ companyId, companyName, steps, isDone = (s) => s.done, onGo, onClose, onTour, title, subtitle }) {
+export default function GettingStarted({ companyId, steps, isDone = (s) => s.done, onGo, onClose, onTour, title }) {
   const miniKey = `bokix.komIgang.mini.${companyId || 'default'}`;
   const [mini, setMini] = useState(() => store.get(miniKey) === '1');
   const done = steps.filter(isDone).length;
@@ -37,9 +37,8 @@ export default function GettingStarted({ companyId, companyName, steps, isDone =
       <div className="kig-band">
         <header className="kig-head">
           <div>
-            {companyName && <span className="kig-company"><i aria-hidden="true">{companyName.trim().charAt(0).toUpperCase()}</i>{companyName}</span>}
+            {/* Lugnare (2026-12-05): bara rubriken, inget företagsnamn eller förklaring. */}
             <h2>{title}</h2>
-            <p>{subtitle}</p>
           </div>
           <span className="kig-head-actions">
             <button type="button" className="kig-icon kig-min" onClick={() => setMinimized(true)} title={t('gettingStarted.minimize')} aria-label={t('gettingStarted.minimize')}><Minus size={16} /></button>
@@ -61,7 +60,6 @@ export default function GettingStarted({ companyId, companyName, steps, isDone =
                 <span className="kig-num" aria-label={ok ? t('gettingStarted.done') : String(i + 1)}>{ok ? <Check size={16} /> : i + 1}</span>
                 <span className="kig-text">
                   <b>{s.title}</b>
-                  {isNext && s.detail && <small>{s.detail}</small>}
                 </span>
                 <ChevronRight size={16} />
               </button>

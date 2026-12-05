@@ -4,7 +4,8 @@ const PLAN_LIMITS_OCR = (tierId) => PLAN_LIMITS[tierId]?.ocrPerMonth || null;
 import Stripe from 'stripe';
 import { parseJsonBody } from './_parseBody.js';
 import { stripeReturnBase, appendQueryParam } from './_urls.js';
-import { checkRateLimit, getClientIp } from '../_rateLimit.js';
+import { checkRateLimit, getClientIp, peekShared } from '../_rateLimit.js';
+import { companyQuotaKey } from '../_vision.js';
 import { createClient } from '@supabase/supabase-js';
 import { trialDecision, trialMetadata } from './_trialGuard.js';
 import { checkCompanyInRegistry } from './_registryGuard.js';
@@ -404,7 +405,12 @@ export default async function handler(req, res) {
       const limit = plan ? PLAN_LIMITS_OCR(plan.tierId) : null;
       if (body.action === 'ocr-usage') {
         const packs = await topupsThisMonth(stripe, customerId, companyKey);
-        res.status(200).json({ plan: plan?.tierId || null, planName: plan?.name || null, limit, extra: packs * OCR_TOPUP.reads, price: OCR_TOPUP.ore / 100, reads: OCR_TOPUP.reads });
+        // Månadens använda avläsningar (planens räknare plus köpta), null om
+        // räknaren inte gick att läsa.
+        const planKey = companyQuotaKey(authedUser.id, companyKey);
+        const usedPlan = await peekShared(planKey);
+        const used = usedPlan === null ? null : usedPlan + ((await peekShared(`${planKey}:extra`)) || 0);
+        res.status(200).json({ plan: plan?.tierId || null, planName: plan?.name || null, limit, used, extra: packs * OCR_TOPUP.reads, price: OCR_TOPUP.ore / 100, reads: OCR_TOPUP.reads });
         return;
       }
       if (!['active', 'trialing', 'past_due'].includes(sub.status) || !plan) {
@@ -418,7 +424,7 @@ export default async function handler(req, res) {
         subscription: sub.id,
         amount: OCR_TOPUP.ore,
         currency: 'sek',
-        description: `${OCR_TOPUP.reads} extra kvittoavläsningar (${monthName})`,
+        description: `${OCR_TOPUP.reads} extra avläsningar (${monthName})`,
         metadata: { bokix_ocr_month: month, bokix_company: companyKey, user_id: authedUser.id },
       });
       forgetTopups(customerId, companyKey);

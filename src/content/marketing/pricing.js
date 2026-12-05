@@ -34,7 +34,7 @@ export const PRICING_CONTENT = {
     yearlyMinimumNote: (months) => `Gratis i 30 dagar · samma månadsbetalning som vanligt, bara lägre · minst ${months} månader`,
     monthlyNote: 'Gratis i 30 dagar · avsluta när som helst',
     vatNote: 'Priserna är i svenska kronor och ingen moms tillkommer, Bokix är inte momsregistrerat, så beloppet du ser är det som dras.',
-    noHiddenFeesNote: 'Ingen moms tillkommer. Behöver du fler kvittoavläsningar än planen har kostar de 25 kr per 100.',
+    noHiddenFeesNote: 'Ingen moms tillkommer. Behöver du fler avläsningar än planen har kostar de 25 kr per 100.',
     schemaDescription: 'Bokföring, fakturering, lönehantering och momsredovisning för svenska företag i alla bolagsformer.',
     faqHeading: 'Vanliga frågor',
     faq: [
@@ -44,7 +44,7 @@ export const PRICING_CONTENT = {
       { q: 'Vad händer när de 30 dagarna är slut?', a: 'Då dras priset för den nivå du valde, och sedan samma belopp varje månad. Vill du inte fortsätta avslutar du under Inställningar → Prenumeration innan dag 31, då kostar det ingenting.' },
       { q: 'Kan jag ta med min bokföring från ett annat program?', a: 'Ja. Exportera en SIE4-fil ur programmet du använder i dag och läs in den i Bokix. Kontoplan, verifikationer och ingående balanser följer med, och kunder, leverantörer, anställda och bankens kontoutdrag läser du in från CSV- eller Excelfiler.' },
       { q: 'Kan jag avsluta när som helst?', a: 'På månadsplanen ja, det finns varken uppsägningstid eller bindningstid, du avslutar när du vill. Årsplanen ger ett lägre månadspris mot att den gäller i minst tre månader, därefter avslutar du den lika fritt.' },
-      { q: 'Tillkommer avgifter per kvitto eller faktura?', a: 'Inga avgifter per faktura. Varje plan har ett antal kvittoavläsningar per månad: Solo 100, Team 300 och Handel 1 000. Behöver du fler kostar de 25 kr per 100, och du väljer själv om du köper till.' },
+      { q: 'Tillkommer avgifter per kvitto eller faktura?', a: 'Inga avgifter per faktura. Varje plan har ett antal avläsningar av kvitton och leverantörsfakturor per månad: Solo 100, Team 300 och Handel 1 000. Behöver du fler kostar de 25 kr per 100, och du väljer själv om du köper till.' },
       { q: 'Är jag inlåst om jag vill byta bort från Bokix?', a: 'Nej. Du exporterar hela din bokföring som en SIE4-fil eller en fullständig JSON-säkerhetskopia när du vill, direkt i Inställningar, inget att fråga oss om lov för. SIE4 är samma öppna format alla svenska bokföringsprogram läser.' },
       { q: 'Vilka bolagsformer stöds?', a: 'Bokix känner igen enskild firma, aktiebolag, handelsbolag/kommanditbolag, ekonomisk förening och ideell förening utifrån organisationsnumret, och bokför enligt rätt regler för respektive form.' },
       { q: 'Ingår support i priset?', a: 'Ja, support ingår i alla nivåer. Du når oss på support@bokix.se.' },

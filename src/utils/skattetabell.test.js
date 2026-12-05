@@ -79,3 +79,35 @@ describe('lookupSkatteavdrag - procentrader över 80 000 kr', () => {
     expect(r).toMatchObject({ amount: 1040000, extrapolated: false })
   })
 })
+
+describe('preloadSkattetabell - år som inte är publicerat', () => {
+  beforeEach(() => {
+    const store = new Map()
+    globalThis.localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) }
+  })
+
+  it('tomt svar ger tydligt fel och sparas inte', async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ results: [], next: null }) })
+    await expect(preloadSkattetabell('2099', '33')).rejects.toThrow(/inte publicerat skattetabell 33 för 2099/)
+    expect(() => lookupSkatteavdrag({ year: '2099', tabellnr: '33', kolumn: 1, inkomst: 30000 })).toThrow()
+    // Nästa försök hämtar på nytt i stället för att använda en tom cache.
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ results: FAKE_ROWS, next: null }) })
+    await preloadSkattetabell('2099', '33')
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+    expect(lookupSkatteavdrag({ year: '2099', tabellnr: '33', kolumn: 1, inkomst: 6000 }).amount).toBe(1500)
+  })
+
+  it('en tom tabell som sparats förut räknas som saknad', async () => {
+    localStorage.setItem('bokix_skattetabell_2098:34', JSON.stringify({ rows: [], fetchedAt: new Date().toISOString() }))
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ results: FAKE_ROWS, next: null }) })
+    await preloadSkattetabell('2098', '34')
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('gammal sparad tabell används om hämtningen misslyckas', async () => {
+    localStorage.setItem('bokix_skattetabell_2097:35', JSON.stringify({ rows: FAKE_ROWS, fetchedAt: '2020-01-01T00:00:00Z' }))
+    global.fetch = vi.fn().mockRejectedValue(new Error('nätverk'))
+    await preloadSkattetabell('2097', '35')
+    expect(lookupSkatteavdrag({ year: '2097', tabellnr: '35', kolumn: 1, inkomst: 12000 }).amount).toBe(4000)
+  })
+})

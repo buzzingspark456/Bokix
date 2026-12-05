@@ -145,3 +145,52 @@ export function decodeSieBuffer(arrayBuffer) {
   }
 }
 
+
+/** Kodningen för en stor fil, avgjord från ett prov ur början (stora filer
+ * kan inte läsas in hela, parseSieStream i sieImport.js). Samma regler som
+ * decodeSieBuffer: strikt UTF-8 först, annars CP437 eller Windows-1252
+ * efter vilka svenska tecken som förekommer. */
+export function detectSieEncoding(sampleBytes) {
+  const bytes = sampleBytes instanceof Uint8Array ? sampleBytes : new Uint8Array(sampleBytes);
+  try {
+    // stream: true, så att ett tecken som delas av provets slut inte räknas som fel.
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: true });
+    return 'utf-8';
+  } catch {
+    let cp437Score = 0;
+    let win1252Score = 0;
+    for (let i = 0; i < bytes.length; i++) {
+      const b = bytes[i];
+      if (b === 0x86 || b === 0x84 || b === 0x94 || b === 0x8F || b === 0x8E || b === 0x99) cp437Score++;
+      else if (b === 0xE5 || b === 0xE4 || b === 0xF6 || b === 0xC5 || b === 0xC4 || b === 0xD6) win1252Score++;
+    }
+    return win1252Score > cp437Score ? 'windows-1252' : 'cp437';
+  }
+}
+
+/** Avkodar en fil bit för bit. decode(bytes) returnerar texten för biten;
+ * flerbytetecken som delas mellan två bitar hålls kvar till nästa. */
+export function createSieChunkDecoder(encoding) {
+  if (encoding === 'cp437') {
+    return {
+      decode(bytes) {
+        const parts = [];
+        const buf = new Array(8192);
+        for (let i = 0; i < bytes.length; i += 8192) {
+          const n = Math.min(8192, bytes.length - i);
+          buf.length = n;
+          for (let j = 0; j < n; j++) buf[j] = CP437_TABLE[bytes[i + j]];
+          parts.push(String.fromCharCode.apply(null, buf));
+        }
+        return parts.join('');
+      },
+      flush() { return ''; },
+    };
+  }
+  let decoder;
+  try { decoder = new TextDecoder(encoding); } catch { decoder = new TextDecoder('utf-8'); }
+  return {
+    decode(bytes) { return decoder.decode(bytes, { stream: true }); },
+    flush() { return decoder.decode(); },
+  };
+}

@@ -60,6 +60,7 @@ import { isAppHost, SITE_ORIGIN } from './utils/appHost';
 import { captureEvent } from './utils/posthog';
 import { reconcileSieOpenings, applySieOpeningReconcile } from './utils/sieOpeningReconcile';
 import { hasEventVerification } from './utils/verificationIdempotency';
+import { stripeEventAction } from './utils/stripeEventApply';
 import { sieImportTagOf } from './utils/sieImportBatches';
 import { OPTIONAL_FEATURES, isFeatureOn, hiddenFeatureNavIds } from './utils/optionalFeatures';
 import { buildNotificationFeed, readSeenKeys, writeSeenKeys, isUnread, readDismissedKeys, writeDismissedKeys } from './utils/notificationFeed';
@@ -1724,7 +1725,7 @@ function App() {
   useEffect(() => { setOcrCompany(data.activeCompanyId); }, [data.activeCompanyId]);
   useEffect(() => {
     const onQuota = (e) => {
-      const msg = e.detail?.message || 'Månadens kvittoavläsningar är använda.';
+      const msg = e.detail?.message || 'Månadens avläsningar är använda.';
       const hint = ' Fyll i kvittot själv, eller köp 100 till för 25 kr under Inställningar → Prenumeration → Användning.';
       setToast({ message: msg + hint, variant: 'error' });
     };
@@ -3679,14 +3680,20 @@ function App() {
       if (error || cancelled || !events?.length) return;
 
       for (const event of events) {
-        const { data: claimed, error: claimError } = await supabase.rpc('claim_stripe_payment_event', { p_event_id: event.stripe_event_id });
-        if (claimError || claimed !== true) continue;
-        const invoiceExists = invoices.some(i => i.id === event.invoice_id);
-        // Fakturan kan redan ha markerats betald manuellt innan webhooken
-        // hann fram (handleRegisterInvoicePayment är själv ett no-op om
-        // inget återstår) — kvitteras ändå som applicerad, den ska inte
-        // dyka upp och försöka appliceras om och om igen.
-        if (invoiceExists && event.amount_total) {
+        // Ordningen (2026-12-05): händelsen kvitteras som applicerad först när
+        // betalningen finns sparad. Förut kvitterades den innan, och stängdes
+        // fliken innan nästa sparning fanns händelsen inte kvar att applicera
+        // men betalningen var inte bokförd. Nu: finns verifikationen redan
+        // (sparad och inläst) kvitteras händelsen; annars registreras
+        // betalningen (dubblettspärren på eventId gör det säkert att göra om)
+        // och kvitteras nästa gång.
+        const action = stripeEventAction(event, { invoices, verifications });
+        if (action === 'wait') continue;
+        if (action === 'claim') {
+          await supabase.rpc('claim_stripe_payment_event', { p_event_id: event.stripe_event_id });
+          continue;
+        }
+        {
           // Pengarna landar på Stripe-saldot (1686), inte på banken. Stripes
           // avgift och utbetalningen till 1930 bokförs från Granskning
           // (utils/stripeLedger.js).
@@ -3698,7 +3705,10 @@ function App() {
     })();
 
     return () => { cancelled = true; };
-  }, [user, supabaseEnabled, data.activeCompanyId]);
+  // invoicesReady: körs igen när företagets data har lästs in (då är
+    // verifikationerna de sparade, så att kvitteringen ovan bygger på sparad data).
+  // (invoices deklareras längre ner; därför läses listan ur data här.)
+  }, [user, supabaseEnabled, data.activeCompanyId, (data.companies?.[data.activeCompanyId]?.invoices || []).length > 0]);
 
   // Stripe och Zettle att ta ställning till (Att göra på startsidan och Bank).
   // Raderna ligger i egna tabeller; Zettle-köpen räknas som dagsavslut
@@ -5570,6 +5580,11 @@ function App() {
   // Underlag → Matcha mot transaktion: bankraden kopplas till kvittot, som
   // redan bokförts mot 1930. Ingen ny verifikation (samma som Bank-sidans
   // Koppla till kvittot).
+  // Att göra: dolda rader sparas på företaget (2026-12-05), så att de är
+  // dolda på alla enheter och för alla som arbetar i företaget.
+  const handleSetTodoDismissed = (keys) => {
+    setCompanyInfo(prev => ({ ...prev, todoDismissed: keys }));
+  };
   const handleLinkReceiptToBank = (rowId, expenseId) => {
     if (!rowId || !expenseId) return;
     setBankTransactions(prev => prev.map(t => (t.id === rowId ? { ...t, status: 'matched', matchedType: 'receipt', matchedId: expenseId } : t)));
@@ -6226,7 +6241,7 @@ function App() {
   // delar behörighet med Kundfakturor (navAccessId).
   // Order syns bara för admin med artiklar påslaget (senare: Handel-planen).
   const ordersOn = newUnderlagOn && isFeatureOn(currentCompany, 'articles') && tradeIncluded;
-  const featureHiddenNavIds = [...hiddenFeatureNavIds(currentCompany), ...(ordersOn ? [] : ['orders']), ...(payrollIncludedPlan ? [] : ['payroll']), ];
+  const featureHiddenNavIds = [...hiddenFeatureNavIds(currentCompany), ...(ordersOn ? [] : ['orders']), ...(tradeIncluded ? [] : ['articles']), ...(payrollIncludedPlan ? [] : ['payroll']), ];
   // Bas och Personal (2026-11-27, som planerna): ingen artikelsida, den ingår i Handel. Artiklar sparas och söks fram direkt på fakturor och offerter.
   const isNavItemShown = (item) => !featureHiddenNavIds.includes(item.id) && isNavIdAllowed(navAccessId(item.id));
   // Offerter, Kundfakturor, Artiklar och Leverantörsfakturor markeras bara på sin egen sida.
@@ -6323,7 +6338,7 @@ function App() {
         return (
           <Dashboard
             {...commonProps}
-            onSetAgiSubmitted={handleSetAgiSubmitted}
+            onSetAgiSubmitted={handleSetAgiSubmitted} onSetTodoDismissed={handleSetTodoDismissed} articleCount={articles.length}
             invoices={invoices}
             expenses={expenses}
             contacts={contacts}
@@ -6447,9 +6462,9 @@ function App() {
             invoices={invoices}
             contacts={contacts}
             accounts={accounts}
-            articleSearch={newUnderlagOn}
-            articles={articles}
-            setArticles={setArticles}
+            articleSearch={newUnderlagOn && tradeIncluded}
+            articles={tradeIncluded ? articles : []}
+            setArticles={tradeIncluded ? setArticles : null}
             verifications={verifications}
             onAdd={handleAddInvoice}
             // setInvoicesAndBook: utkast som skapas, skickas eller markeras bokförs.
@@ -6593,11 +6608,12 @@ function App() {
         );
       }
       case 'quotes':
-        return <Quotes key={company?.id || data.activeCompanyId} quotes={quotes} setQuotes={setQuotes} onConvert={handleConvertQuoteToInvoice} onMakeOrder={ordersOn ? handleQuoteToOrder : null} orderIds={ordersOn ? new Set((company?.salesOrders || []).map(o => o.id)) : null} contacts={contacts} projects={projects} company={company} activeCompanyId={data.activeCompanyId} user={user} globalAction={globalAction} clearGlobalAction={() => setGlobalAction(null)} handleGlobalAction={handleGlobalAction} articles={articles} setArticles={setArticles} onSyncBeforeServerCall={syncUserDataNow} articleSearch={newUnderlagOn} />;
+        return <Quotes key={company?.id || data.activeCompanyId} quotes={quotes} setQuotes={setQuotes} onConvert={handleConvertQuoteToInvoice} onMakeOrder={ordersOn ? handleQuoteToOrder : null} orderIds={ordersOn ? new Set((company?.salesOrders || []).map(o => o.id)) : null} contacts={contacts} projects={projects} company={company} activeCompanyId={data.activeCompanyId} user={user} globalAction={globalAction} clearGlobalAction={() => setGlobalAction(null)} handleGlobalAction={handleGlobalAction} articles={tradeIncluded ? articles : []} setArticles={tradeIncluded ? setArticles : null} onSyncBeforeServerCall={syncUserDataNow} articleSearch={newUnderlagOn && tradeIncluded} />;
       case 'orders':
         if (!ordersOn) return null;
         return <Orders key={company?.id || data.activeCompanyId} activeCompanyId={data.activeCompanyId} onSyncBeforeServerCall={syncUserDataNow} company={company} setCompanyInfo={setCompanyInfo} articles={articles} contacts={contacts} invoices={invoices} onCreateContact={handleCreateContactFromOrder} onCreateInvoice={handleInvoiceFromOrder} onOpenInvoice={(id) => handleGlobalAction({ type: 'open_invoice', payload: { id } }, 'invoices')} onOpenQuote={(id) => handleGlobalAction({ type: 'open_quote', payload: { id } }, 'quotes')} globalAction={globalAction} clearGlobalAction={() => setGlobalAction(null)} />;
       case 'articles':
+        if (!tradeIncluded) return null;
         return <Articles key={company?.id || data.activeCompanyId} articles={articles} setArticles={setArticles} accounts={accounts} company={company} verifications={verifications} invoices={invoices} expenses={expenses} onAddVerification={handleAddVerification} setCompanyInfo={setCompanyInfo} v2={newUnderlagOn} tradeIncluded={tradeIncluded} />;
       case 'projects':
         return (
@@ -6768,6 +6784,7 @@ function App() {
       case 'settings':
         return (
           <Settings
+            tradeIncluded={tradeIncluded}
             subscriptionPlan={(subscriptionsMap[data.activeCompanyId] || subscriptionsMap[''] || {}).plan || null}
             paymentAccess={sharedPaymentInfo ? null : paymentAccess}
             onPaymentFixed={refreshSubscriptions}
@@ -6820,7 +6837,7 @@ function App() {
           />
         );
       default:
-        return <Dashboard {...commonProps} invoices={invoices} expenses={expenses} contacts={contacts} setActiveTab={handleNavTabChange} company={company} vatPeriods={vatPeriods} payrollRuns={payrollRuns} employees={employees} paymentSources={paymentSources} onOpenPayments={openPayments} agiReports={agiReports} bankTransactions={bankTransactions} documents={currentCompany.documents || []} onToggleTaxFiling={handleToggleTaxFiling} onSetAgiSubmitted={handleSetAgiSubmitted} hiddenNavIds={featureHiddenNavIds} payrollIncluded={planIncludesPayroll((subscriptionsMap[data.activeCompanyId] || subscriptionsMap[''] || {}).plan)} onOpenItem={handleGlobalAction} gettingStarted={isNewUnderlagUser(user?.email)} onBulkImportSie={handleBulkImportVerifications} onCloseImportedYears={handleCloseImportedYears} />;
+        return <Dashboard {...commonProps} invoices={invoices} expenses={expenses} contacts={contacts} setActiveTab={handleNavTabChange} company={company} vatPeriods={vatPeriods} payrollRuns={payrollRuns} employees={employees} paymentSources={paymentSources} onOpenPayments={openPayments} agiReports={agiReports} bankTransactions={bankTransactions} documents={currentCompany.documents || []} onToggleTaxFiling={handleToggleTaxFiling} onSetAgiSubmitted={handleSetAgiSubmitted} onSetTodoDismissed={handleSetTodoDismissed} articleCount={articles.length} hiddenNavIds={featureHiddenNavIds} payrollIncluded={planIncludesPayroll((subscriptionsMap[data.activeCompanyId] || subscriptionsMap[''] || {}).plan)} onOpenItem={handleGlobalAction} gettingStarted={isNewUnderlagUser(user?.email)} onBulkImportSie={handleBulkImportVerifications} onCloseImportedYears={handleCloseImportedYears} />;
     }
   };
 
