@@ -26,7 +26,7 @@ import { downloadCsv } from '../utils/csvRegister';
 import ListPageHeader, { listHeaderButtonStyle, listSearchInputStyle, listFilterFieldStyle, PAGE_SIZE_OPTIONS } from './shared/ListPageHeader';
 import RowActionMenu from './shared/RowActionMenu';
 import { STRONG_PAID, STRONG_UNPAID, STRONG_OVERDUE, STRONG_DRAFT, STATUS_PILL, getRowBg } from './shared/invoiceStatusStyle';
-import { AccountSearch } from './shared/SearchInputs';
+import { AccountSearch, TextSuggestInput } from './shared/SearchInputs';
 import ListTable from './shared/ListTable';
 import { useMobileForm, MobileFormBar } from './shared/MobileForm';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
@@ -460,9 +460,7 @@ function InvoiceForm({ activeCompanyId, contacts, accounts = [], onSave, onClose
   // blir överskriven i tysthet.
   // Samma element så länge registret är detsamma: React behöver inte jämföra
   // alla artiklar vid varje tangent i formuläret (10 000 artiklar, 2026-11-26).
-  const articleNumberOptions = useMemo(() => articles.filter(a => a.articleNumber).map((a, i) => (
-    <option key={a.id || `${a.articleNumber}-${i}`} value={a.articleNumber}>{a.description}</option>
-  )), [articles]);
+  const articleNumberOptions = useMemo(() => articles.filter(a => a.articleNumber).map(a => ({ value: a.articleNumber, meta: a.description })), [articles]);
   const findArticleByNumber = (num) => {
     const key = (num || '').trim().toLowerCase();
     if (!key) return null;
@@ -490,7 +488,7 @@ function InvoiceForm({ activeCompanyId, contacts, accounts = [], onSave, onClose
     } : row));
   };
   // Sparar (eller uppdaterar, om samma artikelnr redan finns) raden som en
-  // artikel i registret — samma register som fylls i via `<datalist>` nedan.
+  // artikel i registret — samma register som föreslås i Artikelnr-fältet nedan.
   const saveRowAsArticle = (row) => {
     const num = (row.articleNumber || '').trim();
     if (!num || !setArticles) return;
@@ -1518,17 +1516,17 @@ function InvoiceForm({ activeCompanyId, contacts, accounts = [], onSave, onClose
                           <div>
                             <label style={lbl}>{tr('ui.artikelnr')}</label>
                             <div style={{ display: 'flex', gap: '6px' }}>
-                              <input
+                              {/* Artikelregistret som förslag (egen lista sedan 2026-12-06, inte
+                                  webbläsarens datalist). Val ur listan eller ett komplett nummer
+                                  när fältet lämnas fyller i resten av raden, aldrig vid varje tecken. */}
+                              <TextSuggestInput
                                 disabled={isLocked}
                                 style={inp}
                                 placeholder={tr('ui.artnr')}
                                 value={row.articleNumber || ''}
-                                list="article-register-list"
-                                onChange={e => updateRow(i, 'articleNumber', e.target.value)}
-                                // Väljs en BEFINTLIG artikel ur <datalist>-listan (blur = klart att
-                                // skriva) fylls resten av raden i automatiskt — men bara då, aldrig
-                                // vid varje tecken, så halvskrivna artikelnummer inte triggar en
-                                // ofärdig träff mitt i inmatningen.
+                                suggestions={articleNumberOptions}
+                                onChange={v => updateRow(i, 'articleNumber', v)}
+                                onPick={item => { const hit = findArticleByNumber(item.value); if (hit) applyArticleToRow(i, hit); else updateRow(i, 'articleNumber', item.value); }}
                                 onBlur={e => {
                                   const hit = findArticleByNumber(e.target.value);
                                   if (hit) applyArticleToRow(i, hit);
@@ -1582,12 +1580,6 @@ function InvoiceForm({ activeCompanyId, contacts, accounts = [], onSave, onClose
               </button>
             )}
 
-            {/* Delas av alla radernas Artikelnr-fält ovan (HTML5 <datalist>
-                kräver ett enda, delat id) — native webbläsarautocomplete,
-                ingen egen dropdown-komponent behövs. Artikelnr är valfritt
-                numera (Articles.jsx) — en artikel utan nummer har inget att
-                visa här, hoppas bara över. */}
-            <datalist id="article-register-list">{articleNumberOptions}</datalist>
           </div>
 
           {/* Fakturatext + summering — samma enkla, enkolumns

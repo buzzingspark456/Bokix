@@ -6,6 +6,7 @@ import { poStatus, poTotal, rowRemaining } from '../utils/purchaseOrders';
 import { downloadPurchaseOrderPdf } from '../utils/purchaseOrderPdf';
 import { confirmDialog } from './shared/ConfirmDialog';
 import ArticleCombobox from './shared/ArticleCombobox';
+import { TextSuggestInput } from './shared/SearchInputs';
 
 // En inköpsorder (2026-11-23): utkast som går att ändra, sedan skickad till
 // leverantören (PDF + mejl), och mottagen helt eller delvis. Mottaget blir
@@ -103,8 +104,7 @@ export default function PurchaseOrderModal({ initial, goods, company, suppliers 
             <label className="ws-label" htmlFor="po-sup">{tr('po.supplier')}</label>
             {editable ? (
               <>
-                <input id="po-sup" className="ws-input" list="po-suppliers" value={po.supplier || ''} onChange={e => setPo(p => ({ ...p, supplier: e.target.value }))} placeholder={tr('po.supplierPlaceholder')} />
-                <datalist id="po-suppliers">{suppliers.map(s => <option key={s} value={s} />)}</datalist>
+                <TextSuggestInput id="po-sup" className="ws-input" value={po.supplier || ''} onChange={v => setPo(p => ({ ...p, supplier: v }))} placeholder={tr('po.supplierPlaceholder')} suggestions={suppliers} />
               </>
             ) : <div className="po-static">{po.supplier}</div>}
           </div>

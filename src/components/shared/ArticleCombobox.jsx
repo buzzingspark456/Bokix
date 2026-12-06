@@ -37,9 +37,6 @@ export default function ArticleCombobox({ articles = [], value, onChange, onPick
   const listId = useId();
   const hits = useMemo(() => (open ? matchArticles(articles, value) : []), [open, articles, value]);
   const show = open && hits.length > 0 && rect;
-  // Kundernas datalist: samma element så länge registret är detsamma, så att
-  // React inte jämför alla artiklar vid varje tangent.
-  const dlOptions = useMemo(() => (simple ? articles.map((a, i) => <option key={a.id || `${a.description}-${i}`} value={a.description}>{a.description}</option>) : null), [simple, articles]);
 
   const place = () => { const r = inputRef.current?.getBoundingClientRect(); if (r) setRect({ left: r.left, top: r.bottom + 4, width: Math.max(r.width, 320) }); };
   useEffect(() => {
@@ -52,16 +49,9 @@ export default function ArticleCombobox({ articles = [], value, onChange, onPick
   }, [open]);
   useEffect(() => { setActive(0); }, [value]);
 
-  const pick = (a) => { onPick?.(a); setOpen(false); };
-  // Kunderna har kvar webbläsarens egen lista tills sökningen släpps (bara admin än).
-  if (simple) {
-    return (
-      <>
-        <input type="text" list={`${listId}-dl`} placeholder={placeholder} style={style} className={className} value={value} required={required} onChange={e => onChange(e.target.value)} {...inputProps} />
-        <datalist id={`${listId}-dl`}>{dlOptions}</datalist>
-      </>
-    );
-  }
+  // simple (artikelsökningen inte påslagen): samma lista, men valet skriver
+  // bara in benämningen, som webbläsarens datalist gjorde förut (2026-12-06).
+  const pick = (a) => { if (simple) onChange(a.description); else onPick?.(a); setOpen(false); };
   const onKeyDown = (e) => {
     if (!show) { if (e.key === 'ArrowDown' && articles.length) { setOpen(true); e.preventDefault(); } return; }
     if (e.key === 'ArrowDown') { setActive(i => Math.min(i + 1, hits.length - 1)); e.preventDefault(); }

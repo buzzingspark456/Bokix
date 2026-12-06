@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { ChevronLeft, AlertTriangle } from './icons';
-import { AccountSearch } from './shared/SearchInputs';
+import { AccountSearch, TextSuggestInput } from './shared/SearchInputs';
 import { MobileFormMode, MobileFormBar } from './shared/MobileForm';
 import { numberFormat } from '../utils/intlCache';
 import { t } from '../i18n';
@@ -111,8 +111,7 @@ export default function ArticleForm({ article, setArticle, isNew, articles = [],
                 <div className="af-grid">
                   <label className="af-f">
                     <span>{t('artForm.supplier')}</span>
-                    <input className="ws-input" list="af-suppliers" value={article.supplier || ''} onChange={e => set({ supplier: e.target.value })} placeholder={t('artForm.supplierPh')} />
-                    <datalist id="af-suppliers">{suppliers.map(x => <option key={x} value={x} />)}</datalist>
+                    <TextSuggestInput className="ws-input" value={article.supplier || ''} onChange={v => set({ supplier: v })} placeholder={t('artForm.supplierPh')} suggestions={suppliers} />
                   </label>
                   <label className="af-f">
                     <span>{t('artForm.location')}</span>

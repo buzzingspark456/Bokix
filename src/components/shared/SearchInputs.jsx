@@ -102,56 +102,95 @@ export function EntitySearch({ value, onChange, items, placeholder, renderMeta, 
  * och filtrerar medan man skriver. Man kan fortfarande skriva vad som helst
  * — förslagen är en genväg, inte ett tvång.
  */
-export function TextSuggestInput({ value, onChange, suggestions = [], placeholder, disabled, style, emptyHint }) {
+export function TextSuggestInput({ value, onChange, onPick, onBlur, suggestions = [], placeholder, disabled, style, emptyHint, className, id, autoFocus, maxItems = 50 }) {
+  // suggestions: strängar eller { value, meta } (meta = grå text till höger,
+  // t.ex. org.nr). onPick(item) anropas när ett förslag väljs; utan den
+  // skrivs värdet bara in i fältet. Stil: .sugg-list i index.css, samma
+  // utseende som artikellistan (2026-12-06, ersätter webbläsarens datalist).
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const ref = useRef();
   const inputRef = useRef();
   const listRef = useRef();
 
   useDismissOnOutsideClick(open, () => setOpen(false), ref, listRef);
 
+  const items = (suggestions || []).map(x => (typeof x === 'string' ? { value: x } : x)).filter(x => x && x.value);
   const q = String(value || '').trim().toLowerCase();
-  // Med tomt fält visas allt (det är hela poängen — man ska SE vad som
-  // finns). Med text filtreras listan, och en exakt träff är inget förslag
-  // värt att visa: den står redan i fältet.
-  const matches = (suggestions || [])
-    .filter(s => (q ? s.toLowerCase().includes(q) : true))
-    .filter(s => s.toLowerCase() !== q);
+  // Med tomt fält visas allt (man ska SE vad som finns). Med text filtreras
+  // listan, och en exakt träff visas inte: den står redan i fältet.
+  const matches = items
+    .filter(x => (q ? `${x.value} ${x.meta || ''}`.toLowerCase().includes(q) : true))
+    .filter(x => x.value.toLowerCase() !== q)
+    .slice(0, maxItems);
+  const show = open && !disabled && (matches.length > 0 || Boolean(emptyHint && !items.length));
+
+  useEffect(() => { setActive(0); }, [value, open]);
+
+  const pick = (item) => {
+    if (onPick) onPick(item); else onChange(item.value);
+    setOpen(false);
+  };
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); return; }
+    if (!show || !matches.length) { if (e.key === 'ArrowDown' && items.length) { setOpen(true); e.preventDefault(); } return; }
+    if (e.key === 'ArrowDown') { setActive(i => Math.min(i + 1, matches.length - 1)); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { setActive(i => Math.max(i - 1, 0)); e.preventDefault(); }
+    else if (e.key === 'Enter') { pick(matches[active] || matches[0]); e.preventDefault(); }
+  };
+  // Den del av förslaget som matchar sökningen i fetstil.
+  const mark = (text) => {
+    if (!q) return text;
+    const i = text.toLowerCase().indexOf(q);
+    if (i < 0) return text;
+    return <>{text.slice(0, i)}<b>{text.slice(i, i + q.length)}</b>{text.slice(i + q.length)}</>;
+  };
 
   return (
     <div ref={ref} style={{ position: 'relative', width: '100%' }}>
       <input
         ref={inputRef}
+        id={id}
         type="text"
+        role="combobox"
+        aria-expanded={Boolean(show)}
+        aria-autocomplete="list"
+        autoComplete="off"
+        autoFocus={autoFocus}
         disabled={disabled}
         value={value || ''}
         onChange={e => { onChange(e.target.value); setOpen(true); }}
         onFocus={() => setOpen(true)}
-        onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}
+        onBlur={onBlur}
+        onKeyDown={onKeyDown}
         placeholder={placeholder}
-        style={{ width: '100%', padding: '9px 12px', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '14px', fontFamily: 'inherit', boxSizing: 'border-box', outline: 'none', background: 'var(--bg-card)', color: 'var(--text-main)', ...style }}
+        className={className}
+        style={className ? style : { width: '100%', padding: '9px 12px', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '14px', fontFamily: 'inherit', boxSizing: 'border-box', outline: 'none', background: 'var(--bg-card)', color: 'var(--text-main)', ...style }}
       />
       <AnchoredDropdown
         anchorRef={inputRef}
         panelRef={listRef}
-        open={open && !disabled && (matches.length > 0 || Boolean(emptyHint && !suggestions.length))}
-        minWidth={220}
-        maxHeight={260}
+        open={show}
+        minWidth={240}
+        maxHeight={300}
+        role="listbox"
+        className="sugg-list"
+        style={{ borderRadius: '12px', padding: '6px', boxShadow: '0 12px 32px rgba(0,0,0,.14)' }}
       >
-        {matches.map(s => (
+        {matches.map((x, i) => (
           <div
-            key={s}
-            onMouseDown={() => { onChange(s); setOpen(false); }}
-            style={{ padding: '8px 11px', cursor: 'pointer', fontSize: '13.5px', color: 'var(--text-main)', borderBottom: '1px solid var(--border-light)' }}
-            onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-muted)'}
-            onMouseLeave={e => e.currentTarget.style.background = ''}
+            key={`${x.value}-${i}`}
+            role="option"
+            aria-selected={i === active}
+            className={`sugg-row${i === active ? ' on' : ''}`}
+            onMouseDown={e => { e.preventDefault(); pick(x); }}
+            onMouseEnter={() => setActive(i)}
           >
-            {s}
+            <span className="sugg-main">{mark(x.value)}</span>
+            {x.meta && <span className="sugg-meta">{x.meta}</span>}
           </div>
         ))}
-        {emptyHint && !suggestions.length && (
-          <div style={{ padding: '9px 11px', fontSize: '12.5px', color: 'var(--text-muted)' }}>{emptyHint}</div>
-        )}
+        {emptyHint && !items.length && <div className="sugg-empty">{emptyHint}</div>}
       </AnchoredDropdown>
     </div>
   );

@@ -8,6 +8,7 @@ import ListSettings, { useListPrefs } from './shared/ListSettings';
 import ListFooter from './shared/ListFooter';
 import { downloadCsv } from '../utils/csvRegister';
 import ArticleCombobox from './shared/ArticleCombobox';
+import { TextSuggestInput } from './shared/SearchInputs';
 import { confirmDialog } from './shared/ConfirmDialog';
 import { t } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
@@ -560,8 +561,8 @@ function OrderPage({ initial, company, articles, contacts, stockQty, reservedEls
               <label className="af-f so-wide">
                 <span>{t('so.customer')} <em>*</em></span>
                 {editable ? <>
-                  <input className="ws-input" list="so-customers" value={o.customerName || ''} onChange={e => pickCustomer(e.target.value)} placeholder={t('so.customerPh')} autoFocus={o.isNew} />
-                  <datalist id="so-customers">{contacts.filter(c => c.name).map(c => <option key={c.id} value={c.name} />)}</datalist>
+                  <TextSuggestInput className="ws-input" value={o.customerName || ''} onChange={pickCustomer} placeholder={t('so.customerPh')} autoFocus={o.isNew}
+                    suggestions={contacts.filter(c => c.name && c.type !== 'supplier').map(c => ({ value: c.name, meta: c.orgNr || c.email || '' }))} />
                   {o.customerName && !o.customerId && <small className="so-hint-new">{t('so.newCustomer')}</small>}
                 </> : <div className="so-static">{o.customerName}</div>}
               </label>
