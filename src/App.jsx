@@ -4561,14 +4561,12 @@ function App() {
     setOnslipStatus(st);
   };
   // Egen koppling: ny nyckel visas en gång i Inställningar.
-  const handleCreateCustomKey = async (systemName) => {
-    const st = await customApi('create', { system_name: systemName });
+  // Egna kopplingar: create, update, regenerate, revoke (api/integration.js).
+  // Svaret har alltid hela listan; create och regenerate har även nyckeln en gång.
+  const handleCustomIntegration = async (action, extra = {}) => {
+    const st = await customApi(action, extra);
     setCustomStatus(st);
     return st;
-  };
-  const handleRevokeCustomKey = async () => {
-    const st = await customApi('revoke');
-    setCustomStatus(st);
   };
 
   // ── E-postavsändare (Sida 33, Steg 2) ──────────────────────────────────
@@ -6851,7 +6849,7 @@ function App() {
             zettleConnected={Boolean(company.zettleAccessToken)}
             onConnectZettle={handleOpenZettleOnboarding}
             onslip={onslipOn ? { status: onslipStatus, onConnect: handleConnectOnslip, onDisconnect: handleDisconnectOnslip } : null}
-            customIntegration={CUSTOM_INTEGRATION ? { status: customStatus, onCreate: handleCreateCustomKey, onRevoke: handleRevokeCustomKey } : null}
+            customIntegration={CUSTOM_INTEGRATION ? { status: customStatus, run: handleCustomIntegration } : null}
             onConnectEmailDomain={handleConnectEmailDomain}
             onCheckEmailDomainStatus={handleCheckEmailDomainStatus}
             onDisconnectEmailDomain={handleDisconnectEmailDomain}

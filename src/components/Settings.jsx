@@ -10,7 +10,7 @@ import {
   Palette, Hash, Calendar, X, ZoomIn, ZoomOut, Maximize2, ExternalLink, Sun, Moon,
   UserRound, Users, Cog, ArrowLeft, ArrowRight,
   Sparkles, CheckCircle2, HelpCircle, LogOut, Search, ChevronRight, Fingerprint, CalendarFilled, MailFilled, BankFilled, Copy,
-  FileText, BookOpen, Plug, Bell, ChevronLeft, Package, Receipt, User, Store } from './icons';
+  FileText, BookOpen, Plug, Bell, ChevronLeft, Package, Receipt, User, Store, Plus, Pencil, RefreshCw } from './icons';
 import { supabase } from '../supabaseClient';
 import { passkeysAvailable, isPasskeyCancel, isPasskeyAlreadyOnDevice, appLockEnabledFor, setAppLock, rememberPasskeyOnDevice } from '../utils/sessionPolicy';
 import { sendInvoiceEmail } from '../emailApi';
@@ -2881,7 +2881,7 @@ export default function Settings({
   zettleConnected = false, onConnectZettle, tradeIncluded = true,
   // Onslip (alla sedan 2026-12-05): { status, onConnect(keyId, key), onDisconnect() } eller null.
   onslip = null,
-  // Egen koppling (2026-12-05): { status, onCreate(systemName), onRevoke() } eller null.
+  // Egna kopplingar (2026-12-06): { status: { connected, integrations }, run(action, extra) } eller null.
   customIntegration = null,
   user,
   // Aktiva företagets abonnemang, för användargränsen (utils/plans.js).
@@ -2967,10 +2967,12 @@ export default function Settings({
   const [onslipKey, setOnslipKey] = useState('');
   const [onslipBusy, setOnslipBusy] = useState(false);
   const [onslipError, setOnslipError] = useState('');
-  const [customName, setCustomName] = useState('');
-  const [customBusy, setCustomBusy] = useState(false);
+  // Egna kopplingar: rutan för ny/ändra ({ id?, name, description }), nyckeln
+  // som just skapats ({ key, forId }) och vilken rad som arbetar.
+  const [customForm, setCustomForm] = useState(null);
+  const [customBusy, setCustomBusy] = useState('');
   const [customError, setCustomError] = useState('');
-  const [customNewKey, setCustomNewKey] = useState('');
+  const [customNewKey, setCustomNewKey] = useState(null);
   const [customCopied, setCustomCopied] = useState('');
   const backupInputRef = useRef(null);
   const [invoiceNumberError, setInvoiceNumberError] = useState('');
@@ -3435,65 +3437,91 @@ export default function Settings({
     </div>
   );
 
-  // Egen koppling: kundens eget system skickar dagsavslut med en nyckel
-  // (api/integration.js). Nyckeln visas bara direkt efter att den skapats.
-  const customStatus = customIntegration?.status || { connected: false };
+  // Egna kopplingar (api/integration.js, flera sedan 2026-12-06): en per
+  // kassa, webbshop eller annat system. Nyckeln visas bara direkt efter att
+  // den skapats eller förnyats.
+  const customStatus = customIntegration?.status || { connected: false, integrations: [] };
+  const customList = customStatus.integrations || [];
   const customEndpoint = (typeof window !== 'undefined' ? window.location.origin : 'https://app.bokix.se') + '/api/integration';
-  const customExample = JSON.stringify({ id: '2026-12-05-kassa1', date: '2026-12-05', system: customStatus.systemName || 'Min kassa', sales: [{ rate: 25, amount: 1250 }, { rate: 12, amount: 336 }], payments: [{ method: 'card', amount: 1300 }, { method: 'swish', amount: 286 }], receipts: 14 }, null, 2);
-  const customCurl = `curl -X POST ${customEndpoint} \\\n  -H "Authorization: Bearer ${customNewKey || 'bx_live_...'}" \\\n  -H "Content-Type: application/json" \\\n  -d @dagsavslut.json`;
+  const customExample = JSON.stringify({ id: '2026-12-05-kassa1', date: '2026-12-05', system: 'Min kassa', sales: [{ rate: 25, amount: 1250 }, { rate: 12, amount: 336 }], payments: [{ method: 'card', amount: 1300 }, { method: 'swish', amount: 286 }], receipts: 14 }, null, 2);
+  const customCurl = `curl -X POST ${customEndpoint} \\\n  -H "Authorization: Bearer ${customNewKey?.key || 'bx_live_...'}" \\\n  -H "Content-Type: application/json" \\\n  -d @dagsavslut.json`;
   const copyText = async (text, id) => { try { await navigator.clipboard.writeText(text); setCustomCopied(id); setTimeout(() => setCustomCopied(''), 1500); } catch { /* inget urklipp */ } };
-  const createCustomKey = async () => {
-    if (readOnly || !customIntegration) { window.alert(DEMO_BLOCKED_MSG); return; }
-    if (customStatus.connected && !window.confirm(tr('custom.replaceConfirm'))) return;
-    setCustomBusy(true); setCustomError('');
-    try { const st = await customIntegration.onCreate(customName.trim()); setCustomNewKey(st.key || ''); setCustomName(''); }
-    catch (err) { setCustomError(err.message || String(err)); }
-    finally { setCustomBusy(false); }
+  const customLabel = (it) => it?.name || tr('custom.unnamed');
+  const runCustom = async (busyId, action, extra) => {
+    if (readOnly || !customIntegration?.run) { window.alert(DEMO_BLOCKED_MSG); return null; }
+    setCustomBusy(busyId); setCustomError('');
+    try {
+      const st = await customIntegration.run(action, extra);
+      if (st?.key) setCustomNewKey({ key: st.key, forId: st.keyFor });
+      return st;
+    } catch (err) { setCustomError(err.message || String(err)); return null; }
+    finally { setCustomBusy(''); }
   };
-  const revokeCustomKey = async () => {
-    if (readOnly || !customIntegration) { window.alert(DEMO_BLOCKED_MSG); return; }
-    if (!window.confirm(tr('custom.revokeConfirm'))) return;
-    setCustomBusy(true); setCustomError('');
-    try { await customIntegration.onRevoke(); setCustomNewKey(''); }
-    catch (err) { setCustomError(err.message || String(err)); }
-    finally { setCustomBusy(false); }
+  const saveCustomForm = async (e) => {
+    e?.preventDefault?.();
+    const name = (customForm?.name || '').trim();
+    if (!name) { setCustomError(tr('custom.nameRequired')); return; }
+    const description = (customForm?.description || '').trim();
+    const st = customForm.id
+      ? await runCustom('form', 'update', { id: customForm.id, name, description })
+      : await runCustom('form', 'create', { name, description });
+    if (st) setCustomForm(null);
+  };
+  const regenerateCustom = (it) => {
+    if (!window.confirm(tr('custom.regenerateConfirm', { name: customLabel(it) }))) return;
+    runCustom(it.id, 'regenerate', { id: it.id });
+  };
+  const removeCustom = async (it) => {
+    if (!window.confirm(tr('custom.removeConfirm', { name: customLabel(it) }))) return;
+    const st = await runCustom(it.id, 'revoke', { id: it.id });
+    if (st && customNewKey?.forId === it.id) setCustomNewKey(null);
   };
   const codeBox = { margin: 0, padding: '12px 14px', borderRadius: '10px', background: 'var(--bg-muted)', border: '1px solid var(--border)', fontFamily: 'ui-monospace, monospace', fontSize: '12px', lineHeight: 1.55, color: 'var(--text-main)', overflowX: 'auto', whiteSpace: 'pre' };
+  const iconBtn = { ...btnSecondary, padding: '6px 10px', fontSize: '12.5px', display: 'inline-flex', alignItems: 'center', gap: '5px' };
+  const newKeyBox = (forName) => (
+    <div style={{ marginTop: '10px', padding: '12px 14px', borderRadius: '12px', border: '1px solid color-mix(in srgb, #16803a 35%, var(--border))', background: 'color-mix(in srgb, #16803a 6%, var(--bg-card))' }}>
+      <div style={{ fontSize: '13px', fontWeight: 650, color: 'var(--text-main)', marginBottom: '6px' }}>{tr('custom.keyFor', { name: forName })}</div>
+      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <code style={{ ...codeBox, padding: '8px 10px', flex: 1, minWidth: 0 }}>{customNewKey.key}</code>
+        <button type="button" onClick={() => copyText(customNewKey.key, 'key')} style={btnSecondary}><Copy size={14} /> {customCopied === 'key' ? tr('custom.copied') : tr('custom.copy')}</button>
+      </div>
+      <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '8px' }}>{tr('custom.newKeyNote')}</div>
+    </div>
+  );
   const customCard = !customIntegration ? null : (
     <div style={card}>
-      <div style={{ marginBottom: '10px' }}><SectionHeading>{tr('custom.name')}</SectionHeading></div>
-      <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0 0 16px', maxWidth: '600px', lineHeight: 1.55 }}>{tr('custom.intro')}</p>
-      {customNewKey && (
-        <div style={{ marginBottom: '16px', padding: '14px', borderRadius: '12px', border: '1px solid color-mix(in srgb, #16803a 35%, var(--border))', background: 'color-mix(in srgb, #16803a 6%, var(--bg-card))', maxWidth: '640px' }}>
-          <div style={{ fontSize: '13px', fontWeight: 650, color: 'var(--text-main)', marginBottom: '6px' }}>{tr('custom.newKeyTitle')}</div>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <code style={{ ...codeBox, padding: '8px 10px', flex: 1, minWidth: 0 }}>{customNewKey}</code>
-            <button type="button" onClick={() => copyText(customNewKey, 'key')} style={btnSecondary}><Copy size={14} /> {customCopied === 'key' ? tr('custom.copied') : tr('custom.copy')}</button>
-          </div>
-          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '8px' }}>{tr('custom.newKeyNote')}</div>
-        </div>
-      )}
-      {customStatus.connected ? (
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '14px', flexWrap: 'wrap', marginBottom: '18px' }}>
-          <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
-            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{tr('custom.connected', { name: customStatus.systemName || tr('custom.name') })}</div>
-            <div style={{ color: 'var(--text-secondary)' }}>{tr('custom.keyLine', { prefix: customStatus.keyPrefix })} · {customStatus.lastUsedAt ? tr('custom.lastUsed', { when: new Date(customStatus.lastUsedAt).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' }) }) : tr('custom.neverUsed')}</div>
-          </div>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button type="button" onClick={createCustomKey} disabled={customBusy} style={btnSecondary}>{tr('custom.newKey')}</button>
-            <button type="button" onClick={revokeCustomKey} disabled={customBusy} style={btnSecondary}>{tr('custom.revoke')}</button>
-          </div>
-        </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '10px' }}>
+        <SectionHeading>{tr('custom.name')}</SectionHeading>
+        <button type="button" onClick={() => { if (readOnly) { window.alert(DEMO_BLOCKED_MSG); return; } setCustomError(''); setCustomForm({ name: '', description: '' }); }} style={{ ...btnPrimary, display: 'inline-flex', alignItems: 'center', gap: '6px' }}><Plus size={15} /> {tr('custom.newIntegration')}</button>
+      </div>
+      <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0 0 16px', maxWidth: '640px', lineHeight: 1.55 }}>{tr('custom.intro')}</p>
+      {customError && !customForm && <p role="alert" style={{ margin: '0 0 12px', fontSize: '13px', color: 'var(--status-red-text)' }}>{customError}</p>}
+      {customList.length === 0 ? (
+        <p style={{ margin: '0 0 18px', padding: '14px', borderRadius: '12px', border: '1px dashed var(--border)', fontSize: '13px', color: 'var(--text-secondary)' }}>{tr('custom.noneYet')}</p>
       ) : (
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: '18px', maxWidth: '560px' }}>
-          <label style={{ display: 'grid', gap: '4px', fontSize: '13px', color: 'var(--text-primary)', flex: 1, minWidth: '220px' }}>
-            {tr('custom.systemName')}
-            <input value={customName} onChange={e => setCustomName(e.target.value)} placeholder={tr('custom.systemNamePlaceholder')} maxLength={60} style={inputBase} />
-          </label>
-          <button type="button" onClick={createCustomKey} disabled={customBusy} style={btnPrimary}>{customBusy ? tr('custom.creating') : tr('custom.create')}</button>
+        <div className="cik-list" style={{ border: '1px solid var(--border)', borderRadius: '12px', marginBottom: '18px', overflow: 'hidden' }}>
+          {customList.map((it, i) => (
+            <div key={it.id} className="cik-row" style={{ padding: '14px 16px', borderTop: i ? '1px solid var(--border)' : 'none', opacity: customBusy === it.id ? 0.6 : 1 }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '14px', flexWrap: 'wrap' }}>
+                <span style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--bg-muted)', display: 'grid', placeItems: 'center', flexShrink: 0 }}><Plug size={17} color="var(--text-secondary)" /></span>
+                <div style={{ flex: 1, minWidth: '200px', fontSize: '13px', lineHeight: 1.55 }}>
+                  <div style={{ fontWeight: 650, color: 'var(--text-main)' }}>{customLabel(it)}{!it.active && <span style={{ marginLeft: 8, fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)', padding: '1px 8px', borderRadius: 999, background: 'var(--bg-muted)' }}>{tr('custom.off')}</span>}</div>
+                  {it.description && <div style={{ color: 'var(--text-secondary)' }}>{it.description}</div>}
+                  <div style={{ color: 'var(--text-muted)', fontSize: '12.5px' }}>{tr('custom.keyLine', { prefix: it.keyPrefix })} · {it.lastUsedAt ? tr('custom.lastUsed', { when: new Date(it.lastUsedAt).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' }) }) : tr('custom.neverUsed')}</div>
+                  {!it.active && <div style={{ color: 'var(--text-secondary)', fontSize: '12.5px' }}>{tr('custom.offNote')}</div>}
+                </div>
+                <button type="button" role="switch" aria-checked={it.active} aria-label={tr('custom.toggleLabel', { name: customLabel(it) })} title={it.active ? tr('custom.on') : tr('custom.off')} disabled={Boolean(customBusy)} className={`np-switch${it.active ? ' on' : ''}`} onClick={() => runCustom(it.id, 'update', { id: it.id, active: !it.active })}><i /></button>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px', paddingLeft: '48px' }}>
+                <button type="button" disabled={Boolean(customBusy)} onClick={() => { setCustomError(''); setCustomForm({ id: it.id, name: it.name || '', description: it.description || '' }); }} style={iconBtn}><Pencil size={14} /> {tr('custom.edit')}</button>
+                <button type="button" disabled={Boolean(customBusy)} onClick={() => regenerateCustom(it)} style={iconBtn}><RefreshCw size={14} /> {tr('custom.regenerate')}</button>
+                <button type="button" disabled={Boolean(customBusy)} onClick={() => removeCustom(it)} style={iconBtn}><Trash2 size={14} /> {tr('custom.remove')}</button>
+              </div>
+              {customNewKey?.forId === it.id && <div style={{ paddingLeft: '48px' }}>{newKeyBox(customLabel(it))}</div>}
+            </div>
+          ))}
         </div>
       )}
-      {customError && <p role="alert" style={{ margin: '0 0 12px', fontSize: '13px', color: 'var(--status-red-text)' }}>{customError}</p>}
       <details style={{ maxWidth: '680px' }}>
         <summary style={{ cursor: 'pointer', fontSize: '13px', fontWeight: 650, color: 'var(--text-main)' }}>{tr('custom.devTitle')}</summary>
         <div style={{ display: 'grid', gap: '12px', marginTop: '12px', fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
@@ -3512,6 +3540,32 @@ export default function Settings({
           </ul>
         </div>
       </details>
+      {customForm && createPortal(
+        <div className="modal-overlay" onClick={() => customBusy !== 'form' && setCustomForm(null)}>
+          <form className="modal-content" style={{ maxWidth: '520px' }} onClick={e => e.stopPropagation()} onSubmit={saveCustomForm}>
+            <div className="modal-header">
+              <span className="modal-title" style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}><Plug size={18} /> {customForm.id ? tr('custom.editTitle') : tr('custom.newTitle')}</span>
+              <button type="button" className="modal-close" onClick={() => setCustomForm(null)} aria-label={tr('custom.cancel')}><X size={18} /></button>
+            </div>
+            <div style={{ display: 'grid', gap: '14px', padding: '18px 20px' }}>
+              <label style={{ display: 'grid', gap: '5px', fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
+                {tr('custom.fieldName')}
+                <input autoFocus value={customForm.name} onChange={e => setCustomForm(f => ({ ...f, name: e.target.value }))} placeholder={tr('custom.fieldNamePh')} maxLength={60} style={inputBase} />
+              </label>
+              <label style={{ display: 'grid', gap: '5px', fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
+                {tr('custom.fieldDesc')}
+                <textarea value={customForm.description} onChange={e => setCustomForm(f => ({ ...f, description: e.target.value }))} placeholder={tr('custom.fieldDescPh')} maxLength={300} rows={3} style={{ ...inputBase, resize: 'vertical', fontFamily: 'inherit' }} />
+              </label>
+              {customError && <p role="alert" style={{ margin: 0, fontSize: '13px', color: 'var(--status-red-text)' }}>{customError}</p>}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', padding: '14px 20px', borderTop: '1px solid var(--border)' }}>
+              <button type="button" onClick={() => setCustomForm(null)} style={btnSecondary}>{tr('custom.cancel')}</button>
+              <button type="submit" disabled={customBusy === 'form'} style={btnPrimary}>{customBusy === 'form' ? tr('custom.creating') : customForm.id ? tr('custom.save') : tr('custom.createBtn')}</button>
+            </div>
+          </form>
+        </div>,
+        document.body,
+      )}
     </div>
   );
 
@@ -4100,7 +4154,7 @@ export default function Settings({
       tagline: tr('custom.tagline'),
       logo: <Plug size={26} color="#1f2937" />,
       connected: Boolean(customStatus.connected),
-      connectedAs: customStatus.connected ? (customStatus.systemName ? tr('custom.connectedAs', { name: customStatus.systemName }) : tr('custom.tagline')) : null,
+      connectedAs: customStatus.connected ? (customList.length > 1 ? tr('custom.countConnected', { n: customList.length }) : tr('custom.connectedAs', { name: customLabel(customList[0]) })) : null,
       detail: true,
       keywords: 'api nyckel egen integration webbshop kassa system utvecklare',
     }] : []),
