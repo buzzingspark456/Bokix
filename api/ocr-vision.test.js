@@ -7,6 +7,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const counters = new Map();
 let subsRows = [];
 let invoiceItems = [];
+// Företag som kontot äger (companies.legacy_key).
+let ownedCompanies = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7'];
 
 vi.mock('./_security.js', () => ({ applySecurityHeaders: () => {} }));
 vi.mock('./_sentry.js', () => ({ withSentry: (h) => h }));
@@ -30,7 +32,16 @@ vi.mock('./_vision.js', async (orig) => {
   return { ...real, documentFromBody: () => ({ isPdf: false }), readWithVision: async () => (visionOk ? { ok: true, text: 'ICA 123,00', lines: [] } : { ok: false, status: 502, error: 'fel' }) };
 });
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({ from: () => ({ select: () => ({ eq: async () => ({ data: subsRows }) }) }) }),
+  createClient: () => ({
+    from: (table) => {
+      if (table === 'companies') {
+        let id = '';
+        const q = { select: () => q, eq: () => q, is: () => q, or: (f) => { id = /legacy_key.eq.([^,]+)/.exec(f)?.[1] || ''; return q; }, limit: async () => ({ data: ownedCompanies.includes(id) ? [{ id }] : [], error: null }) };
+        return q;
+      }
+      return { select: () => ({ eq: async () => ({ data: subsRows }) }) };
+    },
+  }),
 }));
 vi.mock('stripe', () => ({
   default: class { constructor() { this.invoiceItems = { list: async () => ({ data: invoiceItems, has_more: false }) }; } },
@@ -54,6 +65,12 @@ beforeEach(() => {
 });
 
 describe('kvittoavläsningens planspärr', () => {
+  it('påhittade företags-id ger ingen ny plankvot (granskningen 2026-12-06)', async () => {
+    subsRows = [{ company_id: '', plan: 'solo_monthly', stripe_customer_id: 'cus_9' }];
+    for (let i = 0; i < 100; i++) expect((await call(`falskt${i}`)).statusCode).toBe(200);
+    expect((await call('ytterligare-ett')).body.code).toBe('plan_quota');
+  });
+
   it('Solo stoppas efter 100 per företag och månad', async () => {
     subsRows = [{ company_id: '', plan: 'solo_monthly', stripe_customer_id: 'cus_1' }];
     for (let i = 0; i < 100; i++) expect((await call()).statusCode).toBe(200);

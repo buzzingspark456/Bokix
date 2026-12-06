@@ -19,13 +19,24 @@ async function planForCompany(accountId, companyId) {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return { plan: null, customerId: null };
   try {
-    const { data } = await createClient(url, key).from('subscriptions').select('company_id, plan, stripe_customer_id').eq('user_id', accountId);
+    const admin = createClient(url, key);
+    // company_id kommer från webbläsaren. Bara ett företag som kontot äger får
+    // en egen räknare; annars hade varje påhittat id gett en ny plankvot
+    // (säkerhetsgranskningen 2026-12-06). Okända id räknas på kontot ('').
+    let quotaCompanyId = '';
+    if (/^[A-Za-z0-9_-]{1,100}$/.test(companyId || '')) {
+      const { data: found, error } = await admin.from('companies').select('id')
+        .eq('owner_user_id', accountId).is('deleted_at', null)
+        .or(`legacy_key.eq.${companyId},legacy_company_id.eq.${companyId}`).limit(1);
+      if (!error && found?.length) quotaCompanyId = companyId;
+    }
+    const { data } = await admin.from('subscriptions').select('company_id, plan, stripe_customer_id').eq('user_id', accountId);
     const rows = data || [];
-    const own = companyId ? rows.find(r => r.company_id === companyId) : null;
+    const own = quotaCompanyId ? rows.find(r => r.company_id === quotaCompanyId) : null;
     const row = own || rows.find(r => (r.company_id || '') === '');
-    return { plan: planFromId(row?.plan) || null, customerId: row?.stripe_customer_id || null };
+    return { plan: planFromId(row?.plan) || null, customerId: row?.stripe_customer_id || null, quotaCompanyId };
   } catch {
-    return { plan: null, customerId: null };
+    return { plan: null, customerId: null, quotaCompanyId: '' };
   }
 }
 
@@ -102,17 +113,17 @@ async function handler(req, res) {
   // Planens gräns för företaget (Solo 100, Team 300, Handel 1 000 per månad).
   // Kvittot sparas ändå; bara den automatiska avläsningen hoppas över.
   const companyId = typeof body.company_id === 'string' ? body.company_id.slice(0, 100) : '';
-  const { plan, customerId } = account.uf ? { plan: null, customerId: null } : await planForCompany(account.id, companyId);
+  const { plan, customerId, quotaCompanyId } = account.uf ? { plan: null, customerId: null, quotaCompanyId: '' } : await planForCompany(account.id, companyId);
   const planLimit = plan ? PLAN_LIMITS[plan.tierId]?.ocrPerMonth : null;
   if (planLimit) {
-    const planKey = companyQuotaKey(account.id, companyId);
+    const planKey = companyQuotaKey(account.id, quotaCompanyId);
     const withinPlan = await hitShared(planKey, MONTH_WINDOW_MS, planLimit);
     if (withinPlan === false) {
       // Räknaren räknar upp även när den säger nej; det lämnas tillbaka så
       // att "X av 100" aldrig visar mer än planen.
       await giveBackShared(planKey);
       // Planens del är slut: köpta avläsningar räknas i en egen räknare.
-      const extra = await purchasedReads(customerId, companyId);
+      const extra = await purchasedReads(customerId, quotaCompanyId);
       const extraKey = `${planKey}:extra`;
       const withinExtra = extra > 0 ? await hitShared(extraKey, MONTH_WINDOW_MS, extra) : false;
       if (withinExtra === false) {
