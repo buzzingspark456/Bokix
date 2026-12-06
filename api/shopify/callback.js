@@ -24,7 +24,7 @@ import {
 } from '../_shopify.js';
 
 const COMPANY_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
-const appUrl = () => process.env.SHOPIFY_RETURN_URL || process.env.STRIPE_ONBOARDING_RETURN_URL || 'https://app.bokix.se';
+const appUrl = () => process.env.SHOPIFY_RETURN_URL || 'https://app.bokix.se';
 
 function adminClient() {
   const url = process.env.VITE_SUPABASE_URL;

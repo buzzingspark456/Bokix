@@ -10,7 +10,7 @@ import { checkRateLimit } from '../_rateLimit.js';
 import { withSentry } from '../_sentry.js';
 import { isShop, verifyQueryHmac } from '../_shopify.js';
 
-const appUrl = () => process.env.SHOPIFY_RETURN_URL || process.env.STRIPE_ONBOARDING_RETURN_URL || 'https://app.bokix.se';
+const appUrl = () => process.env.SHOPIFY_RETURN_URL || 'https://app.bokix.se';
 
 async function handler(req, res) {
   applySecurityHeaders(res);
