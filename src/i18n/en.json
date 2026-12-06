@@ -348,7 +348,10 @@
       "customOneTitle": "1 day close from your custom connection to approve",
       "customManyTitle": "{{count}} day closes from your custom connection to approve",
       "onslipOneTitle": "1 Onslip daily report to approve",
-      "onslipManyTitle": "{{count}} Onslip daily reports to approve"
+      "onslipManyTitle": "{{count}} Onslip daily reports to approve",
+      "salesDaysTitle": "{{count}} daily summaries from {{sources}} to approve",
+      "salesManyTitle": "{{count}} to approve from {{sources}}",
+      "and": "and"
     },
     "unit": {
       "label": "Show amounts in",
@@ -6973,7 +6976,12 @@
     "payType_IZETTLE_INVOICE": "Zettle invoice",
     "payType_KLARNA": "Klarna",
     "payType_PAYPAL": "PayPal",
-    "payAccount": "Account"
+    "payAccount": "Account",
+    "salesTab": "Sales",
+    "syncAll": "Fetch now from all connections",
+    "synced": "Done. {{n}} new daily summaries fetched.",
+    "syncFailed": "Could not fetch everything: {{v0}}",
+    "emptyAll": "Nothing waiting. New days from your connections are fetched here every night."
   },
   "custom": {
     "name": "Custom connection",

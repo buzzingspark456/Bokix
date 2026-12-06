@@ -348,7 +348,10 @@
       "customOneTitle": "1 dagsavslut från din egen koppling att godkänna",
       "customManyTitle": "{{count}} dagsavslut från din egen koppling att godkänna",
       "onslipOneTitle": "1 dagsavslut från Onslip att godkänna",
-      "onslipManyTitle": "{{count}} dagsavslut från Onslip att godkänna"
+      "onslipManyTitle": "{{count}} dagsavslut från Onslip att godkänna",
+      "salesDaysTitle": "{{count}} dagsavslut från {{sources}} att godkänna",
+      "salesManyTitle": "{{count}} att godkänna från {{sources}}",
+      "and": "och"
     },
     "unit": {
       "label": "Visa belopp i",
@@ -6973,7 +6976,12 @@
     "payType_IZETTLE_INVOICE": "Zettle-faktura",
     "payType_KLARNA": "Klarna",
     "payType_PAYPAL": "PayPal",
-    "payAccount": "Konto"
+    "payAccount": "Konto",
+    "salesTab": "Försäljning",
+    "syncAll": "Hämta nu från alla kopplingar",
+    "synced": "Klart. {{n}} nya dagsavslut hämtade.",
+    "syncFailed": "Kunde inte hämta allt: {{v0}}",
+    "emptyAll": "Inget väntar. Nya dagar från dina kopplingar hämtas hit varje natt."
   },
   "custom": {
     "name": "Egen koppling",

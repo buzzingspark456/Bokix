@@ -281,44 +281,23 @@ export function buildTodoItems({
     });
   }
 
-  // Stripe och Zettle: en rad var, öppnar panelen (PaymentsPanel.jsx).
-  // paymentSources = { stripe, zettle, zettleDays, onslip }; null = inte anslutet.
-  const zettleOpen = Number(paymentSources.zettle) || 0;
-  if (zettleOpen > 0) {
-    const days = Number(paymentSources.zettleDays) || 0;
+  // Försäljning från kopplingarna (2026-12-06): EN rad för alla källor, så att
+  // kunden inte behöver veta om pengarna kom via Zettle eller Shopify. Öppnar
+  // den gemensamma listan (Bank → Försäljning, PaymentsPanel.jsx).
+  // paymentSources = { stripe, zettle, zettleDays, onslip, custom, shopify }; null = inte anslutet.
+  const salesSources = [['zettle', 'Zettle'], ['onslip', 'Onslip'], ['custom', t('custom.name')], ['shopify', 'Shopify'], ['stripe', 'Stripe']]
+    .filter(([id]) => (Number(paymentSources[id]) || 0) > 0);
+  const salesOpen = salesSources.reduce((sum, [id]) => sum + (Number(paymentSources[id]) || 0), 0);
+  if (salesOpen > 0) {
+    const dayCount = (Number(paymentSources.zettleDays) || 0) + (Number(paymentSources.onslip) || 0) + (Number(paymentSources.custom) || 0) + (Number(paymentSources.shopify) || 0);
+    const names = salesSources.map(([, name]) => name);
+    const sources = names.length > 1 ? `${names.slice(0, -1).join(', ')} ${t('dashboard.todo.and')} ${names[names.length - 1]}` : names[0];
     rows.push({
-      kind: 'zettle_pending', group: 'bookkeeping', sev: 'success', tone: 'brand', primary: true,
-      action: t('dashboard.todo.actionPayments'), target: { payments: 'zettle' },
-      title: days === zettleOpen
-        ? (days === 1 ? t('dashboard.todo.zettleOneTitle') : t('dashboard.todo.zettleDaysTitle', { count: days }))
-        : t('dashboard.todo.zettleManyTitle', { count: zettleOpen }),
-      detail: t('dashboard.todo.paymentsDetail'),
-    });
-  }
-  const onslipOpen = Number(paymentSources.onslip) || 0;
-  if (onslipOpen > 0) {
-    rows.push({
-      kind: 'onslip_pending', group: 'bookkeeping', sev: 'success', tone: 'brand', primary: true,
-      action: t('dashboard.todo.actionPayments'), target: { payments: 'onslip' },
-      title: onslipOpen === 1 ? t('dashboard.todo.onslipOneTitle') : t('dashboard.todo.onslipManyTitle', { count: onslipOpen }),
-      detail: t('dashboard.todo.paymentsDetail'),
-    });
-  }
-  const customOpen = Number(paymentSources.custom) || 0;
-  if (customOpen > 0) {
-    rows.push({
-      kind: 'custom_pending', group: 'bookkeeping', sev: 'success', tone: 'brand', primary: true,
-      action: t('dashboard.todo.actionPayments'), target: { payments: 'custom' },
-      title: customOpen === 1 ? t('dashboard.todo.customOneTitle') : t('dashboard.todo.customManyTitle', { count: customOpen }),
-      detail: t('dashboard.todo.paymentsDetail'),
-    });
-  }
-  const stripeOpen = Number(paymentSources.stripe) || 0;
-  if (stripeOpen > 0) {
-    rows.push({
-      kind: 'stripe_pending', group: 'bookkeeping', sev: 'success', tone: 'brand', primary: true,
-      action: t('dashboard.todo.actionPayments'), target: { payments: 'stripe' },
-      title: stripeOpen === 1 ? t('dashboard.todo.stripeOneTitle') : t('dashboard.todo.stripeManyTitle', { count: stripeOpen }),
+      kind: 'sales_pending', group: 'bookkeeping', sev: 'success', tone: 'brand', primary: true,
+      action: t('dashboard.todo.actionPayments'), target: { payments: salesSources[0][0] },
+      title: dayCount === salesOpen
+        ? t('dashboard.todo.salesDaysTitle', { count: salesOpen, sources })
+        : t('dashboard.todo.salesManyTitle', { count: salesOpen, sources }),
       detail: t('dashboard.todo.paymentsDetail'),
     });
   }

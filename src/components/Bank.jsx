@@ -140,12 +140,12 @@ export default function Bank({
   // Två uppgifter: gå igenom transaktionerna eller kontrollera mot banken.
   // Statusarna (Ej hanterade m.fl.) är filter inuti Transaktioner.
   const [view, setView] = useState(paymentsRequest ? 'payments' : 'transactions');
-  // Fliken heter efter det som är kopplat: Stripe, Zettle, Onslip eller flera.
-  const connectedSources = [['stripe', 'Stripe'], ['zettle', 'Zettle'], ['onslip', 'Onslip'], ['custom', tr('custom.name')], ['shopify', 'Shopify']].filter(([id]) => paymentSources[id] != null);
+  // Fliken heter alltid Försäljning (2026-12-06), oavsett hur många kopplingar
+  // som finns: alla källor ligger i samma lista (PaymentsPanel.jsx).
+  const connectedSources = ['stripe', 'zettle', 'onslip', 'custom', 'shopify'].filter(id => paymentSources[id] != null);
   const hasPayments = connectedSources.length > 0;
-  const paymentsLabel = connectedSources.length === 1 ? connectedSources[0][1]
-    : paymentSources.onslip == null && paymentSources.custom == null && paymentSources.shopify == null ? tr('payments.title') : connectedSources.map(([, name]) => name).join(', ');
-  const paymentsShort = connectedSources.length === 1 ? connectedSources[0][1] : connectedSources.map(([, name]) => name).join('/');
+  const paymentsLabel = tr('payments.salesTab');
+  const paymentsShort = paymentsLabel;
   useEffect(() => { if (paymentsRequest && hasPayments) setView('payments'); }, [paymentsRequest?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // Finns det rader att hantera öppnas sidan på dem, utan datumgräns: de är
   // det man ska göra något med, och en gammal ohanterad rad får inte gömmas

@@ -75,10 +75,21 @@ function entryAmount(entry) {
   return Number(entry.item.amount) || 0;
 }
 
+const SOURCE_NAME = { zettle: 'Zettle', onslip: 'Onslip', shopify: 'Shopify', stripe: 'Stripe' };
+const sourceLabel = (entry) => (entry.src === 'custom' ? (entry.item?.till_name || t('custom.name')) : SOURCE_NAME[entry.src] || '');
+
 function entrySub(entry) {
+  const rest = entrySubRest(entry);
+  const label = sourceLabel(entry);
+  return label ? `${label} · ${rest}` : rest;
+}
+
+function entrySubRest(entry) {
   if (entry.kind === 'onslip_day') {
     const sum = summarizeOnslipDay(entry.item);
-    return t(entry.item.source === 'shopify' ? 'shopify.daySub' : 'onslip.daySub', { till: entry.item.till_name ? `${entry.item.till_name} · ` : '', n: entry.item.summary?.receipts || 0, rates: sum.vat.map(v => `${v.rate} %`).join(', ') });
+    // Onslip: kassans namn (flera kassor). Shopify och Egen koppling har redan namnet i källan.
+    const till = entry.item.source === 'onslip' && entry.item.till_name ? `${entry.item.till_name} · ` : '';
+    return t(entry.item.source === 'shopify' ? 'shopify.daySub' : 'onslip.daySub', { till, n: entry.item.summary?.receipts || 0, rates: sum.vat.map(v => `${v.rate} %`).join(', ') });
   }
   if (entry.kind === 'zettle_day') {
     const sum = summarizeZettleDay(entry);
@@ -365,7 +376,7 @@ function StripeDetail({ entry, accounts, onBook, onHandled, onOpenInvoice, lastC
 
 const ICON = { onslip_day: CreditCard, zettle_day: CreditCard, zettle_payout: Landmark, zettle_fee: Receipt, zettle_manual: RotateCcw };
 
-// Bor i Bank som fliken Stripe och Zettle. `source` + `requestKey`: Att göra
+// Bor i Bank som fliken Försäljning (en lista för alla kopplingar sedan 2026-12-06). `source` + `requestKey`: Att göra
 // och notiser väljer källa; ny requestKey byter till den även om fliken redan
 // är öppen.
 export default function PaymentsPanel({ source: initialSource = 'zettle', requestKey, user, company, accounts = [], onAddVerification, onOpenInvoice, onChanged, demoStripeItems, demoZettleItems, onslipConnected = false, customConnected = false, shopifyConnected = false }) {
@@ -377,10 +388,6 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
   const hasCustom = Boolean(customConnected) && !isDemo;
   // Shopify (2026-12-06): ett dagsavslut per dag från webbshopens betalningar.
   const hasShopify = Boolean(shopifyConnected) && !isDemo;
-  // Kopplade källor i den ordning de visas. Saknas den begärda väljs den första.
-  const sources = [hasZettle && 'zettle', hasOnslip && 'onslip', hasCustom && 'custom', hasShopify && 'shopify', hasStripe && 'stripe'].filter(Boolean);
-  const pickSource = (wanted) => (sources.includes(wanted) ? wanted : sources[0] || 'zettle');
-  const [source, setSource] = useState(() => pickSource(initialSource));
   const [onslipItems, setOnslipItems] = useState([]);
   const [customItems, setCustomItems] = useState([]);
   const [shopifyItems, setShopifyItems] = useState([]);
@@ -392,7 +399,8 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
   const [message, setMessage] = useState('');
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 860);
 
-  useEffect(() => { setSource(pickSource(initialSource)); setSelectedKey(null); }, [initialSource, requestKey, hasOnslip, hasCustom, hasShopify]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Öppnad från Att göra: börja överst i listan.
+  useEffect(() => { setSelectedKey(null); }, [initialSource, requestKey]);
   useEffect(() => {
     const onResize = () => setNarrow(window.innerWidth < 860);
     window.addEventListener('resize', onResize);
@@ -424,9 +432,15 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
   const oEntries = useMemo(() => onslipEntries(onslipItems), [onslipItems]);
   const cEntries = useMemo(() => onslipEntries(customItems), [customItems]);
   const shEntries = useMemo(() => onslipEntries(shopifyItems), [shopifyItems]);
-  const entries = source === 'stripe' ? sEntries : source === 'onslip' ? oEntries : source === 'custom' ? cEntries : source === 'shopify' ? shEntries : zEntries;
-  const sourceName = { zettle: 'Zettle', onslip: 'Onslip', custom: t('custom.name'), shopify: 'Shopify', stripe: 'Stripe' };
-  const sourceCount = { zettle: zEntries.length, onslip: oEntries.length, custom: cEntries.length, shopify: shEntries.length, stripe: sEntries.length };
+  // En gemensam lista för alla kopplingar (2026-12-06): kunden ska inte behöva
+  // veta varifrån pengarna kom för att hitta dem. Källan står på raden.
+  const entries = useMemo(() => [
+    ...zEntries.map(e => ({ ...e, src: 'zettle' })),
+    ...oEntries.map(e => ({ ...e, src: 'onslip' })),
+    ...cEntries.map(e => ({ ...e, src: 'custom' })),
+    ...shEntries.map(e => ({ ...e, src: 'shopify' })),
+    ...sEntries.map(e => ({ ...e, src: 'stripe' })),
+  ].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))), [zEntries, oEntries, cEntries, shEntries, sEntries]);
   const selected = entries.find(e => e.key === selectedKey) || (!narrow ? entries[0] : null) || null;
   const safeEntries = entries.filter(e => entryGroup(e) === 'safe');
 
@@ -489,50 +503,38 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
   };
 
   const [syncing, setSyncing] = useState(false);
-  const syncStripe = async () => {
-    if (isDemo || syncing || !company?.id) return;
+  // Hämta nu: alla kopplingar som kan hämtas direkt (Zettle hämtas av servern).
+  const syncTargets = [
+    hasStripe && { endpoint: '/api/stripe/connect', body: { action: 'sync', days: 90 }, days: false },
+    hasOnslip && { endpoint: '/api/onslip', body: { action: 'sync' }, days: true },
+    hasShopify && { endpoint: '/api/shopify/callback', body: { action: 'sync' }, days: true },
+  ].filter(Boolean);
+  const syncAll = async () => {
+    if (isDemo || syncing || !company?.id || !syncTargets.length) return;
     setSyncing(true);
     setMessage('');
-    try {
-      const { data: { session } = {} } = await supabase.auth.getSession();
-      const res = await fetch('/api/stripe/connect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
-        body: JSON.stringify({ company_id: company.id, action: 'sync', days: 90 }),
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload?.error || String(res.status));
-      await load();
-      setMessage(t('ui.stripe_rq_hamtade', { n: payload.count || 0 }));
-    } catch (error) {
-      setMessage(t('ui.stripe_rq_hamta_fel', { v0: error.message || error }));
-    } finally {
-      setSyncing(false);
+    const { data: { session } = {} } = await supabase.auth.getSession();
+    let newDays = 0;
+    const failed = [];
+    for (const target of syncTargets) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const res = await fetch(target.endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+          body: JSON.stringify({ company_id: company.id, ...target.body }),
+        });
+        // eslint-disable-next-line no-await-in-loop
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(payload?.error || String(res.status));
+        if (target.days) newDays += payload.count || 0;
+      } catch (error) {
+        failed.push(error.message || String(error));
+      }
     }
-  };
-
-  // Onslip och Shopify har samma hämta-nu: servern hämtar de senaste 30 dagarna.
-  const syncOnslip = async () => {
-    if (isDemo || syncing || !company?.id) return;
-    const endpoint = source === 'shopify' ? '/api/shopify/callback' : '/api/onslip';
-    setSyncing(true);
-    setMessage('');
-    try {
-      const { data: { session } = {} } = await supabase.auth.getSession();
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
-        body: JSON.stringify({ company_id: company.id, action: 'sync' }),
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload?.error || String(res.status));
-      await load();
-      setMessage(t('onslip.synced', { n: payload.count || 0 }));
-    } catch (error) {
-      setMessage(t('onslip.syncFailed', { v0: error.message || error }));
-    } finally {
-      setSyncing(false);
-    }
+    await load();
+    setMessage(failed.length ? t('payments.syncFailed', { v0: failed.join(' ') }) : t('payments.synced', { n: newDays }));
+    setSyncing(false);
   };
 
   const showList = !narrow || !selected;
@@ -543,24 +545,10 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
         {showList && (
           <div className="mc-list">
             <div className="mc-list-head">
-              {/* Två kopplade: välj med namnen. En kopplad: fliken i Bank har redan namnet. */}
-              {(sources.length > 1 || ((source === 'stripe' || source === 'onslip' || source === 'shopify') && !isDemo)) && (
+              {syncTargets.length > 0 && !isDemo && (
                 <div className="mc-title">
-                  {sources.length > 1 ? (
-                    <div className="pq-sources" role="tablist">
-                      {sources.map(id => [id, sourceName[id], sourceCount[id]]).map(([id, name, n]) => (
-                        <button key={id} type="button" role="tab" aria-selected={source === id} className={source === id ? 'on' : undefined} onClick={() => { setSource(id); setSelectedKey(null); }}>
-                          {name} {n > 0 && <span className="pq-count">{n}</span>}
-                        </button>
-                      ))}
-                    </div>
-                  ) : <span />}
-                  {source === 'stripe' && hasStripe && !isDemo && (
-                    <button type="button" className="mc-icon" onClick={syncStripe} disabled={syncing} title={t('ui.stripe_rq_hamta_nu')} aria-label={t('ui.stripe_rq_hamta_nu')}><RotateCcw size={17} className={syncing ? 'ut-spin' : undefined} /></button>
-                  )}
-                  {((source === 'onslip' && hasOnslip) || (source === 'shopify' && hasShopify)) && (
-                    <button type="button" className="mc-icon" onClick={syncOnslip} disabled={syncing} title={t('onslip.sync')} aria-label={t('onslip.sync')}><RotateCcw size={17} className={syncing ? 'ut-spin' : undefined} /></button>
-                  )}
+                  <span className="pq-list-title">{t('payments.salesTab')}</span>
+                  <button type="button" className="mc-icon" onClick={syncAll} disabled={syncing} title={t('payments.syncAll')} aria-label={t('payments.syncAll')}><RotateCcw size={17} className={syncing ? 'ut-spin' : undefined} /></button>
                 </div>
               )}
               {safeEntries.length > 0 && (
@@ -570,7 +558,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
             </div>
             <div className="mc-items">
               {loading ? <div className="mc-empty">{t('ui.laser_in')}</div> : entries.length === 0 ? (
-                <div className="mc-empty"><CheckCircle2 size={28} color="var(--status-green-text)" /><b>{t('ui.allt_ar_genomganget')}</b><span>{t(source === 'stripe' ? 'payments.emptyStripe' : source === 'onslip' ? 'onslip.empty' : source === 'custom' ? 'custom.empty' : source === 'shopify' ? 'shopify.empty' : 'payments.emptyZettle')}</span></div>
+                <div className="mc-empty"><CheckCircle2 size={28} color="var(--status-green-text)" /><b>{t('ui.allt_ar_genomganget')}</b><span>{t('payments.emptyAll')}</span></div>
               ) : GROUPS.map(([g, label]) => {
                 const list = entries.filter(e => entryGroup(e) === g);
                 if (!list.length) return null;
@@ -600,7 +588,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
           <div className="mc-reader">
             {narrow && (
               <div className="mc-reader-bar">
-                <button type="button" className="pq-back" onClick={() => setSelectedKey(null)}><ChevronLeft size={18} /> {sources.length > 1 ? t('payments.title') : sourceName[source]}</button>
+                <button type="button" className="pq-back" onClick={() => setSelectedKey(null)}><ChevronLeft size={18} /> {t('payments.salesTab')}</button>
               </div>
             )}
             {selected ? (

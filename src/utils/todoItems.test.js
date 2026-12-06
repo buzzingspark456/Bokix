@@ -166,20 +166,22 @@ describe('Underlag, Stripe och Zettle i Att göra (2026-12-02)', () => {
     expect(row.title).toBe('dashboard.todo.receiptsOneTitle');
   });
 
-  it('Zettle-dagsavslut och Stripe öppnar panelen, en rad per källa', () => {
-    const items = buildTodoItems({ ...base, verifications: established, paymentSources: { zettle: 3, zettleDays: 3, stripe: 2 } });
-    const z = items.find(i => i.kind === 'zettle_pending');
-    const s = items.find(i => i.kind === 'stripe_pending');
-    expect(z.target).toEqual({ payments: 'zettle' });
-    expect(z.title).toBe('dashboard.todo.zettleDaysTitle {"count":3}');
-    expect(s.target).toEqual({ payments: 'stripe' });
-    expect(s.title).toBe('dashboard.todo.stripeManyTitle {"count":2}');
+  it('all försäljning från kopplingarna blir en enda rad som öppnar listan (2026-12-06)', () => {
+    const items = buildTodoItems({ ...base, verifications: established, paymentSources: { zettle: 3, zettleDays: 3, stripe: 2, shopify: 1 } });
+    const rows = items.filter(i => i.kind === 'sales_pending');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].target).toEqual({ payments: 'zettle' });
+    expect(rows[0].title).toBe('dashboard.todo.salesManyTitle {"count":6,"sources":"Zettle, Shopify dashboard.todo.and Stripe"}');
+  });
+
+  it('bara dagsavslut: dagsavslut-texten', () => {
+    const row = buildTodoItems({ ...base, verifications: established, paymentSources: { zettle: 2, zettleDays: 2, shopify: 3 } }).find(i => i.kind === 'sales_pending');
+    expect(row.title).toBe('dashboard.todo.salesDaysTitle {"count":5,"sources":"Zettle dashboard.todo.and Shopify"}');
   });
 
   it('inget anslutet eller inget som väntar ger inga rader', () => {
     const items = buildTodoItems({ ...base, verifications: established, paymentSources: { zettle: null, stripe: 0 } });
-    expect(kinds(items)).not.toEqual(expect.arrayContaining(['zettle_pending']));
-    expect(kinds(items)).not.toEqual(expect.arrayContaining(['stripe_pending']));
+    expect(kinds(items)).not.toEqual(expect.arrayContaining(['sales_pending']));
   });
 });
 

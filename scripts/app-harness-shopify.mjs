@@ -94,7 +94,7 @@ connected = true;
 await page.goto(BASE + '/?app=1#bank');
 await page.waitForSelector('.list-page-header', { timeout: 25000 });
 await page.waitForTimeout(2500);
-await page.locator('button, [role=tab]').filter({ hasText: /Shopify/ }).first().click();
+await page.locator('button, [role=tab]').filter({ hasText: /^Försäljning/ }).first().click();
 await page.waitForTimeout(800);
 const srcTab = page.locator('.pq-sources button').filter({ hasText: /^Shopify/ });
 if (await srcTab.count()) await srcTab.first().click();
