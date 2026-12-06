@@ -58,16 +58,28 @@ function safeEqual(a, b) {
 }
 
 /** Shopifys hmac på callback och installationsadressen (hex, sorterade parametrar). */
-export function verifyQueryHmac(query, secret = apiSecret()) {
+// Shopify räknar hmac över parametrarna som de står i adressen (sorterade,
+// hmac och signature borttagna). Vi provar tre skrivsätt: råa från adressen,
+// avkodade och omkodade med URLSearchParams (så gör Shopifys eget bibliotek).
+// Alla kräver hemligheten, så att godta vilket som helst sänker inte skyddet.
+// Rättat 2026-12-06 efter första riktiga försöket (värden med = och %).
+export function verifyQueryHmac(query, secret = apiSecret(), rawUrl = '') {
   if (!secret || !query || typeof query.hmac !== 'string') return false;
-  const message = Object.keys(query)
-    .filter(k => k !== 'hmac' && k !== 'signature')
-    .sort()
-    .map(k => `${k}=${Array.isArray(query[k]) ? query[k].join(',') : query[k]}`)
-    .join('&');
-  const digest = crypto.createHmac('sha256', secret).update(message).digest('hex');
-  return safeEqual(digest, query.hmac);
+  const keys = Object.keys(query).filter(k => k !== 'hmac' && k !== 'signature').sort();
+  const val = (k) => (Array.isArray(query[k]) ? query[k].join(',') : String(query[k] ?? ''));
+  const messages = [
+    keys.map(k => `${k}=${val(k)}`).join('&'),
+    new URLSearchParams(keys.map(k => [k, val(k)])).toString(),
+  ];
+  const qs = String(rawUrl || '').split('?')[1]?.split('#')[0];
+  if (qs) {
+    messages.push(qs.split('&').filter(p => p && !/^(hmac|signature)=/.test(p)).sort().join('&'));
+  }
+  return messages.some(m => safeEqual(crypto.createHmac('sha256', secret).update(m).digest('hex'), query.hmac));
 }
+
+/** Ser hemligheten ut som en Shopify-hemlighet? Visar inget av den. */
+export const secretLooksRight = () => /^shpss_[0-9a-f]{32}$/.test(apiSecret().trim());
 
 /** Webhookens X-Shopify-Hmac-Sha256: base64 av HMAC-SHA256 över råa kroppen. */
 export function verifyWebhookHmac(rawBody, header, secret = apiSecret()) {

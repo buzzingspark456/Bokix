@@ -18,7 +18,7 @@ import { parseJsonBody } from '../stripe/_parseBody.js';
 import { requireAuthedUser, loadOwnedOrMemberCompany, requireOwnerPaidAccess } from '../_auth.js';
 import { hasEmailSecretKey } from '../_smtp.js';
 import {
-  normalizeShop, isShop, shopifyConfigured, verifyQueryHmac, createState, verifyState,
+  normalizeShop, isShop, shopifyConfigured, verifyQueryHmac, secretLooksRight, createState, verifyState,
   SHOPIFY_STATE_COOKIE, stateCookie, clearStateCookie, readCookie, authorizeUrl,
   exchangeCode, tokenColumns, shopifyGraphql, SHOP_QUERY, syncShopifyConnection,
 } from '../_shopify.js';
@@ -53,7 +53,7 @@ async function handleCallback(req, res) {
   const shop = String(query.shop || '');
   // hmac först: bevisar att adressen kommer från Shopify och inte ändrats.
   if (!isShop(shop)) return back(res, 'error', 'shop');
-  if (!verifyQueryHmac(query)) return back(res, 'error', 'hmac');
+  if (!verifyQueryHmac(query, undefined, req.url)) return back(res, 'error', secretLooksRight() ? 'hmac' : 'hmac-secret');
   const state = String(query.state || '');
   const cookieState = readCookie(req.headers?.cookie, SHOPIFY_STATE_COOKIE);
   const payload = verifyState(state);

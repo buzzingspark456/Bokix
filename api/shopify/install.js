@@ -21,7 +21,7 @@ async function handler(req, res) {
   if (!(await checkRateLimit(req, res, { key: 'shopify-install', max: 30 }))) return undefined;
   const query = req.query || {};
   const shop = String(query.shop || '');
-  if (!isShop(shop) || !verifyQueryHmac(query)) {
+  if (!isShop(shop) || !verifyQueryHmac(query, undefined, req.url)) {
     res.writeHead(302, { Location: `${appUrl()}/?shopify_connect=error&shopify_why=install-${isShop(shop) ? 'hmac' : 'shop'}#settings` });
     return res.end();
   }

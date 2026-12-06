@@ -47,6 +47,17 @@ describe('hmac och state', () => {
     expect(verifyQueryHmac({ ...q, hmac: undefined })).toBe(false);
   });
 
+  it('värden med = och % (host) godkänns som Shopify räknar dem, i adressens form', async () => {
+    const crypto = await import('node:crypto');
+    const raw = 'code=abc&host=YWRtaW4uc2hvcGlmeS5jb20vc3RvcmUveA%3D%3D&shop=x.myshopify.com&state=e30.sig&timestamp=1';
+    const hmac = crypto.createHmac('sha256', 'hush').update(raw).digest('hex');
+    const q = { code: 'abc', host: 'YWRtaW4uc2hvcGlmeS5jb20vc3RvcmUveA==', shop: 'x.myshopify.com', state: 'e30.sig', timestamp: '1', hmac };
+    expect(verifyQueryHmac(q)).toBe(true);
+    expect(verifyQueryHmac(q, 'hush', `/api/shopify/callback?${raw}&hmac=${hmac}`)).toBe(true);
+    expect(verifyQueryHmac({ ...q, host: 'annat' })).toBe(false);
+    expect(verifyQueryHmac(q, 'fel')).toBe(false);
+  });
+
   it('webhookens hmac är base64 över råa kroppen', () => {
     const body = '{"shop_domain":"a.myshopify.com"}';
     const sig = crypto.createHmac('sha256', 'hush').update(body).digest('base64');
