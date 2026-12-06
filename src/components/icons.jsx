@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   MdOutlineDrafts, MdOutlineBarChart, MdOutlineUploadFile, MdCalendarMonth, MdCookie, MdEmail, MdAccountBalance, MdMoreHoriz, MdOutlineBadge,
-  MdOutlineEditNote, MdOutlineTask, MdOutlineHome, MdOutlineStorefront, MdMoreTime, MdPayments, MdPersonAddAlt1, MdPostAdd, MdUploadFile,
+  MdOutlineEditNote, MdOutlineTask, MdOutlineHome, MdOutlineStorefront, MdOutlineShoppingBag, MdMoreTime, MdPayments, MdPersonAddAlt1, MdPostAdd, MdUploadFile,
   MdOutlineAccessTime, MdOutlineAccountBalance, MdOutlineAccountBalanceWallet, MdOutlineAccountTree,
   MdOutlineAdd, MdOutlineAlarm, MdOutlineApartment,
   MdOutlineAreaChart, MdOutlineArrowBack, MdOutlineArrowCircleDown, MdOutlineArrowCircleUp,
@@ -151,6 +151,7 @@ export const Moon = make(MdOutlineDarkMode, 'Moon');
 export const MoreVertical = make(MdOutlineMoreVert, 'MoreVertical');
 export const Package = make(MdOutlineInventory2, 'Package');
 export const Store = make(MdOutlineStorefront, 'Store');
+export const ShoppingBag = make(MdOutlineShoppingBag, 'ShoppingBag');
 export const PackageMinus = make(MdOutlineDeleteSweep, 'PackageMinus');
 export const Palette = make(MdOutlinePalette, 'Palette');
 export const Palmtree = make(MdOutlineBeachAccess, 'Palmtree');

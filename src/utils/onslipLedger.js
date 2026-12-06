@@ -51,6 +51,9 @@ export function summarizeOnslipDay(item) {
 
 /** Säkert: kända momssatser, kända betalsätt, och det går jämnt ut på kronan. */
 export function isSafeOnslipItem(item) {
+  // Shopify (2026-12-06): dagar med utlandsförsäljning, sålda presentkort
+  // m.m. är märkta summary.review och kontrolleras alltid för hand.
+  if (item?.summary?.review?.length) return false;
   const sum = summarizeOnslipDay(item);
   if (!sum.vat.length || !sum.payments.length) return false;
   if (sum.vat.some(v => !KNOWN_RATES.includes(v.rate))) return false;
@@ -88,10 +91,12 @@ export function buildOnslipVerification(item, { payAccounts = {}, revenue = {} }
   if (d !== 0 && Math.abs(d) < 1) rows.push(d > 0 ? { account: ONSLIP_ROUNDING_ACCOUNT, debet: 0, kredit: d } : { account: ONSLIP_ROUNDING_ACCOUNT, debet: -d, kredit: 0 });
   const till = item.till_name ? ` ${item.till_name}` : '';
   // Egen koppling (source = 'custom'): systemets namn i stället för Onslip.
-  const label = item.source === 'custom' ? `${item.till_name || 'Egen koppling'} dagsavslut` : `Onslip dagsavslut${till}`;
+  const label = item.source === 'custom' ? `${item.till_name || 'Egen koppling'} dagsavslut`
+    : item.source === 'shopify' ? `Shopify dagsavslut${till}`
+      : `Onslip dagsavslut${till}`;
   return {
     date: item.report_date,
-    description: `${label} ${item.report_date}${item.summary?.receipts ? ` (${item.summary.receipts} kvitton)` : ''}`,
+    description: `${label} ${item.report_date}${item.summary?.receipts ? ` (${item.summary.receipts} ${item.source === 'shopify' ? 'order' : 'kvitton'})` : ''}`,
     source: 'onslip_ledger',
     sourceId: item.id,
     rows,

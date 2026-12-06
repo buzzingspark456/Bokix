@@ -10,7 +10,7 @@ import {
   Palette, Hash, Calendar, X, ZoomIn, ZoomOut, Maximize2, ExternalLink, Sun, Moon,
   UserRound, Users, Cog, ArrowLeft, ArrowRight,
   Sparkles, CheckCircle2, HelpCircle, LogOut, Search, ChevronRight, Fingerprint, CalendarFilled, MailFilled, BankFilled, Copy,
-  FileText, BookOpen, Plug, Bell, ChevronLeft, Package, Receipt, User, Store, Plus, Pencil, RefreshCw } from './icons';
+  FileText, BookOpen, Plug, Bell, ChevronLeft, Package, Receipt, User, Store, ShoppingBag, Plus, Pencil, RefreshCw } from './icons';
 import { supabase } from '../supabaseClient';
 import { passkeysAvailable, isPasskeyCancel, isPasskeyAlreadyOnDevice, appLockEnabledFor, setAppLock, rememberPasskeyOnDevice } from '../utils/sessionPolicy';
 import { sendInvoiceEmail } from '../emailApi';
@@ -2883,6 +2883,8 @@ export default function Settings({
   onslip = null,
   // Egna kopplingar (2026-12-06): { status: { connected, integrations }, run(action, extra) } eller null.
   customIntegration = null,
+  // Shopify (2026-12-06): { status, run(action, extra), pendingShop: { shop, n } } eller null.
+  shopify = null,
   user,
   // Aktiva företagets abonnemang, för användargränsen (utils/plans.js).
   subscriptionPlan = null, subscriptionCreatedAt = null,
@@ -2959,6 +2961,17 @@ export default function Settings({
   const [nextInvoiceNumberInput, setNextInvoiceNumberInput] = useState('');
   // Vilken integration som är öppen för inställningar.
   const [openIntegration, setOpenIntegration] = useState(null);
+  const [shopifyShop, setShopifyShop] = useState('');
+  const [shopifyBusy, setShopifyBusy] = useState('');
+  const [shopifyError, setShopifyError] = useState('');
+  const [shopifyNote, setShopifyNote] = useState('');
+  // Kom från Shopify-admin med butiken (App.jsx, ?shopify_shop=): öppna kortet ifyllt.
+  useEffect(() => {
+    if (!shopify?.pendingShop?.shop) return;
+    setShopifyShop(shopify.pendingShop.shop);
+    setActiveTab('integrations');
+    setOpenIntegration('shopify');
+  }, [shopify?.pendingShop?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // Undersida i Import och export (radera data / radera företag), samma
   // idé som openIntegration: listan först, en egen sida när man valt.
   const [advancedView, setAdvancedView] = useState(null);
@@ -3133,7 +3146,7 @@ export default function Settings({
   // Undersidor (en koppling, eller radering i Import och export): egen
   // rubrik och en väg tillbaka till listan.
   const subPage = activeTab === 'integrations' && openIntegration
-    ? { title: ({ stripe: 'Stripe', zettle: 'Zettle', onslip: 'Onslip', custom: tr('custom.name'), calendar: tr('ui.kalender'), gmail: 'Gmail', 'business-email': tr('ui.egen_e_postadress'), bank: tr('ui.din_bank') })[openIntegration] || '', back: () => setOpenIntegration(null) }
+    ? { title: ({ stripe: 'Stripe', zettle: 'Zettle', onslip: 'Onslip', custom: tr('custom.name'), shopify: 'Shopify', calendar: tr('ui.kalender'), gmail: 'Gmail', 'business-email': tr('ui.egen_e_postadress'), bank: tr('ui.din_bank') })[openIntegration] || '', back: () => setOpenIntegration(null) }
     : activeTab === 'advanced' && advancedView
       ? { title: advancedView === 'delete-data' ? tr('ui.radera_foretagets_bokforingsdata') : tr('ui.radera_foretag'), back: () => setAdvancedView(null) }
       : null;
@@ -3488,6 +3501,57 @@ export default function Settings({
       <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '8px' }}>{tr('custom.newKeyNote')}</div>
     </div>
   );
+  // Shopify: butikens adress skrivs in, sedan godkänner man i Shopify och
+  // kommer tillbaka hit (api/shopify/callback.js). Dagsavsluten hamnar i Bank.
+  const shopifyStatus = shopify?.status || { connected: false };
+  const runShopify = async (action, extra) => {
+    if (readOnly || !shopify) { window.alert(DEMO_BLOCKED_MSG); return; }
+    if (action === 'disconnect' && !(await confirmDialog(tr('shopify.disconnectConfirm')))) return;
+    setShopifyBusy(action);
+    setShopifyError('');
+    setShopifyNote('');
+    try {
+      const st = await shopify.run(action, extra);
+      if (action === 'sync') setShopifyNote(tr('shopify.synced', { n: st?.count || 0 }));
+      if (action === 'start') return; // webbläsaren går vidare till Shopify
+    } catch (err) {
+      setShopifyError(err.message || String(err));
+    }
+    setShopifyBusy('');
+  };
+  const shopifyCard = !shopify ? null : (
+    <div style={card}>
+      <SectionHeading>Shopify</SectionHeading>
+      <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0 0 16px', maxWidth: '600px', lineHeight: 1.55 }}>{tr('shopify.intro')}</p>
+      {shopifyStatus.connected ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
+            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{tr('shopify.connected', { name: shopifyStatus.shopName || shopifyStatus.shop })}</div>
+            <div style={{ color: 'var(--text-secondary)' }}>{shopifyStatus.shop}{shopifyStatus.devStore ? ` · ${tr('shopify.devStore')}` : ''}</div>
+            <div style={{ color: 'var(--text-secondary)' }}>{shopifyStatus.lastSyncedAt ? tr('onslip.lastSynced', { when: onslipWhen(shopifyStatus.lastSyncedAt) }) : tr('onslip.neverSynced')}</div>
+            {shopifyStatus.lastError && <div style={{ color: 'var(--status-red-text)' }}>{tr('onslip.lastError', { v0: shopifyStatus.lastError })}</div>}
+          </div>
+          {shopifyNote && <p role="status" style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>{shopifyNote}</p>}
+          {shopifyError && <p role="alert" style={{ margin: 0, fontSize: '13px', color: 'var(--status-red-text)' }}>{shopifyError}</p>}
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button type="button" onClick={() => runShopify('sync')} disabled={Boolean(shopifyBusy)} style={btnSecondary}>{shopifyBusy === 'sync' ? tr('shopify.syncing') : tr('shopify.sync')}</button>
+            <button type="button" onClick={() => runShopify('disconnect')} disabled={Boolean(shopifyBusy)} style={btnSecondary}>{tr('shopify.disconnect')}</button>
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxWidth: '460px' }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
+            {tr('shopify.shopLabel')}
+            <input value={shopifyShop} onChange={e => setShopifyShop(e.target.value)} placeholder="minbutik.myshopify.com" autoComplete="off" spellCheck={false} style={inputBase} onKeyDown={e => { if (e.key === 'Enter' && shopifyShop.trim()) runShopify('start', { shop: shopifyShop.trim() }); }} />
+            <span style={{ fontWeight: 400, fontSize: '12px', color: 'var(--text-secondary)' }}>{tr('shopify.shopHelp')}</span>
+          </label>
+          {shopifyError && <p role="alert" style={{ margin: 0, fontSize: '13px', color: 'var(--status-red-text)' }}>{shopifyError}</p>}
+          <div><button type="button" onClick={() => runShopify('start', { shop: shopifyShop.trim() })} disabled={Boolean(shopifyBusy) || !shopifyShop.trim()} style={btnPrimary}>{shopifyBusy === 'start' ? tr('shopify.connecting') : tr('shopify.connect')}</button></div>
+        </div>
+      )}
+    </div>
+  );
+
   const customCard = !customIntegration ? null : (
     <div style={card}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '10px' }}>
@@ -4157,6 +4221,16 @@ export default function Settings({
       connectedAs: customStatus.connected ? (customList.length > 1 ? tr('custom.countConnected', { n: customList.length }) : tr('custom.connectedAs', { name: customLabel(customList[0]) })) : null,
       detail: true,
       keywords: 'api nyckel egen integration webbshop kassa system utvecklare',
+    }] : []),
+    ...(shopify ? [{
+      id: 'shopify',
+      name: 'Shopify',
+      tagline: tr('shopify.tagline'),
+      logo: <ShoppingBag size={26} color="#1f2937" />,
+      connected: Boolean(shopifyStatus.connected),
+      connectedAs: shopifyStatus.connected ? (shopifyStatus.shopName || shopifyStatus.shop) : null,
+      detail: true,
+      keywords: 'webbshop e-handel butik order shopify payments klarna',
     }] : []),
     {
       id: 'calendar',
@@ -5181,12 +5255,13 @@ export default function Settings({
               det fortfarande går att ansluta med ett klick. */}
           {activeTab === 'integrations' && !openIntegration && (
             <div style={{ animation: 'fadeIn 0.2s ease' }}>
-              {/* Sorterad i grupper (2026-12-05): betalningar, kassa, e-post och
-                  kalender, egen koppling. Det som är kopplat står först i varje grupp. */}
+              {/* Sorterad i grupper (2026-12-05): betalningar, kassa, webbshop (2026-12-06),
+                  e-post och kalender, egen koppling. Det som är kopplat står först i varje grupp. */}
               <div className="integ-groups">
                 {[
                   ['payments', ['stripe']],
                   ['till', ['zettle', 'onslip']],
+                  ['shop', ['shopify']],
                   ['mail', ['gmail', 'business-email', 'calendar']],
                   ['custom', ['custom']],
                 ].map(([groupId, ids]) => {
@@ -5226,6 +5301,7 @@ export default function Settings({
               {openIntegration === 'zettle' && zettleCard}
               {openIntegration === 'onslip' && onslipCard}
               {openIntegration === 'custom' && customCard}
+              {openIntegration === 'shopify' && shopifyCard}
               {openIntegration === 'calendar' && calendarCard}
               {openIntegration === 'gmail' && gmailCard}
               {openIntegration === 'business-email' && businessEmailCard}

@@ -25,6 +25,8 @@ import archiveHandler from './api/archive.js'
 import calendarHandler from './api/calendar.js'
 import onslipHandler from './api/onslip.js'
 import integrationHandler from './api/integration.js'
+import shopifyCallbackHandler from './api/shopify/callback.js'
+import shopifyInstallHandler from './api/shopify/install.js'
 import adminHandler from './api/admin/index.js'
 import createSubscriptionCheckoutHandler from './api/stripe/_subscriptionCheckout.js'
 import createCheckoutSessionHandler from './api/stripe/create-checkout-session.js'
@@ -329,6 +331,10 @@ app.use('/api/onslip', sensitiveLimiter)
 app.all('/api/onslip', (req, res) => onslipHandler(req, res))
 app.use('/api/integration', sensitiveLimiter)
 app.all('/api/integration', (req, res) => integrationHandler(req, res))
+// Shopify (2026-12-06), samma handlers som i produktion.
+app.use('/api/shopify', sensitiveLimiter)
+app.all('/api/shopify/callback', (req, res) => shopifyCallbackHandler(req, res))
+app.get('/api/shopify/install', (req, res) => shopifyInstallHandler(req, res))
 
 // GET/POST /api/admin — samma "importera produktionens handler rakt av"-
 // mönster som company-access.js ovan, av samma skäl: en handkopierad

@@ -7037,7 +7037,8 @@
     "noneYet": "No custom connections yet. Create one for each till, webshop or other system that should send sales.",
     "keyFor": "Key for {{name}}",
     "countConnected": "{{n}} connections",
-    "offNote": "Off: calls with the key are refused until you turn it on."
+    "offNote": "Off: calls with the key are refused until you turn it on.",
+    "group_shop": "Web shop"
   },
   "onslip": {
     "title": "Onslip",
@@ -7097,5 +7098,34 @@
     "groupCount": "{{n}}",
     "sugInvoice": "Suggestion: invoice {{n}}",
     "sugSupplier": "Suggestion: supplier invoice {{n}}"
+  },
+  "shopify": {
+    "tagline": "Your web shop sales as daily summaries in Bank",
+    "intro": "Each day becomes a daily summary with sales per VAT rate, shipping, discounts and refunds, split by payment method. You approve the days in Bank. Bokix only reads; nothing changes in your shop.",
+    "shopLabel": "Shop address",
+    "shopHelp": "The part before .myshopify.com, or the address you see in Shopify admin.",
+    "connect": "Connect Shopify",
+    "connecting": "Sending you to Shopify …",
+    "connected": "Connected to {{name}}",
+    "devStore": "development store",
+    "sync": "Fetch now",
+    "syncing": "Fetching …",
+    "synced": "{{n}} new days fetched.",
+    "disconnect": "Disconnect",
+    "disconnectConfirm": "Disconnect Shopify? Days already fetched stay in Bank.",
+    "empty": "No days from Shopify to review.",
+    "reviewTitle": "Check",
+    "review_foreign_country": "Sale to a customer outside Sweden: check the VAT (OSS or export) and the account before booking.",
+    "review_foreign_rate": "A foreign VAT rate is included. It is reported through OSS and not booked on the Swedish VAT accounts.",
+    "review_untaxed": "Part of the sales has no VAT. Check what it is before booking.",
+    "review_gift_card_sold": "Gift cards were sold. That is a liability (2421) until the card is used, not sales with VAT.",
+    "review_partial_mixed": "Partial payment or refund of an order with several VAT rates. The split between rates is estimated; check it against the order.",
+    "review_currency": "The order is in a currency other than SEK.",
+    "review_many_lines": "An order has more than 25 lines. Check that no gift card is included.",
+    "toast_connected": "Shopify is connected. Daily summaries are fetched to Bank every night.",
+    "toast_cancelled": "The connection was cancelled. You can try again any time.",
+    "toast_taken": "This shop is already connected to another company in Bokix.",
+    "toast_error": "Something went wrong connecting Shopify. Please try again.",
+    "daySub": "{{till}}{{n}} orders · VAT {{rates}}"
   }
 }

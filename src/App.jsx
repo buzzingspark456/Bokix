@@ -3723,7 +3723,7 @@ function App() {
   // (utils/zettleLedger.js). Körs om när panelen stängs, så att siffran följer
   // med när man godkänt det sista. Måste stå INNAN
   // `if (isLoadingAuth) return ...` (hooks-ordningen).
-  const [paymentCounts, setPaymentCounts] = useState({ stripe: 0, zettle: 0, zettleDays: 0, onslip: 0, custom: 0 });
+  const [paymentCounts, setPaymentCounts] = useState({ stripe: 0, zettle: 0, zettleDays: 0, onslip: 0, custom: 0, shopify: 0 });
   // Onslip-kopplingen bor i en egen tabell som bara servern läser
   // (api/onslip.js), så statusen hämtas därifrån när företaget byts.
   const onslipOn = isOnslipUser(user?.email);
@@ -3766,6 +3766,48 @@ function App() {
     customApi('status').then(st => { if (!cancelled) setCustomStatus(st || { connected: false }); }).catch(() => { if (!cancelled) setCustomStatus({ connected: false }); });
     return () => { cancelled = true; };
   }, [customIntegrationOn, user?.id, supabaseEnabled, data.activeCompanyId, customApi]);
+  // Shopify (2026-12-06, api/shopify/callback.js): bara adminkontot tills det
+  // är provat mot en riktig butik, samma spärr som Egen koppling.
+  const shopifyOn = customIntegrationOn;
+  const [shopifyStatus, setShopifyStatus] = useState({ connected: false });
+  const shopifyApi = useCallback(async (action, extra = {}) => {
+    const { data: { session } = {} } = await supabase.auth.getSession();
+    const res = await fetch('/api/shopify/callback', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+      body: JSON.stringify({ company_id: data.activeCompanyId, action, ...extra }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(payload?.error || String(res.status));
+    return payload;
+  }, [data.activeCompanyId]);
+  useEffect(() => {
+    if (!shopifyOn || !user?.id || !supabaseEnabled || !data.activeCompanyId) { setShopifyStatus({ connected: false }); return undefined; }
+    let cancelled = false;
+    shopifyApi('status').then(st => { if (!cancelled) setShopifyStatus(st || { connected: false }); }).catch(() => { if (!cancelled) setShopifyStatus({ connected: false }); });
+    return () => { cancelled = true; };
+  }, [shopifyOn, user?.id, supabaseEnabled, data.activeCompanyId, shopifyApi]);
+  // Tillbaka från Shopify (?shopify_connect=...) eller från appens adress i
+  // Shopify-admin (?shopify_shop=butik, api/shopify/install.js): visa utfallet
+  // eller öppna Shopify-kortet i Inställningar med butiken ifylld.
+  const [shopifyPendingShop, setShopifyPendingShop] = useState(null);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get('shopify_connect');
+    const shop = params.get('shopify_shop');
+    if (!status && !shop) return;
+    if (status) {
+      const variants = { connected: 'success', cancelled: 'info' };
+      setToast({ message: tr(`shopify.toast_${['connected', 'cancelled', 'taken'].includes(status) ? status : 'error'}`), variant: variants[status] || 'error' });
+    }
+    if (shop && /^[a-z0-9][a-z0-9-]*.myshopify.com$/.test(shop)) setShopifyPendingShop({ shop, n: Date.now() });
+    params.delete('shopify_connect');
+    params.delete('shopify_shop');
+    const rest = params.toString();
+    window.history.replaceState({}, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // De senaste ogranskade raderna, till notisklockan.
   const [integrationEvents, setIntegrationEvents] = useState([]);
   const onBankTab = resolveTab(activeTab) === 'bank';
@@ -3784,7 +3826,7 @@ function App() {
     return () => clearInterval(id);
   }, [isLoggedIn]);
   useEffect(() => {
-    if (!user?.id || !supabaseEnabled || !data.activeCompanyId) { setPaymentCounts({ stripe: 0, zettle: 0, zettleDays: 0, onslip: 0, custom: 0 }); setIntegrationEvents([]); return undefined; }
+    if (!user?.id || !supabaseEnabled || !data.activeCompanyId) { setPaymentCounts({ stripe: 0, zettle: 0, zettleDays: 0, onslip: 0, custom: 0, shopify: 0 }); setIntegrationEvents([]); return undefined; }
     let cancelled = false;
     const countPending = async (table, columns, limit, source = null) => {
       try {
@@ -3804,16 +3846,17 @@ function App() {
       }
     };
     (async () => {
-      const [stripe, zettle, onslip, custom] = await Promise.all([
+      const [stripe, zettle, onslip, custom, shopify] = await Promise.all([
         countPending('stripe_ledger_events', 'id, created_at', 20),
         countPending('zettle_ledger_events', 'id, created_at, created_at_zettle, kind, is_refund, payment_type', 2000),
-        onslipStatus.connected ? countPending('onslip_ledger_events', 'id, created_at', 20, customStatus.connected ? 'onslip' : null) : Promise.resolve({ count: 0, rows: [] }),
+        onslipStatus.connected ? countPending('onslip_ledger_events', 'id, created_at', 20, 'onslip') : Promise.resolve({ count: 0, rows: [] }),
         customStatus.connected ? countPending('onslip_ledger_events', 'id, created_at', 20, 'custom') : Promise.resolve({ count: 0, rows: [] }),
+        shopifyStatus.connected ? countPending('onslip_ledger_events', 'id, created_at', 20, 'shopify') : Promise.resolve({ count: 0, rows: [] }),
       ]);
       if (cancelled) return;
       const zettleItems = zettle.rows;
       const zettleEntries = groupZettleQueue(zettleItems);
-      setPaymentCounts({ stripe: stripe.count, zettle: zettleEntries.length, zettleDays: zettleEntries.filter(e => e.kind === 'zettle_day').length, onslip: onslip.count, custom: custom.count });
+      setPaymentCounts({ stripe: stripe.count, zettle: zettleEntries.length, zettleDays: zettleEntries.filter(e => e.kind === 'zettle_day').length, onslip: onslip.count, custom: custom.count, shopify: shopify.count });
       zettle.rows = zettle.rows.slice(0, 20);
       setIntegrationEvents([
         ...stripe.rows.map(r => ({ id: r.id, source: 'stripe', at: r.created_at })),
@@ -3821,7 +3864,7 @@ function App() {
       ]);
     })();
     return () => { cancelled = true; };
-  }, [user?.id, supabaseEnabled, data.activeCompanyId, onBankTab, notifTick, onslipStatus.connected, customStatus.connected]);
+  }, [user?.id, supabaseEnabled, data.activeCompanyId, onBankTab, notifTick, onslipStatus.connected, customStatus.connected, shopifyStatus.connected]);
 
   // Sidomenyns grupper kan fällas ihop genom att klicka på rubriken. Valet sparas
   // i webbläsaren. Alla grupper är uppfällda som standard, och gruppen som
@@ -4574,6 +4617,14 @@ function App() {
   const handleCustomIntegration = async (action, extra = {}) => {
     const st = await customApi(action, extra);
     setCustomStatus(st);
+    return st;
+  };
+  // Shopify: start skickar webbläsaren till butikens godkännande, övriga
+  // åtgärder (sync, disconnect) svarar med den nya statusen.
+  const handleShopify = async (action, extra = {}) => {
+    const st = await shopifyApi(action, extra);
+    if (action === 'start' && st?.url) { window.location.assign(st.url); return st; }
+    if (st && typeof st.connected === 'boolean') setShopifyStatus(st);
     return st;
   };
 
@@ -6133,13 +6184,14 @@ function App() {
   const AccrualsView = newUnderlagOn ? Accruals : AccrualsLegacy;
   const FixedAssetsView = newUnderlagOn ? FixedAssets : FixedAssetsLegacy;
   const underlagWorkCount = expenses.filter(needsUnderlagWork).length;
-  const openPayments = (source) => { setPaymentsRequest({ source: ['stripe', 'onslip'].includes(source) ? source : 'zettle', n: Date.now() }); handleNavTabChange('bank'); };
+  const openPayments = (source) => { setPaymentsRequest({ source: ['stripe', 'onslip', 'custom', 'shopify'].includes(source) ? source : 'zettle', n: Date.now() }); handleNavTabChange('bank'); };
   const paymentSources = {
     stripe: company?.stripeAccountId ? paymentCounts.stripe : null,
     zettle: company?.zettleAccessToken ? paymentCounts.zettle : null,
     zettleDays: paymentCounts.zettleDays,
     onslip: onslipOn && onslipStatus.connected ? paymentCounts.onslip : null,
     custom: customStatus.connected ? paymentCounts.custom : null,
+    shopify: shopifyOn && shopifyStatus.connected ? paymentCounts.shopify : null,
   };
 
   // Notisklockan: det som hänt (utils/notificationFeed.js). Att göra finns
@@ -6858,6 +6910,7 @@ function App() {
             onConnectZettle={handleOpenZettleOnboarding}
             onslip={onslipOn ? { status: onslipStatus, onConnect: handleConnectOnslip, onDisconnect: handleDisconnectOnslip } : null}
             customIntegration={customIntegrationOn ? { status: customStatus, run: handleCustomIntegration } : null}
+            shopify={shopifyOn ? { status: shopifyStatus, run: handleShopify, pendingShop: shopifyPendingShop } : null}
             onConnectEmailDomain={handleConnectEmailDomain}
             onCheckEmailDomainStatus={handleCheckEmailDomainStatus}
             onDisconnectEmailDomain={handleDisconnectEmailDomain}

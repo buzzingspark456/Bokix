@@ -1,0 +1,434 @@
+// Shopify (webbshop), 2026-12-06. Butiken kopplas med OAuth (authorization
+// code grant) från Inställningar → Kopplingar → Shopify. Servern hämtar
+// ordrarnas betalningar och återbetalningar en gång om dagen och lägger ett
+// dagsavslut per dag i onslip_ledger_events (source = 'shopify'), där det
+// godkänns i Bank precis som Onslip och Zettle. Inget bokförs automatiskt.
+//
+// Läst mot shopify.dev 2026-12-06 (API-version 2026-10):
+//  - authorize: https://{shop}/admin/oauth/authorize?client_id&scope&redirect_uri&state
+//  - callback: ?code&hmac&shop&state&timestamp. hmac = HMAC-SHA256 (hex) med
+//    appens secret över övriga parametrar sorterade, key=value&key=value.
+//  - token: POST https://{shop}/admin/oauth/access_token, form-kodat, med
+//    expiring=1. Nya appar efter 2026-12-01 måste använda utgående offline-
+//    nycklar: access_token gäller 1 timme, refresh_token 90 dagar och byts
+//    vid varje förnyelse (grant_type=refresh_token).
+//  - Utan read_all_orders syns bara de senaste 60 dagarnas ordrar.
+//
+// Dagen räknas på pengarna: varje lyckad betalning (SALE/CAPTURE) hamnar på
+// dagen den gjordes, i butikens tidszon, och varje återbetalning (REFUND) på
+// sin dag med minus. Momsen fördelas efter orderns momsrader. Det som inte
+// går att fördela säkert (utlandsförsäljning, presentkort som säljs, delvis
+// återbetalning av en order med flera momssatser, annan valuta) märks med
+// summary.review, och då får dagen inte bokföras med "Bokför alla klara".
+
+import crypto from 'crypto';
+import { encryptSecret, decryptSecret } from './_smtp.js';
+
+export const SHOPIFY_API_VERSION = '2026-10';
+export const SHOPIFY_SCOPES = 'read_orders,read_customers,read_products,read_inventory,read_locations,read_shopify_payments_payouts,read_shopify_payments_disputes,read_returns,read_fulfillments';
+const USER_AGENT = 'Bokix/1.0 (+https://www.bokix.se)';
+
+const SHOP_RE = /^[a-zA-Z0-9][a-zA-Z0-9-]*\.myshopify\.com$/;
+
+/**
+ * Butikens myshopify-adress ur det kunden skriver: "butik", "butik.myshopify.com",
+ * "https://butik.myshopify.com/admin" eller "admin.shopify.com/store/butik".
+ * null om det inte går att tolka.
+ */
+export function normalizeShop(input) {
+  let s = String(input || '').trim().toLowerCase();
+  if (!s) return null;
+  const store = /admin\.shopify\.com\/store\/([a-z0-9][a-z0-9-]*)/.exec(s);
+  if (store) s = store[1];
+  s = s.replace(/^https?:\/\//, '').replace(/[/?#].*$/, '');
+  if (!s.includes('.')) s = `${s}.myshopify.com`;
+  return SHOP_RE.test(s) && s.length <= 120 ? s : null;
+}
+
+export const isShop = (shop) => typeof shop === 'string' && SHOP_RE.test(shop) && shop.length <= 120;
+
+const apiSecret = () => process.env.SHOPIFY_API_SECRET || '';
+const apiKey = () => process.env.SHOPIFY_API_KEY || '';
+export const shopifyConfigured = () => Boolean(apiKey() && apiSecret());
+
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+/** Shopifys hmac på callback och installationsadressen (hex, sorterade parametrar). */
+export function verifyQueryHmac(query, secret = apiSecret()) {
+  if (!secret || !query || typeof query.hmac !== 'string') return false;
+  const message = Object.keys(query)
+    .filter(k => k !== 'hmac' && k !== 'signature')
+    .sort()
+    .map(k => `${k}=${Array.isArray(query[k]) ? query[k].join(',') : query[k]}`)
+    .join('&');
+  const digest = crypto.createHmac('sha256', secret).update(message).digest('hex');
+  return safeEqual(digest, query.hmac);
+}
+
+/** Webhookens X-Shopify-Hmac-Sha256: base64 av HMAC-SHA256 över råa kroppen. */
+export function verifyWebhookHmac(rawBody, header, secret = apiSecret()) {
+  if (!secret || !header) return false;
+  const digest = crypto.createHmac('sha256', secret).update(rawBody).digest('base64');
+  return safeEqual(digest, header);
+}
+
+// ── Signerad state (CSRF + vems företag) ──
+// Nyckeln härleds ur appens secret, så ingen ny miljövariabel behövs.
+const stateKey = () => crypto.createHmac('sha256', apiSecret()).update('bokix-shopify-state').digest();
+
+export function createState(payload) {
+  if (!apiSecret()) throw new Error('SHOPIFY_API_SECRET saknas.');
+  const json = Buffer.from(JSON.stringify({ ...payload, nonce: crypto.randomBytes(12).toString('hex'), ts: Date.now() })).toString('base64url');
+  const sig = crypto.createHmac('sha256', stateKey()).update(json).digest('base64url');
+  return `${json}.${sig}`;
+}
+
+export function verifyState(state, maxAgeMs = 10 * 60 * 1000) {
+  if (!apiSecret() || typeof state !== 'string' || !state.includes('.')) return null;
+  const [json, sig] = state.split('.');
+  const expected = crypto.createHmac('sha256', stateKey()).update(json || '').digest('base64url');
+  if (!sig || !safeEqual(sig, expected)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(json, 'base64url').toString('utf8'));
+    if (!payload?.ts || Date.now() - payload.ts > maxAgeMs || payload.ts > Date.now() + 60000) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+export const SHOPIFY_STATE_COOKIE = 'bokix_shopify_oauth_state';
+export const stateCookie = (value) => `${SHOPIFY_STATE_COOKIE}=${encodeURIComponent(value)}; HttpOnly; Secure; Path=/api/shopify; Max-Age=600; SameSite=Lax`;
+export const clearStateCookie = () => `${SHOPIFY_STATE_COOKIE}=; HttpOnly; Secure; Path=/api/shopify; Max-Age=0; SameSite=Lax`;
+
+export function readCookie(header, name) {
+  for (const part of String(header || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > -1 && part.slice(0, i).trim() === name) {
+      try { return decodeURIComponent(part.slice(i + 1).trim()); } catch { return null; }
+    }
+  }
+  return null;
+}
+
+export const redirectUri = () => process.env.SHOPIFY_REDIRECT_URI || 'https://app.bokix.se/api/shopify/callback';
+
+export function authorizeUrl(shop, state) {
+  const url = new URL(`https://${shop}/admin/oauth/authorize`);
+  url.searchParams.set('client_id', apiKey());
+  url.searchParams.set('scope', SHOPIFY_SCOPES);
+  url.searchParams.set('redirect_uri', redirectUri());
+  url.searchParams.set('state', state);
+  return url.toString();
+}
+
+async function tokenRequest(shop, fields) {
+  const res = await fetch(`https://${shop}/admin/oauth/access_token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json', 'User-Agent': USER_AGENT },
+    body: new URLSearchParams({ client_id: apiKey(), client_secret: apiSecret(), ...fields }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.access_token) {
+    const err = new Error(`Shopify svarade ${res.status}${data?.error ? `: ${data.error}` : ''}`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+/** Nycklarna som de sparas i shopify_connections (krypterade). */
+export function tokenColumns(data, now = Date.now()) {
+  return {
+    access_token: encryptSecret(String(data.access_token)),
+    refresh_token: data.refresh_token ? encryptSecret(String(data.refresh_token)) : null,
+    expires_at: data.expires_in ? new Date(now + Number(data.expires_in) * 1000).toISOString() : null,
+    refresh_expires_at: data.refresh_token_expires_in ? new Date(now + Number(data.refresh_token_expires_in) * 1000).toISOString() : null,
+    scope: data.scope ? String(data.scope).slice(0, 1000) : null,
+  };
+}
+
+export const exchangeCode = (shop, code) => tokenRequest(shop, { code: String(code), expiring: '1' });
+
+/**
+ * En giltig access_token för kopplingen. Förnyas när den har mindre än två
+ * minuter kvar; den nya nyckeln och refresh_token sparas direkt, eftersom
+ * Shopify byter refresh_token vid varje förnyelse.
+ */
+export async function accessTokenFor(admin, conn, now = Date.now()) {
+  const expires = conn.expires_at ? Date.parse(conn.expires_at) : null;
+  if (!expires || expires - now > 120000) return decryptSecret(conn.access_token);
+  if (!conn.refresh_token) {
+    const err = new Error('Shopify-nyckeln har gått ut. Koppla butiken igen.');
+    err.status = 401;
+    throw err;
+  }
+  const data = await tokenRequest(conn.shop, { grant_type: 'refresh_token', refresh_token: decryptSecret(conn.refresh_token) });
+  const cols = tokenColumns(data, now);
+  const { error } = await admin.from('shopify_connections').update(cols).eq('user_id', conn.user_id).eq('company_id', conn.company_id);
+  if (error) throw error;
+  Object.assign(conn, cols);
+  return String(data.access_token);
+}
+
+/** GraphQL mot butikens Admin API. Väntar och försöker igen när Shopify stryper. */
+export async function shopifyGraphql(shop, token, query, variables = {}, { retries = 3 } = {}) {
+  for (let attempt = 0; ; attempt += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const res = await fetch(`https://${shop}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Shopify-Access-Token': token, 'User-Agent': USER_AGENT },
+      body: JSON.stringify({ query, variables }),
+    });
+    // eslint-disable-next-line no-await-in-loop
+    const body = await res.json().catch(() => ({}));
+    const throttled = res.status === 429 || (body?.errors || []).some(e => e?.extensions?.code === 'THROTTLED');
+    if (throttled && attempt < retries) {
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise(r => setTimeout(r, 2000 * (attempt + 1)));
+      continue;
+    }
+    if (!res.ok || body?.errors?.length) {
+      const err = new Error(`Shopify svarade ${res.status}${body?.errors?.[0]?.message ? `: ${String(body.errors[0].message).slice(0, 200)}` : ''}`);
+      err.status = res.status;
+      throw err;
+    }
+    return body.data;
+  }
+}
+
+export const SHOP_QUERY = 'query { shop { name currencyCode ianaTimezone plan { partnerDevelopment } } }';
+
+export const ORDERS_QUERY = `query Orders($q: String!, $after: String) {
+  orders(first: 25, after: $after, query: $q) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      id name test processedAt
+      shippingAddress { countryCodeV2 }
+      billingAddress { countryCodeV2 }
+      totalPriceSet { shopMoney { amount currencyCode } }
+      taxLines { rate priceSet { shopMoney { amount } } }
+      lineItems(first: 25) { pageInfo { hasNextPage } nodes { isGiftCard } }
+      transactions(first: 50) { kind status gateway formattedGateway processedAt test amountSet { shopMoney { amount currencyCode } } }
+    }
+  }
+}`;
+
+const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+
+/** Datumet i butikens tidszon. */
+export function localDate(iso, timeZone = 'Europe/Stockholm') {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  try {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  } catch {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  }
+}
+
+const SWEDISH_RATES = [25, 12, 6];
+
+/**
+ * Orderns totalbelopp fördelat per momssats, ur orderns momsrader:
+ * brutto = moms × (1 + sats) / sats. Det som blir över utan moms hamnar på
+ * 0 %. Öresskillnader från avrundningen läggs på den största satsen.
+ * → { parts: [{ rate, gross, vat }], reasons: [] }
+ */
+export function orderRateSplit(order) {
+  const total = round2(order?.totalPriceSet?.shopMoney?.amount);
+  const reasons = [];
+  const byRate = new Map();
+  for (const line of order?.taxLines || []) {
+    const rate = Math.round(Number(line?.rate) * 10000) / 100; // 0.25 → 25
+    const tax = Number(line?.priceSet?.shopMoney?.amount) || 0;
+    if (!rate || !tax) continue;
+    byRate.set(rate, (byRate.get(rate) || 0) + tax);
+  }
+  const parts = [...byRate].map(([rate, tax]) => ({ rate, vat: round2(tax), gross: round2(tax * (1 + rate / 100) / (rate / 100)) }));
+  const rest = round2(total - parts.reduce((s, p) => s + p.gross, 0));
+  if (parts.length && Math.abs(rest) < 0.5) {
+    const biggest = parts.reduce((a, b) => (b.gross > a.gross ? b : a));
+    biggest.gross = round2(biggest.gross + rest);
+  } else if (rest !== 0) {
+    parts.push({ rate: 0, vat: 0, gross: rest });
+    if (rest > 0) reasons.push('untaxed');
+  }
+  if (parts.some(p => p.rate !== 0 && !SWEDISH_RATES.includes(p.rate))) reasons.push('foreign_rate');
+  return { parts, total, reasons };
+}
+
+/** Betalsättet som Bokix känner det: card (Shopify Payments, 1686) eller annat med namn. */
+export function shopifyPayMethod(tx, { devStore = false } = {}) {
+  const gateway = String(tx?.gateway || '').toLowerCase();
+  if (gateway === 'shopify_payments') return { method: 'card', name: null };
+  if (devStore && gateway === 'bogus') return { method: 'card', name: null };
+  if (gateway === 'gift_card') return { method: 'other', name: 'Presentkort' };
+  if (gateway === 'manual') return { method: 'other', name: 'Manuell betalning' };
+  return { method: 'other', name: String(tx?.formattedGateway || tx?.gateway || 'Okänt betalsätt').slice(0, 60) };
+}
+
+export const REVIEW_TEXT = {
+  foreign_country: 'Försäljning till kund utanför Sverige: kontrollera moms (OSS eller export) och konto.',
+  foreign_rate: 'Utländsk momssats: kontrollera OSS-redovisningen.',
+  untaxed: 'Del av försäljningen saknar moms: kontrollera vad det är.',
+  gift_card_sold: 'Presentkort har sålts: det är en skuld (2421), inte försäljning med moms.',
+  partial_mixed: 'Delvis betalning eller återbetalning av en order med flera momssatser: kontrollera fördelningen.',
+  currency: 'Ordern är i en annan valuta än kronor.',
+  many_lines: 'Order med fler än 25 rader: kontrollera att inget presentkort ingår.',
+};
+
+/**
+ * Ordrarna → ett dagsavslut per dag, i samma summary-form som Onslip
+ * (src/utils/onslipLedger.js) plus review: [koder] och orders: antal.
+ * Bara dagar från och med `fromDate` till och med `toDate` (ÅÅÅÅ-MM-DD).
+ */
+export function buildShopifyDays(orders, { timeZone = 'Europe/Stockholm', devStore = false, fromDate, toDate } = {}) {
+  const days = new Map();
+  const dayOf = (date) => {
+    if (!days.has(date)) days.set(date, { vat: new Map(), payments: new Map(), orders: new Set(), returns: 0, review: new Set() });
+    return days.get(date);
+  };
+  for (const order of orders || []) {
+    if (!order || (order.test && !devStore)) continue;
+    const split = orderRateSplit(order);
+    if (!split.total) continue;
+    const country = order.shippingAddress?.countryCodeV2 || order.billingAddress?.countryCodeV2 || null;
+    const orderReasons = [...split.reasons];
+    if (country && country !== 'SE') orderReasons.push('foreign_country');
+    if ((order.lineItems?.nodes || []).some(l => l?.isGiftCard)) orderReasons.push('gift_card_sold');
+    if (order.lineItems?.pageInfo?.hasNextPage) orderReasons.push('many_lines');
+    const orderCurrency = order.totalPriceSet?.shopMoney?.currencyCode;
+    if (orderCurrency && orderCurrency !== 'SEK') orderReasons.push('currency');
+
+    for (const tx of order.transactions || []) {
+      const kind = String(tx?.kind || '').toUpperCase();
+      if (String(tx?.status || '').toUpperCase() !== 'SUCCESS') continue;
+      if (!['SALE', 'CAPTURE', 'REFUND'].includes(kind)) continue;
+      if (tx.test && !devStore) continue;
+      const date = localDate(tx.processedAt, timeZone);
+      if (!date || (fromDate && date < fromDate) || (toDate && date > toDate)) continue;
+      const sign = kind === 'REFUND' ? -1 : 1;
+      const amount = round2(sign * Math.abs(Number(tx.amountSet?.shopMoney?.amount) || 0));
+      if (!amount) continue;
+      const day = dayOf(date);
+      day.orders.add(order.id);
+      orderReasons.forEach(r => day.review.add(r));
+      if (kind === 'REFUND') day.returns = round2(day.returns + Math.abs(amount));
+      const share = amount / split.total;
+      if (split.parts.length > 1 && Math.abs(Math.abs(share) - 1) > 0.001) day.review.add('partial_mixed');
+      for (const p of split.parts) {
+        const cur = day.vat.get(p.rate) || { gross: 0, vat: 0 };
+        cur.gross += p.gross * share;
+        cur.vat += p.vat * share;
+        day.vat.set(p.rate, cur);
+      }
+      const pm = shopifyPayMethod(tx, { devStore });
+      const key = `${pm.method}|${pm.name || ''}`;
+      const cur = day.payments.get(key) || { ...pm, amount: 0 };
+      cur.amount = round2(cur.amount + amount);
+      day.payments.set(key, cur);
+    }
+  }
+
+  const out = [];
+  for (const [date, d] of [...days].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const payments = [...d.payments.values()].filter(p => p.amount !== 0);
+    const paid = round2(payments.reduce((s, p) => s + p.amount, 0));
+    let vat = [...d.vat].map(([rate, v]) => {
+      const gross = round2(v.gross);
+      const tax = round2(v.vat);
+      return { rate, gross, net: round2(gross - tax), vat: tax };
+    }).filter(v => v.gross !== 0 || v.vat !== 0);
+    // Försäljningen ska gå jämnt ut med betalningarna: öresrester från
+    // fördelningen läggs på den största satsen (bruttot, inte momsen).
+    const diff = round2(paid - vat.reduce((s, v) => s + v.gross, 0));
+    if (vat.length && diff !== 0 && Math.abs(diff) < 1) {
+      const big = vat.reduce((a, b) => (Math.abs(b.gross) > Math.abs(a.gross) ? b : a));
+      big.gross = round2(big.gross + diff);
+      big.net = round2(big.gross - big.vat);
+      vat = [...vat];
+    }
+    if (!payments.length && !vat.length) continue;
+    out.push({
+      date,
+      total: round2(vat.reduce((s, v) => s + v.gross, 0)),
+      summary: {
+        vat,
+        payments,
+        total: round2(vat.reduce((s, v) => s + v.gross, 0)),
+        returns: d.returns,
+        receipts: d.orders.size,
+        ...(d.review.size ? { review: [...d.review].sort() } : {}),
+      },
+    });
+  }
+  return out;
+}
+
+export const sealToken = (v) => encryptSecret(String(v));
+export const openToken = (v) => decryptSecret(v);
+
+/** Hämtar ordrar som ändrats sedan `sinceIso` (alla sidor, högst `maxPages`). */
+export async function fetchOrdersSince(shop, token, sinceIso, { maxPages = 40 } = {}) {
+  const orders = [];
+  let after = null;
+  for (let page = 0; page < maxPages; page += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const data = await shopifyGraphql(shop, token, ORDERS_QUERY, { q: `updated_at:>'${sinceIso}'`, after });
+    const conn = data?.orders;
+    orders.push(...(conn?.nodes || []));
+    if (!conn?.pageInfo?.hasNextPage) break;
+    after = conn.pageInfo.endCursor;
+  }
+  return orders;
+}
+
+/**
+ * Hämtar och sparar dagsavsluten för en koppling, `days` bakåt till och med
+ * i går (dagens dag är inte slut). Dubbletter hoppas över (onslip_key är
+ * unik per butik och dag). Returnerar antalet nya dagar.
+ */
+export async function syncShopifyConnection(admin, conn, { days = 14, now = Date.now() } = {}) {
+  try {
+    const token = await accessTokenFor(admin, conn, now);
+    const timeZone = conn.timezone || 'Europe/Stockholm';
+    const toDate = localDate(new Date(now - 86400000).toISOString(), timeZone);
+    const fromDate = localDate(new Date(now - days * 86400000).toISOString(), timeZone);
+    // Två dagar extra bakåt, så att ordrar som ändrats strax före gränsen kommer med.
+    const since = new Date(now - (days + 2) * 86400000).toISOString();
+    const orders = await fetchOrdersSince(conn.shop, token, since);
+    const list = buildShopifyDays(orders, { timeZone, devStore: Boolean(conn.dev_store), fromDate, toDate });
+    let inserted = 0;
+    if (list.length) {
+      const rows = list.map(d => ({
+        user_id: conn.user_id,
+        company_id: conn.company_id,
+        source: 'shopify',
+        onslip_key: `shopify:${conn.shop}:${d.date}`,
+        till_name: conn.shop_name || conn.shop,
+        report_date: d.date,
+        total: d.total,
+        summary: d.summary,
+      }));
+      const { data, error } = await admin.from('onslip_ledger_events')
+        .upsert(rows, { onConflict: 'onslip_key', ignoreDuplicates: true })
+        .select('id');
+      if (error) throw error;
+      inserted = data?.length || 0;
+    }
+    await admin.from('shopify_connections')
+      .update({ last_synced_at: new Date(now).toISOString(), last_error: null })
+      .eq('user_id', conn.user_id).eq('company_id', conn.company_id);
+    return inserted;
+  } catch (err) {
+    await admin.from('shopify_connections')
+      .update({ last_error: String(err.message || err).slice(0, 300) })
+      .eq('user_id', conn.user_id).eq('company_id', conn.company_id);
+    throw err;
+  }
+}

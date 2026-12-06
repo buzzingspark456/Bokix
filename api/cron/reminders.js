@@ -12,6 +12,7 @@ import { runDataRetention } from './_dataRetention.js';
 import { logSystemEvent } from '../_systemEvents.js';
 import { hasPaidAccess } from '../_auth.js';
 import { syncOnslipConnection } from '../_onslip.js';
+import { syncShopifyConnection } from '../_shopify.js';
 import { refreshZettleToken, fetchZettlePurchases, fetchZettleFinanceTransactions, zettleFinanceRows } from '../zettle/_client.js';
 import { invoiceCustomerRemaining } from '../../src/utils/rotRutConfig.js';
 import { withSentry } from '../_sentry.js';
@@ -792,6 +793,31 @@ async function handler(req, res) {
         }
       } catch (err) {
         summary.errors.push(`onslip scan: ${err.message}`);
+      }
+    }
+
+    // ── 8) Shopify-dagsavslut (2026-12-06) ──
+    // Samma upplägg som Onslip: egen tabell, bara betalande konton, två
+    // veckor bakåt varje natt, dubbletter hoppas över (api/_shopify.js).
+    summary.shopifyLedgerEvents = 0;
+    if (!dryRun) {
+      try {
+        const { data: shopRows, error: shopError } = await admin.from('shopify_connections').select('*');
+        const shopTableMissing = shopError && (shopError.code === '42P01' || shopError.code === 'PGRST205');
+        if (shopError && !shopTableMissing) throw shopError;
+        for (const conn of shopRows || []) {
+          if (Date.now() - startTime > TIME_BUDGET_MS + 50_000) break;
+          try {
+            // eslint-disable-next-line no-await-in-loop
+            if (!(await hasPaidAccess(admin, conn.user_id))) continue;
+            // eslint-disable-next-line no-await-in-loop
+            summary.shopifyLedgerEvents += await syncShopifyConnection(admin, conn, { days: 14 });
+          } catch (err) {
+            summary.errors.push(`shopify ${conn.company_id}: ${err.message}`);
+          }
+        }
+      } catch (err) {
+        summary.errors.push(`shopify scan: ${err.message}`);
       }
     }
 

@@ -78,7 +78,7 @@ function entryAmount(entry) {
 function entrySub(entry) {
   if (entry.kind === 'onslip_day') {
     const sum = summarizeOnslipDay(entry.item);
-    return t('onslip.daySub', { till: entry.item.till_name ? `${entry.item.till_name} · ` : '', n: entry.item.summary?.receipts || 0, rates: sum.vat.map(v => `${v.rate} %`).join(', ') });
+    return t(entry.item.source === 'shopify' ? 'shopify.daySub' : 'onslip.daySub', { till: entry.item.till_name ? `${entry.item.till_name} · ` : '', n: entry.item.summary?.receipts || 0, rates: sum.vat.map(v => `${v.rate} %`).join(', ') });
   }
   if (entry.kind === 'zettle_day') {
     const sum = summarizeZettleDay(entry);
@@ -238,6 +238,13 @@ function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy }) {
         </table>
         {Number(item.summary?.returns) > 0 && <p className="pq-note">{t('onslip.returns', { amount: kr(item.summary.returns) })}</p>}
       </div>
+      {/* Shopify: det som inte går att kontera säkert (utlandsförsäljning, presentkort m.m.). */}
+      {(item.summary?.review || []).length > 0 && (
+        <div className="pq-section">
+          <h3>{t('shopify.reviewTitle')}</h3>
+          {item.summary.review.map(code => <p key={code} className="pq-note">{t(`shopify.review_${code}`)}</p>)}
+        </div>
+      )}
       <div className="pq-section">
         <h3>{t('onslip.payments')}</h3>
         <table className="pq-table">
@@ -361,19 +368,22 @@ const ICON = { onslip_day: CreditCard, zettle_day: CreditCard, zettle_payout: La
 // Bor i Bank som fliken Stripe och Zettle. `source` + `requestKey`: Att göra
 // och notiser väljer källa; ny requestKey byter till den även om fliken redan
 // är öppen.
-export default function PaymentsPanel({ source: initialSource = 'zettle', requestKey, user, company, accounts = [], onAddVerification, onOpenInvoice, onChanged, demoStripeItems, demoZettleItems, onslipConnected = false, customConnected = false }) {
+export default function PaymentsPanel({ source: initialSource = 'zettle', requestKey, user, company, accounts = [], onAddVerification, onOpenInvoice, onChanged, demoStripeItems, demoZettleItems, onslipConnected = false, customConnected = false, shopifyConnected = false }) {
   const isDemo = Array.isArray(demoStripeItems) || Array.isArray(demoZettleItems);
   const hasStripe = Boolean(company?.stripeAccountId) || Array.isArray(demoStripeItems);
   const hasZettle = Boolean(company?.zettleAccessToken) || Array.isArray(demoZettleItems);
   const hasOnslip = Boolean(onslipConnected) && !isDemo;
   // Egen koppling (2026-12-05): kundens eget system, samma dagsavslut som Onslip.
   const hasCustom = Boolean(customConnected) && !isDemo;
+  // Shopify (2026-12-06): ett dagsavslut per dag från webbshopens betalningar.
+  const hasShopify = Boolean(shopifyConnected) && !isDemo;
   // Kopplade källor i den ordning de visas. Saknas den begärda väljs den första.
-  const sources = [hasZettle && 'zettle', hasOnslip && 'onslip', hasCustom && 'custom', hasStripe && 'stripe'].filter(Boolean);
+  const sources = [hasZettle && 'zettle', hasOnslip && 'onslip', hasCustom && 'custom', hasShopify && 'shopify', hasStripe && 'stripe'].filter(Boolean);
   const pickSource = (wanted) => (sources.includes(wanted) ? wanted : sources[0] || 'zettle');
   const [source, setSource] = useState(() => pickSource(initialSource));
   const [onslipItems, setOnslipItems] = useState([]);
   const [customItems, setCustomItems] = useState([]);
+  const [shopifyItems, setShopifyItems] = useState([]);
   const [stripeItems, setStripeItems] = useState(demoStripeItems || []);
   const [zettleItems, setZettleItems] = useState(demoZettleItems || []);
   const [loading, setLoading] = useState(!isDemo);
@@ -382,7 +392,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
   const [message, setMessage] = useState('');
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 860);
 
-  useEffect(() => { setSource(pickSource(initialSource)); setSelectedKey(null); }, [initialSource, requestKey, hasOnslip, hasCustom]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setSource(pickSource(initialSource)); setSelectedKey(null); }, [initialSource, requestKey, hasOnslip, hasCustom, hasShopify]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onResize = () => setNarrow(window.innerWidth < 860);
     window.addEventListener('resize', onResize);
@@ -393,27 +403,30 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
     if (isDemo || !user?.id || !company?.id) { setLoading(false); return; }
     setLoading(true);
     const pick = (table, order) => supabase.from(table).select('*').eq('user_id', user.id).eq('company_id', company.id).is('reviewed_at', null).order(order, { ascending: false });
-    const [s, z, o, c] = await Promise.all([
+    const [s, z, o, c, sh] = await Promise.all([
       hasStripe ? pick('stripe_ledger_events', 'created_at_stripe') : Promise.resolve({ data: [] }),
       hasZettle ? pick('zettle_ledger_events', 'created_at_zettle') : Promise.resolve({ data: [] }),
-      hasOnslip ? (hasCustom ? pick('onslip_ledger_events', 'report_date').eq('source', 'onslip') : pick('onslip_ledger_events', 'report_date')) : Promise.resolve({ data: [] }),
+      hasOnslip ? pick('onslip_ledger_events', 'report_date').eq('source', 'onslip') : Promise.resolve({ data: [] }),
       hasCustom ? pick('onslip_ledger_events', 'report_date').eq('source', 'custom') : Promise.resolve({ data: [] }),
+      hasShopify ? pick('onslip_ledger_events', 'report_date').eq('source', 'shopify') : Promise.resolve({ data: [] }),
     ]);
     setStripeItems(s.data || []);
     setZettleItems(z.data || []);
     setOnslipItems(o.data || []);
     setCustomItems(c.data || []);
+    setShopifyItems(sh.data || []);
     setLoading(false);
   };
-  useEffect(() => { load(); }, [user?.id, company?.id, hasOnslip, hasCustom]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [user?.id, company?.id, hasOnslip, hasCustom, hasShopify]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const zEntries = useMemo(() => groupZettleQueue(zettleItems), [zettleItems]);
   const sEntries = useMemo(() => stripeEntries(stripeItems), [stripeItems]);
   const oEntries = useMemo(() => onslipEntries(onslipItems), [onslipItems]);
   const cEntries = useMemo(() => onslipEntries(customItems), [customItems]);
-  const entries = source === 'stripe' ? sEntries : source === 'onslip' ? oEntries : source === 'custom' ? cEntries : zEntries;
-  const sourceName = { zettle: 'Zettle', onslip: 'Onslip', custom: t('custom.name'), stripe: 'Stripe' };
-  const sourceCount = { zettle: zEntries.length, onslip: oEntries.length, custom: cEntries.length, stripe: sEntries.length };
+  const shEntries = useMemo(() => onslipEntries(shopifyItems), [shopifyItems]);
+  const entries = source === 'stripe' ? sEntries : source === 'onslip' ? oEntries : source === 'custom' ? cEntries : source === 'shopify' ? shEntries : zEntries;
+  const sourceName = { zettle: 'Zettle', onslip: 'Onslip', custom: t('custom.name'), shopify: 'Shopify', stripe: 'Stripe' };
+  const sourceCount = { zettle: zEntries.length, onslip: oEntries.length, custom: cEntries.length, shopify: shEntries.length, stripe: sEntries.length };
   const selected = entries.find(e => e.key === selectedKey) || (!narrow ? entries[0] : null) || null;
   const safeEntries = entries.filter(e => entryGroup(e) === 'safe');
 
@@ -427,7 +440,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
   const removeEntry = (entry) => {
     const next = entries[entries.findIndex(e => e.key === entry.key) + 1];
     if (entry.kind === 'stripe') setStripeItems(prev => prev.filter(i => i.id !== entry.item.id));
-    else if (entry.kind === 'onslip_day') { setOnslipItems(prev => prev.filter(i => i.id !== entry.item.id)); setCustomItems(prev => prev.filter(i => i.id !== entry.item.id)); }
+    else if (entry.kind === 'onslip_day') { setOnslipItems(prev => prev.filter(i => i.id !== entry.item.id)); setCustomItems(prev => prev.filter(i => i.id !== entry.item.id)); setShopifyItems(prev => prev.filter(i => i.id !== entry.item.id)); }
     else { const ids = new Set(zettleEntryItems(entry).map(i => i.id)); setZettleItems(prev => prev.filter(i => !ids.has(i.id))); }
     setSelectedKey(narrow ? null : next?.key || null);
     onChanged?.();
@@ -498,13 +511,15 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
     }
   };
 
+  // Onslip och Shopify har samma hämta-nu: servern hämtar de senaste 30 dagarna.
   const syncOnslip = async () => {
     if (isDemo || syncing || !company?.id) return;
+    const endpoint = source === 'shopify' ? '/api/shopify/callback' : '/api/onslip';
     setSyncing(true);
     setMessage('');
     try {
       const { data: { session } = {} } = await supabase.auth.getSession();
-      const res = await fetch('/api/onslip', {
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
         body: JSON.stringify({ company_id: company.id, action: 'sync' }),
@@ -529,7 +544,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
           <div className="mc-list">
             <div className="mc-list-head">
               {/* Två kopplade: välj med namnen. En kopplad: fliken i Bank har redan namnet. */}
-              {(sources.length > 1 || ((source === 'stripe' || source === 'onslip') && !isDemo)) && (
+              {(sources.length > 1 || ((source === 'stripe' || source === 'onslip' || source === 'shopify') && !isDemo)) && (
                 <div className="mc-title">
                   {sources.length > 1 ? (
                     <div className="pq-sources" role="tablist">
@@ -543,7 +558,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
                   {source === 'stripe' && hasStripe && !isDemo && (
                     <button type="button" className="mc-icon" onClick={syncStripe} disabled={syncing} title={t('ui.stripe_rq_hamta_nu')} aria-label={t('ui.stripe_rq_hamta_nu')}><RotateCcw size={17} className={syncing ? 'ut-spin' : undefined} /></button>
                   )}
-                  {source === 'onslip' && hasOnslip && (
+                  {((source === 'onslip' && hasOnslip) || (source === 'shopify' && hasShopify)) && (
                     <button type="button" className="mc-icon" onClick={syncOnslip} disabled={syncing} title={t('onslip.sync')} aria-label={t('onslip.sync')}><RotateCcw size={17} className={syncing ? 'ut-spin' : undefined} /></button>
                   )}
                 </div>
@@ -555,7 +570,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
             </div>
             <div className="mc-items">
               {loading ? <div className="mc-empty">{t('ui.laser_in')}</div> : entries.length === 0 ? (
-                <div className="mc-empty"><CheckCircle2 size={28} color="var(--status-green-text)" /><b>{t('ui.allt_ar_genomganget')}</b><span>{t(source === 'stripe' ? 'payments.emptyStripe' : source === 'onslip' ? 'onslip.empty' : source === 'custom' ? 'custom.empty' : 'payments.emptyZettle')}</span></div>
+                <div className="mc-empty"><CheckCircle2 size={28} color="var(--status-green-text)" /><b>{t('ui.allt_ar_genomganget')}</b><span>{t(source === 'stripe' ? 'payments.emptyStripe' : source === 'onslip' ? 'onslip.empty' : source === 'custom' ? 'custom.empty' : source === 'shopify' ? 'shopify.empty' : 'payments.emptyZettle')}</span></div>
               ) : GROUPS.map(([g, label]) => {
                 const list = entries.filter(e => entryGroup(e) === g);
                 if (!list.length) return null;
