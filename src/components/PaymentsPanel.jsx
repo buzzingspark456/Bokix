@@ -76,12 +76,17 @@ function entryAmount(entry) {
 }
 
 const SOURCE_NAME = { zettle: 'Zettle', onslip: 'Onslip', shopify: 'Shopify', stripe: 'Stripe' };
+// En färg per källa (2026-12-06), så att man ser direkt varifrån raden kom.
+// Ikonen är vit på färgen, läsbar i både ljust och mörkt tema.
+const SOURCE_COLOR = { zettle: '#3a55d6', onslip: '#d9572b', shopify: '#4f8a2b', stripe: '#635bff', custom: '#5b6472' };
 const sourceLabel = (entry) => (entry.src === 'custom' ? (entry.item?.till_name || t('custom.name')) : SOURCE_NAME[entry.src] || '');
 
-function entrySub(entry) {
-  const rest = entrySubRest(entry);
+/** Raden i listan: källans namn i dess färg, sedan resten. */
+function EntrySubLine({ entry }) {
   const label = sourceLabel(entry);
-  return label ? `${label} · ${rest}` : rest;
+  const rest = entrySubRest(entry);
+  if (!label) return rest;
+  return <><span className="pq-src"><span className="pq-src-dot" style={{ background: SOURCE_COLOR[entry.src] }} />{label}</span> · {rest}</>;
 }
 
 function entrySubRest(entry) {
@@ -570,11 +575,11 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
                       return (
                         <button key={entry.key} type="button" className={`mc-item pq-item${selected?.key === entry.key ? ' is-open' : ''}`} onClick={() => setSelectedKey(entry.key)}>
                           <span className="mc-item-top">
-                            <span className="pq-item-icon"><Icon size={15} /></span>
+                            <span className="pq-item-icon" style={SOURCE_COLOR[entry.src] ? { background: SOURCE_COLOR[entry.src], color: '#fff' } : undefined}><Icon size={15} /></span>
                             <span className="mc-item-from">{entryTitle(entry)}</span>
                             <span className="pq-item-amount">{krShort(entryAmount(entry))}</span>
                           </span>
-                          <span className="mc-item-subject pq-item-sub">{entrySub(entry)}</span>
+                          <span className="mc-item-subject pq-item-sub"><EntrySubLine entry={entry} /></span>
                         </button>
                       );
                     })}
@@ -595,7 +600,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
               <div className="mc-reader-scroll" key={selected.key}>
                 <div>
                   <h2 className="mc-subject">{entryTitle(selected)}</h2>
-                  <p className="pq-date">{entrySub(selected)}</p>
+                  <p className="pq-date"><EntrySubLine entry={selected} /></p>
                 </div>
                 {selected.kind === 'onslip_day' && <OnslipDayDetail entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} onHandled={() => resolve(selected, null)} />}
                 {selected.kind === 'zettle_day' && <ZettleDayDetail entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} />}

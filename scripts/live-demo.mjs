@@ -39,6 +39,19 @@ company.expenses.push(
 const id = company.company.id;
 const server = { row: { id: 'r1', user_id: UID, state: { activeCompanyId: id, companies: { [id]: company } }, updated_at: newTs(), onboarding_completed: true, onboarding_skipped: false, company_name: company.company.name } };
 const saved = () => server.row.state.companies[id];
+// Försäljning från kopplingarna (2026-12-06): Zettle-köp och Shopify-dagar i samma lista.
+const dayIso = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+const zettleRows = [
+  { id: 'z1', user_id: UID, company_id: id, kind: 'purchase', amount: 449.5, vat_amount: 89.9, currency: 'SEK', is_refund: false, payment_type: 'IZETTLE_CARD', purchase_number: 1, created_at_zettle: `${dayIso(2)}T10:00:00Z`, created_at: `${dayIso(1)}T03:00:00Z`, reviewed_at: null },
+  { id: 'z2', user_id: UID, company_id: id, kind: 'purchase', amount: 120, vat_amount: 12.86, currency: 'SEK', is_refund: false, payment_type: 'IZETTLE_CASH', purchase_number: 2, created_at_zettle: `${dayIso(2)}T11:00:00Z`, created_at: `${dayIso(1)}T03:00:00Z`, reviewed_at: null },
+];
+const shopDay = (n, summary) => ({ id: `s${n}`, user_id: UID, company_id: id, source: 'shopify', onslip_key: `shopify:demo:${dayIso(n)}`, till_name: 'Gumboda Kapell webbshop', report_date: dayIso(n), total: summary.total, summary, reviewed_at: null, created_at: `${dayIso(n - 1)}T03:00:00Z` });
+const ledgerRows = [
+  shopDay(1, { vat: [{ rate: 25, gross: 2486, net: 1988.8, vat: 497.2 }, { rate: 6, gross: 318, net: 300, vat: 18 }], payments: [{ method: 'card', name: null, amount: 2205 }, { method: 'other', name: 'Klarna', amount: 599 }], total: 2804, returns: 0, receipts: 7 }),
+  shopDay(2, { vat: [{ rate: 25, gross: 1245, net: 996, vat: 249 }], payments: [{ method: 'card', name: null, amount: 1245 }], total: 1245, returns: 0, receipts: 4 }),
+  shopDay(3, { vat: [{ rate: 25, gross: 845, net: 676, vat: 169 }, { rate: 19, gross: 357, net: 300, vat: 57 }], payments: [{ method: 'card', name: null, amount: 1202 }], total: 1202, returns: 0, receipts: 3, review: ['foreign_country', 'foreign_rate'] }),
+  shopDay(4, { vat: [{ rate: 25, gross: 1990, net: 1592, vat: 398 }], payments: [{ method: 'card', name: null, amount: 1990 }], total: 1990, returns: 249, receipts: 5 }),
+];
 
 // TODOS=25,5,0 öppnar en flik per antal saker i Att göra (0 = som datan är).
 const todoCounts = (process.env.TODOS || '0').split(',').map(x => Number(x.trim()) || 0);
@@ -73,6 +86,17 @@ async function openDemoTab(todoCount) {
       return reply(route, { updated_at: server.row.updated_at }, wantsObject);
     }
     if (table === 'subscriptions') return reply(route, DEMO_SUB, wantsObject);
+    if (table === 'zettle_ledger_events') return reply(route, req.method() === 'GET' ? zettleRows.filter(r => !r.reviewed_at) : [], wantsObject);
+    if (table === 'onslip_ledger_events') {
+      if (req.method() === 'GET' || req.method() === 'HEAD') {
+        const rows = ledgerRows.filter(r => !r.reviewed_at && (!url.search.includes('source=eq.') || url.search.includes(`source=eq.${r.source}`)));
+        return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}`, 'access-control-allow-origin': '*', 'access-control-expose-headers': 'Content-Range' }, body: JSON.stringify(rows) });
+      }
+      // Godkänd: markera granskad (in.(id,...)).
+      const ids = /id=in.(([^)]*))/.exec(decodeURIComponent(url.search))?.[1]?.split(',').map(x => x.replace(/"/g, '')) || [];
+      ledgerRows.forEach(r => { if (ids.includes(r.id)) r.reviewed_at = new Date().toISOString(); });
+      return reply(route, [], wantsObject);
+    }
     return reply(route, wantsObject ? null : [], wantsObject);
   });
   // Betalningsbannern i demon (2026-11-27): kortet nekades för två dagar sedan.
@@ -81,6 +105,7 @@ async function openDemoTab(todoCount) {
     const url = r.request().url();
     let body = {};
     try { body = JSON.parse(r.request().postData() || '{}'); } catch { /* inget */ }
+    if (url.includes('/api/shopify/callback')) return r.fulfill({ json: body.action === 'sync' ? { count: 0, connected: true, shop: 'gumboda-kapell.myshopify.com', shopName: 'Gumboda Kapell webbshop', lastSyncedAt: new Date().toISOString() } : { connected: true, shop: 'gumboda-kapell.myshopify.com', shopName: 'Gumboda Kapell webbshop', devStore: false, lastSyncedAt: new Date(Date.now() - 5 * 3600000).toISOString(), lastError: null } });
     if (url.includes('/api/inbox')) return r.fulfill({ json: { address: 'kvitto-7k2m9q@inbox.bokix.se', lastReceivedAt: new Date(Date.now() - 12 * 60000).toISOString(), allowedSenders: [] } });
     if (url.includes('create-subscription-checkout') && body.action === 'payment-issue') {
       return r.fulfill({ json: { status: DEMO_SUB.status, card: { brand: 'visa', last4: '4242', expMonth: 11, expYear: 2026 }, issue: DEMO_SUB.status === 'active' ? null : { amount: 179, currency: 'sek', attempts: 2, nextAttempt: new Date(Date.now() + 2 * 86400000).toISOString(), requiresAction: false, declineReason: 'Kortet saknar täckning.', hostedUrl: null } } });
