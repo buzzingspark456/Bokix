@@ -22,7 +22,7 @@ async function handler(req, res) {
   const query = req.query || {};
   const shop = String(query.shop || '');
   if (!isShop(shop) || !verifyQueryHmac(query)) {
-    res.writeHead(302, { Location: `${appUrl()}/?shopify_connect=error#settings` });
+    res.writeHead(302, { Location: `${appUrl()}/?shopify_connect=error&shopify_why=install-${isShop(shop) ? 'hmac' : 'shop'}#settings` });
     return res.end();
   }
   res.writeHead(302, { Location: `${appUrl()}/?shopify_shop=${encodeURIComponent(shop)}#settings` });

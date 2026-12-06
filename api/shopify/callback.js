@@ -36,8 +36,11 @@ const statusOf = (row) => (row
   ? { connected: true, shop: row.shop, shopName: row.shop_name || null, devStore: Boolean(row.dev_store), lastSyncedAt: row.last_synced_at || null, lastError: row.last_error || null }
   : { connected: false });
 
-function back(res, status) {
-  res.writeHead(302, { Location: `${appUrl()}/?shopify_connect=${encodeURIComponent(status)}#settings` });
+// why: kort kod för vilket steg som stoppade (visas i felmeddelandet), så att
+// ett misslyckat försök går att felsöka utan loggar. Inga hemligheter.
+function back(res, status, why = '') {
+  if (why) console.warn('Shopify callback stoppad:', why);
+  res.writeHead(302, { Location: `${appUrl()}/?shopify_connect=${encodeURIComponent(status)}${why ? `&shopify_why=${encodeURIComponent(why)}` : ''}#settings` });
   res.end();
 }
 
@@ -49,19 +52,25 @@ async function handleCallback(req, res) {
   if (query.error) return back(res, 'cancelled');
   const shop = String(query.shop || '');
   // hmac först: bevisar att adressen kommer från Shopify och inte ändrats.
-  if (!isShop(shop) || !verifyQueryHmac(query)) return back(res, 'error');
+  if (!isShop(shop)) return back(res, 'error', 'shop');
+  if (!verifyQueryHmac(query)) return back(res, 'error', 'hmac');
   const state = String(query.state || '');
   const cookieState = readCookie(req.headers?.cookie, SHOPIFY_STATE_COOKIE);
   const payload = verifyState(state);
   // Cookien bevisar att det är samma webbläsare som startade; den signerade
   // state:n säger vems företag. Butiken måste vara den som valdes vid start.
-  if (!payload || !cookieState || cookieState !== state || payload.shop !== shop || !payload.user_id || !payload.company_id) return back(res, 'error');
+  if (!cookieState) return back(res, 'error', 'cookie');
+  if (cookieState !== state) return back(res, 'error', 'cookie-mismatch');
+  if (!payload) return back(res, 'error', 'state');
+  if (payload.shop !== shop || !payload.user_id || !payload.company_id) return back(res, 'error', 'state-shop');
   if (!query.code) return back(res, 'cancelled');
 
   const admin = adminClient();
-  if (!admin || !hasEmailSecretKey()) return back(res, 'error');
+  if (!admin || !hasEmailSecretKey()) return back(res, 'error', 'config');
+  let step = 'token';
   try {
     const token = await exchangeCode(shop, query.code);
+    step = 'save';
     const info = await shopifyGraphql(shop, token.access_token, SHOP_QUERY).catch(() => null);
     const row = {
       user_id: payload.user_id,
@@ -86,7 +95,7 @@ async function handleCallback(req, res) {
     return back(res, 'connected');
   } catch (err) {
     console.error('Shopify callback:', err?.message || err);
-    return back(res, 'error');
+    return back(res, 'error', `${step}${err?.status ? `-${err.status}` : ''}`);
   }
 }
 

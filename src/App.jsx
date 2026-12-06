@@ -3800,11 +3800,14 @@ function App() {
     if (!status && !shop) return;
     if (status) {
       const variants = { connected: 'success', cancelled: 'info' };
-      setToast({ message: tr(`shopify.toast_${['connected', 'cancelled', 'taken'].includes(status) ? status : 'error'}`), variant: variants[status] || 'error' });
+      const why = String(params.get('shopify_why') || '').replace(/[^a-z0-9-]/g, '').slice(0, 30);
+      const message = tr(`shopify.toast_${['connected', 'cancelled', 'taken'].includes(status) ? status : 'error'}`);
+      setToast({ message: why ? `${message} (${why})` : message, variant: variants[status] || 'error' });
     }
     if (shop && /^[a-z0-9][a-z0-9-]*.myshopify.com$/.test(shop)) setShopifyPendingShop({ shop, n: Date.now() });
     params.delete('shopify_connect');
     params.delete('shopify_shop');
+    params.delete('shopify_why');
     const rest = params.toString();
     window.history.replaceState({}, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
