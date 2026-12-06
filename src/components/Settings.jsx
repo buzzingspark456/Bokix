@@ -4232,7 +4232,7 @@ export default function Settings({
       id: 'shopify',
       name: 'Shopify',
       tagline: tr('shopify.tagline'),
-      logo: <ShopifyLogo size={26} />,
+      logo: <ShopifyLogo size={34} />,
       connected: Boolean(shopifyStatus.connected),
       connectedAs: shopifyStatus.connected ? (shopifyStatus.shopName || shopifyStatus.shop) : null,
       detail: true,
