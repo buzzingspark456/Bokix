@@ -3987,6 +3987,15 @@ function parseOneReading(text, { confidence = null, weakTokens = null, today = n
     if (max > 0) { amount = max; amountLine = maxLine; amountGuessed = true; }
   }
 
+  // Kronor och en annan valuta på samma totalrad ("Total 17.35 kr €1.56",
+  // Stripes fakturor, 2026-12-06): beloppet vid "kr"/"SEK" gäller, inte det
+  // sista talet på raden.
+  if (amount && amountLine && /\bkr\b|\bsek\b/i.test(amountLine) && /[$€£]|\b(?:EUR|USD|GBP|NOK|DKK)\b/i.test(amountLine)) {
+    const m = amountLine.match(/(-?\d{1,3}(?:[  .]\d{3})*[.,]\d{2})\s*(?:kr|sek)\b/i) || amountLine.match(/\bsek\s*(-?\d{1,3}(?:[  .]\d{3})*[.,]\d{2})/i);
+    const sek = m ? parseMoneyToken(m[1]) : null;
+    if (sek !== null && sek > 0) amount = sek;
+  }
+
   // ── Valuta ────────────────────────────────────────────────────────────────
   // Bokix bokför bara i svenska kronor (Bokföringslagen 4 kap. 6 §: löpande
   // bokföring ska ske i SEK). Ett kvittobelopp i en annan valuta får ALDRIG

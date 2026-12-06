@@ -73,8 +73,9 @@ await page.waitForTimeout(1500);
 for (const p of PAGES) {
   await page.evaluate((h) => { location.hash = h; }, p);
   await page.waitForTimeout(1300);
-  if (process.env.TAB_CLICK) { await page.locator('.page-header-tabs button:visible', { hasText: new RegExp(process.env.TAB_CLICK) }).first().click(); await page.waitForTimeout(900); }
+  if (process.env.TAB_CLICK) { await page.locator('.page-header-tabs button:visible, .rp-tabs button:visible', { hasText: new RegExp(process.env.TAB_CLICK) }).first().click(); await page.waitForTimeout(900); }
   await page.screenshot({ path: `test-results/oversikt-${WIDTH}-${p}${process.env.TAB_CLICK ? '-flik' : ''}.png` });
+  if (process.env.FULL) { const buf = await page.screenshot({ fullPage: true, path: `test-results/oversikt-${WIDTH}-${p}-hel.png` }); out.push(p + " helbild bredd: " + buf.readUInt32BE(16)); out.push(p + " kan scrolla i sidled: " + await page.evaluate(() => { window.scrollTo(500, window.scrollY); const x = window.scrollX; window.scrollTo(0, window.scrollY); return x; })); }
   if (process.env.RECON) {
     await page.locator('input[type=number]:visible').first().fill('299561');
     await page.waitForTimeout(500);
@@ -90,12 +91,26 @@ for (const p of PAGES) {
     const fl = page.locator('.lfb-toggle:visible, .rc-tb-toggle:visible').first();
     if (await fl.count()) { await fl.click(); await page.waitForTimeout(500); await page.screenshot({ path: `test-results/oversikt-${WIDTH}-${p}-filter.png` }); await fl.click(); }
   }
+  if (process.env.ROW) {
+    await page.locator(':is(li, tr, div, button):visible', { hasText: process.env.ROW }).last().click(); await page.waitForTimeout(700);
+    await page.screenshot({ path: `test-results/oversikt-${WIDTH}-${p}-rad.png` });
+    if (process.env.ROW_BTN) { await page.getByRole('button', { name: new RegExp(process.env.ROW_BTN) }).first().click(); await page.waitForTimeout(600); if (process.env.ROW_SCROLL) await page.locator(process.env.ROW_SCROLL).first().scrollIntoViewIfNeeded(); await page.screenshot({ path: `test-results/oversikt-${WIDTH}-${p}-rad2.png` }); }
+  }
   const m = await page.evaluate(() => {
     const first = document.querySelector('.list-table tbody tr, .mobile-list li, .ml-row, table tbody tr, .vat-error, .fp-strip');
     const head = document.querySelector('.list-page-header');
     const filter = document.querySelector('.lfb');
     const overflowX = document.scrollingElement.scrollWidth > window.innerWidth + 2;
+    // Vilka element sticker ut till höger om fönstret (i skärmpixlar)?
+    const wide = overflowX ? [...document.querySelectorAll('body *')]
+      .map(e => ({ e, r: e.getBoundingClientRect() }))
+      .filter(({ r }) => r.width > 0 && r.right > window.innerWidth + 2)
+      .filter(({ e }) => !e.parentElement || e.parentElement.getBoundingClientRect().right <= window.innerWidth + 2)
+      .slice(0, 6)
+      .map(({ e, r }) => `${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className).trim().split(/\s+/).slice(0, 2).join('.')} right=${Math.round(r.right)}`) : [];
     return {
+      scrollW: document.scrollingElement.scrollWidth,
+      wide,
       firstRowTop: first ? Math.round(first.getBoundingClientRect().top) : null,
       headH: head ? Math.round(head.getBoundingClientRect().height) : null,
       filterH: filter ? Math.round(filter.getBoundingClientRect().height) : null,

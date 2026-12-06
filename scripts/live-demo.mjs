@@ -46,12 +46,14 @@ async function openDemoTab(todoCount) {
   const page = await ctx.newPage();
   await page.addInitScript((n) => { if (n) sessionStorage.setItem('bokix_demo_todos', String(n)); }, todoCount);
   await page.addInitScript((d) => localStorage.setItem('bokix_theme_pref', d ? 'dark' : 'light'), Boolean(process.env.DARK));
+  // PLAN=trade_monthly visar Handel (samma nyckel som planväljaren, som är dold för Playwright).
+  if (process.env.PLAN) await page.addInitScript((pl) => localStorage.setItem('bokix.devPlan', pl), process.env.PLAN);
   const errors = [];
   page.on('pageerror', e => errors.push(String(e).slice(0, 300)));
   await page.addInitScript(([key, val]) => { sessionStorage.setItem(key, val); localStorage.setItem('bokix_tour_done_v3_11111111-1111-4111-8111-111111111111', '1'); }, [`sb-${REF}-auth-token`, JSON.stringify(session)]);
   const DEMO_SUB = process.env.NOPAY
-    ? { user_id: UID, company_id: '', status: 'active', plan: 'employer_monthly', current_period_end: '2030-01-01T00:00:00Z', cancel_at_period_end: false }
-    : { user_id: UID, company_id: '', status: 'past_due', plan: 'employer_monthly', created_at: '2026-09-01T00:00:00Z', current_period_end: '2026-12-20T00:00:00Z', cancel_at_period_end: false, payment_failed_at: new Date(Date.now() - 2 * 86400000).toISOString() };
+    ? { user_id: UID, company_id: '', status: 'active', plan: process.env.PLAN || 'employer_monthly', current_period_end: '2030-01-01T00:00:00Z', cancel_at_period_end: false }
+    : { user_id: UID, company_id: '', status: 'past_due', plan: process.env.PLAN || 'employer_monthly', created_at: '2026-09-01T00:00:00Z', current_period_end: '2026-12-20T00:00:00Z', cancel_at_period_end: false, payment_failed_at: new Date(Date.now() - 2 * 86400000).toISOString() };
   let demoRetries = 0;
   const reply = (route, data, wantsObject) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(wantsObject ? data : (data == null ? [] : Array.isArray(data) ? data : [data])) });
   await page.route(`${SUPA}/**`, async (route) => {

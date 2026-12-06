@@ -114,9 +114,10 @@ export default function Reports({
     display: company?.reportDisplay,
     onDisplayChange: (patch) => setCompanyInfo?.(prev => ({ ...prev, reportDisplay: { ...(prev.reportDisplay || {}), ...patch } })),
   };
-  // Smal sidbredd även i rapportvyerna (2026-12-05).
+  // Smal sidbredd även i rapportvyerna (2026-12-05). Huvudboken har många
+  // kolumner och får gå bredare (2026-12-06).
   const narrowWrap = (el) => (pageWidth === 'narrow'
-    ? <div className="page-narrow page-narrow--plain" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>{el}</div>
+    ? <div className={'page-narrow page-narrow--plain' + (tab === 'ledger' ? ' page-narrow--wide' : '')} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>{el}</div>
     : el);
   if (!openReportId && tab !== 'more' && visibleIds.has(tab)) {
     return narrowWrap(<ReportDetail key={tab} reportId={tab} tabs={tabBar} {...detailProps} onBack={() => setTab('more')} />);

@@ -13238,3 +13238,64 @@ table th.fit-gap, table td.fit-gap { padding-left: 32px !important; }
 /* Alltid rubrik överst och detalj under, så alla rader ser likadana ut i både bred och smal kolumn. */
 .dash-todo-group .dash-today-lines { flex-direction: column; align-items: flex-start; gap: 2px; }
 .dash-todo-group .dash-today-btn { min-height: 60px; }
+
+/* Utfälld bankrad (BankRowDetail) på telefon: knapparna på en rad var,
+   snabbformuläret staplat i stället för tre smala kolumner. */
+.brd-actions > button { white-space: nowrap; }
+@media (max-width: 640px) {
+  .brd-qb-grid { grid-template-columns: 1fr 70px !important; }
+  .brd-qb-grid > .brd-qb-desc { grid-column: 1 / -1; grid-row: 2; }
+  .brd-qb-row { flex-direction: column; align-items: stretch !important; }
+  .brd-qb-row > button { width: 100%; padding: 11px 18px !important; }
+}
+
+/* Huvudboken i smal sidbredd får gå bredare: många kolumner (2026-12-06). */
+@media (min-width: 761px) {
+  .page-narrow.page-narrow--wide > * { max-width: 1640px; }
+}
+
+/* Öppnad leverantörsfaktura utan underlag: hela vänsterspalten är en yta att
+   dra in fakturan på (samma höjd som en visad faktura), 2026-12-06. */
+.si-att-empty.ver-view-drop { flex-direction: column; justify-content: center; text-align: center; gap: 10px; }
+.si-att-empty.ver-view-drop span { align-items: center; }
+.ver-view-doc:has(.ver-view-drop):is(:hover) .ver-view-drop { border-color: var(--accent, #0b6329); }
+.ver-view-paper.ver-view-drop > * { height: auto; }
+.ver-view-drop svg { width: 26px; height: 26px; }
+
+/* Inzoomad PDF (2026-12-06): sidan får bli bredare än rutan och skrollas åt
+   alla håll; "safe center" så att vänsterkanten inte hamnar utom räckhåll. */
+.dv-pdf.dv-pdf-zoomed { overflow: auto; align-items: safe center; }
+.dv-pdf.dv-pdf-zoomed canvas { max-width: none; flex-shrink: 0; }
+/* Inzoomad sida får inte trycka ut spalten: allt runt visaren får krympa. */
+.dv-doc, .dv-body, .sif-doc, .sif-doc-inner, .sif-pane { min-width: 0; }
+.dv-body:has(> .dv-pdf-zoomed) { overflow: hidden; }
+.sif-doc-inner .sif-pane .dv-pdf-zoomed { scrollbar-width: thin; }
+
+/* Leverantör som avläsningen hittade men som inte finns än (2026-12-06). */
+.sif-sup-suggest { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 8px; padding: 9px 12px; border: 1px dashed var(--border); border-radius: 10px; background: var(--bg-muted); font-size: 13px; color: var(--text-secondary); }
+.sif-sup-suggest b { color: var(--text-main); }
+.sif-sup-suggest button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-main); font-size: 12.5px; font-weight: 600; cursor: pointer; font-family: inherit; white-space: nowrap; }
+.sif-sup-suggest button:hover { border-color: var(--accent, #0b6329); }
+
+/* Kontosök med ikon (Bankens Bokför direkt), 2026-12-06. */
+.acs-search input:focus { border-color: var(--accent, #0b6329) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #0b6329) 18%, transparent); }
+.acs-search input::placeholder { color: var(--text-muted); }
+
+/* Momssatsen i Ny leverantörsfaktura (2026-12-06): bredare kolumn, egen pil
+   så att "25 %" inte trängs ihop med webbläsarens pil. */
+.sif-rows-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1fr) 96px 30px; }
+select.sif-vat { appearance: none; -webkit-appearance: none; padding-right: 30px !important; font-variant-numeric: tabular-nums; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important; background-position: right 10px center !important; }
+@media (max-width: 760px) { .sif-rows-grid.sup-row { grid-template-columns: 1fr 1fr; } }
+
+/* Artikelraden (2026-12-06): typikon, lika höga rader, lugnare streck. */
+.ar-table tbody td { height: 58px; }
+.ar-name { display: table-cell; }
+.ar-name .ar-type-ic { float: left; width: 34px; height: 34px; margin-right: 12px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: var(--bg-muted); color: var(--text-secondary); }
+.ar-name .ar-name-txt { display: block; overflow: hidden; padding-top: 1px; }
+/* Benämningen vit, alla andra kolumner grå (användaren 2026-12-06). */
+.ar-table td.ar-num, .ar-table td.ar-price, .ar-table td.ar-cost-td, .ar-table td.ar-unit-td, .ar-table td.ar-sup-td { color: var(--text-secondary); font-weight: 400; }
+.ar-table td .ar-tg, .ar-table td .ar-tg.high, .ar-table td .ar-tg.low { background: none; color: var(--text-secondary); font-weight: 400; padding: 0; min-width: 0; }
+.ar-table td .ar-muted { opacity: .55; }
+@media (max-width: 760px) { .ar-name .ar-type-ic { display: none; } }

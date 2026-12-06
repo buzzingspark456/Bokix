@@ -469,9 +469,9 @@ import { reportClientError } from './utils/errorReporting';
 import { setOcrCompany } from './utils/ocrCloud';
 import { finishLoginTiming } from './utils/loginTiming';
 
-// Egen koppling (api/integration.js) är inte släppt: syns bara lokalt tills
-// den är klar (2026-12-06).
-const CUSTOM_INTEGRATION = import.meta.env.DEV;
+// Egen koppling (api/integration.js): släppt till alla 2026-12-06 efter att
+// migrationen 20261205_egen_koppling.sql körts i produktionen.
+const CUSTOM_INTEGRATION = true;
 
 // Fallback under den enda <Suspense> som omsluter App-komponentens JSX (se
 // return-satsen längre ner) — visas bara under den korta stund en lazy-flik

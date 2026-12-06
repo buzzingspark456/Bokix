@@ -83,11 +83,20 @@ if (process.env.SCAN) {
   console.log('avläsning:', await page.locator('.sif-form [role=status]').first().innerText().catch(() => 'ingen rad'));
   console.log('fält:', JSON.stringify({ nr: await page.locator('.sif-row3 input').first().inputValue(), total: await page.locator('.sif-stated input').inputValue().catch(() => ''), ocr: await page.locator('input[inputmode=numeric]').first().inputValue().catch(() => '') }));
   await shot('avlast');
+  if (process.env.ROWTEST) {
+    // Ny rad får resten av totalen (som i Fortnox).
+    await page.locator('.sup-row').first().locator('input[inputmode=decimal]').fill('800');
+    await page.locator('.sif-add').click(); await page.waitForTimeout(400);
+    console.log('ny rad:', await page.locator('.sup-row').nth(1).locator('input[inputmode=decimal]').inputValue());
+    await shot('restrad');
+  }
 }
 if (fs.existsSync('test-results/faktura-test.pdf')) {
   await page.locator('.sif input[type=file]').setInputFiles('test-results/faktura-test.pdf');
   await page.waitForTimeout(2500);
   await shot('pdf');
+  for (let i = 0; i < 5; i++) await page.locator('.sif [aria-label="Zooma in"]').first().click().catch(() => {});
+  await shot('pdf-zoom');
 }
 await page.locator('.sif-more summary').click().catch(() => {});
 await page.waitForTimeout(500);

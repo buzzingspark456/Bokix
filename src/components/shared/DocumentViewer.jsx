@@ -9,7 +9,7 @@ import { loadPdfjs } from '../../utils/pdfjs';
 // smal ruta. Går ritningen inte (gammal webbläsare, nätfel) används den
 // ändå, som reserv.
 const MAX_PDF_PAGES = 20;
-function PdfPages({ url, label, fallback, fitPage = false }) {
+function PdfPages({ url, label, fallback, fitPage = false, zoom = 1 }) {
   const boxRef = useRef(null);
   const [doc, setDoc] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -52,16 +52,16 @@ function PdfPages({ url, label, fallback, fitPage = false }) {
 
   if (failed) return fallback;
   return (
-    <div ref={boxRef} className={`dv-pdf${fitPage ? ' dv-pdf-fit' : ''}`} aria-label={label}>
+    <div ref={boxRef} className={`dv-pdf${fitPage && zoom === 1 ? ' dv-pdf-fit' : ''}${zoom > 1 ? ' dv-pdf-zoomed' : ''}`} aria-label={label}>
       {!doc && <span className="dv-pdf-wait">{t('ui.hamtar_underlaget')}</span>}
       {doc && width > 0 && Array.from({ length: Math.min(doc.numPages, MAX_PDF_PAGES) }, (_, i) => (
-        <PdfPage key={i} doc={doc} pageNumber={i + 1} width={width} onFail={() => setFailed(true)} />
+        <PdfPage key={i} doc={doc} pageNumber={i + 1} width={width} zoom={zoom} onFail={() => setFailed(true)} />
       ))}
     </div>
   );
 }
 
-function PdfPage({ doc, pageNumber, width, onFail }) {
+function PdfPage({ doc, pageNumber, width, zoom = 1, onFail }) {
   const canvasRef = useRef(null);
   useEffect(() => {
     let cancelled = false;
@@ -71,7 +71,8 @@ function PdfPage({ doc, pageNumber, width, onFail }) {
       const base = page.getViewport({ scale: 1 });
       // Högst 1,6 gånger sidans egen storlek: en liten sida i en bred ruta
       // blir annars suddig och onödigt stor.
-      const cssWidth = Math.min(width, base.width * 1.6);
+      // Zoom (2026-12-06): samma knappar som för bilder, i steg av passad bredd.
+      const cssWidth = Math.min(width, base.width * 1.6) * zoom;
       const scale = cssWidth / base.width;
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
       const viewport = page.getViewport({ scale: scale * ratio });
@@ -85,7 +86,7 @@ function PdfPage({ doc, pageNumber, width, onFail }) {
       return renderTask.promise;
     }).catch(err => { if (!cancelled && err?.name !== 'RenderingCancelledException') onFail(); });
     return () => { cancelled = true; try { renderTask?.cancel(); } catch { /* inget */ } };
-  }, [doc, pageNumber, width]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [doc, pageNumber, width, zoom]); // eslint-disable-line react-hooks/exhaustive-deps
   return <canvas ref={canvasRef} />;
 }
 
@@ -216,6 +217,7 @@ export function DocumentPane({ url, type, name, emptyText, className = '', expan
 
   const label = name || fileNameFromUrl(url, 'Underlag');
   const isImage = kind === 'image' && !imgFailed;
+  const isPdf = kind === 'pdf' && !pending;
 
   // Måtten ändras med zoom, fönsterstorlek och när bilden laddats klart.
   useEffect(() => {
@@ -242,13 +244,13 @@ export function DocumentPane({ url, type, name, emptyText, className = '', expan
         <span className="dv-tools">
           {/* Egna knappar för en bild, t.ex. Justera kanter i kvittovyn. */}
           {isImage && imageTools}
-          {isImage && (
+          {(isImage || isPdf) && (
             <>
-              <button type="button" className="dv-btn" onClick={() => changeZoom(-1)} disabled={zoom <= ZOOM_MIN} aria-label={t('ui.zooma_ut')} title={t('ui.zooma_ut')}>
+              <button type="button" className="dv-btn" onClick={() => (isPdf ? setZoom(z => stepZoom(z, -1)) : changeZoom(-1))} disabled={zoom <= ZOOM_MIN} aria-label={t('ui.zooma_ut')} title={t('ui.zooma_ut')}>
                 <ZoomOut size={15} />
               </button>
               <span className="dv-zoom">{zoom === FIT_ZOOM ? t('ui.passa') : `${Math.round(zoom * 100)}%`}</span>
-              <button type="button" className="dv-btn" onClick={() => changeZoom(1)} disabled={zoom >= ZOOM_MAX} aria-label={t('ui.zooma_in')} title={t('ui.zooma_in')}>
+              <button type="button" className="dv-btn" onClick={() => (isPdf ? setZoom(z => stepZoom(z, 1)) : changeZoom(1))} disabled={zoom >= ZOOM_MAX} aria-label={t('ui.zooma_in')} title={t('ui.zooma_in')}>
                 <ZoomIn size={15} />
               </button>
             </>
@@ -285,7 +287,7 @@ export function DocumentPane({ url, type, name, emptyText, className = '', expan
               : { width: fitWidthRef.current ? `${Math.round(fitWidthRef.current * zoom)}px` : `${zoom * 100}%`, maxWidth: 'none', maxHeight: 'none' }}
           />
         ) : kind === 'pdf' ? (
-          <PdfPages url={activeUrl} label={label} fitPage={fitPage} fallback={<iframe className="dv-frame" src={initialZoom !== FIT_ZOOM ? `${activeUrl}#zoom=${Math.round(initialZoom * 100)}&navpanes=0` : `${activeUrl}#navpanes=0&view=FitH`} title={label} />} />
+          <PdfPages url={activeUrl} label={label} fitPage={fitPage} zoom={zoom} fallback={<iframe className="dv-frame" src={initialZoom !== FIT_ZOOM ? `${activeUrl}#zoom=${Math.round(initialZoom * 100)}&navpanes=0` : `${activeUrl}#navpanes=0&view=FitH`} title={label} />} />
         ) : (
           <div className="dv-empty">
             <Receipt size={38} strokeWidth={1.5} />

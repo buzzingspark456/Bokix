@@ -101,8 +101,10 @@ export default function VerificationViewer({ ver, accounts = [], contacts = [], 
       </div>
 
       <div style={{ flex: 1, overflowY: 'auto' }}>
-        <div className={`ver-view-body${file ? ' has-file' : ''}`}>
-          <div className="ver-view-doc" style={section}>
+        <div className={`ver-view-body${file || onAttach ? ' has-file' : ''}`}>
+          <div className="ver-view-doc" style={section}
+            onDragOver={!file && onAttach ? (e => e.preventDefault()) : undefined}
+            onDrop={!file && onAttach ? (e => { e.preventDefault(); pickFile(e.dataTransfer.files?.[0]); }) : undefined}>
             <h3 style={h3}>{t('ui.vv_underlag')}</h3>
             {file ? (
               <>
@@ -124,9 +126,8 @@ export default function VerificationViewer({ ver, accounts = [], contacts = [], 
             ) : onAttach ? (
               <>
                 <input ref={inputRef} type="file" style={{ display: 'none' }} accept="image/*,application/pdf" onChange={e => { pickFile(e.target.files?.[0]); e.target.value = ''; }} />
-                <button type="button" className="si-att-empty" onClick={() => inputRef.current?.click()} disabled={busy}
-                  onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); pickFile(e.dataTransfer.files?.[0]); }}>
-                  <Paperclip size={18} />
+                <button type="button" className="si-att-empty ver-view-paper ver-view-drop" onClick={() => inputRef.current?.click()} disabled={busy}>
+                  <Paperclip size={22} />
                   <span><b>{busy ? t('ui.laddar_upp') : t('ui.vv_lagg_till')}</b><small>{t('ui.vv_underlag_hjalp')}</small></span>
                 </button>
                 {error && <div style={{ marginTop: 8, fontSize: 12.5, color: 'var(--status-red-text)' }}>{error}</div>}

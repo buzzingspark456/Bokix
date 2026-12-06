@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { matchSupplier, lastAccountFor, planSupplierInvoiceFill } from './supplierInvoiceScan'
+import { matchSupplier, lastAccountFor, planSupplierInvoiceFill, remainderForNewRow } from './supplierInvoiceScan'
 
 const contacts = [
   { id: 's1', type: 'supplier', name: 'Fastighets AB Norr', orgNr: '556677-8899' },
@@ -75,5 +75,36 @@ describe('planSupplierInvoiceFill', () => {
   })
   it('inte en faktura', () => {
     expect(planSupplierInvoiceFill({ parsed: { notReceipt: true } }).notes).toEqual(['unreadable'])
+  })
+})
+
+describe('kontoförslag från avläsningen (2026-12-06)', () => {
+  it('ny leverantör: avläsningens säkra konto fylls i', () => {
+    const p = planSupplierInvoiceFill(scan({ amount: 1250, vatRate: 25, accountCode: '6110', accountGuessed: false }, {}, { supplierName: 'Ny Leverantör AB' }), { contacts, previousInvoices: previous })
+    expect(p.row.account).toBe('6110')
+  })
+  it('en gissning fylls inte i', () => {
+    const p = planSupplierInvoiceFill(scan({ amount: 1250, vatRate: 25, accountCode: '6990', accountGuessed: true }, {}, { supplierName: 'Ny Leverantör AB' }), { contacts, previousInvoices: previous })
+    expect(p.row.account).toBe('')
+  })
+  it('förra fakturans konto går före avläsningen', () => {
+    const p = planSupplierInvoiceFill(scan({ amount: 1250, vatRate: 25, accountCode: '6110', accountGuessed: false }), { contacts, previousInvoices: previous })
+    expect(p.row.account).toBe('5010')
+  })
+})
+
+describe('remainderForNewRow', () => {
+  it('resten av totalen, exkl. moms, med förra radens sats', () => {
+    expect(remainderForNewRow([{ netAmount: '800', vatRate: 25 }], '1250')).toEqual({ netAmount: 200, vatRate: 25 })
+  })
+  it('12 % på förra raden', () => {
+    expect(remainderForNewRow([{ netAmount: '100', vatRate: 12 }], '336')).toEqual({ netAmount: 200, vatRate: 12 })
+  })
+  it('omvänd moms räknar utan moms', () => {
+    expect(remainderForNewRow([{ netAmount: '600', vatRate: 25 }], '1000', { reverseCharge: true })).toEqual({ netAmount: 400, vatRate: 0 })
+  })
+  it('inget kvar eller ingen total ger null', () => {
+    expect(remainderForNewRow([{ netAmount: '1000', vatRate: 25 }], '1250')).toBeNull()
+    expect(remainderForNewRow([{ netAmount: '1000', vatRate: 25 }], '')).toBeNull()
   })
 })

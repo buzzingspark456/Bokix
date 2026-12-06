@@ -14,14 +14,13 @@ import ListTable from './shared/ListTable';
 import ListSettings, { useListPrefs } from './shared/ListSettings';
 import { isAdminPreview } from '../utils/adminPreview';
 import { uploadFileToStorage } from '../utils/fileUpload';
-import { useSignedUrl } from '../utils/signedUrls';
 import { BRAND } from '../utils/brandColors';
 import { confirmDialog } from './shared/ConfirmDialog';
 import { useMobileForm, MobileFormBar } from './shared/MobileForm';
 import { t } from '../i18n';
 import { readDocumentText } from '../utils/ocrCache';
 import { analyzeReceipt } from '../utils/receiptScan';
-import { planSupplierInvoiceFill } from '../utils/supplierInvoiceScan';
+import { planSupplierInvoiceFill, remainderForNewRow } from '../utils/supplierInvoiceScan';
 import { numberFormat, dateTimeFormat } from '../utils/intlCache';
 
 const formatSEK = (val) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(val || 0);
@@ -34,23 +33,6 @@ const formatDate = (d) => {
 // visar summeringens FÄRDIGA, avrundade totalsumma, inte enskilda rader).
 const fmtNum = (n) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n || 0);
 const fmtKr = (n) => `${fmtNum(n)} kr`;
-
-function SupplierInvoiceAttachment({ url, name, isImage, isPdf }) {
-  const activeUrl = useSignedUrl(url);
-  if (!activeUrl) return null;
-  return (
-    <>
-      <h3 style={{ fontSize: '14px', fontWeight: 600, marginBottom: '12px' }}>{t('ui.kvitto_eller_fil')}</h3>
-      {isImage ? (
-        <img src={activeUrl} alt={name || t('ui.kvitto_eller_fil')} style={{ maxWidth: '100%', maxHeight: '320px', borderRadius: '8px', objectFit: 'contain', boxShadow: '0 1px 4px rgba(0,0,0,0.12)' }} />
-      ) : (
-        <a href={activeUrl} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: BRAND.green, fontWeight: 600, fontSize: '13px', textDecoration: 'none' }}>
-          <FileText size={18} /> {isPdf ? t('ui.oppna_pdf_underlag') : (name || t('ui.oppna_underlag'))}
-        </a>
-      )}
-    </>
-  );
-}
 
 const AMOUNT_RE = /^\d*[.,]?\d{0,2}$/;
 function AmountInput({ value, onChange, style, placeholder, autoFocus }) {
@@ -234,7 +216,7 @@ function SifDocPanel({ file, previewUrl, onSelect, onRemove, error, busy }) {
         onChange={e => { handleFiles(e.target.files); e.target.value = ''; }} />
       {file ? (
         <>
-          <DocumentPane key={previewUrl} url={previewUrl} type={file.type} name={file.name} expandable fitPage className="sif-pane" />
+          <DocumentPane key={previewUrl} url={previewUrl} type={file.type} name={file.name} expandable className="sif-pane" />
           <div className="sif-doc-actions">
             <button type="button" className="sif-chip" onClick={pick}><RefreshCw size={13} /> {t('supForm.replace')}</button>
             <button type="button" className="sif-chip" onClick={onRemove}><Trash2 size={13} /> {t('ui.ta_bort')}</button>
@@ -272,7 +254,7 @@ function ScanNote({ scan, onAddSupplier }) {
       {['vatUnclear', 'foreignCurrency', 'reverseCharge'].filter(n => plan.notes.includes(n)).map(n => (
         <span key={n} style={{ color: BRAND.amberText }}>{t(`supScan.${n}`)}</span>
       ))}
-      {plan.newSupplier && (
+      {plan.newSupplier && onAddSupplier && (
         <button type="button" onClick={onAddSupplier} style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-page)', color: 'var(--text-main)', fontSize: '13px', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
           <Plus size={13} /> {t('supScan.addSupplier', { name: plan.newSupplier.name })}
         </button>
@@ -331,8 +313,9 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
     if (file.size > MAX_ATTACHMENT_MB * 1024 * 1024) { setAttachmentError(t('ui.ar_for_stor_max_mb_2', { name: file.name, MAX_ATTACHMENT_MB })); return; }
     setAttachmentError('');
     setAttachment(file);
-    // Läses av när formuläret inte redan är ifyllt för hand.
-    if (!invoiceNumber.trim() && rows.every(r => !r.netAmount)) runScan(file);
+    // Varje ny fil läses av direkt (2026-12-06). Bara tomma fält fylls i,
+    // det användaren redan skrivit står kvar (se runScan).
+    runScan(file);
   };
 
   const dueFromTerms = (id, invoiceDate) => {
@@ -389,7 +372,12 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
     if (due && !dueDate) setDueDate(due);
   };
 
-  const addRow = () => setRows(r => [...r, emptyKonteringRow()]);
+  // Ny rad får det som är kvar av totalen när den är känd (som i Fortnox).
+  const addRow = () => setRows(r => {
+    const rest = remainderForNewRow(r, statedTotal, { reverseCharge });
+    const row = emptyKonteringRow();
+    return [...r, rest ? { ...row, netAmount: String(rest.netAmount).replace('.', ','), vatRate: reverseCharge ? row.vatRate : rest.vatRate } : row];
+  });
   const updateRow = (i, field, val) => setRows(r => r.map((row, idx) => idx === i ? { ...row, [field]: val } : row));
   const removeRow = (i) => setRows(r => r.length > 1 ? r.filter((_, idx) => idx !== i) : r);
 
@@ -518,7 +506,8 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
           </aside>
 
           <div className="sif-form">
-            <ScanNote scan={scan} onAddSupplier={addScannedSupplier} />
+            {/* Förslaget på ny leverantör står under Leverantör-fältet (2026-12-06). */}
+            <ScanNote scan={scan} />
             {/* Leverantör och fakturans uppgifter */}
             <section className="sif-card">
               <h3 className="sif-h">{t('supForm.basics')}</h3>
@@ -529,6 +518,12 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
                 const terms = Number(contacts.find(c => c.id === id)?.paymentTerms);
                 if (!dueDate && date && terms > 0) { const d = new Date(`${date}T12:00:00`); d.setDate(d.getDate() + terms); setDueDate(d.toISOString().slice(0, 10)); }
               }} contacts={contacts} setContacts={setContacts} />
+              {!supplierId && scan.plan?.newSupplier && (
+                <div className="sif-sup-suggest">
+                  <span>{t('supScan.suggestedSupplier')} <b>{scan.plan.newSupplier.name}</b>{scan.plan.newSupplier.orgNr ? ` · ${scan.plan.newSupplier.orgNr}` : ''}</span>
+                  <button type="button" onClick={addScannedSupplier}><Plus size={13} /> {t('supScan.addSupplierShort')}</button>
+                </div>
+              )}
               {errors.supplierId && <div style={errSt}>{errors.supplierId}</div>}
               <div className="sif-row3">
                 <div>
@@ -578,7 +573,7 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
                         {reverseCharge ? (
                           <div style={{ ...inputSt, textAlign: 'right', color: 'var(--text-muted)' }}>—</div>
                         ) : (
-                          <select value={row.vatRate} onChange={e => updateRow(i, 'vatRate', Number(e.target.value))} style={inputSt}>
+                          <select className="sif-vat" value={row.vatRate} onChange={e => updateRow(i, 'vatRate', Number(e.target.value))} style={inputSt}>
                             {VAT_RATES.map(v => <option key={v} value={v}>{v} %</option>)}
                           </select>
                         )}
@@ -751,27 +746,36 @@ function SupplierInvoiceViewer({ invoice, contacts, accounts, projects, onClose,
             kommentaren vid Fler alternativ-borttaget i Invoices.jsx för
             samma resonemang åt andra hållet) — mer luft utan att sträcka ut
             varje enskilt inputfält orimligt brett på en stor skärm. */}
-        <div style={{ maxWidth: '1040px', margin: '0 auto' }}>
+        {/* Fakturan stor till vänster, uppgifterna till höger: samma layout
+            som en öppnad verifikation (VerificationViewer, .ver-view-*), 2026-12-06.
+            Utan underlag blir vänsterspalten en stor yta att dra in filen på. */}
+        <div className={`ver-view-body${file || onAttach ? ' has-file' : ''}`}>
+          <div className="ver-view-doc" style={{ padding: '24px 32px', borderBottom: '1px solid var(--border-light)' }}
+            onDragOver={!file && onAttach ? (e => e.preventDefault()) : undefined}
+            onDrop={!file && onAttach ? (e => { e.preventDefault(); pickFile(e.dataTransfer.files?.[0]); }) : undefined}>
+            <h3 style={{ fontSize: '14px', fontWeight: 600, margin: '0 0 12px' }}>{t('ui.vv_underlag')}</h3>
+            {file ? (
+              <div className="ver-view-paper">
+                <DocumentPane key={file.url} url={file.url} type={fileType || (attachmentIsPdf ? 'application/pdf' : attachmentIsImage ? 'image/*' : '')} name={file.name} expandable />
+              </div>
+            ) : onAttach ? (
+              <>
+                <input ref={attInputRef} type="file" style={{ display: 'none' }} accept="image/*,application/pdf" onChange={e => { pickFile(e.target.files?.[0]); e.target.value = ''; }} />
+                <button type="button" className="si-att-empty ver-view-paper ver-view-drop" onClick={() => attInputRef.current?.click()} disabled={attBusy}>
+                  <Paperclip size={22} />
+                  <span><b>{attBusy ? t('ui.laddar_upp') : t('ui.si_lagg_till_underlag')}</b><small>{t('ui.si_underlag_hjalp')}</small></span>
+                </button>
+                {attError && <div style={{ marginTop: '8px', fontSize: '12.5px', color: 'var(--status-red-text)' }}>{attError}</div>}
+              </>
+            ) : (
+              <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-muted)' }}>{t('ui.vv_inget_underlag')}</p>
+            )}
+          </div>
 
+          <div className="ver-view-info">
           {needsReview && (
             <div style={{ margin: '24px 32px 0', background: BRAND.amberBg, color: BRAND.amberText, borderRadius: '8px', padding: '10px 14px', fontSize: '12.5px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
               <AlertCircle size={14} /> {t('ui.den_har_fakturan_saknar_kontering_valj_konto_i_l')}
-            </div>
-          )}
-
-          {file ? (
-            <div style={{ padding: '24px 32px', borderBottom: '1px solid var(--border-light)' }}>
-              <SupplierInvoiceAttachment url={file.url} name={file.name} isImage={attachmentIsImage} isPdf={attachmentIsPdf} />
-            </div>
-          ) : onAttach && (
-            <div style={{ padding: '24px 32px', borderBottom: '1px solid var(--border-light)' }}>
-              <input ref={attInputRef} type="file" style={{ display: 'none' }} accept="image/*,application/pdf" onChange={e => { pickFile(e.target.files?.[0]); e.target.value = ''; }} />
-              <button type="button" className="si-att-empty" onClick={() => attInputRef.current?.click()} disabled={attBusy}
-                onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); pickFile(e.dataTransfer.files?.[0]); }}>
-                <Paperclip size={18} />
-                <span><b>{attBusy ? t('ui.laddar_upp') : t('ui.si_lagg_till_underlag')}</b><small>{t('ui.si_underlag_hjalp')}</small></span>
-              </button>
-              {attError && <div style={{ marginTop: '8px', fontSize: '12.5px', color: 'var(--status-red-text)' }}>{attError}</div>}
             </div>
           )}
 
@@ -854,6 +858,7 @@ function SupplierInvoiceViewer({ invoice, contacts, accounts, projects, onClose,
               </div>
             </div>
           )}
+          </div>
         </div>
       </div>
     </div>

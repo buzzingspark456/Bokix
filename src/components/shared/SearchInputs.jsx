@@ -315,7 +315,9 @@ export function AccountPickerModal({ accounts = [], initialQuery = '', onPick, o
  * fältet och SE vad som finns, inte behöva veta det i förväg — och
  * knappen till höger öppnar hela kontoplanen (AccountPickerModal).
  */
-export function AccountSearch({ value, onChange, accounts, placeholder = 'Konto...', compact = false }) {
+// `search` (2026-12-06): sökikon till vänster och samma höjd/rundning som
+// formulärets andra fält (Bankens Bokför direkt).
+export function AccountSearch({ value, onChange, accounts, placeholder = 'Konto...', compact = false, search = false }) {
   const selected = value ? (accounts || []).find(a => a.code === value) : null;
   const [q, setQ] = useState(selected ? accountLabel(selected) : (value || ''));
   const [open, setOpen] = useState(false);
@@ -370,10 +372,11 @@ export function AccountSearch({ value, onChange, accounts, placeholder = 'Konto.
 
   const inputStyle = compact
     ? { width: '100%', padding: '4px 26px 4px 6px', border: '1px solid var(--text-muted)', borderRadius: '3px', fontSize: '12px', fontFamily: 'inherit', boxSizing: 'border-box', background: 'var(--bg-card)', color: 'var(--text-main)' }
-    : { width: '100%', padding: '9px 32px 9px 12px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', fontFamily: 'inherit', boxSizing: 'border-box', outline: 'none', background: 'var(--bg-card)', color: 'var(--text-main)' };
+    : { width: '100%', padding: search ? '10px 36px 10px 36px' : '9px 32px 9px 12px', border: '1px solid var(--border)', borderRadius: search ? '8px' : '6px', fontSize: search ? '13.5px' : '13px', fontWeight: search && selected ? 600 : undefined, fontFamily: 'inherit', boxSizing: 'border-box', outline: 'none', background: 'var(--bg-card)', color: 'var(--text-main)' };
 
   return (
-    <div ref={wrapRef} style={{ position: 'relative', width: '100%' }}>
+    <div ref={wrapRef} className={search ? 'acs-search' : undefined} style={{ position: 'relative', width: '100%' }}>
+      {search && !compact && <Search size={15} aria-hidden="true" style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />}
       <input
         ref={inputRef}
         value={q}

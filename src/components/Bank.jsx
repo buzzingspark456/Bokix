@@ -937,7 +937,7 @@ function BankRowDetail({ row, historySuggestion, matchSuggestion, invoiceCandida
         <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', margin: 0 }}>{tr('ui.ingen_matchande_obetald_faktura_hittades')}</p>
       )}
 
-      <div style={{ display: 'flex', gap: '8px', borderTop: candidates.length > 0 ? '1px solid var(--border-light)' : 'none', paddingTop: candidates.length > 0 ? '12px' : 0 }}>
+      <div className="brd-actions" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', borderTop: candidates.length > 0 ? '1px solid var(--border-light)' : 'none', paddingTop: candidates.length > 0 ? '12px' : 0 }}>
         <button onClick={() => setShowQuickBook(v => !v)} style={{ padding: '7px 14px', background: 'none', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer' }}>
           {showQuickBook ? tr('ui.dolj_bokforingsformular') : tr('ui.bokfor_direkt')}
         </button>
@@ -960,23 +960,24 @@ function BankRowDetail({ row, historySuggestion, matchSuggestion, invoiceCandida
               <span>{tr('ui.denna_period_ar_redan_momsredovisad_andringar_ha')}</span>
             </div>
           )}
-          <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr 70px', gap: '10px', marginBottom: '10px' }}>
+          <div className="brd-qb-grid" style={{ display: 'grid', gridTemplateColumns: '130px 1fr 70px', gap: '10px', marginBottom: '10px' }}>
             <div><label style={fieldLabel}>{tr('ui.datum')}</label><input type="date" value={qbDate} onChange={e => setQbDate(e.target.value)} style={inp} /></div>
-            <div><label style={fieldLabel}>{tr('ui.beskrivning')}</label><input value={qbDesc} onChange={e => setQbDesc(e.target.value)} style={inp} /></div>
+            <div className="brd-qb-desc"><label style={fieldLabel}>{tr('ui.beskrivning')}</label><input value={qbDesc} onChange={e => setQbDesc(e.target.value)} style={inp} /></div>
             <div><label style={fieldLabel}>{tr('ui.serie')}</label>
               <select value={qbSeries} onChange={e => setQbSeries(e.target.value)} style={{ ...inp, textAlign: 'center' }}>
                 {VERIFICATION_SERIES.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-end' }}>
-            <div style={{ flex: 1 }}>
+          <div className="brd-qb-row" style={{ display: 'flex', gap: '10px', alignItems: 'flex-end' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <label style={fieldLabel}>{isInflow ? tr('ui.vad_var_det_for_pengar') : tr('ui.vad_galler_utgiften')} — {isInflow ? tr('ui.pengar_in_pa') : tr('ui.pengar_ut_fran')} {ledgerAccount} {tr('ui.bokas_automatiskt')} {fmt(Math.abs(row.amount))} {tr('ui.kr')}</label>
               <AccountSearch
                 value={qbAccount}
                 onChange={v => { setQbAccount(v); setQbAccountIsSuggestion(false); }}
                 accounts={accounts}
                 placeholder={tr('ui.sok_konto_2')}
+                search
               />
               {qbAccountIsSuggestion && qbAccount && (
                 <p style={{ fontSize: '11px', color: 'var(--text-muted)', margin: '5px 0 0' }}>
@@ -989,7 +990,7 @@ function BankRowDetail({ row, historySuggestion, matchSuggestion, invoiceCandida
             <button
               disabled={!qbAccount || !qbDate}
               onClick={() => onQuickBook({ date: qbDate, description: qbDesc || row.description || tr('ui.banktransaktion'), series: qbSeries, counterAccount: qbAccount })}
-              style={{ padding: '9px 18px', background: qbAccount ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: qbAccount ? 'pointer' : 'not-allowed', whiteSpace: 'nowrap' }}
+              style={{ padding: '11px 22px', background: qbAccount ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '8px', fontSize: '13.5px', fontWeight: 700, cursor: qbAccount ? 'pointer' : 'not-allowed', whiteSpace: 'nowrap' }}
             >
               {tr('ui.bokfor_2')}
             </button>

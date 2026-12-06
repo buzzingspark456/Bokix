@@ -4,12 +4,12 @@
     "date": "2026-12-03"
   },
   "/funktioner": {
-    "hash": "525a550b80e29987",
-    "date": "2026-12-03"
+    "hash": "756cc0fd290efc96",
+    "date": "2026-12-06"
   },
   "/priser": {
-    "hash": "2a58e54795f258a1",
-    "date": "2026-12-03"
+    "hash": "5cf36d70acb25f1e",
+    "date": "2026-12-06"
   },
   "/om-oss": {
     "hash": "a259230e8d2e6db1",
@@ -24,8 +24,8 @@
     "date": "2026-12-03"
   },
   "/koppla-bank": {
-    "hash": "a3d9cbd27f3cbf3c",
-    "date": "2026-12-03"
+    "hash": "99b6c100a38d8e06",
+    "date": "2026-12-06"
   },
   "/integrationer": {
     "hash": "878d55ec944d595a",
@@ -36,28 +36,28 @@
     "date": "2026-12-03"
   },
   "/lon": {
-    "hash": "d3d99a0f78e7fcb7",
-    "date": "2026-12-03"
+    "hash": "c8f4a97965780987",
+    "date": "2026-12-06"
   },
   "/ordlista": {
-    "hash": "211642780939c805",
-    "date": "2026-12-03"
+    "hash": "e572e37b72258848",
+    "date": "2026-12-06"
   },
   "/guider": {
     "hash": "345e0ba6294ae3c4",
     "date": "2026-12-03"
   },
   "/bokix-i-korthet": {
-    "hash": "31eced7fb26b255f",
-    "date": "2026-12-03"
+    "hash": "d55df265bf2c7401",
+    "date": "2026-12-06"
   },
   "/lagg-till-pa-hemskarmen": {
     "hash": "3a7619dd6e85acfa",
     "date": "2026-12-03"
   },
   "/vanliga-fragor": {
-    "hash": "1ec7d050e841b2cf",
-    "date": "2026-12-03"
+    "hash": "057a6ff16ee10c86",
+    "date": "2026-12-06"
   },
   "/blogg": {
     "hash": "1b16f1458307f6e0",
@@ -80,12 +80,12 @@
     "date": "2026-12-03"
   },
   "/verktyg/lonekalkylator": {
-    "hash": "a11a43b1d649e025",
-    "date": "2026-12-03"
+    "hash": "16dde1b84db31883",
+    "date": "2026-12-06"
   },
   "/verktyg/egenavgifter": {
-    "hash": "1f142d4ad9f30454",
-    "date": "2026-12-03"
+    "hash": "f2bdb6eca5b96d8a",
+    "date": "2026-12-06"
   },
   "/verktyg/rot-rut": {
     "hash": "b2b730b0fb3f5717",
@@ -100,12 +100,12 @@
     "date": "2026-12-03"
   },
   "/verktyg/momsdatum": {
-    "hash": "b1a64c5c9b58b570",
-    "date": "2026-12-03"
+    "hash": "d06f49aa99016531",
+    "date": "2026-12-06"
   },
   "/verktyg/arsredovisning": {
-    "hash": "f95b1e9df4cae98f",
-    "date": "2026-12-03"
+    "hash": "dc22f4cdafaf727d",
+    "date": "2026-12-06"
   },
   "/enkel-bokforing": {
     "hash": "cdbf082a5c992c53",
@@ -212,56 +212,56 @@
     "date": "2026-12-03"
   },
   "/bokforingsprogram-enskild-firma": {
-    "hash": "451d71113557bb62",
-    "date": "2026-12-03"
+    "hash": "3f309376a5d2376b",
+    "date": "2026-12-06"
   },
   "/bokforingsprogram-aktiebolag": {
-    "hash": "bede8585e9d78b91",
-    "date": "2026-12-03"
+    "hash": "e77f66e4214681c8",
+    "date": "2026-12-06"
   },
   "/bokforingsprogram-handelsbolag": {
-    "hash": "ba8f121d5ee27c4c",
-    "date": "2026-12-03"
+    "hash": "78a30edbe79db545",
+    "date": "2026-12-06"
   },
   "/bokforingsprogram-ekonomisk-forening": {
-    "hash": "bbc86e086d483962",
-    "date": "2026-12-03"
+    "hash": "34ec80606b315dd3",
+    "date": "2026-12-06"
   },
   "/blogg/valja-bokforingsprogram": {
     "hash": "ff7029b7e6a89765",
     "date": "2026-12-03"
   },
   "/faktureringsprogram": {
-    "hash": "dde2c689a2702c56",
-    "date": "2026-12-03"
+    "hash": "78d8851c417f9b06",
+    "date": "2026-12-06"
   },
   "/bokforingsprogram-med-lager": {
-    "hash": "96abe6c769eebc8a",
-    "date": "2026-12-03"
+    "hash": "bceeaeb8e4e07955",
+    "date": "2026-12-06"
   },
   "/anlaggningsregister": {
-    "hash": "ecc031646a59fe29",
-    "date": "2026-12-03"
+    "hash": "90b1537ee16e8490",
+    "date": "2026-12-06"
   },
   "/billigt-bokforingsprogram": {
-    "hash": "4f9b7451bf6755a2",
-    "date": "2026-12-03"
+    "hash": "988c7792630eae1c",
+    "date": "2026-12-06"
   },
   "/bokforingsprogram-nystartat-foretag": {
-    "hash": "7c9261c854c35908",
-    "date": "2026-12-03"
+    "hash": "735a02048824d3ac",
+    "date": "2026-12-06"
   },
   "/alternativ-till-fortnox": {
-    "hash": "58bb9fc17e771767",
-    "date": "2026-12-03"
+    "hash": "0d9c803fd12ea4eb",
+    "date": "2026-12-06"
   },
   "/blogg/bokfora-stripe": {
     "hash": "faeb6eed0d7922e2",
     "date": "2026-12-03"
   },
   "/bokforingsprogram-ideell-forening": {
-    "hash": "4a3a738bae3532cd",
-    "date": "2026-12-03"
+    "hash": "f1a290f5faba0872",
+    "date": "2026-12-06"
   },
   "/blogg/bokfora-milersattning": {
     "hash": "68e113783386e9eb",
@@ -300,19 +300,19 @@
     "date": "2026-12-03"
   },
   "/bokforing": {
-    "hash": "327183f518082c68",
-    "date": "2026-12-03"
+    "hash": "374ab929dd0d0497",
+    "date": "2026-12-06"
   },
   "/alternativ-till-spiris": {
-    "hash": "b9aee58d0f515910",
-    "date": "2026-12-03"
+    "hash": "3bc614b147982547",
+    "date": "2026-12-06"
   },
   "/alternativ-till-bokio": {
-    "hash": "53144872106b7319",
-    "date": "2026-12-03"
+    "hash": "ef0e0f4d3fe13ce3",
+    "date": "2026-12-06"
   },
   "/bilder": {
-    "hash": "e1d696b551112012",
-    "date": "2026-12-03"
+    "hash": "6b4fc97d67eec128",
+    "date": "2026-12-06"
   }
 }

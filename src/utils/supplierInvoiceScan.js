@@ -80,11 +80,29 @@ export function planSupplierInvoiceFill(scan, { contacts = [], previousInvoices 
     } else if (vatKnown) {
       const rate = Number(parsed.vatRate);
       const net = scan.netAmount != null ? scan.netAmount : Math.round(scan.amountSek / (1 + rate / 100) * 100) / 100;
-      out.row = { account: lastAccountFor(previousInvoices, out.supplierId), netAmount: net, vatRate: rate };
+      // Kontot: samma som förra fakturan från leverantören, annars avläsningens
+      // förslag när det är säkert (inte en gissning), 2026-12-06.
+      const scannedAccount = parsed.accountCode && !parsed.accountGuessed ? String(parsed.accountCode) : '';
+      out.row = { account: lastAccountFor(previousInvoices, out.supplierId) || scannedAccount, netAmount: net, vatRate: rate };
       out.filled.push('row');
     } else {
       out.notes.push('vatUnclear');
     }
   }
   return out;
+}
+
+// Ny konteringsrad får det som är kvar av fakturans totalbelopp (inkl. moms),
+// som i Fortnox: raderna går jämnt ut mot totalen (2026-12-06). Momssatsen
+// följer förra raden. Returnerar null när inget är kvar eller totalen saknas.
+export function remainderForNewRow(rows, statedTotal, { reverseCharge = false } = {}) {
+  const num = (v) => { const n = parseFloat(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
+  const total = num(statedTotal);
+  if (!(total > 0)) return null;
+  const gross = (rows || []).reduce((s, r) => s + num(r.netAmount) * (reverseCharge ? 1 : 1 + (Number(r.vatRate) || 0) / 100), 0);
+  const left = Math.round((total - gross) * 100) / 100;
+  if (!(left > 0.005)) return null;
+  const vatRate = reverseCharge ? 0 : (Number(rows?.[rows.length - 1]?.vatRate) || 25);
+  const net = Math.round(left / (1 + vatRate / 100) * 100) / 100;
+  return { netAmount: net, vatRate };
 }

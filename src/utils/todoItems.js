@@ -388,7 +388,7 @@ export function buildTodoItems({
     }
   }
 
-  // Fakturautkast som inte skickats.
+  // Fakturautkast som inte bokförts (många laddar ner PDF i stället för att mejla).
   const draftInvoices = invoices.filter(i => i.status === 'draft');
   if (draftInvoices.length > 0) {
     const one = draftInvoices.length === 1 ? draftInvoices[0] : null;
