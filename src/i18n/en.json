@@ -6962,7 +6962,18 @@
     },
     "bankOpen": "Open",
     "tabShort": "Stripe/Zettle",
-    "cardOnly": "Card {{card}}. Card money stays with Zettle (1686) until it is paid out to the bank."
+    "cardOnly": "Card {{card}}. Card money stays with Zettle (1686) until it is paid out to the bank.",
+    "otherPay": "Payment methods outside Zettle",
+    "otherPayNote": "Zettle does not pay out this money. Check the account: Swish goes straight to the bank, gift cards reduce the liability for unredeemed gift cards.",
+    "payType_SWISH": "Swish",
+    "payType_VIPPS": "Vipps",
+    "payType_MOBILE_PAY": "MobilePay",
+    "payType_GIFTCARD": "Gift card",
+    "payType_STORE_CREDIT": "Store credit",
+    "payType_IZETTLE_INVOICE": "Zettle invoice",
+    "payType_KLARNA": "Klarna",
+    "payType_PAYPAL": "PayPal",
+    "payAccount": "Account"
   },
   "custom": {
     "name": "Custom connection",

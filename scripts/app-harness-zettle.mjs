@@ -32,7 +32,7 @@ company.company.zettleAccessToken = 'x';
 const id = company.company.id;
 const zettleRows = [
   { id: 'z1', kind: 'purchase', amount: 449.5, vat_amount: 89.9, currency: 'SEK', is_refund: false, payment_type: 'IZETTLE_CARD', purchase_number: 1, created_at_zettle: '2026-10-14T10:00:00Z', reviewed_at: null },
-  { id: 'z2', kind: 'purchase', amount: 120, vat_amount: 12.86, currency: 'SEK', is_refund: false, payment_type: 'CASH', purchase_number: 2, created_at_zettle: '2026-10-14T11:00:00Z', reviewed_at: null },
+  { id: 'z2', kind: 'purchase', amount: 120, vat_amount: 12.86, currency: 'SEK', is_refund: false, payment_type: 'IZETTLE_CASH', purchase_number: 2, created_at_zettle: '2026-10-14T11:00:00Z', reviewed_at: null },
   { id: 'z3', kind: 'fee', amount: 12.4, vat_amount: 0, currency: 'SEK', is_refund: false, payment_type: null, created_at_zettle: '2026-10-14T12:00:00Z', reviewed_at: null },
   { id: 'z4', kind: 'payout', amount: 437.1, vat_amount: 0, currency: 'SEK', is_refund: false, payment_type: null, created_at_zettle: '2026-10-15T06:00:00Z', reviewed_at: null },
 ];

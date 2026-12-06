@@ -65,3 +65,48 @@ describe('dagsavslut', () => {
     expect(v.rows).toEqual([{ account: '1930', debet: 232.5, kredit: 0 }, { account: '1686', debet: 0, kredit: 232.5 }])
   })
 })
+
+// Zettles riktiga namn på betalsätten (Purchase API payments[].type), 2026-12-06:
+// kontanter heter IZETTLE_CASH och bokades förut som kort på 1686.
+describe('betalsätt', () => {
+  it('IZETTLE_CASH är kontanter i kassan, inte en fordran på Zettle', () => {
+    const [day] = groupZettleQueue([sale('a', '2026-12-01', 125, 25), sale('b', '2026-12-01', 250, 50, { payment_type: 'IZETTLE_CASH' })])
+    expect(summarizeZettleDay(day)).toMatchObject({ card: 125, cash: 250, total: 375 })
+    const v = buildZettleDayVerification(day)
+    expect(v.rows).toContainEqual({ account: '1910', debet: 250, kredit: 0 })
+    expect(v.rows).toContainEqual({ account: '1686', debet: 125, kredit: 0 })
+    expect(isSafeZettleEntry(day)).toBe(true)
+  })
+
+  it('Swish och presentkort går inte via Zettle: eget konto och användaren godkänner', () => {
+    const [day] = groupZettleQueue([
+      sale('a', '2026-12-01', 125, 25),
+      sale('b', '2026-12-01', 250, 50, { payment_type: 'SWISH' }),
+      sale('c', '2026-12-01', 100, 20, { payment_type: 'GIFTCARD' }),
+    ])
+    const sum = summarizeZettleDay(day)
+    expect(sum.card).toBe(125)
+    expect(sum.total).toBe(475)
+    expect(sum.toBank).toBe(125)
+    expect(isSafeZettleEntry(day)).toBe(false)
+    const v = buildZettleDayVerification(day)
+    expect(balance(v.rows)).toBe(0)
+    expect(v.rows).toContainEqual({ account: '1930', debet: 250, kredit: 0 })
+    expect(v.rows).toContainEqual({ account: '2421', debet: 100, kredit: 0 })
+    const chosen = buildZettleDayVerification(day, { payAccounts: { SWISH: '1940' } })
+    expect(chosen.rows).toContainEqual({ account: '1940', debet: 250, kredit: 0 })
+    expect(balance(chosen.rows)).toBe(0)
+  })
+
+  it('okänt betalsätt får ett förslag men är aldrig säkert', () => {
+    const [day] = groupZettleQueue([sale('a', '2026-12-01', 125, 25, { payment_type: 'NYTT_SATT' })])
+    expect(isSafeZettleEntry(day)).toBe(false)
+    expect(buildZettleDayVerification(day).rows).toContainEqual({ account: '1680', debet: 125, kredit: 0 })
+  })
+
+  it('kort online räknas som kort via Zettle', () => {
+    const [day] = groupZettleQueue([sale('a', '2026-12-01', 125, 25, { payment_type: 'IZETTLE_CARD_ONLINE' })])
+    expect(summarizeZettleDay(day).card).toBe(125)
+    expect(isSafeZettleEntry(day)).toBe(true)
+  })
+})

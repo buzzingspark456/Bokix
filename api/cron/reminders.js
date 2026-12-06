@@ -670,7 +670,9 @@ async function handler(req, res) {
                     // ursprungliga försäljningsraden syns fortfarande som
                     // den var, återbetalningen dyker upp som sin EGEN rad.
                     is_refund: Boolean(p.refund),
-                    payment_type: p.payments?.[0]?.type || null,
+                    // Flera betalsätt i samma köp (t.ex. kort + kontant) blir SPLIT och
+                    // hanteras för hand; förut användes bara det första (2026-12-06).
+                    payment_type: (p.payments?.length || 0) > 1 ? 'SPLIT' : (p.payments?.[0]?.type || null),
                     created_at_zettle: p.timestamp || p.created,
                   }));
 

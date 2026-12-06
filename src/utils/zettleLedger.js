@@ -6,6 +6,13 @@
 // kassan (1910) och dagens avgift (6570 mot 1686) om den finns. Utbetalningen
 // till banken är en egen rad (1930 mot 1686). Återbetalningar och köp med
 // delad betalning hanteras för hand.
+//
+// Betalsätten (Zettles payments[].type): IZETTLE_CARD och IZETTLE_CARD_ONLINE
+// går via Zettle (1686), IZETTLE_CASH är kontanter (1910). Swish, Klarna,
+// PayPal, presentkort, tillgodokvitton och Zettle-faktura betalas INTE ut av
+// Zettle, så de får ett föreslaget konto som användaren godkänner
+// (2026-12-06: förut letade koden efter 'CASH', så kontanter och allt annat
+// bokades på 1686).
 
 import { REVENUE_ACCOUNTS, VAT_ACCOUNTS } from '../components/AccountsData';
 
@@ -54,7 +61,30 @@ export function isCertainZettleVat(item) {
   return rate > 0 && Math.abs(vat - (gross * rate) / (100 + rate)) <= 1;
 }
 
-export const zettlePayAccount = (item) => (item.payment_type === 'CASH' ? ZETTLE_CASH_ACCOUNT : ZETTLE_BALANCE_ACCOUNT);
+const CARD_TYPES = ['IZETTLE_CARD', 'IZETTLE_CARD_ONLINE', 'CARD'];
+const CASH_TYPES = ['IZETTLE_CASH', 'CASH'];
+/** Föreslaget konto för betalsätt som inte går via Zettle. Bara förslag. */
+export const ZETTLE_OTHER_PAY_ACCOUNTS = {
+  SWISH: '1930', VIPPS: '1930', MOBILE_PAY: '1930',
+  GIFTCARD: '2421', STORE_CREDIT: '2421',
+  IZETTLE_INVOICE: '1510',
+  KLARNA: '1680', PAYPAL: '1680',
+};
+export const ZETTLE_OTHER_PAY_FALLBACK = '1680';
+
+/** 'card' (via Zettle), 'cash' eller 'other'. Saknas typen (äldre rader) räknas kort. */
+export function zettlePayKind(item) {
+  const type = String(item?.payment_type || '').toUpperCase();
+  if (!type || CARD_TYPES.includes(type)) return 'card';
+  if (CASH_TYPES.includes(type)) return 'cash';
+  return 'other';
+}
+export const zettlePayAccount = (item) => {
+  const kind = zettlePayKind(item);
+  if (kind === 'cash') return ZETTLE_CASH_ACCOUNT;
+  if (kind === 'card') return ZETTLE_BALANCE_ACCOUNT;
+  return ZETTLE_OTHER_PAY_ACCOUNTS[String(item.payment_type).toUpperCase()] || ZETTLE_OTHER_PAY_FALLBACK;
+};
 
 /**
  * Raderna som poster att ta ställning till, nyast först:
@@ -85,7 +115,8 @@ export function groupZettleQueue(items = []) {
     });
   }
   for (const entry of out) {
-    if (entry.kind === 'zettle_day') entry.uncertain = entry.sales.filter(s => !isCertainZettleVat(s)).length;
+    // Osäker moms eller ett betalsätt utanför Zettle: användaren tar ställning.
+    if (entry.kind === 'zettle_day') entry.uncertain = entry.sales.filter(s => !isCertainZettleVat(s) || zettlePayKind(s) === 'other').length;
   }
   return out.sort((a, b) => b.date.localeCompare(a.date) || a.kind.localeCompare(b.kind));
 }
@@ -104,6 +135,7 @@ export function summarizeZettleDay(entry, rates = {}) {
   const byRate = new Map();
   let card = 0;
   let cash = 0;
+  const other = new Map();
   for (const sale of entry.sales) {
     const gross = round2(sale.amount);
     const rate = rates[sale.id] ?? guessVatRate(sale);
@@ -116,24 +148,38 @@ export function summarizeZettleDay(entry, rates = {}) {
     row.net = round2(row.gross - row.vat);
     row.count += 1;
     byRate.set(rate, row);
-    if (zettlePayAccount(sale) === ZETTLE_CASH_ACCOUNT) cash = round2(cash + gross); else card = round2(card + gross);
+    const kind = zettlePayKind(sale);
+    if (kind === 'cash') cash = round2(cash + gross);
+    else if (kind === 'card') card = round2(card + gross);
+    else {
+      const type = String(sale.payment_type).toUpperCase();
+      const o = other.get(type) || { type, amount: 0, count: 0, account: zettlePayAccount(sale) };
+      o.amount = round2(o.amount + gross);
+      o.count += 1;
+      other.set(type, o);
+    }
   }
   const fee = round2(entry.fees.reduce((s, f) => s + (Number(f.amount) || 0), 0));
-  const total = round2(card + cash);
+  const otherList = [...other.values()];
+  const total = round2(card + cash + otherList.reduce((t, o) => t + o.amount, 0));
   return {
     rates: [...byRate.values()].sort((a, b) => b.rate - a.rate),
-    card, cash, fee, total,
+    card, cash, other: otherList, fee, total,
     // Det Zettle betalar ut för dagen: kortförsäljningen minus avgiften.
     toBank: round2(card - fee),
   };
 }
 
-/** Verifikationen för ett dagsavslut. `accounts` = { [momssats]: intäktskonto }. */
-export function buildZettleDayVerification(entry, { rates = {}, accounts = {} } = {}) {
+/** Verifikationen för ett dagsavslut. `accounts` = { [momssats]: intäktskonto },
+ * `payAccounts` = { [betalsätt]: konto } för betalsätt utanför Zettle. */
+export function buildZettleDayVerification(entry, { rates = {}, accounts = {}, payAccounts = {} } = {}) {
   const sum = summarizeZettleDay(entry, rates);
   const rows = [];
   if (sum.card > 0) rows.push({ account: ZETTLE_BALANCE_ACCOUNT, debet: sum.card, kredit: 0 });
   if (sum.cash > 0) rows.push({ account: ZETTLE_CASH_ACCOUNT, debet: sum.cash, kredit: 0 });
+  for (const o of sum.other) {
+    if (o.amount) rows.push({ account: payAccounts[o.type] || o.account, debet: o.amount > 0 ? o.amount : 0, kredit: o.amount < 0 ? -o.amount : 0 });
+  }
   for (const r of sum.rates) {
     rows.push({ account: accounts[r.rate] || REVENUE_ACCOUNTS[r.rate], debet: 0, kredit: r.net });
     if (r.vat > 0 && VAT_ACCOUNTS[r.rate]) rows.push({ account: VAT_ACCOUNTS[r.rate], debet: 0, kredit: r.vat });

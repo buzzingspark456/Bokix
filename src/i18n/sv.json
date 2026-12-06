@@ -6962,7 +6962,18 @@
     },
     "bankOpen": "Öppna",
     "tabShort": "Stripe/Zettle",
-    "cardOnly": "Kort {{card}}. Kortpengarna ligger hos Zettle (1686) tills de betalas ut till banken."
+    "cardOnly": "Kort {{card}}. Kortpengarna ligger hos Zettle (1686) tills de betalas ut till banken.",
+    "otherPay": "Betalsätt utanför Zettle",
+    "otherPayNote": "De här pengarna betalas inte ut av Zettle. Kontrollera kontot: Swish kommer direkt till banken, presentkort minskar skulden för ej inlösta presentkort.",
+    "payType_SWISH": "Swish",
+    "payType_VIPPS": "Vipps",
+    "payType_MOBILE_PAY": "MobilePay",
+    "payType_GIFTCARD": "Presentkort",
+    "payType_STORE_CREDIT": "Tillgodokvitto",
+    "payType_IZETTLE_INVOICE": "Zettle-faktura",
+    "payType_KLARNA": "Klarna",
+    "payType_PAYPAL": "PayPal",
+    "payAccount": "Konto"
   },
   "custom": {
     "name": "Egen koppling",

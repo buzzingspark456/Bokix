@@ -521,7 +521,7 @@ export function createDemoSeed() {
     },
     {
       id: 'demo_zettle_2', zettle_purchase_uuid: 'demo-zettle-purchase-2', purchase_number: 4809,
-      amount: 1200, vat_amount: 240, currency: 'SEK', is_refund: false, payment_type: 'CASH',
+      amount: 1200, vat_amount: 240, currency: 'SEK', is_refund: false, payment_type: 'IZETTLE_CASH',
       created_at_zettle: `${daysFromToday(-6)}T10:40:00Z`, reviewed_at: null,
     },
     {

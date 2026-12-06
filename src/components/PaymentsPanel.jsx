@@ -137,8 +137,9 @@ function Booking({ rows, accounts }) {
 function ZettleDayDetail({ entry, accounts, onBook, busy }) {
   const [rates, setRates] = useState({});
   const [revenue, setRevenue] = useState({});
+  const [payAccounts, setPayAccounts] = useState({});
   const sum = summarizeZettleDay(entry, rates);
-  const verification = buildZettleDayVerification(entry, { rates, accounts: revenue });
+  const verification = buildZettleDayVerification(entry, { rates, accounts: revenue, payAccounts });
   const unsure = entry.sales.filter(s => !isCertainZettleVat(s));
   return (
     <>
@@ -162,6 +163,20 @@ function ZettleDayDetail({ entry, accounts, onBook, busy }) {
         </table>
         <p className="pq-note">{sum.cash > 0 ? t('payments.cardCash', { card: kr(sum.card), cash: kr(sum.cash) }) : t('payments.cardOnly', { card: kr(sum.card) })}</p>
       </div>
+      {sum.other.length > 0 && (
+        <div className="pq-section">
+          <h3>{t('payments.otherPay')}</h3>
+          <p className="pq-note">{t('payments.otherPayNote')}</p>
+          {sum.other.map(o => (
+            <div key={o.type} className="pq-choice">
+              <span>{t(`payments.payType_${o.type}`) === `payments.payType_${o.type}` ? o.type : t(`payments.payType_${o.type}`)} · {kr(o.amount)} <small>{t('payments.purchases', { n: o.count })}</small></span>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <AccountSearch value={payAccounts[o.type] || o.account} onChange={v => setPayAccounts(prev => ({ ...prev, [o.type]: v }))} accounts={accounts} placeholder={t('payments.payAccount')} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       {unsure.length > 0 && (
         <div className="pq-section">
           <h3>{t('payments.chooseVat')}</h3>
