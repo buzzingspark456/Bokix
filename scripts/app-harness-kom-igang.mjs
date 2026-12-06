@@ -1,5 +1,5 @@
 // Kör: npx vite --port 5199, sedan node scripts/app-harness-kom-igang.mjs
-// Ett helt nytt företag ska få "Kom igång"-rader i Att göra. Raden om moms
+// Ett helt nytt företag ska få Kom igång-panelen (.kig, sedan 2026-12). Raden om moms
 // ska öppna Inställningar → Allmänt och försvinna när momsen valts.
 import { chromium } from '@playwright/test';
 import fs from 'fs';
@@ -61,13 +61,17 @@ await page.route('**/api/**', r => r.fulfill({ json: {} }));
 await page.goto(BASE + '/?app=1');
 await page.waitForSelector('.dash-top', { timeout: 25000 });
 await page.waitForTimeout(1500);
-const todoText = () => page.evaluate(() => document.querySelector('.dash-todo-card')?.innerText.replace(/\n+/g, ' | ') || null);
+// F-skattfrågan för nya konton skjuts upp först.
+const later = page.locator('button', { hasText: 'Fråga senare' });
+if (await later.count()) { await later.first().click(); await page.waitForTimeout(400); }
+const todoText = () => page.evaluate(() => document.querySelector('.kig')?.innerText.replace(/\n+/g, ' | ') || null);
+const doneCount = (txt) => Number((/(\d+) av \d+/.exec(txt || '') || [])[1] ?? -1);
 const before = await todoText();
 console.log('Att göra:', JSON.stringify(before));
 await page.screenshot({ path: 'test-results/harness-kom-igang.png' });
-const hasAll = before && ['Fyll i företagsuppgifterna', 'Välj om företaget har moms', 'Lägg in ditt första kvitto', 'Skicka din första faktura'].every(s => before.includes(s));
+const hasAll = before && ['Ange om företaget har moms', 'Lägg in ditt första kvitto', 'Skicka din första faktura'].every(s => before.includes(s));
 
-await page.getByText('Välj om företaget har moms').first().click();
+await page.locator('.kig').getByText('Ange om företaget har moms').first().click();
 await page.waitForTimeout(1200);
 const onSystem = await page.evaluate(() => document.body.innerText.includes('Momsregistrerat'));
 console.log('Momsraden öppnade Allmänt:', onSystem);
@@ -84,7 +88,7 @@ await page.waitForSelector('.dash-top', { timeout: 10000 });
 await page.waitForTimeout(800);
 const after = await todoText();
 console.log('Att göra efter:', JSON.stringify(after));
-const ok = hasAll && onSystem && after && !after.includes('Välj om företaget har moms') && after.includes('Lägg in ditt första kvitto');
+const ok = hasAll && onSystem && doneCount(after) === doneCount(before) + 1 && after.includes('Lägg in ditt första kvitto');
 console.log(ok ? 'OK' : 'FEL', errors.length ? errors : '');
 await browser.close();
 process.exit(ok ? 0 : 1);

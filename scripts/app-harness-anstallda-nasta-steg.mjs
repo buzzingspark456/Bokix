@@ -5,7 +5,7 @@
 import { chromium } from '@playwright/test';
 import fs from 'fs';
 
-const CSV = process.argv[2];
+const CSV = process.argv[2] || 'scripts/fixtures/anstallda.csv';
 const BASE = 'http://localhost:5199';
 const env = Object.fromEntries(fs.readFileSync('.env', 'utf8').split(/\r?\n/).map(l => /^([A-Z0-9_]+)=(.*)$/.exec(l)).filter(Boolean).map(m => [m[1], m[2].replace(/^"|"$/g, '')]));
 const SUPA = env.VITE_SUPABASE_URL.replace(/\/$/, '');
@@ -61,7 +61,12 @@ await page.route('**/api/**', r => r.fulfill({ json: {} }));
 await page.goto(BASE + '/?app=1#payroll');
 await page.waitForSelector('.list-page-header', { timeout: 25000 });
 await page.waitForTimeout(1200);
-await page.locator('.list-page-header button', { hasText: 'Importera' }).first().click();
+// Importen ligger under fliken Anställda, i ⋮-menyn sedan sidhuvudet gjordes om.
+await page.locator('.lph-inline-tab:visible, .page-header-tabs button:visible', { hasText: 'Anställda' }).first().click().catch(() => {});
+await page.waitForTimeout(800);
+const importBtn = page.locator('.list-page-header button:visible', { hasText: 'Importera' });
+if (await importBtn.count()) await importBtn.first().click();
+else { await page.locator('.lph-gear:visible').first().click(); await page.waitForTimeout(400); await page.locator('button:visible', { hasText: 'Importera' }).first().click(); }
 await page.waitForTimeout(400);
 await page.setInputFiles('.modal-content input[type="file"]', CSV);
 await page.waitForTimeout(600);

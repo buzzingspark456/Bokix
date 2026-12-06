@@ -73,7 +73,7 @@ await page.waitForTimeout(1500);
 for (const p of PAGES) {
   await page.evaluate((h) => { location.hash = h; }, p);
   await page.waitForTimeout(1300);
-  if (process.env.TAB_CLICK) { await page.locator('.page-header-tabs button:visible, .rp-tabs button:visible', { hasText: new RegExp(process.env.TAB_CLICK) }).first().click(); await page.waitForTimeout(900); }
+  if (process.env.TAB_CLICK) { await page.locator('.page-header-tabs button:visible, .rp-tabs button:visible, .lph-inline-tab:visible', { hasText: new RegExp(process.env.TAB_CLICK) }).first().click(); await page.waitForTimeout(900); }
   await page.screenshot({ path: `test-results/oversikt-${WIDTH}-${p}${process.env.TAB_CLICK ? '-flik' : ''}.png` });
   if (process.env.FULL) { const buf = await page.screenshot({ fullPage: true, path: `test-results/oversikt-${WIDTH}-${p}-hel.png` }); out.push(p + " helbild bredd: " + buf.readUInt32BE(16)); out.push(p + " kan scrolla i sidled: " + await page.evaluate(() => { window.scrollTo(500, window.scrollY); const x = window.scrollX; window.scrollTo(0, window.scrollY); return x; })); }
   if (process.env.RECON) {

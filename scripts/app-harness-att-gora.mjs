@@ -84,11 +84,11 @@ console.log('Klockan:', JSON.stringify(bell));
 const sameCount = bell.some(t => t.includes('Att göra på Startsidan'));
 console.log('Klockan länkar till Att göra:', sameCount);
 await page.keyboard.press('Escape');
-await page.mouse.click(700, 600);
+await page.mouse.click(5, 5); // utanför Att göra, en rad där öppnar en annan sida
 await page.waitForTimeout(300);
 
 // Raden om den förfallna fakturan öppnar just den.
-await page.locator('.dash-today-btn', { hasText: `Faktura ${overdue.invoiceNumber}` }).first().click();
+await page.locator('.dash-todo-card .dash-today-btn', { hasText: `Faktura ${overdue.invoiceNumber}` }).first().click();
 await page.waitForTimeout(1500);
 const opened = await page.evaluate((nr) => document.body.innerText.includes(String(nr)) && location.hash.includes('invoices'), overdue.invoiceNumber);
 const formOpen = await page.evaluate(() => document.body.innerText.includes('Fakturauppgifter') && document.body.innerText.includes('Registrera betalning'));

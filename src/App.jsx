@@ -4705,6 +4705,13 @@ function App() {
       // 1,50 kr bokad på 3740 i stället för att sparas obalanserade, se
       // withRoundingBalance. Manuella verifikationer valideras i formuläret.
       const rows = newVer.source && (newVer.status || 'booked') !== 'draft' ? withRoundingBalance(newVer.rows) : newVer.rows;
+      // En automatisk bokning som ändå inte balanserar är ett fel i koden
+      // (som lönens nettoavdrag före 2026-12-06): rapporteras till
+      // Systemstatus i /internal så att det syns direkt.
+      if (newVer.source && (newVer.status || 'booked') !== 'draft') {
+        const diff = (rows || []).reduce((s, r) => s + (Number(r.debet) || 0) - (Number(r.kredit) || 0), 0);
+        if (Math.abs(diff) > 0.005) reportClientError(new Error(`Obalanserad verifikation från ${newVer.source}: differens ${diff.toFixed(2)} kr`), 'verification-balance');
+      }
       return [...prev, { ...newVer, rows, id, number, series }];
     });
 

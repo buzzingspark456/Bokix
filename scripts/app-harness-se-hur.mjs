@@ -66,10 +66,17 @@ await page.waitForSelector('.dash-top', { timeout: 25000 });
 await page.waitForTimeout(1000);
 let ok = true;
 
+// Se hur ligger i Hjälp och support sedan 4cf0ae5.
+const openGuide = async () => {
+  await page.evaluate(() => { [...document.querySelectorAll('button, a, [role="button"]')].find(e => e.innerText?.trim() === 'Hjälp och support')?.click(); });
+  await page.waitForTimeout(600);
+  const b = page.locator('button', { hasText: 'Se hur' });
+  const has = await b.count() > 0;
+  if (has) await b.first().click();
+  return has;
+};
 await go('contacts');
-const btn = page.getByRole('button', { name: 'Se hur' });
-console.log('Kunder har Se hur:', await btn.count() > 0);
-await btn.first().click();
+console.log('Kunder har Se hur:', await openGuide());
 await page.waitForTimeout(800);
 const src = await page.evaluate(() => document.querySelector('.modal-content video')?.getAttribute('src'));
 const videoOk = src ? (await page.request.get(BASE + src)).status() : null;
@@ -81,18 +88,13 @@ await page.locator('.modal-close').first().click().catch(() => {});
 await page.waitForTimeout(300);
 
 await go('invoices');
-await page.getByRole('button', { name: 'Se hur' }).first().click();
+await openGuide();
 await page.waitForTimeout(500);
 const tabs = await page.evaluate(() => [...document.querySelectorAll('.modal-content [role="tab"]')].map(b => b.innerText));
 console.log('Kundfakturor, filmer:', JSON.stringify(tabs));
 ok = ok && tabs.length === 3;
 await page.locator('.modal-close').first().click();
 await page.waitForTimeout(300);
-
-await go('articles');
-const artBtn = await page.getByRole('button', { name: 'Se hur' }).count();
-console.log('Gömda Artiklar har Se hur:', artBtn > 0);
-ok = ok && artBtn === 0;
 
 // Support från Kundfakturor.
 await go('invoices');

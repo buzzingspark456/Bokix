@@ -138,7 +138,10 @@ for (const theme of ['light', 'dark']) {
   await shot('4-fskatt');
   }
   await page.locator('.onb-opt:has-text("Ja")').first().click();
-  await page.waitForSelector('.onb-card', { timeout: 5000 });
+  // Steget Start (bokfört annanstans?) kom till 2026-12.
+  await page.waitForFunction(() => document.querySelector('.onb-q')?.innerText.includes('annanstans') || document.querySelector('.onb-card'), null, { timeout: 5000 });
+  if (await page.locator('.onb-opt:has-text("börjar från noll")').count()) await page.locator('.onb-opt:has-text("börjar från noll")').click();
+  await page.waitForSelector('.onb-card', { timeout: 5000 }).catch(async (e) => { await page.screenshot({ path: 'test-results/onb-fel.png' }); console.log('SIDAN:', (await page.evaluate(() => document.body.innerText)).slice(0, 600)); throw e; });
   flow.push(await q());
   const steps = await page.locator('.onb-steps').innerText();
   const card = await page.locator('.onb-screen').innerText();

@@ -90,7 +90,10 @@ const draftGone = (saved().payrollRuns || []).length === 0;
 // 2. Bokförd körning: frågar först och skapar rättelser.
 await click(/Ny lönekörning/);
 await click(/Skapa lönekörning/);
-for (let i = 0; i < 8; i++) {
+for (let i = 0; i < 12; i++) {
+  // Betala och Bokför frågar först sedan 2026-12: bekräfta frågan.
+  const dlg = page.locator('.confirm-dialog-overlay');
+  if (await dlg.count()) { console.log('Fråga:', (await dlg.first().innerText()).replace(/\s+/g, ' ').slice(0, 160)); await dlg.first().locator('button').last().click(); await page.waitForTimeout(800); continue; }
   const h = await heading();
   if (h === 'Lön och timmar') await click(/Beräkna lönerna/);
   else if (h === 'Granska') await click(/Godkänn lönerna/);

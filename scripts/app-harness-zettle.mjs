@@ -91,26 +91,31 @@ await page.route(`${SUPA}/**`, async (route) => {
 });
 await page.route('**/api/**', r => r.fulfill({ json: {} }));
 
-await page.goto(BASE + '/?app=1#review');
+// Granskning flyttade till Bank → Stripe och Zettle 2026-12.
+await page.goto(BASE + '/?app=1#bank');
 await page.waitForSelector('.list-page-header', { timeout: 25000 });
 await page.waitForTimeout(2500);
-await page.locator('button, [role=tab]').filter({ hasText: /^Zettle/ }).first().click();
+await page.locator('button, [role=tab]').filter({ hasText: /Stripe och Zettle/ }).first().click();
 await page.waitForTimeout(800);
-await page.getByRole('button', { name: /Bokför alla säkra/ }).first().click();
+const zt = page.locator('button, [role=tab]').filter({ hasText: /^Zettle/ });
+if (await zt.count()) await zt.first().click();
+await page.screenshot({ path: 'test-results/zettle-flik.png' });
+await page.waitForTimeout(800);
+await page.getByRole('button', { name: /Bokför alla (säkra|klara)/ }).first().click();
 await page.waitForTimeout(500);
 await page.screenshot({ path: 'test-results/zettle-harness.png' });
-await page.locator('.modal-content button').filter({ hasText: /Bekräfta/ }).last().click();
+const bk = page.locator('.modal-content button').filter({ hasText: /Bekräfta|Bokför/ }); if (await bk.count()) await bk.last().click();
 await page.waitForTimeout(4500);
 const vers = (saved().verifications || []).filter(v => v.source === 'zettle_ledger');
 for (const v of vers) console.log(v.description, '|', v.rows.map(r => r.account + ' ' + (r.debet ? 'D ' + r.debet : 'K ' + r.kredit)).join(', '));
 const by = (re) => vers.find(v => re.test(v.description));
-const rowsOf = (v) => Object.fromEntries((v?.rows || []).map(r => [r.account, r.debet || -r.kredit]));
-const kort = rowsOf(vers.find(v => v.description.endsWith('kvitto 1')));
-const kontant = rowsOf(vers.find(v => v.description.endsWith('kvitto 2')));
-const avg = rowsOf(by(/avgifter/)); const ut = rowsOf(by(/utbetalning/i));
-const ok = kort['1686'] === 449.5 && kort['2611'] === -89.9 && kort['3001'] === -359.6
-  && kontant['1910'] === 120 && kontant['2621'] === -12.86 && kontant['3002'] === -107.14
-  && avg['6570'] === 12.4 && avg['1686'] === -12.4 && ut['1930'] === 437.1 && ut['1686'] === -437.1 && errors.length === 0;
+// Sedan 2026-12 bokförs Zettle som ett dagsavslut per dag (kort, kontant och avgift).
+const net = (v) => { const m = {}; (v?.rows || []).forEach(r => { m[r.account] = Math.round(((m[r.account] || 0) + (r.debet || 0) - (r.kredit || 0)) * 100) / 100; }); return m; };
+const dag = net(by(/dagsavslut/)); const ut = net(by(/utbetalning/i));
+const kort = { 1686: dag['1686'], 2611: dag['2611'], 3001: dag['3001'] }; const kontant = { 1910: dag['1910'], 2621: dag['2621'], 3002: dag['3002'] }; const avg = { 6570: dag['6570'] };
+const ok = dag['1686'] === 437.1 && dag['2611'] === -89.9 && dag['3001'] === -359.6
+  && dag['1910'] === 120 && dag['2621'] === -12.86 && dag['3002'] === -107.14
+  && dag['6570'] === 12.4 && ut['1930'] === 437.1 && ut['1686'] === -437.1 && errors.length === 0;
 console.log(JSON.stringify({ kort, kontant, avg, ut, errors }));
 console.log(ok ? 'OK' : 'FEL', errors.length ? errors : '');
 await browser.close();

@@ -68,9 +68,9 @@ const sent = [];
 await page.route('**/api/**', r => r.fulfill({ json: {} }));
 await page.route('**/api/email/send-payslip', r => {
   const b = JSON.parse(r.request().postData() || '{}');
-  sent.push({ company_id: b.company_id, employee_id: b.employee_id, period: b.period, pdf: String(b.attachmentBase64 || '').slice(0, 5) });
-  // Samma kontroll som api/email/send-payslip.js
-  if (!b.company_id || !b.employee_id || !/^\d{4}-\d{2}$/.test(String(b.period || '')) || !b.attachmentBase64) return r.fulfill({ status: 400, json: { error: 'company_id, employee_id, period och attachmentBase64 krävs.' } });
+  sent.push({ company_id: b.company_id, employee_id: b.employee_id, period: b.period, clientPdf: 'attachmentBase64' in b });
+  // Samma kontroll som api/email/send-payslip.js: PDF:en skapas på servern, klienten skickar ingen bilaga.
+  if (!b.company_id || !b.employee_id || !/^\d{4}-\d{2}$/.test(String(b.period || ''))) return r.fulfill({ status: 400, json: { error: 'company_id, employee_id och period krävs.' } });
   if (b.company_id !== id) return r.fulfill({ status: 404, json: { error: 'fel företag' } });
   return r.fulfill({ json: { id: 'm1', sentFrom: 'bokix' } });
 });
@@ -110,7 +110,7 @@ await shot('mejl');
 const resultText = await page.getByText(/lönebesked skickade/).first().innerText().catch(() => '');
 console.log('Anrop:', JSON.stringify(sent));
 console.log('Visas:', resultText);
-const ok = sent.length > 0 && sent.every(x => x.company_id === id && x.employee_id && x.pdf === 'JVBER') && !/Gick inte/.test(resultText);
+const ok = sent.length > 0 && sent.every(x => x.company_id === id && x.employee_id && !x.clientPdf && /^\d{4}-\d{2}$/.test(x.period)) && !/Gick inte/.test(resultText);
 console.log(ok ? 'OK' : 'FEL', errors.length ? errors : '');
 await browser.close();
 process.exit(ok ? 0 : 1);

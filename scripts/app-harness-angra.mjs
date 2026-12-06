@@ -71,8 +71,16 @@ await page.waitForSelector('.list-page-header', { timeout: 25000 });
 await page.waitForTimeout(1200);
 const quotesBefore = saved().quotes.length;
 
+// Ta bort via papperskorgen eller, sedan listorna fick en ⋮-meny, via menyn.
+const removeFirst = async () => {
+  const trash = page.locator('button[title="Ta bort"]:visible').first();
+  if (await trash.count()) return trash.click();
+  await page.locator('button[aria-haspopup="menu"]:visible').first().click();
+  await page.locator('[role="menuitem"]', { hasText: 'Ta bort' }).first().click();
+};
+
 // 1. Ta bort en offert, Ångra.
-await page.locator('button[title="Ta bort"]').first().click();
+await removeFirst();
 await page.waitForTimeout(300);
 const dialog = await page.evaluate(() => Boolean(document.querySelector('.modal-overlay')));
 console.log('Frågade först:', dialog, '| notis:', JSON.stringify(await toastText()));
@@ -84,7 +92,7 @@ console.log('Tillbaka efter Ångra:', restored);
 ok = ok && !dialog && restored;
 
 // 2. Ta bort, låt notisen gå ut: offerten ska vara borta på riktigt.
-await page.locator('button[title="Ta bort"]').first().click();
+await removeFirst();
 await page.waitForTimeout(9000);
 console.log('Notis kvar efter 9 s:', JSON.stringify(await toastText()), '| offerter:', saved().quotes.length);
 ok = ok && saved().quotes.length === quotesBefore - 1 && !(await toastText());
@@ -94,13 +102,17 @@ await page.evaluate(() => { window.location.hash = 'expenses'; });
 await page.waitForTimeout(1500);
 await page.getByText('Testkiosken').first().click();
 await page.waitForTimeout(1200);
-await page.locator('.rc-form-foot button', { hasText: 'Ta bort' }).click();
+await page.locator('.rc-form-foot button:has-text("Ta bort"), button[title="Ta bort"]:visible, button[aria-label="Ta bort"]:visible').last().click();
+// Underlag går sedan 2026-12 till papperskorgen efter en bekräftelse.
+const confirmBtn = page.locator('.modal-overlay button', { hasText: 'Bekräfta' });
+if (await confirmBtn.count()) await confirmBtn.first().click();
 await waitFor(() => !saved().expenses.some(e => e.id === 'kv_test'));
 const deletesRightAway = server.storageDeletes.length;
 console.log('Kvitto borta:', !saved().expenses.some(e => e.id === 'kv_test'), '| filraderingar direkt:', deletesRightAway, '| notis:', JSON.stringify(await toastText()));
 await page.waitForTimeout(9000);
 console.log('Filraderingar efter ångra-tiden:', server.storageDeletes.length, JSON.stringify(server.storageDeletes.map(d => d.path)));
-ok = ok && deletesRightAway === 0 && server.storageDeletes.length >= 1;
+// Papperskorgen: filen ligger kvar i 30 dagar, så ingen radering alls nu.
+ok = ok && !saved().expenses.some(e => e.id === 'kv_test') && deletesRightAway === 0;
 
 console.log(ok ? 'OK' : 'FEL', errors.length ? errors : '');
 await browser.close();

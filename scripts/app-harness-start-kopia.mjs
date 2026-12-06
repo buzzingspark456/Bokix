@@ -86,16 +86,18 @@ await page.route(`${SUPA}/**`, async (route) => {
 });
 await page.route('**/api/**', r => r.fulfill({ json: {} }));
 
-const pickers = () => page.locator('.rq-account-picker input').count();
+// Granskning togs bort 2026-12: en offert tas bort i stället, och antalet
+// offerter i appen jämförs före och efter omstarten.
+const pickers = () => page.evaluate(() => document.querySelectorAll('.lt-row, tbody tr').length);
 const bookOne = async () => {
-  const input = page.locator('.rq-account-picker input').first();
-  await input.click(); await input.fill('5410'); await page.waitForTimeout(300); await input.press('Enter'); await page.waitForTimeout(300);
-  await page.locator('.rq-account-picker button', { hasText: /Bokför med detta konto/ }).first().click();
-  await page.waitForTimeout(6500); // sparning + kopian skrivs när webbläsaren är ledig
+  const trash = page.locator('button[title="Ta bort"]:visible').first();
+  if (await trash.count()) await trash.click();
+  else { await page.locator('button[aria-haspopup="menu"]:visible').first().click(); await page.locator('[role="menuitem"]', { hasText: 'Ta bort' }).first().click(); }
+  await page.waitForTimeout(12000); // Ångra-tiden, sparning + kopian skrivs när webbläsaren är ledig
 };
 const open = async () => {
   fetches.length = 0;
-  if (page.url().startsWith(BASE)) await page.reload(); else await page.goto(BASE + '/?app=1#review');
+  if (page.url().startsWith(BASE)) await page.reload(); else await page.goto(BASE + '/?app=1#quotes');
   await page.waitForSelector('.list-page-header', { timeout: 25000 });
   await page.waitForTimeout(3000);
   return [...fetches];
@@ -118,7 +120,7 @@ await page.waitForTimeout(3000);
 const vers2 = saved().verifications.length;
 
 console.log('Första start:', first, '| andra:', second, '| efter ändring av annan:', third);
-console.log('Att granska:', n0, '->', n1, '| verifikationer på servern:', vers1, '->', vers2, '| nytt namn syns:', nameShown > 0);
+console.log('Offerter i listan:', n0, '->', n1, '| verifikationer på servern:', vers1, '->', vers2, '| nytt namn syns:', nameShown > 0);
 const ok = first.includes('state') && !second.includes('state') && third.includes('state')
   && n1 === n0 - 1 && vers2 === vers1 && nameShown > 0 && saved().company.name === 'Ändrat av någon annan AB' && errors.length === 0;
 console.log(ok ? 'OK' : 'FEL', errors.length ? errors : '');

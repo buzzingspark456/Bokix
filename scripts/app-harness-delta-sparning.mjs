@@ -1,6 +1,6 @@
 // Kör: npx vite --port 5199, sedan node scripts/app-harness-delta-sparning.mjs
 // Sparning av bara ändringarna (apply_user_data_delta): den fejkade databasen
-// kör samma regler som SQL-funktionen. Ett kvitto bokförs i Granskning, och
+// kör samma regler som SQL-funktionen. En offert tas bort, och
 // sparningen ska vara några kB, inte hela kontot, och ge exakt samma innehåll.
 import { chromium } from '@playwright/test';
 import fs from 'fs';
@@ -83,26 +83,25 @@ await page.route(`${SUPA}/**`, async (route) => {
 });
 await page.route('**/api/**', r => r.fulfill({ json: {} }));
 
-await page.goto(BASE + '/?app=1#review');
+// Granskning togs bort 2026-12: en offert tas bort i stället (efter Ångra-tiden).
+await page.goto(BASE + '/?app=1#quotes');
 await page.waitForSelector('.list-page-header', { timeout: 25000 });
 await page.waitForTimeout(3500); // första sparningen efter inloggningen
 const afterLoad = writes.length;
-const pendingBefore = saved().expenses.filter(e => !e.costAccount).length;
-const versBefore = (saved().verifications || []).length;
-const input = page.locator('.rq-account-picker input').first();
-await input.click(); await input.fill('5410'); await page.waitForTimeout(300); await input.press('Enter'); await page.waitForTimeout(300);
-await page.locator('.rq-account-picker button', { hasText: /Bokför med detta konto/ }).first().click();
-await page.waitForTimeout(4500);
+const quotesBefore = (saved().quotes || []).length;
+const trash = page.locator('button[title="Ta bort"]:visible').first();
+if (await trash.count()) await trash.click();
+else { await page.locator('button[aria-haspopup="menu"]:visible').first().click(); await page.locator('[role="menuitem"]', { hasText: 'Ta bort' }).first().click(); }
+await page.waitForTimeout(11000);
 const ours = writes.slice(afterLoad);
 console.log('Sparningar efter inloggningen:', JSON.stringify(writes.slice(0, afterLoad)));
 console.log('Sparningar efter bokföringen:', JSON.stringify(ours));
-const pendingAfter = saved().expenses.filter(e => !e.costAccount).length;
-const versAfter = (saved().verifications || []).length;
-console.log('Kvitton utan konto på servern:', pendingBefore, '->', pendingAfter, '| verifikationer:', versBefore, '->', versAfter);
+const quotesAfter = (saved().quotes || []).length;
+console.log('Offerter på servern:', quotesBefore, '->', quotesAfter);
 // Servern ska ha exakt det appen har: ladda om och jämför med en ny hämtning.
 const fullSize = JSON.stringify(server.row.state).length;
 const ok = ours.length > 0 && ours.every(w => w.kind === 'delta') && ours.every(w => w.bytes < 20000)
-  && pendingAfter === pendingBefore - 1 && versAfter === versBefore + 1 && errors.length === 0;
+  && quotesAfter === quotesBefore - 1 && errors.length === 0;
 console.log(`Hela kontot är ${Math.round(fullSize / 1024)} kB, sparningen ${ours.map(w => w.bytes).join(' + ')} byte`);
 console.log(ok ? 'OK' : 'FEL', errors.length ? errors : '');
 await browser.close();

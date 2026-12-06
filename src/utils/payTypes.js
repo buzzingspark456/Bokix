@@ -184,7 +184,7 @@ export const PAY_TYPES = [
   // ── Avdrag efter skatt ──
   {
     id: 'garnishment', name: 'Löneutmätning', kind: 'netDeduction', unit: 'st',
-    basis: 'manual', defaultQuantity: 1, account: '2710',
+    basis: 'manual', defaultQuantity: 1, account: '2750',
     help: 'Beloppet kommer i beslutet från Kronofogden och dras efter skatt. Betalas vidare till Kronofogden, inte till den anställda.',
   },
   {

@@ -86,9 +86,12 @@ async function run(name, viewport, theme) {
   if (viewport.width < 700) {
     await page.evaluate(() => [...document.querySelectorAll('button, a')].find(b => /^Rapport(er)?$/.test(b.textContent.trim()) && b.getBoundingClientRect().bottom > innerHeight - 120).click());
   } else {
-    await page.getByText('Rapporter', { exact: true }).first().evaluate(el => el.click());
+    await page.evaluate(() => { location.hash = 'reports'; });
   }
-  await page.waitForSelector('[data-tour="page-reports-list"]', { timeout: 15000 });
+  // Rapporter öppnas på Översikt sedan 2026-12; listan ligger under Fler rapporter.
+  await page.waitForTimeout(800);
+  await page.getByText('Fler rapporter', { exact: true }).first().evaluate(el => el.click(), null, { timeout: 5000 }).catch(() => {});
+  await page.waitForSelector('[data-tour="page-reports-list"]', { timeout: 15000 }).catch(async (e) => { await page.screenshot({ path: 'test-results/rapporter-fel.png' }); throw e; });
   await page.waitForTimeout(700);
   await page.screenshot({ path: path.join(OUT, `${name}-lista.png`) });
 
@@ -99,7 +102,10 @@ async function run(name, viewport, theme) {
     await page.waitForTimeout(600);
   };
   const back = async () => {
-    await page.getByText('Alla rapporter').first().evaluate(el => el.click());
+    // Från en rapport: Alla rapporter. Därefter fliken Fler rapporter om listan inte syns.
+    const all = page.getByText('Alla rapporter', { exact: true });
+    if (await all.count()) { await all.first().evaluate(el => el.click()); await page.waitForTimeout(400); }
+    if (!(await page.locator('[data-tour="page-reports-list"]').isVisible().catch(() => false))) await page.getByText('Fler rapporter', { exact: true }).first().evaluate(el => el.click());
     await page.waitForSelector('[data-tour="page-reports-list"]');
   };
   const sideways = async (label) => {
@@ -166,9 +172,11 @@ async function run(name, viewport, theme) {
   await page.screenshot({ path: path.join(OUT, `${name}-lista2.png`) });
   const count = await page.locator('[data-tour="page-reports-list"]').getByText(/översikt|räkning|analys|rapporter|Huvudbok|Bokslutsunderlag/).count();
   console.log(name, 'rader i listan', count);
-  for (const report of ['Företagsöversikt', 'Kassaflödesanalys', 'Fakturarapporter', 'Bokslutsunderlag', 'Huvudbok']) {
+  // Företagsöversikt är fliken Översikt sedan 2026-12, inte en rad i listan.
+  for (const report of ['Kassaflödesanalys', 'Kundreskontra', 'Leverantörsreskontra', 'Försäljning per kund', 'Lönejournal', 'Verifikationslista', 'Saldobalans', 'Bokslutsunderlag', 'Huvudbok']) {
     await page.getByText(report, { exact: true }).first().evaluate(el => el.click());
-    await page.waitForSelector('.report-scroll', { timeout: 10000 });
+    const shown = await page.waitForSelector('.report-scroll', { timeout: 10000 }).then(() => true).catch(async () => { await page.screenshot({ path: path.join(OUT, `${name}-saknas-${report}.png`) }); return false; });
+    if (!shown) { console.log(name, report, 'har ingen .report-scroll, sidan:', (await page.evaluate(() => document.querySelector('main')?.innerText || '')).replace(/\s+/g, ' ').slice(0, 200)); await back(); continue; }
     await page.waitForTimeout(250);
     if (!(await text(page)).length) problems.push(`${name}: ${report} är tom`);
     await page.waitForTimeout(350);

@@ -78,10 +78,12 @@ await page.waitForTimeout(1000);
 await page.locator('text="Lönekörningar" >> visible=true').first().click();
 await page.waitForTimeout(900);
 await shot('lon-ar');
-const years = await page.locator('.filter-pill').allInnerTexts();
+// Året väljs med stegaren i rubriken (‹ 2026 ›) sedan 2026-12.
+const years = [await page.locator('.pay-year strong').first().innerText().catch(() => '')];
+if (await page.locator('.pay-year button[aria-label="2025"]:not([disabled])').count()) years.push('2025');
 const text = await page.evaluate(() => document.body.innerText);
 const hasCols = WIDTH < 600 ? /80.500.kr/.test(text) : /Lön före skatt/i.test(text) && /Löneutbetalning/i.test(text) && /Arbetsgivardeklaration/i.test(text);
-if (years.includes('2025')) { await page.locator('.filter-pill', { hasText: '2025' }).click(); await page.waitForTimeout(700); await shot('lon-2025'); }
+if (years.includes('2025')) { await page.locator('.pay-year button[aria-label="2025"]').click(); await page.waitForTimeout(700); await shot('lon-2025'); }
 const text25 = await page.evaluate(() => document.body.innerText);
 console.log('datumrutor:', tiles, '| grupper:', groups, '| år:', years, '| kolumner:', hasCols, '| december 2025 syns:', /December/.test(text25));
 const ok = tiles > 0 && years.includes('2026') && hasCols && !errors.length;
