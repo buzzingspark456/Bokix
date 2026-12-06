@@ -10,7 +10,7 @@ import {
   Palette, Hash, Calendar, X, ZoomIn, ZoomOut, Maximize2, ExternalLink, Sun, Moon,
   UserRound, Users, Cog, ArrowLeft, ArrowRight,
   Sparkles, CheckCircle2, HelpCircle, LogOut, Search, ChevronRight, Fingerprint, CalendarFilled, MailFilled, BankFilled, Copy,
-  FileText, BookOpen, Plug, Bell, ChevronLeft, Package, Receipt, User, Store, ShoppingBag, Plus, Pencil, RefreshCw } from './icons';
+  FileText, BookOpen, Plug, Bell, ChevronLeft, Package, Receipt, User, Store, ShopifyMark, Plus, Pencil, RefreshCw } from './icons';
 import { supabase } from '../supabaseClient';
 import { passkeysAvailable, isPasskeyCancel, isPasskeyAlreadyOnDevice, appLockEnabledFor, setAppLock, rememberPasskeyOnDevice } from '../utils/sessionPolicy';
 import { sendInvoiceEmail } from '../emailApi';
@@ -71,6 +71,12 @@ const DEMO_BLOCKED_MSG = tr('ui.det_har_ar_bara_en_demo_skapa_ett_gratis_konto_f
 // logga för "stripe" solo, färgen #635BFF är deras dokumenterade "blurple").
 // Används bara här, bredvid Anslut Stripe-knappen, så det syns TYDLIGT
 // vilken tjänst kortbetalningar går via — inte en generisk ikon.
+// Shopifys påsmärke i deras gröna #95BF47 (2026-12-06, grundaren ville ha
+// riktiga loggan på kopplingen i stället för en vanlig påse).
+function ShopifyLogo({ size = 26 }) {
+  return <ShopifyMark size={size} color="#95BF47" aria-label="Shopify" />;
+}
+
 function StripeLogo({ height = 16 }) {
   const width = (height * 360.02) / 149.84;
   return (
@@ -4226,7 +4232,7 @@ export default function Settings({
       id: 'shopify',
       name: 'Shopify',
       tagline: tr('shopify.tagline'),
-      logo: <ShoppingBag size={26} color="#1f2937" />,
+      logo: <ShopifyLogo size={26} />,
       connected: Boolean(shopifyStatus.connected),
       connectedAs: shopifyStatus.connected ? (shopifyStatus.shopName || shopifyStatus.shop) : null,
       detail: true,

@@ -1,4 +1,5 @@
 import React from 'react';
+import { SiShopify } from 'react-icons/si';
 import {
   MdOutlineDrafts, MdOutlineBarChart, MdOutlineUploadFile, MdCalendarMonth, MdCookie, MdEmail, MdAccountBalance, MdMoreHoriz, MdOutlineBadge,
   MdOutlineEditNote, MdOutlineTask, MdOutlineHome, MdOutlineStorefront, MdOutlineShoppingBag, MdMoreTime, MdPayments, MdPersonAddAlt1, MdPostAdd, MdUploadFile,
@@ -152,6 +153,8 @@ export const MoreVertical = make(MdOutlineMoreVert, 'MoreVertical');
 export const Package = make(MdOutlineInventory2, 'Package');
 export const Store = make(MdOutlineStorefront, 'Store');
 export const ShoppingBag = make(MdOutlineShoppingBag, 'ShoppingBag');
+// Shopifys eget märke (Simple Icons), för kopplingen i Inställningar.
+export const ShopifyMark = make(SiShopify, 'ShopifyMark');
 export const PackageMinus = make(MdOutlineDeleteSweep, 'PackageMinus');
 export const Palette = make(MdOutlinePalette, 'Palette');
 export const Palmtree = make(MdOutlineBeachAccess, 'Palmtree');
