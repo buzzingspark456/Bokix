@@ -2,29 +2,38 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CookieFilled } from './icons';
 import BokixWordmark from './shared/BokixWordmark';
+import { isAppHost } from '../utils/appHost';
 import { getStoredConsent, storeConsent, updateGtagConsent, updateClarityConsent, updatePosthogConsent } from '../utils/consent';
 
 // ── Sida 37: cookiebanner ──────────────────────────────────────────────
-// Visas vid första besöket (inget sparat val ännu) och går att öppna igen
-// när som helst via "Cookieinställningar" i sidfoten (MarketingLayout.jsx),
-// som skickar det globala eventet nedan istället för att skicka state
-// genom flera komponentnivåer — bannern är monterad en gång i App.jsx,
-// utanför/vid sidan av <Routes>, så den syns på alla sidor (inloggad app
-// också, inte bara marknadsföringssidorna).
+// Visas vid första besöket på webbplatsen (inget sparat val ännu) och går att
+// öppna igen när som helst via "Cookieinställningar" i sidfoten
+// (MarketingLayout.jsx), som skickar det globala eventet nedan. Monterad en
+// gång i AppRouter.jsx, utanför <Routes>.
 //
-// Ett kort med loggan, en kort förklaring av våra två sorters cookies och två
-// lika knappar: Endast nödvändiga till vänster, Acceptera alla till höger.
-// Inget är förvalt, så knapparna är hela valet. Sidan bakom går att använda
-// under tiden; statistiken startar först efter ett godkännande (consent-init.js).
+// Inne i appen (app.bokix.se, ?app=1 eller när appen är öppen) visas den inte
+// av sig själv (2026-12-06, grundaren: den ska inte ligga i själva sidan).
+// Där används bara nödvändiga cookies för inloggningen, och utan ett val är
+// statistiken avstängd (consent-init.js).
+const inApp = () => typeof window !== 'undefined'
+  && (isAppHost() || /[?&]app=1\b/.test(window.location.search) || Boolean(document.querySelector('.app-container')));
+
 export default function CookieBanner() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (getStoredConsent() === null) setVisible(true);
+    if (getStoredConsent() === null && !inApp()) setVisible(true);
     const reopen = () => setVisible(true);
     window.addEventListener('bokix-open-cookie-prefs', reopen);
     return () => window.removeEventListener('bokix-open-cookie-prefs', reopen);
   }, []);
+
+  // Loggar man in medan raden syns försvinner den när appen öppnas.
+  useEffect(() => {
+    if (!visible) return undefined;
+    const id = setInterval(() => { if (document.querySelector('.app-container')) setVisible(false); }, 1000);
+    return () => clearInterval(id);
+  }, [visible]);
 
   const choose = (granted) => {
     updateGtagConsent(granted);
@@ -34,26 +43,18 @@ export default function CookieBanner() {
     setVisible(false);
   };
 
-  // Kortet sitter mot botten. Ritades det synligt direkt och typsnittet (eller
-  // en fet vikt som bara bannern använder) laddades in efteråt, blev texten
-  // högre och hela kortet hoppade uppåt: CLS 0,15 på långsam mobil för varje
-  // förstagångsbesökare (Googles gräns för "bra" är 0,1). Därför ritas det
-  // först när typsnitten det använder är hämtade (högst 2,5 s). Ett element
-  // som dyker upp räknas inte som layoutskift, bara ett som flyttar sig.
-  // (Att rita kortet osynligt först och visa det sedan räckte inte: Chrome
-  // räknade ändå skiftet, och document.fonts.ready var klar för tidigt.)
+  // Raden sitter mot botten. Ritades den direkt och typsnittet laddades in
+  // efteråt, blev texten högre och raden hoppade: CLS över Googles gräns på
+  // långsam mobil. Därför ritas den först när typsnitten är hämtade (högst
+  // 2,5 s). Ett element som dyker upp räknas inte som layoutskift.
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (!visible || ready) return;
     let done = false;
     const show = () => { if (!done) { done = true; setReady(true); } };
-    // Google Fonts-länken laddas asynkront (media="print" → "all", se
-    // font-swap.js), och dess typsnitt registreras först en stund efter att
-    // länken bytt till "all". Fram till dess svarar document.fonts.load/ready
-    // "klart" direkt, eftersom det inte finns något Inter att vänta på. Så:
-    // titta var 100:e ms tills Inter finns registrerat och de vikter bannern
-    // använder (400 brödtext, 600 länk, 700 rubrik och knappar) är hämtade.
-    const SPECS = ['400 13.5px Inter', '600 13.5px Inter', '700 16px Inter'];
+    // Google Fonts-länken laddas asynkront (font-swap.js). Titta var 100:e ms
+    // tills Inter finns registrerat och vikterna raden använder är hämtade.
+    const SPECS = ['400 13px Inter', '600 13px Inter'];
     const f = document.fonts;
     const poll = () => {
       if (done) return;
@@ -72,19 +73,16 @@ export default function CookieBanner() {
 
   if (!visible || !ready) return null;
 
-  // Liten och lugn (2026-11-27, grundaren: 'stör inte, inte så mycket plats'):
-  // en ruta nere till vänster med en rad text och två lika knappar. Inget är
-  // förvalt och knapparna väger lika, så valet är fortfarande ärligt.
+  // En smal rad nere till vänster (2026-12-06): Bokix-loggan, en kort mening
+  // och två lika gröna knappar. Inget är förvalt och knapparna väger lika, så valet är ärligt.
   return (
     <div className="ck" role="dialog" aria-label="Cookies">
-      <div className="ck-brand"><BokixWordmark height={18} /><span className="ck-ico" aria-hidden="true"><CookieFilled size={16} color="#c98a2b" /></span></div>
-      <p className="ck-text">
-        Vi använder cookies för inloggning, för att förstå hur Bokix används och för att mäta våra annonser.{' '}
-        <Link to="/cookies">Läs mer</Link>
-      </p>
+      <span className="ck-brand"><BokixWordmark height={15} /></span>
+      <span className="ck-ico" aria-hidden="true"><CookieFilled size={15} color="#c98a2b" /></span>
+      <p className="ck-text">Vi använder cookies. <Link to="/cookies">Läs mer</Link></p>
       <div className="ck-actions">
-        <button type="button" onClick={() => choose(false)}>Endast nödvändiga</button>
-        <button type="button" onClick={() => choose(true)}>Acceptera alla</button>
+        <button type="button" onClick={() => choose(false)}>Bara nödvändiga</button>
+        <button type="button" onClick={() => choose(true)}>Acceptera</button>
       </div>
     </div>
   );
