@@ -469,9 +469,11 @@ import { reportClientError } from './utils/errorReporting';
 import { setOcrCompany } from './utils/ocrCloud';
 import { finishLoginTiming } from './utils/loginTiming';
 
-// Egen koppling (api/integration.js): släppt till alla 2026-12-06 efter att
-// migrationen 20261205_egen_koppling.sql körts i produktionen.
-const CUSTOM_INTEGRATION = true;
+// Egen koppling (api/integration.js): bara adminkontot ser den (och lokalt
+// under utveckling), användaren 2026-12-06: "den ska ej synas eftersom det
+// är en viktigare grej". Sätt till true för att släppa den till alla.
+const CUSTOM_INTEGRATION_FOR_ALL = false;
+const CUSTOM_INTEGRATION_EMAIL_HASHES = ['1hingei7r5i'];
 
 // Fallback under den enda <Suspense> som omsluter App-komponentens JSX (se
 // return-satsen längre ner) — visas bara under den korta stund en lazy-flik
@@ -1296,6 +1298,11 @@ const isNewUnderlagUser = (email) => {
 // kopplar själv med sin egen API-nyckel (Inställningar → Kopplingar),
 // precis som Stripe och Zettle kopplas av kunden själv.
 const isOnslipUser = () => true;
+const isCustomIntegrationUser = (email) => {
+  if (CUSTOM_INTEGRATION_FOR_ALL || import.meta.env.DEV) return true;
+  const normalized = String(email || '').trim().toLowerCase();
+  return Boolean(normalized) && CUSTOM_INTEGRATION_EMAIL_HASHES.includes(cyrb53(normalized));
+};
 
 // ──────────────────────────────────────────────
 // APP COMPONENT
@@ -3720,6 +3727,7 @@ function App() {
   // Onslip-kopplingen bor i en egen tabell som bara servern läser
   // (api/onslip.js), så statusen hämtas därifrån när företaget byts.
   const onslipOn = isOnslipUser(user?.email);
+  const customIntegrationOn = isCustomIntegrationUser(user?.email);
   const [onslipStatus, setOnslipStatus] = useState({ connected: false });
   const onslipApi = useCallback(async (action, extra = {}) => {
     const { data: { session } = {} } = await supabase.auth.getSession();
@@ -3753,11 +3761,11 @@ function App() {
     return payload;
   }, [data.activeCompanyId]);
   useEffect(() => {
-    if (!CUSTOM_INTEGRATION || !user?.id || !supabaseEnabled || !data.activeCompanyId) { setCustomStatus({ connected: false }); return undefined; }
+    if (!customIntegrationOn || !user?.id || !supabaseEnabled || !data.activeCompanyId) { setCustomStatus({ connected: false }); return undefined; }
     let cancelled = false;
     customApi('status').then(st => { if (!cancelled) setCustomStatus(st || { connected: false }); }).catch(() => { if (!cancelled) setCustomStatus({ connected: false }); });
     return () => { cancelled = true; };
-  }, [user?.id, supabaseEnabled, data.activeCompanyId, customApi]);
+  }, [customIntegrationOn, user?.id, supabaseEnabled, data.activeCompanyId, customApi]);
   // De senaste ogranskade raderna, till notisklockan.
   const [integrationEvents, setIntegrationEvents] = useState([]);
   const onBankTab = resolveTab(activeTab) === 'bank';
@@ -6849,7 +6857,7 @@ function App() {
             zettleConnected={Boolean(company.zettleAccessToken)}
             onConnectZettle={handleOpenZettleOnboarding}
             onslip={onslipOn ? { status: onslipStatus, onConnect: handleConnectOnslip, onDisconnect: handleDisconnectOnslip } : null}
-            customIntegration={CUSTOM_INTEGRATION ? { status: customStatus, run: handleCustomIntegration } : null}
+            customIntegration={customIntegrationOn ? { status: customStatus, run: handleCustomIntegration } : null}
             onConnectEmailDomain={handleConnectEmailDomain}
             onCheckEmailDomainStatus={handleCheckEmailDomainStatus}
             onDisconnectEmailDomain={handleDisconnectEmailDomain}
