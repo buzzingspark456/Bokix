@@ -236,6 +236,42 @@ export async function archiveCompany(admin, { userId, companyId, companyData, re
   return { path: base, keepUntil, files: files.length, bytes };
 }
 
+/**
+ * Radera data och Radera företag: tar bort företagets verifikationer på
+ * riktigt, direkt efter att archiveCompany sparat dem i arkivet.
+ *
+ * Varför här och inte i appens vanliga sparning: triggern
+ * guard_verification_records stoppar varje borttagning av en bokförd
+ * verifikation (bara en logg i system_events, inget fel). Appen visade då
+ * ett tömt företag, men verifikationerna kom tillbaka vid nästa inloggning
+ * (kund 2026-12-07). Triggern gäller INSERT och UPDATE; en DELETE från
+ * servern går förbi den, och klienten kan aldrig radera själv (bara SELECT
+ * på company_records).
+ *
+ * Bara de id som finns i `ids` raderas, alltså exakt det som just
+ * arkiverades (legalSubset tar med alla verifikationer). Redan
+ * mjukraderade rader rörs inte.
+ */
+export async function purgeArchivedVerifications(admin, { userId, companyId, ids, reason }) {
+  const wanted = [...new Set((ids || []).filter(id => id != null && id !== '').map(String))];
+  if (!wanted.length) return 0;
+  const { data: rows, error } = await admin.from('companies').select('id')
+    .eq('owner_user_id', userId).eq('legacy_key', companyId).is('deleted_at', null);
+  if (error) throw new Error(`Kunde inte läsa företaget: ${error.message}`);
+  const rowIds = (rows || []).map(r => r.id);
+  if (!rowIds.length) return 0;
+  let removed = 0;
+  for (let i = 0; i < wanted.length; i += 200) {
+    const { data, error: delError } = await admin.from('company_records').delete()
+      .in('company_id', rowIds).eq('kind', 'verifications').in('id', wanted.slice(i, i + 200))
+      .is('deleted_at', null).select('id');
+    if (delError) throw new Error(`Kunde inte radera verifikationerna: ${delError.message}`);
+    removed += data?.length || 0;
+  }
+  logSystemEvent('verif_purge', `${reason} company=${rowIds.join(',')} removed=${removed}`);
+  return removed;
+}
+
 function hasBookkeeping(state) {
   return Object.values(state?.companies || {}).some(c => (
     (c?.verifications?.length || 0) + (c?.invoices?.length || 0) + (c?.expenses?.length || 0)

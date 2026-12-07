@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { gunzipSync } from 'node:zlib'
-import { isSafeOwnPath, archiveKeepUntil, archiveCompany, snapshotAllUsers, pruneExpiredArchives, legalSubset, ARCHIVE_BUCKET, DAILY_KEEP_DAYS } from './_archive.js'
+import { isSafeOwnPath, archiveKeepUntil, archiveCompany, purgeArchivedVerifications, snapshotAllUsers, pruneExpiredArchives, legalSubset, ARCHIVE_BUCKET, DAILY_KEEP_DAYS } from './_archive.js'
 
 const HOST = 'https://x.supabase.co/storage/v1/object/public'
 
@@ -288,5 +288,63 @@ describe('snapshotAllUsers: konto som bara sparar i tabellerna', () => {
     expect(await snapshotAllUsers(admin, { now: new Date('2026-10-05T06:00:00Z') })).toMatchObject({ written: 1 })
     const index = read(admin, `${U}/_kopior/index.json`)
     expect(index.updatedAt).toBe('2026-10-01T00:00:00+00:00|2026-10-04T12:00:00+00:00')
+  })
+})
+
+describe('purgeArchivedVerifications', () => {
+  // companies och company_records i minnet, bara det raderingen använder.
+  function makeTables() {
+    const companies = [
+      { id: 'row-1', owner_user_id: 'u1', legacy_key: 'c1', deleted_at: null },
+      { id: 'row-x', owner_user_id: 'u2', legacy_key: 'c1', deleted_at: null },
+    ]
+    const records = [
+      { company_id: 'row-1', kind: 'verifications', id: 'v1', deleted_at: null },
+      { company_id: 'row-1', kind: 'verifications', id: 'v2', deleted_at: null },
+      { company_id: 'row-1', kind: 'verifications', id: 'v3', deleted_at: '2026-01-01' },
+      { company_id: 'row-1', kind: 'invoices', id: 'v1', deleted_at: null },
+      { company_id: 'row-x', kind: 'verifications', id: 'v1', deleted_at: null },
+    ]
+    const query = (rows, onDone) => {
+      const filters = []
+      let del = false
+      const q = {
+        select: () => q,
+        delete: () => { del = true; return q },
+        eq: (c, v) => { filters.push(r => r[c] === v); return q },
+        in: (c, vs) => { filters.push(r => vs.includes(r[c])); return q },
+        is: (c, v) => { filters.push(r => r[c] === v); return q },
+        then: (ok) => {
+          const hit = rows.filter(r => filters.every(f => f(r)))
+          if (del) onDone(hit)
+          return ok({ data: hit, error: null })
+        },
+      }
+      return q
+    }
+    return {
+      records,
+      from(table) {
+        if (table === 'companies') return query(companies, () => {})
+        if (table === 'company_records') return query(records, hit => hit.forEach(h => records.splice(records.indexOf(h), 1)))
+        if (table === 'system_events') return { insert: async () => ({ error: null }) }
+        throw new Error(table)
+      },
+    }
+  }
+
+  it('raderar bara de arkiverade verifikationerna i det egna företaget', async () => {
+    const admin = makeTables()
+    const n = await purgeArchivedVerifications(admin, { userId: 'u1', companyId: 'c1', ids: ['v1', 'v2', 'v3'], reason: 'reset' })
+    expect(n).toBe(2)
+    expect(admin.records.map(r => `${r.company_id}/${r.kind}/${r.id}`)).toEqual([
+      'row-1/verifications/v3', 'row-1/invoices/v1', 'row-x/verifications/v1',
+    ])
+  })
+
+  it('gör inget utan id', async () => {
+    const admin = makeTables()
+    expect(await purgeArchivedVerifications(admin, { userId: 'u1', companyId: 'c1', ids: [], reason: 'reset' })).toBe(0)
+    expect(admin.records).toHaveLength(5)
   })
 })

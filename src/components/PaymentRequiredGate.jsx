@@ -188,6 +188,18 @@ export default function PaymentRequiredGate({ user, company, onSignedOut, ownerU
           </button>
         )}
 
+        {/* Ägare som lagt till ett företag utan att betala: tillbaka till ett
+            företag som redan är betalt i stället för att fastna här. */}
+        {forCompany && onSwitchCompany && (
+          <button
+            type="button"
+            onClick={onSwitchCompany}
+            style={{ width: '100%', padding: '13px', background: 'transparent', border: '1.5px solid var(--border)', borderRadius: '10px', fontSize: '14.5px', fontWeight: 700, color: 'var(--text-main)', cursor: 'pointer', fontFamily: 'inherit', marginBottom: '14px' }}
+          >
+            {t('ui.byt_till_ett_annat_foretag')}
+          </button>
+        )}
+
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontSize: '12.5px', color: 'var(--text-muted)', marginBottom: '20px' }}>
           <Lock size={12} /> {t('ui.saker_betalning_via')} <StripeBadge />
         </div>

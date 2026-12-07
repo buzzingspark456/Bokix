@@ -3978,10 +3978,13 @@ function App() {
       });
       if (res.ok) return true;
       const json = await res.json().catch(() => ({}));
-      throw new Error(json?.error || `HTTP ${res.status}`);
+      const failure = new Error(json?.error || `HTTP ${res.status}`);
+      // Serverns egen text (t.ex. att arkivet sparades men raderingen inte gick).
+      if (json?.error) failure.serverMessage = json.error;
+      throw failure;
     } catch (err) {
       console.error('Arkivering före radering misslyckades:', err);
-      setToast({ message: tr('ui.kunde_inte_spara_en_arkivkopia_av_bokforingen_sa'), variant: 'error' });
+      setToast({ message: err?.serverMessage || tr('ui.kunde_inte_spara_en_arkivkopia_av_bokforingen_sa'), variant: 'error' });
       return false;
     }
   };
@@ -4291,9 +4294,18 @@ function App() {
   // Delat företag vars ägare slutat betala: låst för medlemmen, med en
   // egen förklaring i betalspärren (det är ägaren som ska betala).
   const activeSharedLocked = data.companies?.[data.activeCompanyId]?.__shared?.ownerPaid === false && data.companies?.[data.activeCompanyId]?.__shared?.ownerAccess !== 'read';
-  const unlockedCompanyId = activeSharedLocked
-    ? Object.keys(data.companies || {}).find(id => id !== data.activeCompanyId && (data.companies[id]?.__shared?.ownerPaid !== false || data.companies[id]?.__shared?.ownerAccess === 'read'))
-    : null;
+  // Ett annat företag som går att öppna. Betalsidan erbjuder byte dit, både
+  // för inbjudna och för ägare som lagt till ett företag men inte betalt för
+  // det (kund 2026-12-07 satt fast på det nya företaget trots aktiv provperiod
+  // på det första).
+  const companyOpens = (id) => {
+    const c = data.companies?.[id];
+    if (!c) return false;
+    if (c.__shared) return c.__shared.ownerPaid !== false || c.__shared.ownerAccess === 'read';
+    if (isFreeAccountEmail(user?.email) || !c.company?.requiresOwnPayment) return true;
+    return subscriptionAccess(subscriptionsMap[c.company.id || id]).level !== 'locked';
+  };
+  const unlockedCompanyId = Object.keys(data.companies || {}).find(id => id !== data.activeCompanyId && companyOpens(id)) || null;
   // Ett delat företag betalas av ägaren (ownerPaid ovan, kollat på servern).
   // Den inbjudnas egen subscriptionsMap har aldrig ägarens rader, så
   // requiresOwnPayment får inte kräva betalning av en inbjuden revisor.
