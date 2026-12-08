@@ -1,0 +1,26 @@
+# Bokix-appen i Shopify (2026-12-08). Laddas upp med Shopify CLI:
+#   cd shopify-app
+#   npx @shopify/cli@latest app deploy
+# Allt här ska stämma med det som redan står i Dev Dashboard; det nya är
+# compliance-webhooks (Shopifys dataskyddswebhooks), som bara går att
+# ställa in den här vägen. Ordrar, återbetalningar och avinstallation
+# registrerar Bokix själv per butik när den kopplas (api/_shopify.js).
+# Klient-id är inte hemligt. Klienthemligheten står aldrig här.
+
+client_id = "2cb686644687913fbc4399580158c08d"
+name = "Bokix"
+application_url = "https://app.bokix.se/api/shopify/install"
+embedded = false
+
+[access_scopes]
+scopes = "read_orders,read_customers,read_products,read_inventory,read_locations,read_shopify_payments_payouts,read_shopify_payments_disputes,read_returns,read_fulfillments"
+
+[auth]
+redirect_urls = ["https://app.bokix.se/api/shopify/callback"]
+
+[webhooks]
+api_version = "2026-10"
+
+[[webhooks.subscriptions]]
+compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+uri = "https://app.bokix.se/api/shopify/webhooks"
