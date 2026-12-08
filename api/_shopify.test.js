@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import crypto from 'crypto';
 import {
-  normalizeShop, verifyQueryHmac, verifyWebhookHmac, createState, verifyState, authorizeUrl,
+  normalizeShop, missingScopes, verifyQueryHmac, verifyWebhookHmac, createState, verifyState, authorizeUrl,
   orderRateSplit, buildShopifyDays, localDate, accessTokenFor, tokenColumns, readCookie,
   remainingSummary, saveShopifyDays, payoutSummary,
 } from './_shopify.js';
@@ -296,5 +296,14 @@ describe('produkter till artiklar', () => {
     expect(list[0]).toMatchObject({ articleNumber: 'MOS-R', description: 'Mössa – Röd', unitPrice: 200, purchasePrice: 80, vatRate: 25, account: '3001', ean: '735', shopifyVariantId: '11', type: 'vara' });
     expect(list[1]).toMatchObject({ articleNumber: '', description: 'Mössa', unitPrice: 100, purchasePrice: '', vatRate: 0, account: '3004', shopifyVariantId: '12' });
     expect(productToArticles({ title: 'X', variants: { nodes: [{ id: '1', title: 'Default Title', price: '125', taxable: true }] } }, { taxesIncluded: false })[0].unitPrice).toBe(125);
+  });
+});
+
+describe('missingScopes', () => {
+  it('visar behörigheter butiken saknar, write_ räcker för read_', () => {
+    expect(missingScopes(null)).toEqual([]);
+    const all = 'read_orders,read_customers,write_products,read_inventory,read_locations,read_shopify_payments_payouts,read_shopify_payments_disputes,read_returns,read_fulfillments';
+    expect(missingScopes(all)).toEqual(['read_shopify_payments_accounts']);
+    expect(missingScopes(all + ',read_shopify_payments_accounts')).toEqual([]);
   });
 });

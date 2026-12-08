@@ -3536,6 +3536,12 @@ export default function Settings({
             <div style={{ color: 'var(--text-secondary)' }}>{shopifyStatus.shop}{shopifyStatus.devStore ? ` · ${tr('shopify.devStore')}` : ''}</div>
             <div style={{ color: 'var(--text-secondary)' }}>{shopifyStatus.lastSyncedAt ? tr('onslip.lastSynced', { when: onslipWhen(shopifyStatus.lastSyncedAt) }) : tr('onslip.neverSynced')}</div>
             {shopifyStatus.live && <div style={{ color: 'var(--text-secondary)' }}>{tr('shopify.liveUpdates')}</div>}
+            {(shopifyStatus.missingScopes || []).length > 0 && (
+              <div style={{ color: 'var(--text-primary)', marginTop: '6px' }}>
+                {tr('shopify.reconnectNote')}{' '}
+                <button type="button" onClick={() => runShopify('start', { shop: shopifyStatus.shop })} disabled={Boolean(shopifyBusy)} style={{ ...btnSecondary, padding: '4px 10px', fontSize: '12px' }}>{tr('shopify.reconnect')}</button>
+              </div>
+            )}
             {shopifyStatus.lastError && <div style={{ color: 'var(--status-red-text)' }}>{tr('onslip.lastError', { v0: shopifyStatus.lastError })}</div>}
           </div>
           {shopifyNote && <p role="status" style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>{shopifyNote}</p>}

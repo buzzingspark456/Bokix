@@ -25,7 +25,17 @@ import crypto from 'crypto';
 import { encryptSecret, decryptSecret } from './_smtp.js';
 
 export const SHOPIFY_API_VERSION = '2026-10';
-export const SHOPIFY_SCOPES = 'read_orders,read_customers,read_products,read_inventory,read_locations,read_shopify_payments_payouts,read_shopify_payments_disputes,read_returns,read_fulfillments';
+// read_shopify_payments_accounts (2026-12-08): utan den nekar Shopify
+// shopifyPaymentsAccount, och utbetalningarna gick inte att hämta.
+export const SHOPIFY_SCOPES = 'read_orders,read_customers,read_products,read_inventory,read_locations,read_shopify_payments_payouts,read_shopify_payments_accounts,read_shopify_payments_disputes,read_returns,read_fulfillments';
+
+/** Behörigheter som kopplingen saknar (butiken godkände en äldre lista). */
+export function missingScopes(granted) {
+  if (granted == null) return [];
+  const have = new Set(String(granted).split(',').map(x => x.trim()).filter(Boolean));
+  // read_X ingår i write_X.
+  return SHOPIFY_SCOPES.split(',').filter(sc => !have.has(sc) && !have.has(sc.replace(/^read_/, 'write_')));
+}
 const USER_AGENT = 'Bokix/1.0 (+https://www.bokix.se)';
 
 const SHOP_RE = /^[a-zA-Z0-9][a-zA-Z0-9-]*\.myshopify\.com$/;
@@ -526,7 +536,14 @@ export async function saveShopifyDays(admin, conn, list, { today = null } = {}) 
       }], { onConflict: 'user_id,company_id,onslip_key', ignoreDuplicates: true })
       .select('id');
     if (insErr) throw insErr;
-    inserted += data?.length || 0;
+    if (data?.length) { inserted += data.length; continue; }
+    // En annan hämtning (två webhooks samtidigt) hann skapa raden: lägg in
+    // det här, nyare, läget i den så länge den inte är bokförd.
+    // eslint-disable-next-line no-await-in-loop
+    const { error: raceErr } = await admin.from('onslip_ledger_events')
+      .update({ summary: rest, total: rest.total })
+      .eq('user_id', conn.user_id).eq('company_id', conn.company_id).eq('onslip_key', key).is('reviewed_at', null);
+    if (raceErr) throw raceErr;
   }
   return inserted;
 }

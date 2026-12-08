@@ -13,7 +13,7 @@ application_url = "https://app.bokix.se/api/shopify/install"
 embedded = false
 
 [access_scopes]
-scopes = "read_orders,read_customers,read_products,read_inventory,read_locations,read_shopify_payments_payouts,read_shopify_payments_disputes,read_returns,read_fulfillments"
+scopes = "read_orders,read_customers,read_products,read_inventory,read_locations,read_shopify_payments_payouts,read_shopify_payments_accounts,read_shopify_payments_disputes,read_returns,read_fulfillments"
 
 [auth]
 redirect_urls = ["https://app.bokix.se/api/shopify/callback"]

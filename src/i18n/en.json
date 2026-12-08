@@ -7156,6 +7156,8 @@
     "changed": "New orders have come in since you opened the day. Check the amounts and approve again.",
     "productsImport": "Import from Shopify",
     "productsLoading": "Fetching products from Shopify …",
-    "productsEmpty": "No active products found in Shopify."
+    "productsEmpty": "No active products found in Shopify.",
+    "reconnectNote": "Bokix needs one more permission to fetch payouts from Shopify Payments. Reconnect the store and approve in Shopify.",
+    "reconnect": "Reconnect"
   }
 }

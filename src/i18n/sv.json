@@ -7156,6 +7156,8 @@
     "changed": "Nya ordrar har kommit in sedan du öppnade dagen. Kontrollera beloppen och godkänn igen.",
     "productsImport": "Hämta från Shopify",
     "productsLoading": "Hämtar produkterna från Shopify …",
-    "productsEmpty": "Inga aktiva produkter hittades i Shopify."
+    "productsEmpty": "Inga aktiva produkter hittades i Shopify.",
+    "reconnectNote": "Bokix behöver en behörighet till för att hämta utbetalningarna från Shopify Payments. Koppla om butiken och godkänn i Shopify.",
+    "reconnect": "Koppla om"
   }
 }

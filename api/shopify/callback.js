@@ -22,7 +22,7 @@ import {
   normalizeShop, isShop, shopifyConfigured, verifyQueryHmac, secretLooksRight, createState, verifyState,
   SHOPIFY_STATE_COOKIE, stateCookie, clearStateCookie, readCookie, authorizeUrl,
   exchangeCode, tokenColumns, shopifyGraphql, SHOP_QUERY, syncShopifyConnection,
-  accessTokenFor, fetchShopifyArticles,
+  accessTokenFor, fetchShopifyArticles, missingScopes,
 } from '../_shopify.js';
 
 const COMPANY_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
@@ -35,7 +35,7 @@ function adminClient() {
 }
 
 const statusOf = (row) => (row
-  ? { connected: true, shop: row.shop, shopName: row.shop_name || null, devStore: Boolean(row.dev_store), lastSyncedAt: row.last_synced_at || null, lastError: row.last_error || null, live: Boolean(row.webhooks_at) }
+  ? { connected: true, shop: row.shop, shopName: row.shop_name || null, devStore: Boolean(row.dev_store), lastSyncedAt: row.last_synced_at || null, lastError: row.last_error || null, live: Boolean(row.webhooks_at), missingScopes: missingScopes(row.scope) }
   : { connected: false });
 
 // why: kort kod för vilket steg som stoppade (visas i felmeddelandet), så att
