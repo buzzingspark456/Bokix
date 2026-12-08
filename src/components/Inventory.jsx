@@ -91,7 +91,7 @@ function Sparkline({ points, color, min }) {
  * Beställningspunkterna sparas i inventorySettings.reorderPoints. Räkningen
  * (FIFO/vägt genomsnitt, lägsta värdets princip) ligger i utils/inventory.js.
  */
-export default function Inventory({ articles = [], invoices = [], expenses = [], company, verifications = [], onAddVerification, setCompanyInfo, onAddArticle, channelDays = [], channelAvailable = false }) {
+export default function Inventory({ articles = [], invoices = [], expenses = [], company, verifications = [], onAddVerification, setCompanyInfo, onAddArticle, channelDays = [], channelAvailable = false, marginOn = false }) {
   const manualMovements = useMemo(() => company?.stockMovements || [], [company?.stockMovements]);
   const settings = { method: 'avg', accountKind: 'handelsvaror', lowestValue: true, stockFromInvoices: false, stockFromInvoicesSince: '', reorderPoints: {}, ...(company?.inventorySettings || {}) };
   // Lagerutgångar ur fakturor räknas fram här och sparas aldrig, så en ändrad
@@ -107,7 +107,8 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
     [company?.inventorySettings, articles, manualMovements, channelDays],
   );
   const movements = useMemo(() => [...manualMovements, ...invoiceMovements, ...channelMovements], [manualMovements, invoiceMovements, channelMovements]);
-  const hasSales = invoiceMovements.length > 0 || channelMovements.length > 0;
+  // Marginal bara för admin tills den är provad (2026-12-08).
+  const hasSales = marginOn && (invoiceMovements.length > 0 || channelMovements.length > 0);
   // Högsta saldot per vara i ett svep, inte alla händelser per rad (10 000 varor).
   const peakQty = useMemo(() => {
     const byArticle = new Map();
