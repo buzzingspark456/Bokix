@@ -428,7 +428,7 @@ export async function syncShopifyConnection(admin, conn, { days = 14, now = Date
         summary: d.summary,
       }));
       const { data, error } = await admin.from('onslip_ledger_events')
-        .upsert(rows, { onConflict: 'onslip_key', ignoreDuplicates: true })
+        .upsert(rows, { onConflict: 'user_id,company_id,onslip_key', ignoreDuplicates: true })
         .select('id');
       if (error) throw error;
       inserted = data?.length || 0;

@@ -34,7 +34,7 @@ function builder(table) {
     if (op === 'upsert') {
       const added = [];
       for (const r of [].concat(payload)) {
-        if (upsertOpts?.ignoreDuplicates && tables[table].some(x => x[upsertOpts.onConflict] === r[upsertOpts.onConflict])) continue;
+        if (upsertOpts?.ignoreDuplicates && tables[table].some(x => upsertOpts.onConflict.split(',').every(c => x[c] === r[c]))) continue;
         const row = { id: `e${tables[table].length + 1}`, ...r };
         tables[table].push(row);
         added.push({ id: row.id });
@@ -137,7 +137,7 @@ describe('egna kopplingar', () => {
 
   it('den första nyckeln (före 2026-12-06) behåller formatet, så omskickade dagar inte dubbleras', async () => {
     tables.custom_integration_keys.push({ id: '00000000-0000-4000-8000-000000000001', user_id: 'u1', company_id: 'c1', key_hash: 'h', key_prefix: 'bx_live_xxxx', system_name: 'Gammal', active: true, event_scope: null });
-    tables.onslip_ledger_events.push({ id: 'old', onslip_key: 'custom:u1:c1:2026-12-01' });
+    tables.onslip_ledger_events.push({ id: 'old', user_id: 'u1', company_id: 'c1', onslip_key: 'custom:u1:c1:2026-12-01' });
     const { hashKey } = await import('./_customIntegration.js');
     const key = 'bx_live_' + 'a'.repeat(32);
     tables.custom_integration_keys[0].key_hash = hashKey(key);

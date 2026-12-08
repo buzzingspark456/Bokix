@@ -67,7 +67,7 @@ async function handleIncoming(req, res, admin, key) {
     company_id: owner.company_id,
     source: 'custom',
     // Kontot ingår i nyckeln: två konton med samma företags-id ska aldrig
-    // kunna tränga undan varandras dagsavslut (onslip_key är unik i hela tabellen).
+    // kunna tränga undan varandras dagsavslut (onslip_key var unik i hela tabellen fram till 2026-12-08, nu per konto och företag).
     // Kopplingar skapade efter 2026-12-06 har event_scope, så att två system i
     // samma företag kan använda samma id. Den första nyckeln behåller formatet.
     onslip_key: `custom:${owner.user_id}:${owner.company_id}:${owner.event_scope ? `${owner.event_scope}:` : ''}${d.id}`,
@@ -78,7 +78,7 @@ async function handleIncoming(req, res, admin, key) {
     summary: d.summary,
   }));
   const { data: inserted, error: insertError } = await admin.from('onslip_ledger_events')
-    .upsert(rows, { onConflict: 'onslip_key', ignoreDuplicates: true })
+    .upsert(rows, { onConflict: 'user_id,company_id,onslip_key', ignoreDuplicates: true })
     .select('id');
   if (insertError) return res.status(500).json({ error: 'Kunde inte spara dagsavsluten.' });
   await admin.from('custom_integration_keys').update({ last_used_at: new Date().toISOString() }).eq('id', owner.id);

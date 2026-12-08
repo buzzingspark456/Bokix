@@ -149,7 +149,7 @@ export const openOnslipKey = (secret) => decryptSecret(secret);
 
 /**
  * Hämtar Z-rapporter för en koppling och sparar dem. `days` bakåt; dubbletter
- * hoppas över (onslip_key är unik). Returnerar antalet nya rader.
+ * hoppas över (onslip_key är unik per företag). Returnerar antalet nya rader.
  */
 export async function syncOnslipConnection(admin, conn, { days = 14 } = {}) {
   const creds = { realm: conn.realm, keyId: conn.key_id, key: openOnslipKey(conn.secret) };
@@ -169,7 +169,7 @@ export async function syncOnslipConnection(admin, conn, { days = 14 } = {}) {
     if (rows.length) {
       const { data, error } = await admin
         .from('onslip_ledger_events')
-        .upsert(rows, { onConflict: 'onslip_key', ignoreDuplicates: true })
+        .upsert(rows, { onConflict: 'user_id,company_id,onslip_key', ignoreDuplicates: true })
         .select('id');
       if (error) throw error;
       inserted = data?.length || 0;
