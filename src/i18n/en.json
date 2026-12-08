@@ -7123,7 +7123,10 @@
     "todo": "To handle",
     "groupCount": "{{n}}",
     "sugInvoice": "Suggestion: invoice {{n}}",
-    "sugSupplier": "Suggestion: supplier invoice {{n}}"
+    "sugSupplier": "Suggestion: supplier invoice {{n}}",
+    "payoutMatch": "Payout already booked",
+    "payoutLink": "Link",
+    "payoutNote": "The payout is already booked under Sales. The row is linked to it and not booked again."
   },
   "shopify": {
     "tagline": "Your web shop sales as daily summaries in Bank",

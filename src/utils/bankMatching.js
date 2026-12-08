@@ -94,6 +94,47 @@ export function receiptCandidates(row, expenses, bankTransactions = []) {
     .map(e => ({ id: e.id, supplier: e.supplier || e.description || '', amount: Number(e.amount) || 0, date: e.date, booked: Boolean(e.costAccount) }));
 }
 
+// Utbetalningar från försäljningskopplingarna (Shopify, Stripe, Zettle,
+// Onslip, 2026-12-08). Utbetalningen bokförs redan i Försäljning (1930 mot
+// 1686); kommer samma insättning sedan på kontoutdraget ska raden kopplas
+// till den verifikationen, inte bokföras en gång till.
+const PAYOUT_SOURCES = new Set(['onslip_ledger', 'zettle_ledger', 'stripe_ledger']);
+const PAYOUT_DAYS = 7;
+
+/**
+ * Bokförda utbetalningar som en bankrad kan höra till: samma belopp på
+ * bankkontot (±1 kr), datum inom en vecka, inte redan kopplade till en annan
+ * rad. Närmast i datum först. → [{ id, description, date, amount, exact }]
+ */
+export function payoutCandidates(row, verifications = [], bankTransactions = [], ledgerAccount = '1930') {
+  if (!row || !row.amount || !row.date) return [];
+  const taken = new Set((bankTransactions || [])
+    .filter(t => t.id !== row.id && t.matchedType === 'verification' && t.matchedId)
+    .map(t => t.matchedId));
+  const out = [];
+  for (const v of verifications || []) {
+    if (!v || !PAYOUT_SOURCES.has(v.source) || taken.has(v.id) || !v.date || (v.status || 'booked') === 'draft') continue;
+    if (dayDiff(v.date, row.date) > PAYOUT_DAYS) continue;
+    const onBank = (v.rows || []).filter(r => String(r.account) === String(ledgerAccount))
+      .reduce((s, r) => s + (Number(r.debet) || 0) - (Number(r.kredit) || 0), 0);
+    if (!onBank || Math.abs(onBank - row.amount) > AMOUNT_TOLERANCE) continue;
+    out.push({ id: v.id, description: v.description || '', date: v.date, amount: Math.round(onBank * 100) / 100, exact: Math.abs(onBank - row.amount) < 0.005 });
+  }
+  return out.sort((a, b) => dayDiff(a.date, row.date) - dayDiff(b.date, row.date));
+}
+
+/** Rader som säkert hör till en bokförd utbetalning: exakt belopp och bara en kandidat. */
+export function findSurePayoutMatches(bankTransactions = [], verifications = [], ledgerAccountOf = () => '1930') {
+  const out = [];
+  const used = new Set();
+  for (const row of bankTransactions || []) {
+    if ((row.status || 'unmatched') !== 'unmatched') continue;
+    const c = payoutCandidates(row, verifications, bankTransactions, ledgerAccountOf(row)).filter(x => x.exact && !used.has(x.id));
+    if (c.length === 1) { used.add(c[0].id); out.push({ row, verificationId: c[0].id }); }
+  }
+  return out;
+}
+
 /**
  * Banktransaktioner att matcha ett underlag mot (Underlag → Matcha mot
  * transaktion). Utgående rader som inte är hanterade. Samma belopp (±1 kr)

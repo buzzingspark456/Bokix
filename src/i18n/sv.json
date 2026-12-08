@@ -7123,7 +7123,10 @@
     "todo": "Att hantera",
     "groupCount": "{{n}} st",
     "sugInvoice": "Förslag: kundfaktura {{n}}",
-    "sugSupplier": "Förslag: leverantörsfaktura {{n}}"
+    "sugSupplier": "Förslag: leverantörsfaktura {{n}}",
+    "payoutMatch": "Utbetalning som redan är bokförd",
+    "payoutLink": "Koppla",
+    "payoutNote": "Utbetalningen är redan bokförd under Försäljning. Raden kopplas till den och bokförs inte en gång till."
   },
   "shopify": {
     "tagline": "Webbshopens försäljning som dagsavslut i Bank",

@@ -21,7 +21,7 @@ const PaymentsPanel = lazy(() => import('./PaymentsPanel'));
 import { BANK_SOURCES, OTHER_BANK_HINT, MAX_BANK_FILE_MB, ACCEPTED_BANK_EXTENSIONS, splitBankPath } from '../utils/bankSources';
 import { guessAccountFromText } from '../utils/accountCategories';
 import { buildBankHistory, suggestFromHistory } from '../utils/bankLearning';
-import { suggestMatch, findSureMatches, receiptCandidates } from '../utils/bankMatching';
+import { suggestMatch, findSureMatches, receiptCandidates, payoutCandidates, findSurePayoutMatches } from '../utils/bankMatching';
 import Reconciliation from './Reconciliation';
 import { bankHeaderLabel } from '../utils/bankHeaderLabels';
 import { t as tr, dateLocale } from '../i18n';
@@ -347,6 +347,13 @@ export default function Bank({
 
   // Kvittot är redan bokfört mot bankkontot (eller blir det): raden kopplas
   // bara, ingen ny verifikation.
+  // Bankraden är en utbetalning som redan bokförts i Försäljning: bara koppla.
+  const handleConfirmPayoutMatch = (row, verificationId) => {
+    if (!verificationId) return;
+    updateRow(row.id, { status: 'matched', matchedType: 'verification', matchedId: verificationId, verificationSource: 'payout' });
+    setExpandedId(null);
+  };
+
   const handleConfirmReceiptMatch = (row, expenseId) => {
     if (!expenseId) return;
     updateRow(row.id, { status: 'matched', matchedType: 'receipt', matchedId: expenseId });
@@ -367,21 +374,31 @@ export default function Bank({
     .map(t => ({ row: t, s: suggestFromHistory(t, bankHistory) }))
     .filter(({ row, s }) => s?.confident && accounts.some(a => a.code === s.accountCode) && !findLockedVatPeriod(row.date, vatPeriods)
       // En rad som hör till en obetald faktura ska matchas, inte bokföras som kostnad.
-      && !suggestMatch(row, { invoices, expenses })?.sure),
-  [bankTransactions, bankHistory, accounts, vatPeriods, invoices, expenses]);
+      && !suggestMatch(row, { invoices, expenses })?.sure
+      // En redan bokförd utbetalning (Shopify, Stripe ...) ska kopplas, inte bokföras igen.
+      && !payoutCandidates(row, verifications, bankTransactions, accountById(accountIdOf(row)).ledgerAccount).length),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [bankTransactions, bankHistory, accounts, vatPeriods, invoices, expenses, verifications]);
 
   // Inbetalningar och utbetalningar som säkert hör till en obetald faktura
   // (unikt belopp eller fakturanumret i texten, utils/bankMatching.js).
-  const sureMatches = useMemo(
-    () => findSureMatches(bankTransactions, { invoices, expenses }).filter(({ row }) => !findLockedVatPeriod(row.date, vatPeriods)),
-    [bankTransactions, invoices, expenses, vatPeriods],
-  );
+  // Plus utbetalningar som redan bokförts i Försäljning (bara en koppling, ingen ny verifikation).
+  const sureMatches = useMemo(() => {
+    const payouts = findSurePayoutMatches(bankTransactions, verifications, (row) => accountById(accountIdOf(row)).ledgerAccount)
+      .map(({ row, verificationId }) => ({ row, match: { type: 'payout', id: verificationId } }));
+    const taken = new Set(payouts.map(p => p.row.id));
+    const invoiceMatches = findSureMatches(bankTransactions, { invoices, expenses }).filter(({ row }) => !taken.has(row.id) && !findLockedVatPeriod(row.date, vatPeriods));
+    return [...payouts, ...invoiceMatches];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bankTransactions, invoices, expenses, vatPeriods, verifications]);
   const handleMatchAll = async () => {
     if (!sureMatches.length) return;
     if (!(await confirmDialog(tr('bankLearning.matchConfirm', { count: sureMatches.length })))) return;
-    sureMatches.forEach(({ row, match }) => (match.type === 'invoice'
-      ? handleConfirmInvoiceMatch(row, match.id)
-      : handleConfirmSupplierMatch(row, match.id)));
+    sureMatches.forEach(({ row, match }) => (match.type === 'payout'
+      ? handleConfirmPayoutMatch(row, match.id)
+      : match.type === 'invoice'
+        ? handleConfirmInvoiceMatch(row, match.id)
+        : handleConfirmSupplierMatch(row, match.id)));
   };
 
   const handleAutoBook = async () => {
@@ -624,6 +641,8 @@ export default function Bank({
                 supplierCandidates={supplierInvoiceCandidates(expenses, contacts)}
                 receipts={receiptCandidates(t, expenses, bankTransactions)}
                 onConfirmReceiptMatch={id => handleConfirmReceiptMatch(t, id)}
+                payouts={payoutCandidates(t, verifications, bankTransactions, accountById(accountIdOf(t)).ledgerAccount)}
+                onConfirmPayoutMatch={id => handleConfirmPayoutMatch(t, id)}
                 accounts={accounts}
                 vatPeriods={vatPeriods}
                 ledgerAccount={accountById(accountIdOf(t)).ledgerAccount}
@@ -859,14 +878,14 @@ function BankAccountsModal({ accounts, bankTransactions, onAdd, onRename, onDele
 }
 
 // ── Radexpansion: matchningsförslag + "Bokför direkt" + "Ignorera" ───────
-function BankRowDetail({ row, historySuggestion, matchSuggestion, invoiceCandidates, supplierCandidates, receipts = [], accounts, vatPeriods, ledgerAccount = '1930', onConfirmInvoiceMatch, onConfirmSupplierMatch, onConfirmReceiptMatch, onQuickBook, onIgnore, onDelete }) {
+function BankRowDetail({ row, historySuggestion, matchSuggestion, invoiceCandidates, supplierCandidates, receipts = [], payouts = [], onConfirmPayoutMatch, accounts, vatPeriods, ledgerAccount = '1930', onConfirmInvoiceMatch, onConfirmSupplierMatch, onConfirmReceiptMatch, onQuickBook, onIgnore, onDelete }) {
   const isInflow = row.amount > 0;
   const candidates = isInflow ? invoiceCandidates : supplierCandidates;
   // Förvald med den faktura som troligast hör till raden (bankMatching.js).
   const [selectedId, setSelectedId] = useState(() => (matchSuggestion && candidates.some(c => c.id === matchSuggestion.id) ? matchSuggestion.id : ''));
   // Finns ett kvitto på samma köp är det det som gäller, inte ett nytt konto.
   // Inget kvitto och ingen trolig faktura: bokföringen visas direkt i raden.
-  const [showQuickBook, setShowQuickBook] = useState(receipts.length === 0 && (Boolean(historySuggestion?.accountCode) || !matchSuggestion || !candidates.some(c => c.id === matchSuggestion.id)));
+  const [showQuickBook, setShowQuickBook] = useState(payouts.length === 0 && receipts.length === 0 && (Boolean(historySuggestion?.accountCode) || !matchSuggestion || !candidates.some(c => c.id === matchSuggestion.id)));
   const [qbDate, setQbDate] = useState(row.date);
   const [qbDesc, setQbDesc] = useState(row.description || '');
   const [qbSeries, setQbSeries] = useState('A');
@@ -892,6 +911,23 @@ function BankRowDetail({ row, historySuggestion, matchSuggestion, invoiceCandida
       {/* Kvittot för samma köp (bankMatching.receiptCandidates). Kvittot
           bokförs mot bankkontot, så raden kopplas och bokförs inte en gång
           till (2026-11-05: dubbelbokning undviks, ett klick). */}
+      {payouts.length > 0 && (
+        <div className="bank-receipt-match">
+          <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-main)', marginBottom: '8px' }}>{tr('bankList.payoutMatch')}</div>
+          {payouts.slice(0, 3).map(p => (
+            <div key={p.id} className="bank-receipt-row">
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>{p.description} · {fmt(p.amount)} kr</div>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{formatDate(p.date)}</div>
+              </div>
+              <button type="button" onClick={() => onConfirmPayoutMatch(p.id)} style={{ padding: '8px 16px', background: BRAND.green, color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}>
+                <CheckCircle2 size={13} style={{ verticalAlign: '-2px', marginRight: '4px' }} /> {tr('bankList.payoutLink')}
+              </button>
+            </div>
+          ))}
+          <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', margin: '6px 0 0' }}>{tr('bankList.payoutNote')}</p>
+        </div>
+      )}
       {receipts.length > 0 && (
         <div className="bank-receipt-match">
           <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-main)', marginBottom: '8px' }}>{tr('ui.bank_kvitto_som_stammer')}</div>
@@ -935,7 +971,7 @@ function BankRowDetail({ row, historySuggestion, matchSuggestion, invoiceCandida
         </div>
       )}
 
-      {candidates.length === 0 && receipts.length === 0 && !showQuickBook && (
+      {candidates.length === 0 && receipts.length === 0 && payouts.length === 0 && !showQuickBook && (
         <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', margin: 0 }}>{tr('ui.ingen_matchande_obetald_faktura_hittades')}</p>
       )}
 
