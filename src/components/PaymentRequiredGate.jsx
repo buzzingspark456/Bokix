@@ -5,6 +5,7 @@ import { BRAND } from '../utils/brandColors';
 import { BokixWordmark } from './marketing/MarketingLayout';
 import { createStripeSubscriptionCheckout } from '../stripeApi';
 import { supabase } from '../supabaseClient';
+import { loadFromTables } from '../utils/tableStore';
 import { closeUfYear, ufClosedInfo, ufAutoCloseLabel } from '../utils/ufClose';
 import { t } from '../i18n';
 
@@ -69,7 +70,12 @@ export default function PaymentRequiredGate({ user, company, onSignedOut, ownerU
   useEffect(() => {
     if (!user?.id) return undefined;
     let cancelled = false;
-    supabase.from('user_data').select('state').eq('user_id', user.id).maybeSingle().then(({ data }) => {
+    // Företagen ur tabellerna (blobben är tömd sedan 2026-12-08); blobben
+    // bara om tabellerna inte går att läsa.
+    loadFromTables(supabase)
+      .then(loaded => ({ data: loaded }))
+      .catch(() => supabase.from('user_data').select('state').eq('user_id', user.id).maybeSingle())
+      .then(({ data }) => {
       if (cancelled) return;
       const list = Object.values(data?.state?.companies || {}).filter(c => (
         (c?.verifications?.length || 0) + (c?.invoices?.length || 0) + (c?.expenses?.length || 0)

@@ -2351,6 +2351,17 @@ function App() {
         }
         return true;
       }
+      // Kontot sparar bara i tabellerna (guard_tables_only, 2026-12-08): byt
+      // sessionen dit och spara ändringarna där i stället.
+      if (error.code === '55000' || /sparar sina företag i tabellerna/i.test(error.message || '')) {
+        try {
+          await switchToTablesOnly();
+          return await saveStateViaTables(stateData, extras);
+        } catch (switchError) {
+          console.error('Kunde inte byta till tabellerna:', switchError);
+          return false;
+        }
+      }
       // 23514 = CHECK-villkoret user_data_state_size (20 MB, supabase-2026-10-01-skydd.sql).
       if (error.code === '23514') setToast({ message: tr('ui.sparningen_ar_for_stor'), variant: 'error' });
       console.error('Supabase save error:', error);
@@ -2381,6 +2392,20 @@ function App() {
   // onboardingen, appens sista utväg): det som skiljer från senaste synken
   // skickas som ändringar. Vid krock hämtas det färska och det som sparas
   // här läggs ovanpå, eftersom det är en uttrycklig åtgärd.
+  // Byter sessionen till endast tabeller (2026-12-08, blobben tömd): läser
+  // företagen ur tabellerna och gör dem till utgångsläget för sparningen.
+  const switchToTablesOnly = async () => {
+    const loaded = await loadFromTables(supabase);
+    versionsRef.current = loaded.versions;
+    tablesModeRef.current = true;
+    tablesOnlyRef.current = true;
+    serverSyncRef.current = {
+      updatedAt: loaded.updatedAt || null,
+      baseCompanies: Object.fromEntries(Object.entries(loaded.state.companies || {}).filter(([, c]) => !c?.__shared)),
+      baseSnapshot: loaded.state,
+    };
+    return loaded;
+  };
   const saveStateViaTables = async (stateData, extras = {}) => {
     const ref = serverSyncRef.current;
     const own = Object.fromEntries(Object.entries(stateData?.companies || {}).filter(([, c]) => !c?.__shared));
@@ -2893,8 +2918,14 @@ function App() {
       // Tabelläget (utils/tableStore.js, steg 4a): bara konton som servern har
       // satt i 'tables'. Saknas tabellen (SQL:en inte körd) eller raden gäller
       // blobben, som förut.
-      const storageModePromise = supabase.from('storage_modes').select('mode').eq('user_id', authUser.id).maybeSingle()
-        .then(r => (r.error ? null : r.data?.mode || null), () => null);
+      // Går läget inte att läsa (nät, tidsgräns) försöker vi igen; går det
+      // ändå inte läses tabellerna (2026-12-08: blobben är tömd, så att falla
+      // tillbaka på den hade visat ett tomt konto).
+      const readStorageMode = () => supabase.from('storage_modes').select('mode').eq('user_id', authUser.id).maybeSingle()
+        .then(r => (r.error ? 'error' : r.data?.mode || null), () => 'error');
+      const storageModePromise = readStorageMode()
+        .then(mode => (mode === 'error' ? readStorageMode() : mode))
+        .then(mode => (mode === 'error' ? 'tables_only' : mode));
       // Varje inloggning börjar i blobläget; tabelläget sätts nedan om det gäller.
       tablesModeRef.current = false;
       tablesOnlyRef.current = false;
@@ -3270,6 +3301,15 @@ function App() {
           },
         });
 
+        // Nya konton sparar bara i tabellerna (new_user_tables_only,
+        // 2026-12-08): databasen flyttade företaget dit, resten av sessionen
+        // sparar där. Går det inte fortsätter sessionen som förut.
+        try {
+          const { data: modeRow } = await supabase.from('storage_modes').select('mode').eq('user_id', authUser.id).maybeSingle();
+          if (modeRow?.mode === 'tables_only') await switchToTablesOnly();
+        } catch (err) {
+          reportClientError(err, 'tables');
+        }
         localStorage.setItem('bokix_onboarding_completed', setupDone ? 'true' : 'false');
         localStorage.setItem('bokix_onboarding_skipped', 'false');
         setIsLoggedIn(true);

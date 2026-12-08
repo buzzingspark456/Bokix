@@ -46,6 +46,8 @@ export const TABLES = [
   // Företagen och deras poster. För konton som bara sparar i tabellerna
   // (steg 4d) är de sanningen, blobben där är en gammal kopia.
   'companies', 'company_records',
+  // Blobbarna som de såg ut när de tömdes (steg 5, supabase-2026-12-08-tom-blob.sql).
+  'user_data_blob_archive',
   'stripe_payment_events', 'stripe_ledger_events', 'zettle_ledger_events',
   'audit_log', 'contact_messages', 'cron_progress',
   'inbox_addresses', 'inbox_items', 'login_events', 'security_events',
