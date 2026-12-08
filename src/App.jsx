@@ -69,7 +69,7 @@ import { guidesForPage } from './utils/pageGuides';
 import { GuideContext } from './components/shared/GuideContext';
 import GuideModal from './components/GuideModal';
 import { registerUndo, showUndo, restoreAt } from './components/shared/undoToast';
-import { resultAccountFor, buildYearEndClosing } from './utils/yearEnd';
+import { resultAccountFor, buildYearEndClosing, buildOpeningTransfer } from './utils/yearEnd';
 import { BRAND } from './utils/brandColors';
 import { vatSettlementRows } from './utils/vatCalculation';
 import { isReverseChargePurchaseAccount, withReverseChargeRows } from './utils/reverseCharge';
@@ -4902,6 +4902,13 @@ function App() {
       const period = /^\d{4}$/.test(fy.label) ? fy.label : { start: fy.start, end: fy.end };
       const { verification, result, destination } = buildYearEndClosing({ verifications, year: period, orgType, partners: company?.partners });
       if (verification) handleAddVerification(verification);
+      // Ett år som bokförts direkt i Bokix (stängs från Skatt och bokslut)
+      // får också omföringen till nästa år, som "Lås räkenskapsåret". Ett
+      // importerat år får den inte: nästa års ingående balans från SIE-filen
+      // har redan resultatet på eget kapital.
+      const imported = verifications.some(v => v?.date >= fy.start && v?.date <= fy.end && sieImportTagOf(v));
+      const transfer = imported ? null : buildOpeningTransfer({ verifications, year: period, orgType, partners: company?.partners, closing: verification });
+      if (transfer) handleAddVerification(transfer);
       locks[fy.label] = { lockedAt: new Date().toISOString(), result, resultAccount: destination, start: fy.start, end: fy.end };
     }
     setCompanyInfo(prev => ({ ...prev, lockedFiscalYears: { ...(prev?.lockedFiscalYears || {}), ...locks } }));
@@ -6557,6 +6564,7 @@ function App() {
             setCompanyInfo={setCompanyInfo}
             setAccounts={setAccounts}
             onNavigateToTab={handleNavTabChange}
+            onCloseEarlierYears={paymentReadOnly ? undefined : handleCloseImportedYears}
             initialSection={taxesInitialSection}
             contacts={contacts}
             authorityPackage={newUnderlagOn ? { documents: currentCompany.documents || [], projects } : null}

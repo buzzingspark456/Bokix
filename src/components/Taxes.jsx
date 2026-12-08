@@ -18,6 +18,7 @@ import { isReconciledThrough } from '../utils/reconciliation';
 import ListPageHeader from './shared/ListPageHeader';
 import { computeYearResult, buildYearEndClosing, buildOpeningTransfer, buildResultReclassification, legacyLockedYears } from '../utils/yearEnd';
 import { validatePartners } from '../utils/partners';
+import { unclosedEarlierYears } from '../utils/earlierYears';
 import { detectOrgType } from '../utils/orgType';
 import { isUfCompany, UF_TAX_SECTION_IDS } from '../utils/ufMode';
 import { summarizeAnnualPayrollByEmployee, neededTaxTableKeysForYear, downloadKuPdf } from '../utils/kuExport';
@@ -371,7 +372,7 @@ export default function Taxes({
   employees = [], payrollRuns = [], agiReports = [],
   onCreateAgiReport, onMarkAgiSubmitted, onDeleteAgiReport,
   vatPeriods = {}, onBookVatPeriod, onNavigateToVerification,
-  onAddVerification, setCompanyInfo, setAccounts, onNavigateToTab, initialSection, showInventoryStep = true, payrollIncluded = true,
+  onAddVerification, setCompanyInfo, setAccounts, onNavigateToTab, onCloseEarlierYears, initialSection, showInventoryStep = true, payrollIncluded = true,
   authorityPackage = null,
 }) {
   const pageWidth = usePageWidth(); // Smal/Bred, gemensam för alla sidor
@@ -826,6 +827,17 @@ export default function Taxes({
   // 2099. För en enskild firma ska det ligga på 2019, så det flyttas med en ny
   // verifikation (en bokförd verifikation rättas aldrig genom att skrivas om).
   const legacyYears = isSoleProp ? legacyLockedYears(company?.lockedFiscalYears) : [];
+  // Tidigare år med bokföring som aldrig stängts (t.ex. 2025 inlagt i
+  // efterhand). Stängs äldst först, samma bokslut som låsningen nedan.
+  const earlierYears = useMemo(
+    () => (onCloseEarlierYears ? unclosedEarlierYears(company, verifications) : []),
+    [onCloseEarlierYears, company, verifications],
+  );
+  const earlierLabel = earlierYears.map(y => y.label).join(', ');
+  const handleCloseEarlierYears = () => {
+    if (!window.confirm(tr('ui.tidigare_ar_stang_fraga', { years: earlierLabel }))) return;
+    onCloseEarlierYears(earlierYears);
+  };
   const handleReclassifyYear = ({ year, result }) => {
     const today = new Date();
     const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -1305,14 +1317,21 @@ export default function Taxes({
               nextFiling={isLocked && nextFilingSection && sectionTabs.some(t => t.id === nextFilingSection)
                 ? { label: tr('ui.forbered_deklarationen'), onClick: () => setActiveSection(nextFilingSection) }
                 : null}
-              notices={legacyYears.map(y => (
+              notices={[...(earlierYears.length > 0 ? [(
+                <div key="earlier" className="fp-warn" role="status">
+                  <div>
+                    <span style={{ flex: 1 }}>{tr('ui.tidigare_ar_ej_stangt', { years: earlierLabel })}</span>
+                    <button type="button" className="ink2v-link" style={{ color: 'inherit' }} onClick={handleCloseEarlierYears}>{tr('ui.tidigare_ar_stang_knapp', { years: earlierLabel })}</button>
+                  </div>
+                </div>
+              )] : []), ...legacyYears.map(y => (
                 <div key={y.year} className="fp-warn" role="status">
                   <div>
                     <span style={{ flex: 1 }}>{tr('ui.resultatet_for')} {y.year} ({fmt(y.result)} {tr('ui.kr_ligger_pa_2099_som_ar_aktiebolagets_konto_for')}</span>
                     <button type="button" className="ink2v-link" style={{ color: 'inherit' }} onClick={() => handleReclassifyYear(y)}>{tr('ui.flytta_till_2019')}</button>
                   </div>
                 </div>
-              ))}
+              ))]}
               orgNote={(
                 <div className="fp-hint" style={{ marginTop: 0, fontSize: '12.5px', lineHeight: 1.6 }}>
                   {isSoleProp ? (
