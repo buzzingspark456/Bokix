@@ -7093,7 +7093,8 @@
     "lastError": "The last fetch failed: {{v0}}",
     "disconnect": "Disconnect",
     "disconnectConfirm": "Disconnect Onslip? Daily reports already fetched stay.",
-    "keyNote": "The key is stored encrypted and only used to read the daily reports."
+    "keyNote": "The key is stored encrypted and only used to read the daily reports.",
+    "method_giftcard": "Gift card"
   },
   "listFoot": {
     "rows": "Rows",
@@ -7113,7 +7114,7 @@
   },
   "shopify": {
     "tagline": "Your web shop sales as daily summaries in Bank",
-    "intro": "Each day becomes a daily summary with sales per VAT rate, shipping, discounts and refunds, split by payment method. You approve the days in Bank. Bokix only reads; nothing changes in your shop.",
+    "intro": "Orders come in as soon as they are paid: one daily summary per day with sales per VAT rate, shipping, discounts, gift cards and refunds, split by payment method. Payouts from Shopify Payments come with the fee. You approve in Bank. Bokix only reads, nothing changes in the store.",
     "shopLabel": "Shop address",
     "shopHelp": "The part before .myshopify.com, or the address you see in Shopify admin.",
     "connect": "Connect Shopify",
@@ -7122,7 +7123,7 @@
     "devStore": "development store",
     "sync": "Fetch now",
     "syncing": "Fetching …",
-    "synced": "{{n}} new days fetched.",
+    "synced": "{{n}} new rows fetched.",
     "disconnect": "Disconnect",
     "disconnectConfirm": "Disconnect Shopify? Days already fetched stay in Bank.",
     "empty": "No days from Shopify to review.",
@@ -7133,11 +7134,25 @@
     "review_gift_card_sold": "Gift cards were sold. That is a liability (2421) until the card is used, not sales with VAT.",
     "review_partial_mixed": "Partial payment or refund of an order with several VAT rates. The split between rates is estimated; check it against the order.",
     "review_currency": "The order is in a currency other than SEK.",
-    "review_many_lines": "An order has more than 25 lines. Check that no gift card is included.",
-    "toast_connected": "Shopify is connected. Daily summaries are fetched to Bank every night.",
+    "review_many_lines": "An order has more than 50 lines. Check that no gift card is included.",
+    "toast_connected": "Shopify is connected. New orders show up in Bank as soon as they are paid.",
     "toast_cancelled": "The connection was cancelled. You can try again any time.",
     "toast_taken": "This shop is already connected to another company in Bokix.",
     "toast_error": "Something went wrong connecting Shopify. Please try again.",
-    "daySub": "{{till}}{{n}} orders · VAT {{rates}}"
+    "daySub": "{{till}}{{n}} orders · VAT {{rates}}",
+    "review_payout_other": "The payout includes adjustments, reserved funds or advances. Check the amounts against the payout in Shopify.",
+    "review_payout_withdrawal": "Shopify withdrew money from the bank account instead of paying out. Check why in Shopify.",
+    "payoutTitle": "Payout from Shopify",
+    "payoutSub": "to bank {{net}} · fee {{fee}}",
+    "payoutNote": "Card money has been on 1686 since the orders. Now it reached the bank, minus Shopify's fee.",
+    "payoutNet": "To bank",
+    "payoutFee": "Fee",
+    "payoutGross": "From sales",
+    "liveNote": "The day is still going. More orders may come in, and the row updates until you book it. If you book now, the rest comes as an addition.",
+    "liveSub": "in progress",
+    "partSub": "addition",
+    "giftcardsSold": "Gift cards sold {{amount}} are booked as a liability to the customer (2421) without VAT. They become sales when the card is used.",
+    "liveUpdates": "New orders come in right away.",
+    "changed": "New orders have come in since you opened the day. Check the amounts and approve again."
   }
 }

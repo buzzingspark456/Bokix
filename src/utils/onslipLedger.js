@@ -15,7 +15,15 @@ export const ONSLIP_PAY_ACCOUNTS = {
   cash: '1910', // Kassa
   swish: '1930', // Swish går direkt till företagskontot
   credit: '1510', // Kundfordringar (köp mot faktura)
+  giftcard: '2421', // Betalt med presentkort: skulden till kunden minskar (Shopify, 2026-12-08)
 };
+export const GIFTCARD_ACCOUNT = '2421';
+export const PAYOUT_BANK_ACCOUNT = '1930';
+export const PAYOUT_FEE_ACCOUNT = '6570';
+export const PAYOUT_CLEARING_ACCOUNT = '1686';
+
+/** Shopify-utbetalning (summary.kind = 'payout'), inte ett dagsavslut. */
+export const isPayoutItem = (item) => item?.summary?.kind === 'payout';
 export const ONSLIP_ROUNDING_ACCOUNT = '3740';
 const KNOWN_RATES = [25, 12, 6, 0];
 
@@ -43,10 +51,12 @@ export const unknownOnslipPayments = (item) => onslipPayments(item).filter(p => 
 
 export function summarizeOnslipDay(item) {
   const vat = (item?.summary?.vat || []).map(v => ({ ...v, rate: Number(v.rate) || 0 }));
-  const sales = round2(vat.reduce((s, v) => s + (Number(v.gross) || 0), 0));
+  // Sålda presentkort (Shopify) räknas med i det som ska betalas, utan moms.
+  const giftcards = round2(item?.summary?.giftcards);
+  const sales = round2(vat.reduce((s, v) => s + (Number(v.gross) || 0), 0) + giftcards);
   const payments = onslipPayments(item);
   const paid = round2(payments.reduce((s, p) => s + p.amount, 0));
-  return { vat, payments, sales, paid, diff: round2(paid - sales) };
+  return { vat, payments, sales, paid, giftcards, diff: round2(paid - sales) };
 }
 
 /** Säkert: kända momssatser, kända betalsätt, och det går jämnt ut på kronan. */
@@ -54,8 +64,11 @@ export function isSafeOnslipItem(item) {
   // Shopify (2026-12-06): dagar med utlandsförsäljning, sålda presentkort
   // m.m. är märkta summary.review och kontrolleras alltid för hand.
   if (item?.summary?.review?.length) return false;
+  // Dagen pågår (Shopify, dagens datum): fler ordrar kan komma.
+  if (item?.summary?.live) return false;
+  if (isPayoutItem(item)) return item.summary.fee >= 0 && item.summary.net > 0;
   const sum = summarizeOnslipDay(item);
-  if (!sum.vat.length || !sum.payments.length) return false;
+  if ((!sum.vat.length && !sum.giftcards) || !sum.payments.length) return false;
   if (sum.vat.some(v => !KNOWN_RATES.includes(v.rate))) return false;
   if (unknownOnslipPayments(item).length) return false;
   return Math.abs(sum.diff) < 1;
@@ -65,7 +78,29 @@ export function isSafeOnslipItem(item) {
  * Verifikationen. `payAccounts` = { [method]: konto } för betalsätt utan
  * standardkonto, `revenue` = { [momssats]: intäktskonto }.
  */
+/** Utbetalningen till banken: 1930 och avgiften 6570 mot 1686. */
+export function buildPayoutVerification(item, { bankAccount = PAYOUT_BANK_ACCOUNT, feeAccount = PAYOUT_FEE_ACCOUNT } = {}) {
+  const s = item.summary || {};
+  const net = round2(s.net);
+  const fee = round2(s.fee);
+  const gross = round2(net + fee);
+  const rows = [];
+  if (net > 0) rows.push({ account: bankAccount, debet: net, kredit: 0 });
+  if (net < 0) rows.push({ account: bankAccount, debet: 0, kredit: -net });
+  if (fee > 0) rows.push({ account: feeAccount, debet: fee, kredit: 0 });
+  if (gross > 0) rows.push({ account: PAYOUT_CLEARING_ACCOUNT, debet: 0, kredit: gross });
+  if (gross < 0) rows.push({ account: PAYOUT_CLEARING_ACCOUNT, debet: -gross, kredit: 0 });
+  return {
+    date: item.report_date,
+    description: `Shopify-utbetalning till bankkontot ${item.report_date}`,
+    source: 'onslip_ledger',
+    sourceId: item.id,
+    rows,
+  };
+}
+
 export function buildOnslipVerification(item, { payAccounts = {}, revenue = {} } = {}) {
+  if (isPayoutItem(item)) return buildPayoutVerification(item);
   const sum = summarizeOnslipDay(item);
   const rows = [];
   const debit = new Map();
@@ -86,13 +121,15 @@ export function buildOnslipVerification(item, { payAccounts = {}, revenue = {} }
     else if (net < 0) rows.push({ account: revenueAccount, debet: -net, kredit: 0 });
     if (tax && VAT_ACCOUNTS[v.rate]) rows.push(tax > 0 ? { account: VAT_ACCOUNTS[v.rate], debet: 0, kredit: tax } : { account: VAT_ACCOUNTS[v.rate], debet: -tax, kredit: 0 });
   }
+  if (sum.giftcards > 0) rows.push({ account: GIFTCARD_ACCOUNT, debet: 0, kredit: sum.giftcards });
+  else if (sum.giftcards < 0) rows.push({ account: GIFTCARD_ACCOUNT, debet: -sum.giftcards, kredit: 0 });
   // Öresavrundning: det som återstår för att verifikationen ska gå jämnt ut.
   const d = round2(rows.reduce((s, r) => s + r.debet - r.kredit, 0));
   if (d !== 0 && Math.abs(d) < 1) rows.push(d > 0 ? { account: ONSLIP_ROUNDING_ACCOUNT, debet: 0, kredit: d } : { account: ONSLIP_ROUNDING_ACCOUNT, debet: -d, kredit: 0 });
   const till = item.till_name ? ` ${item.till_name}` : '';
   // Egen koppling (source = 'custom'): systemets namn i stället för Onslip.
   const label = item.source === 'custom' ? `${item.till_name || 'Egen koppling'} dagsavslut`
-    : item.source === 'shopify' ? `Shopify dagsavslut${till}`
+    : item.source === 'shopify' ? `Shopify dagsavslut${till}${item.summary?.part > 1 ? ` tillägg ${item.summary.part - 1}` : ''}`
       : `Onslip dagsavslut${till}`;
   return {
     date: item.report_date,

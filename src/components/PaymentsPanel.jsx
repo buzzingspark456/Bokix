@@ -18,7 +18,7 @@ import {
   groupZettleQueue, isSafeZettleEntry, summarizeZettleDay, buildZettleDayVerification, buildZettleFinanceVerification,
   zettleEntryItems, guessVatRate, isCertainZettleVat, VAT_RATES,
 } from '../utils/zettleLedger';
-import { summarizeOnslipDay, isSafeOnslipItem, buildOnslipVerification, unknownOnslipPayments, isBalanced } from '../utils/onslipLedger';
+import { summarizeOnslipDay, isSafeOnslipItem, buildOnslipVerification, unknownOnslipPayments, isBalanced, isPayoutItem } from '../utils/onslipLedger';
 import { uploadFileToStorage } from '../utils/fileUpload';
 import { numberFormat } from '../utils/intlCache';
 
@@ -45,7 +45,7 @@ function onslipEntries(items) {
   return items.map(item => ({ key: `o:${item.id}`, kind: 'onslip_day', item, date: String(item.report_date || '').slice(0, 10) }))
     .sort((a, b) => b.date.localeCompare(a.date));
 }
-const onslipMethodLabel = (p) => (['card', 'cash', 'swish', 'credit'].includes(p.method) ? t(`onslip.method_${p.method}`) : (p.name || t('onslip.method_other')));
+const onslipMethodLabel = (p) => (['card', 'cash', 'swish', 'credit', 'giftcard'].includes(p.method) ? t(`onslip.method_${p.method}`) : (p.name || t('onslip.method_other')));
 
 function entryGroup(entry) {
   if (entry.kind === 'onslip_day') {
@@ -60,7 +60,7 @@ function entryGroup(entry) {
 function entryTitle(entry) {
   switch (entry.kind) {
     case 'zettle_day': return t('payments.dayTitle', { date: dayLabel(entry.date) });
-    case 'onslip_day': return t('onslip.dayTitle', { date: dayLabel(entry.date) });
+    case 'onslip_day': return isPayoutItem(entry.item) ? t('shopify.payoutTitle') : t('onslip.dayTitle', { date: dayLabel(entry.date) });
     case 'zettle_payout': return t('payments.payoutTitle');
     case 'zettle_fee': return t('payments.feeTitle');
     case 'zettle_manual': return entry.item.is_refund ? t('payments.refundTitle') : t('payments.splitTitle');
@@ -69,7 +69,7 @@ function entryTitle(entry) {
 }
 
 function entryAmount(entry) {
-  if (entry.kind === 'onslip_day') return summarizeOnslipDay(entry.item).sales;
+  if (entry.kind === 'onslip_day') return isPayoutItem(entry.item) ? Number(entry.item.summary.net) || 0 : summarizeOnslipDay(entry.item).sales;
   if (entry.kind === 'zettle_day') return summarizeZettleDay(entry).total;
   if (entry.kind === 'stripe') return Math.abs(Number(entry.item.amount) || 0) || Number(entry.item.platform_fee_amount) || 0;
   return Number(entry.item.amount) || 0;
@@ -90,11 +90,15 @@ function EntrySubLine({ entry }) {
 }
 
 function entrySubRest(entry) {
+  if (entry.kind === 'onslip_day' && isPayoutItem(entry.item)) {
+    return [dayLabel(entry.date), t('shopify.payoutSub', { net: kr(entry.item.summary.net), fee: kr(entry.item.summary.fee) })].join(' · ');
+  }
   if (entry.kind === 'onslip_day') {
     const sum = summarizeOnslipDay(entry.item);
+    const extra = entry.item.summary?.live ? ` · ${t('shopify.liveSub')}` : entry.item.summary?.part > 1 ? ` · ${t('shopify.partSub')}` : '';
     // Onslip: kassans namn (flera kassor). Shopify och Egen koppling har redan namnet i källan.
     const till = entry.item.source === 'onslip' && entry.item.till_name ? `${entry.item.till_name} · ` : '';
-    return t(entry.item.source === 'shopify' ? 'shopify.daySub' : 'onslip.daySub', { till, n: entry.item.summary?.receipts || 0, rates: sum.vat.map(v => `${v.rate} %`).join(', ') });
+    return t(entry.item.source === 'shopify' ? 'shopify.daySub' : 'onslip.daySub', { till, n: entry.item.summary?.receipts || 0, rates: sum.vat.map(v => `${v.rate} %`).join(', ') }) + extra;
   }
   if (entry.kind === 'zettle_day') {
     const sum = summarizeZettleDay(entry);
@@ -227,6 +231,32 @@ function ZettleDayDetail({ entry, accounts, onBook, busy }) {
   );
 }
 
+function ShopifyPayoutDetail({ entry, accounts, onBook, onHandled, busy }) {
+  const s = entry.item.summary || {};
+  const verification = buildOnslipVerification(entry.item);
+  return (
+    <>
+      <div className="pq-facts">
+        <div><span>{t('shopify.payoutGross')}</span><b>{kr(s.gross)}</b></div>
+        <div><span>{t('shopify.payoutFee')}</span><b>{s.fee ? `− ${kr(s.fee)}` : '0 kr'}</b></div>
+        <div><span>{t('shopify.payoutNet')}</span><b>{kr(s.net)}</b></div>
+      </div>
+      <p className="pq-note">{t('shopify.payoutNote')}</p>
+      {(s.review || []).length > 0 && (
+        <div className="pq-section">
+          <h3>{t('shopify.reviewTitle')}</h3>
+          {s.review.map(code => <p key={code} className="pq-note">{t(`shopify.review_${code}`)}</p>)}
+        </div>
+      )}
+      <Booking rows={verification.rows} accounts={accounts} />
+      <div className="pq-actions">
+        <button type="button" className="pq-btn primary" disabled={busy || !isBalanced(verification)} onClick={() => onBook(verification)}><Check size={15} /> {t('payments.approve')}</button>
+        <button type="button" className="pq-btn" disabled={busy} onClick={onHandled}>{t('ui.stripe_rq_redan_i_banken')}</button>
+      </div>
+    </>
+  );
+}
+
 function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy }) {
   const item = entry.item;
   const [payAccounts, setPayAccounts] = useState({});
@@ -254,6 +284,8 @@ function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy }) {
           </tbody>
         </table>
         {Number(item.summary?.returns) > 0 && <p className="pq-note">{t('onslip.returns', { amount: kr(item.summary.returns) })}</p>}
+        {sum.giftcards > 0 && <p className="pq-note">{t('shopify.giftcardsSold', { amount: kr(sum.giftcards) })}</p>}
+        {item.summary?.live && <p className="pq-note">{t('shopify.liveNote')}</p>}
       </div>
       {/* Shopify: det som inte går att kontera säkert (utlandsförsäljning, presentkort m.m.). */}
       {(item.summary?.review || []).length > 0 && (
@@ -432,6 +464,19 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
     setLoading(false);
   };
   useEffect(() => { load(); }, [user?.id, company?.id, hasOnslip, hasCustom, hasShopify]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Shopify-ordrar kommer in direkt via webhook (2026-12-08): listan hämtas
+  // om var 30:e sekund medan fliken syns, utan laddningsläge.
+  useEffect(() => {
+    if (!hasShopify || isDemo || !user?.id || !company?.id) return undefined;
+    const timer = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const { data: rows, error } = await supabase.from('onslip_ledger_events').select('*')
+        .eq('user_id', user.id).eq('company_id', company.id).is('reviewed_at', null).eq('source', 'shopify')
+        .order('report_date', { ascending: false });
+      if (!error && rows) setShopifyItems(rows);
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [hasShopify, isDemo, user?.id, company?.id]);
 
   const zEntries = useMemo(() => groupZettleQueue(zettleItems), [zettleItems]);
   const sEntries = useMemo(() => stripeEntries(stripeItems), [stripeItems]);
@@ -470,6 +515,23 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
     setBusy(true);
     setMessage('');
     try {
+      // Shopify-dagen kan ha fyllts på av en ny order sedan den öppnades
+      // (webhook, 2026-12-08). Raden låses först, och bara om beloppet är
+      // detsamma som det som visas; annars laddas den om och inget bokförs.
+      let claimed = false;
+      if (!isDemo && entry.kind === 'onslip_day' && entry.item.source === 'shopify' && !isPayoutItem(entry.item)) {
+        const { data: hit, error: claimError } = await supabase.from('onslip_ledger_events')
+          .update({ reviewed_at: new Date().toISOString() })
+          .eq('id', entry.item.id).is('reviewed_at', null).eq('total', entry.item.total)
+          .select('id');
+        if (claimError) throw claimError;
+        if (!hit?.length) {
+          setMessage(t('shopify.changed'));
+          await load();
+          return;
+        }
+        claimed = true;
+      }
       if (verification?.rows?.length) {
         const v = { ...verification };
         if (file) {
@@ -484,7 +546,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
         try { localStorage.setItem(choiceKey, JSON.stringify(next)); } catch { /* bara en bekvämlighet */ }
       }
       if (entry.kind === 'stripe') await markReviewed('stripe_ledger_events', [entry.item.id]);
-      else if (entry.kind === 'onslip_day') await markReviewed('onslip_ledger_events', [entry.item.id]);
+      else if (entry.kind === 'onslip_day') { if (!claimed) await markReviewed('onslip_ledger_events', [entry.item.id]); }
       else await markReviewed('zettle_ledger_events', zettleEntryItems(entry).map(i => i.id));
       removeEntry(entry);
     } catch (error) {
@@ -603,7 +665,8 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
                   <h2 className="mc-subject">{entryTitle(selected)}</h2>
                   <p className="pq-date"><EntrySubLine entry={selected} /></p>
                 </div>
-                {selected.kind === 'onslip_day' && <OnslipDayDetail entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} onHandled={() => resolve(selected, null)} />}
+                {selected.kind === 'onslip_day' && isPayoutItem(selected.item) && <ShopifyPayoutDetail key={selected.key} entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} onHandled={() => resolve(selected, null)} />}
+                {selected.kind === 'onslip_day' && !isPayoutItem(selected.item) && <OnslipDayDetail entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} onHandled={() => resolve(selected, null)} />}
                 {selected.kind === 'zettle_day' && <ZettleDayDetail entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} />}
                 {(selected.kind === 'zettle_payout' || selected.kind === 'zettle_fee' || selected.kind === 'zettle_manual') && (
                   <ZettleSingleDetail entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} onHandled={() => resolve(selected, null)} />

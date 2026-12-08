@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import {
   normalizeShop, verifyQueryHmac, verifyWebhookHmac, createState, verifyState, authorizeUrl,
   orderRateSplit, buildShopifyDays, localDate, accessTokenFor, tokenColumns, readCookie,
+  remainingSummary, saveShopifyDays, payoutSummary,
 } from './_shopify.js';
 import { buildOnslipVerification, isBalanced, isSafeOnslipItem } from '../src/utils/onslipLedger.js';
 
@@ -22,7 +23,7 @@ function order({ total, tax = [], country = 'SE', tx = [], test = false, giftCar
     shippingAddress: { countryCodeV2: country },
     totalPriceSet: money(total),
     taxLines: tax.map(([rate, amount]) => ({ rate, priceSet: money(amount) })),
-    lineItems: { pageInfo: { hasNextPage: false }, nodes: [{ isGiftCard: giftCard }] },
+    lineItems: { pageInfo: { hasNextPage: false }, nodes: giftCard ? [{ isGiftCard: true, discountedTotalSet: money(giftCard === true ? total : giftCard) }] : [{ isGiftCard: false }] },
     transactions: tx.map(([kind, amount, at, gateway = 'shopify_payments', status = 'SUCCESS']) => ({ kind, status, gateway, formattedGateway: gateway, processedAt: at, test, amountSet: money(amount) })),
   };
 }
@@ -139,12 +140,10 @@ describe('dagsavslut', () => {
     expect(isBalanced(buildOnslipVerification(asItem(days[0]), { payAccounts: { other: '1680' } }))).toBe(true);
   });
 
-  it('utlandsförsäljning, sålda presentkort och delvis återbetalning med flera satser märks för kontroll', () => {
+  it('utlandsförsäljning och delvis återbetalning med flera satser märks för kontroll', () => {
     const [de] = buildShopifyDays([order({ total: 119, tax: [[0.19, 19]], country: 'DE', tx: [['SALE', 119, '2026-12-01T10:00:00Z']] })]);
     expect(de.summary.review).toEqual(expect.arrayContaining(['foreign_country', 'foreign_rate']));
     expect(isSafeOnslipItem(asItem(de))).toBe(false);
-    const [gc] = buildShopifyDays([order({ total: 500, giftCard: true, tx: [['SALE', 500, '2026-12-01T10:00:00Z']] })]);
-    expect(gc.summary.review).toContain('gift_card_sold');
     const days = buildShopifyDays([order({ total: 348, tax: [[0.06, 5.66], [0.25, 49.6]], tx: [['SALE', 348, '2026-12-01T10:00:00Z'], ['REFUND', 100, '2026-12-03T10:00:00Z']] })]);
     expect(days[0].summary.review).toBeUndefined();
     expect(days[1].summary.review).toContain('partial_mixed');
@@ -178,5 +177,111 @@ describe('nyckeln förnyas', () => {
     expect(await accessTokenFor(admin, conn, now)).toBe('ny');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
+  });
+});
+
+// 2026-12-08: presentkort på 2421, dagen fylls på under dagen, tillägg
+// efter bokförd dag, utbetalningar.
+describe('presentkort', () => {
+  it('ett sålt presentkort blir skuld på 2421 och resten försäljning med moms', () => {
+    const [d] = buildShopifyDays([order({ total: 625, tax: [[0.25, 25]], giftCard: 500, tx: [['SALE', 625, '2026-12-01T10:00:00Z']] })]);
+    expect(d.summary.review).toBeUndefined();
+    expect(d.summary.giftcards).toBe(500);
+    expect(d.summary.vat).toEqual([{ rate: 25, gross: 125, net: 100, vat: 25 }]);
+    const v = buildOnslipVerification(asItem(d));
+    expect(v.rows).toContainEqual({ account: '2421', debet: 0, kredit: 500 });
+    expect(v.rows).toContainEqual({ account: '1686', debet: 625, kredit: 0 });
+    expect(isBalanced(v)).toBe(true);
+    expect(isSafeOnslipItem(asItem(d))).toBe(true);
+  });
+
+  it('betalning med presentkort tar ner 2421', () => {
+    const [d] = buildShopifyDays([order({ total: 125, tax: [[0.25, 25]], tx: [['SALE', 125, '2026-12-01T10:00:00Z', 'gift_card']] })]);
+    const v = buildOnslipVerification(asItem(d));
+    expect(v.rows).toContainEqual({ account: '2421', debet: 125, kredit: 0 });
+    expect(isSafeOnslipItem(asItem(d))).toBe(true);
+  });
+});
+
+describe('dagen fylls på', () => {
+  const full = { vat: [{ rate: 25, gross: 250, net: 200, vat: 50 }], payments: [{ method: 'card', name: null, amount: 250 }], total: 250, returns: 0, receipts: 2 };
+  it('det som kommit efter den bokförda delen blir ett tillägg', () => {
+    const booked = { vat: [{ rate: 25, gross: 125, net: 100, vat: 25 }], payments: [{ method: 'card', name: null, amount: 125 }], total: 125, returns: 0, receipts: 1 };
+    const rest = remainingSummary(full, [booked]);
+    expect(rest).toMatchObject({ vat: [{ rate: 25, gross: 125, net: 100, vat: 25 }], payments: [{ method: 'card', amount: 125 }], total: 125, receipts: 1, part: 2 });
+    expect(remainingSummary(full, [full])).toBeNull();
+  });
+
+  function fakeAdmin(rows) {
+    const calls = [];
+    const q = (table) => {
+      const st = { filters: [], op: 'select' };
+      const api = {
+        select: () => api, eq: (k, v) => { st.filters.push([k, v]); return api; }, in: () => api,
+        is: (k, v) => { st.filters.push([k, v]); return api; },
+        update: (v) => { st.op = 'update'; st.payload = v; return api; },
+        delete: () => { st.op = 'delete'; return api; },
+        upsert: (v) => { st.op = 'upsert'; st.payload = v; return api; },
+        then: (resolve) => {
+          calls.push({ table, ...st });
+          if (st.op === 'select') return resolve({ data: rows, error: null });
+          if (st.op === 'upsert') { st.payload.forEach(r => rows.push({ id: `n${rows.length}`, ...r, reviewed_at: null })); return resolve({ data: st.payload.map(() => ({ id: 'x' })), error: null }); }
+          if (st.op === 'update') { const id = st.filters.find(f => f[0] === 'id')?.[1]; const r = rows.find(x => x.id === id && !x.reviewed_at); if (r) Object.assign(r, st.payload); return resolve({ error: null }); }
+          return resolve({ error: null });
+        },
+      };
+      return api;
+    };
+    return { admin: { from: q }, calls, rows };
+  }
+  const conn = { user_id: 'u1', company_id: 'c1', shop: 'a.myshopify.com', shop_name: 'Butiken' };
+
+  it('dagens rad märks live och uppdateras när fler ordrar kommer', async () => {
+    const { admin, rows } = fakeAdmin([]);
+    const half = { date: '2026-12-08', summary: { ...full, vat: [{ rate: 25, gross: 125, net: 100, vat: 25 }], payments: [{ method: 'card', name: null, amount: 125 }], total: 125, receipts: 1 } };
+    expect(await saveShopifyDays(admin, conn, [half], { today: '2026-12-08' })).toBe(1);
+    expect(rows[0].summary.live).toBe(true);
+    expect(isSafeOnslipItem({ source: 'shopify', summary: rows[0].summary })).toBe(false);
+    expect(await saveShopifyDays(admin, conn, [{ date: '2026-12-08', summary: full }], { today: '2026-12-09' })).toBe(0);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].summary.total).toBe(250);
+    expect(rows[0].summary.live).toBeUndefined();
+  });
+
+  it('bokförd dag ändras aldrig, skillnaden blir en ny rad', async () => {
+    const booked = { id: 'b', onslip_key: 'shopify:a.myshopify.com:2026-12-07', report_date: '2026-12-07', reviewed_at: '2026-12-08T08:00:00Z',
+      summary: { vat: [{ rate: 25, gross: 125, net: 100, vat: 25 }], payments: [{ method: 'card', name: null, amount: 125 }], total: 125, receipts: 1 } };
+    const { admin, rows } = fakeAdmin([booked]);
+    expect(await saveShopifyDays(admin, conn, [{ date: '2026-12-07', summary: full }])).toBe(1);
+    expect(rows[0].summary.total).toBe(125);
+    expect(rows[1].onslip_key).toBe('shopify:a.myshopify.com:2026-12-07:2');
+    expect(rows[1].summary.total).toBe(125);
+    const v = buildOnslipVerification({ ...rows[1], source: 'shopify' });
+    expect(v.description).toContain('tillägg 1');
+    expect(isBalanced(v)).toBe(true);
+  });
+});
+
+describe('utbetalningar', () => {
+  const m = (a) => ({ amount: String(a) });
+  const zero = { chargesGross: m(0), chargesFee: m(0), refundsFeeGross: m(0), refundsFee: m(0), adjustmentsGross: m(0), adjustmentsFee: m(0), reservedFundsGross: m(0), reservedFundsFee: m(0), retriedPayoutsGross: m(0), retriedPayoutsFee: m(0), advanceGross: m(0), advanceFees: m(0) };
+  it('banken och avgiften mot 1686', () => {
+    const s = payoutSummary({ id: 'gid://shopify/ShopifyPaymentsPayout/9', status: 'PAID', transactionType: 'DEPOSIT', net: { amount: '970.00', currencyCode: 'SEK' }, summary: { ...zero, chargesGross: m(1000), chargesFee: m(30) } });
+    expect(s).toMatchObject({ kind: 'payout', net: 970, fee: 30, gross: 1000 });
+    expect(s.review).toBeUndefined();
+    const item = { id: 'p', source: 'shopify', report_date: '2026-12-05', summary: s };
+    expect(isSafeOnslipItem(item)).toBe(true);
+    const v = buildOnslipVerification(item);
+    expect(v.rows).toEqual([
+      { account: '1930', debet: 970, kredit: 0 },
+      { account: '6570', debet: 30, kredit: 0 },
+      { account: '1686', debet: 0, kredit: 1000 },
+    ]);
+  });
+  it('justeringar och uttag kontrolleras för hand', () => {
+    const s = payoutSummary({ id: 'x', status: 'PAID', transactionType: 'WITHDRAWAL', net: { amount: '50', currencyCode: 'SEK' }, summary: { ...zero, adjustmentsGross: m(-50) } });
+    expect(s.review).toEqual(['payout_other', 'payout_withdrawal']);
+    expect(s.net).toBe(-50);
+    expect(isSafeOnslipItem({ summary: s })).toBe(false);
   });
 });

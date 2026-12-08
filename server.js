@@ -27,6 +27,7 @@ import onslipHandler from './api/onslip.js'
 import integrationHandler from './api/integration.js'
 import shopifyCallbackHandler from './api/shopify/callback.js'
 import shopifyInstallHandler from './api/shopify/install.js'
+import shopifyWebhooksHandler from './api/shopify/webhooks.js'
 import adminHandler from './api/admin/index.js'
 import createSubscriptionCheckoutHandler from './api/stripe/_subscriptionCheckout.js'
 import createCheckoutSessionHandler from './api/stripe/create-checkout-session.js'
@@ -133,6 +134,8 @@ app.use('/api/company-access', sensitiveLimiter)
 // vidare till nästa matchande handler för dem. Speglar api/stripe/webhook.js
 // (produktionsvarianten på Vercel), som har samma logik men läser den råa
 // kroppen via req.text() istället.
+// Shopify-webhooks behöver också råa kroppen (hmac), före express.json().
+app.post('/api/shopify/webhooks', express.raw({ type: '*/*' }), (req, res) => shopifyWebhooksHandler(req, res))
 app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
   const signature = req.headers['stripe-signature']
   const rawBody = req.body // Buffer, tack vare express.raw() ovan
