@@ -46,6 +46,10 @@ export function onslipPayments(item) {
   }).filter(p => p.amount !== 0);
 }
 
+/** Betalsättets nyckel: Shopify ger Klarna, PayPal m.fl. samma method
+ * ('other') med olika namn, så kontot väljs per namn. */
+export const payKey = (p) => `${p.method}|${p.name || ''}`;
+
 /** Betalsätt som saknar ett självklart konto (presentkort, eget betalsätt m.m.). */
 export const unknownOnslipPayments = (item) => onslipPayments(item).filter(p => !ONSLIP_PAY_ACCOUNTS[p.method]);
 
@@ -74,10 +78,6 @@ export function isSafeOnslipItem(item) {
   return Math.abs(sum.diff) < 1;
 }
 
-/**
- * Verifikationen. `payAccounts` = { [method]: konto } för betalsätt utan
- * standardkonto, `revenue` = { [momssats]: intäktskonto }.
- */
 /** Utbetalningen till banken: 1930 och avgiften 6570 mot 1686. */
 export function buildPayoutVerification(item, { bankAccount = PAYOUT_BANK_ACCOUNT, feeAccount = PAYOUT_FEE_ACCOUNT } = {}) {
   const s = item.summary || {};
@@ -99,13 +99,17 @@ export function buildPayoutVerification(item, { bankAccount = PAYOUT_BANK_ACCOUN
   };
 }
 
+/**
+ * Verifikationen. `payAccounts` = { [payKey eller method]: konto } för
+ * betalsätt utan standardkonto, `revenue` = { [momssats]: intäktskonto }.
+ */
 export function buildOnslipVerification(item, { payAccounts = {}, revenue = {} } = {}) {
   if (isPayoutItem(item)) return buildPayoutVerification(item);
   const sum = summarizeOnslipDay(item);
   const rows = [];
   const debit = new Map();
   for (const p of sum.payments) {
-    const account = payAccounts[p.method] || ONSLIP_PAY_ACCOUNTS[p.method];
+    const account = payAccounts[payKey(p)] || payAccounts[p.method] || ONSLIP_PAY_ACCOUNTS[p.method];
     if (!account) continue;
     debit.set(account, round2((debit.get(account) || 0) + p.amount));
   }

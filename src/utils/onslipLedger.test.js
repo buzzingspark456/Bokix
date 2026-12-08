@@ -67,3 +67,12 @@ describe('Onslip-dagsavslut', () => {
     expect(isBalanced(v)).toBe(true)
   })
 })
+
+describe('konto per betalsättets namn', () => {
+  it('Klarna och PayPal (båda other) får var sitt konto', () => {
+    const item = { report_date: '2026-12-08', summary: { vat: [{ rate: 25, gross: 300, vat: 60, net: 240 }], payments: [{ method: 'other', name: 'Klarna', amount: 100 }, { method: 'other', name: 'PayPal', amount: 200 }] } };
+    const v = buildOnslipVerification(item, { payAccounts: { 'other|Klarna': '1681', 'other|PayPal': '1682' } });
+    expect(v.rows.find(r => r.account === '1681').debet).toBe(100);
+    expect(v.rows.find(r => r.account === '1682').debet).toBe(200);
+  });
+});

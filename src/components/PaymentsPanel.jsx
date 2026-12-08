@@ -18,7 +18,7 @@ import {
   groupZettleQueue, isSafeZettleEntry, summarizeZettleDay, buildZettleDayVerification, buildZettleFinanceVerification,
   zettleEntryItems, guessVatRate, isCertainZettleVat, VAT_RATES,
 } from '../utils/zettleLedger';
-import { summarizeOnslipDay, isSafeOnslipItem, buildOnslipVerification, unknownOnslipPayments, isBalanced, isPayoutItem } from '../utils/onslipLedger';
+import { summarizeOnslipDay, isSafeOnslipItem, buildOnslipVerification, unknownOnslipPayments, isBalanced, isPayoutItem, payKey } from '../utils/onslipLedger';
 import { uploadFileToStorage } from '../utils/fileUpload';
 import { numberFormat } from '../utils/intlCache';
 
@@ -154,10 +154,16 @@ function Booking({ rows, accounts }) {
   );
 }
 
-function ZettleDayDetail({ entry, accounts, onBook, busy }) {
+/** Kontot som senast valdes för ett betalsätt, om det finns i kontoplanen. */
+const knownChoices = (remembered, accounts) => {
+  const ok = new Set((accounts || []).map(a => String(a.code ?? '')));
+  return Object.fromEntries(Object.entries(remembered || {}).filter(([, v]) => v && (!ok.size || ok.has(String(v)))));
+};
+
+function ZettleDayDetail({ entry, accounts, onBook, busy, remembered }) {
   const [rates, setRates] = useState({});
   const [revenue, setRevenue] = useState({});
-  const [payAccounts, setPayAccounts] = useState({});
+  const [payAccounts, setPayAccounts] = useState(() => knownChoices(remembered, accounts));
   const sum = summarizeZettleDay(entry, rates);
   const verification = buildZettleDayVerification(entry, { rates, accounts: revenue, payAccounts });
   const unsure = entry.sales.filter(s => !isCertainZettleVat(s));
@@ -225,7 +231,7 @@ function ZettleDayDetail({ entry, accounts, onBook, busy }) {
       </details>
       <Booking rows={verification.rows} accounts={accounts} />
       <div className="pq-actions">
-        <button type="button" className="pq-btn primary" disabled={busy} onClick={() => onBook(verification)}><Check size={15} /> {t('payments.approveDay')}</button>
+        <button type="button" className="pq-btn primary" disabled={busy} onClick={() => onBook(verification, Object.fromEntries(sum.other.filter(o => payAccounts[o.type]).map(o => [o.type, payAccounts[o.type]])))}><Check size={15} /> {t('payments.approveDay')}</button>
       </div>
     </>
   );
@@ -257,9 +263,9 @@ function ShopifyPayoutDetail({ entry, accounts, onBook, onHandled, busy }) {
   );
 }
 
-function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy }) {
+function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy, remembered }) {
   const item = entry.item;
-  const [payAccounts, setPayAccounts] = useState({});
+  const [payAccounts, setPayAccounts] = useState(() => knownChoices(remembered, accounts));
   const [revenue, setRevenue] = useState({});
   const sum = summarizeOnslipDay(item);
   const unknown = unknownOnslipPayments(item);
@@ -308,10 +314,10 @@ function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy }) {
           <h3>{t('onslip.chooseAccount')}</h3>
           <p className="pq-note">{t('onslip.chooseAccountNote')}</p>
           {unknown.map(p => (
-            <div key={p.method + (p.name || '')} className="pq-choice">
+            <div key={payKey(p)} className="pq-choice">
               <span>{onslipMethodLabel(p)} · {kr(p.amount)}</span>
               <div style={{ flex: 1, minWidth: 200 }}>
-                <AccountSearch value={payAccounts[p.method] || ''} onChange={v => setPayAccounts(prev => ({ ...prev, [p.method]: v }))} accounts={accounts} placeholder={t('payments.account')} />
+                <AccountSearch value={payAccounts[payKey(p)] || ''} onChange={v => setPayAccounts(prev => ({ ...prev, [payKey(p)]: v }))} accounts={accounts} placeholder={t('payments.account')} />
               </div>
             </div>
           ))}
@@ -333,7 +339,7 @@ function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy }) {
       {!offBy && <Booking rows={verification.rows} accounts={accounts} />}
       {!offBy && !balanced && <p className="pq-note">{t('onslip.unbalanced')}</p>}
       <div className="pq-actions">
-        {!offBy && <button type="button" className="pq-btn primary" disabled={busy || !balanced} onClick={() => onBook(verification)}><Check size={15} /> {t('payments.approveDay')}</button>}
+        {!offBy && <button type="button" className="pq-btn primary" disabled={busy || !balanced} onClick={() => onBook(verification, Object.fromEntries(unknown.filter(p => payAccounts[payKey(p)]).map(p => [payKey(p), payAccounts[payKey(p)]])))}><Check size={15} /> {t('payments.approveDay')}</button>}
         {offBy && <button type="button" className="pq-btn" disabled={busy} onClick={onHandled}>{t('ui.markera_som_hanterad')}</button>}
       </div>
     </>
@@ -501,6 +507,18 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
 
   const choiceKey = `bokix_stripe_sale_choice_${company?.id || 'demo'}`;
   const [lastChoice, setLastChoice] = useState(() => { try { return JSON.parse(localStorage.getItem(choiceKey) || 'null'); } catch { return null; } });
+
+  // Konto per betalsätt (Klarna, PayPal, presentkort ...) som valdes senast:
+  // förifyllt nästa dag, dagen godkänns ändå för hand.
+  const payChoiceKey = `bokix_pay_accounts_${companyId || 'demo'}`;
+  const [payChoices, setPayChoices] = useState({});
+  useEffect(() => { try { setPayChoices(JSON.parse(localStorage.getItem(payChoiceKey) || '{}') || {}); } catch { setPayChoices({}); } }, [payChoiceKey]);
+  const rememberPay = (choice) => {
+    if (!choice || !Object.keys(choice).length) return;
+    const next = { ...payChoices, ...choice };
+    setPayChoices(next);
+    try { localStorage.setItem(payChoiceKey, JSON.stringify(next)); } catch { /* bara en bekvämlighet */ }
+  };
 
   const markReviewed = async (table, ids) => {
     if (isDemo || !ids.length) return;
@@ -670,8 +688,8 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
                   <p className="pq-date"><EntrySubLine entry={selected} /></p>
                 </div>
                 {selected.kind === 'onslip_day' && isPayoutItem(selected.item) && <ShopifyPayoutDetail key={selected.key} entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} onHandled={() => resolve(selected, null)} />}
-                {selected.kind === 'onslip_day' && !isPayoutItem(selected.item) && <OnslipDayDetail entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} onHandled={() => resolve(selected, null)} />}
-                {selected.kind === 'zettle_day' && <ZettleDayDetail entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} />}
+                {selected.kind === 'onslip_day' && !isPayoutItem(selected.item) && <OnslipDayDetail key={selected.key} entry={selected} accounts={accounts} busy={busy} remembered={payChoices} onBook={(v, pay) => { rememberPay(pay); resolve(selected, v); }} onHandled={() => resolve(selected, null)} />}
+                {selected.kind === 'zettle_day' && <ZettleDayDetail key={selected.key} entry={selected} accounts={accounts} busy={busy} remembered={payChoices} onBook={(v, pay) => { rememberPay(pay); resolve(selected, v); }} />}
                 {(selected.kind === 'zettle_payout' || selected.kind === 'zettle_fee' || selected.kind === 'zettle_manual') && (
                   <ZettleSingleDetail entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} onHandled={() => resolve(selected, null)} />
                 )}
