@@ -440,22 +440,22 @@ const ICON = { onslip_day: CreditCard, zettle_day: CreditCard, zettle_payout: La
 // Bor i Bank som fliken Försäljning (en lista för alla kopplingar sedan 2026-12-06). `source` + `requestKey`: Att göra
 // och notiser väljer källa; ny requestKey byter till den även om fliken redan
 // är öppen.
-export default function PaymentsPanel({ source: initialSource = 'zettle', requestKey, user, company, accounts = [], onAddVerification, onOpenInvoice, onChanged, demoStripeItems, demoZettleItems, onslipConnected = false, customConnected = false, shopifyConnected = false, companyKey = null }) {
+export default function PaymentsPanel({ source: initialSource = 'zettle', requestKey, user, company, accounts = [], onAddVerification, onOpenInvoice, onChanged, demoStripeItems, demoZettleItems, demoShopifyItems, onslipConnected = false, customConnected = false, shopifyConnected = false, companyKey = null }) {
   // Raderna sparas på företagets nyckel (activeCompanyId), som för äldre
   // företag inte är company.id (2026-12-08: Shopify-dagen syntes i Att göra
   // men inte här).
   const companyId = companyKey || company?.id || null;
-  const isDemo = Array.isArray(demoStripeItems) || Array.isArray(demoZettleItems);
+  const isDemo = Array.isArray(demoStripeItems) || Array.isArray(demoZettleItems) || Array.isArray(demoShopifyItems);
   const hasStripe = Boolean(company?.stripeAccountId) || Array.isArray(demoStripeItems);
   const hasZettle = Boolean(company?.zettleAccessToken) || Array.isArray(demoZettleItems);
   const hasOnslip = Boolean(onslipConnected) && !isDemo;
   // Egen koppling (2026-12-05): kundens eget system, samma dagsavslut som Onslip.
   const hasCustom = Boolean(customConnected) && !isDemo;
   // Shopify (2026-12-06): ett dagsavslut per dag från webbshopens betalningar.
-  const hasShopify = Boolean(shopifyConnected) && !isDemo;
+  const hasShopify = (Boolean(shopifyConnected) && !isDemo) || Array.isArray(demoShopifyItems);
   const [onslipItems, setOnslipItems] = useState([]);
   const [customItems, setCustomItems] = useState([]);
-  const [shopifyItems, setShopifyItems] = useState([]);
+  const [shopifyItems, setShopifyItems] = useState(demoShopifyItems || []);
   const [stripeItems, setStripeItems] = useState(demoStripeItems || []);
   const [zettleItems, setZettleItems] = useState(demoZettleItems || []);
   const [loading, setLoading] = useState(!isDemo);

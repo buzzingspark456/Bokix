@@ -13142,8 +13142,13 @@ table th.fit-gap, table td.fit-gap { padding-left: 32px !important; }
 .bank-group-sum b.is-in { color: #15803d; }
 .bank-day { font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bank-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.bank-avatar { width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; background: var(--bg-muted); color: var(--text-secondary); font-size: 13px; font-weight: 700; }
-.bank-avatar.is-in { background: #dcfce7; color: #15803d; }
+.brd-qb-auto { margin: 8px 0 0; font-size: 12px; color: var(--text-muted); }
+.brd-qb-more { margin-top: 10px; }
+.brd-qb-more summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
+.brd-links { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.brd-links button { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: none; background: none; font-family: inherit; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); cursor: pointer; }
+.brd-links button:hover { color: var(--text-main); }
+.brd-links button.danger { margin-left: auto; color: var(--status-red-text); }
 .bank-who-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .bank-who-name { font-weight: 600; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; }
 .bank-who-sub { font-size: 12px; color: var(--text-muted); }
@@ -13158,7 +13163,6 @@ table th.fit-gap, table td.fit-gap { padding-left: 32px !important; }
 .bank-st--booked::before { background: #16a34a; }
 .bank-st--ignored { color: var(--text-muted); }
 .bank-open { color: var(--text-muted); display: inline-flex; }
-[data-theme="dark"] .bank-avatar.is-in { background: rgba(34, 197, 94, .16); color: #4ade80; }
 [data-theme="dark"] .bank-amt.is-in, [data-theme="dark"] .bank-group-sum b.is-in { color: #4ade80; }
 [data-theme="dark"] .bank-sug { color: #60a5fa; }
 [data-theme="dark"] .bank-st--unmatched { color: #fb923c; }

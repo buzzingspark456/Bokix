@@ -1,7 +1,7 @@
 import { readPageWidth, writePageWidth } from './shared/ListSettings';
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, Pencil, Copy, Trash2, X, Download, Percent, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Package, Settings2, Upload, Hash, Tag, CreditCard, Wallet, Truck, Layers, Plus, Briefcase } from './icons';
+import { Search, Pencil, Copy, Trash2, X, Download, Percent, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Package, Settings2, Upload, Hash, Tag, CreditCard, Wallet, Truck, Layers, Plus } from './icons';
 import RowActionMenu from './shared/RowActionMenu';
 import ArticleBulkEdit from './ArticleBulkEdit';
 import ChipFilter from './shared/ChipFilter';
@@ -269,8 +269,6 @@ export default function ArticlesRegister({ articles = [], setArticles, company, 
                       <td className="ar-cb" onClick={e => e.stopPropagation()}><input type="checkbox" checked={picked.has(keyOf(a))} onChange={() => toggle(a)} aria-label={a.description} /></td>
                       {cols.num && <td className="ar-num">{a.articleNumber || '–'}</td>}
                       <td className="ar-name">
-                        {/* Ikon per typ och alltid en undertext, så att alla rader blir lika höga (2026-12-06). */}
-                        <span className={`ar-type-ic${a.type === 'vara' ? ' is-goods' : ''}`} aria-hidden="true">{a.type === 'vara' ? <Package size={16} /> : <Briefcase size={16} />}</span>
                         <span className="ar-name-txt">
                         <strong>{a.description}</strong>
                         {(() => { const sub = [!cols.num && a.articleNumber ? a.articleNumber : null, a.type === 'vara' ? t('artReg.goodsOne') : t('artReg.serviceOne'), Number(a.vatRate) !== 25 ? t('artReg.vatShort', { n: a.vatRate }) : null, cols.supplier ? null : a.supplier, loc ? t('artReg.loc', { loc }) : null].filter(Boolean).join(' · '); return sub ? <small>{sub}</small> : null; })()}

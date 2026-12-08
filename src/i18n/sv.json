@@ -7109,6 +7109,10 @@
     "of": "av {{n}}"
   },
   "bankList": {
+    "autoSide": "{{account}} bokas automatiskt med {{amount}} ({{side}}).",
+    "sideIn": "pengar in",
+    "sideOut": "pengar ut",
+    "moreOptions": "Ändra datum, text eller serie",
     "import": "Importera",
     "todo": "Att hantera",
     "groupCount": "{{n}} st",

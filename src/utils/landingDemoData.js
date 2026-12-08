@@ -499,6 +499,30 @@ export function createDemoSeed() {
     },
   ];
 
+  // Shopify i Bank → Försäljning (`demoShopifyItems`): dagens dag pågår,
+  // med ett sålt presentkort och Klarna som behöver ett konto; gårdagen är
+  // säker och kan bokföras direkt.
+  const shopifyLedgerEvents = [
+    {
+      id: 'demo_shopify_1', source: 'shopify', onslip_key: 'shopify:demo:day:today', report_date: daysFromToday(0),
+      till_name: null, total: 1545, reviewed_at: null,
+      summary: {
+        receipts: 3, live: true, giftcards: 300,
+        vat: [{ rate: 25, gross: 1245, vat: 249, net: 996 }],
+        payments: [{ method: 'card', name: null, amount: 1045 }, { method: 'other', name: 'Klarna', amount: 500 }],
+      },
+    },
+    {
+      id: 'demo_shopify_2', source: 'shopify', onslip_key: 'shopify:demo:day:yesterday', report_date: daysFromToday(-1),
+      till_name: null, total: 2828, reviewed_at: null,
+      summary: {
+        receipts: 6,
+        vat: [{ rate: 25, gross: 2380, vat: 476, net: 1904 }, { rate: 12, gross: 448, vat: 48, net: 400 }],
+        payments: [{ method: 'card', name: null, amount: 2828 }],
+      },
+    },
+  ];
+
   // Zettle i Bank → Stripe och Zettle (`demoZettleItems` i PaymentsPanel.jsx).
   // En dag med tre kortköp i två momssatser blir ett dagsavslut med avgift,
   // en dag med ett kontantköp, en återbetalning (hanteras för hand) och
@@ -688,6 +712,7 @@ export function createDemoSeed() {
     bankTransactions,
     stripeLedgerEvents,
     zettleLedgerEvents,
+    shopifyLedgerEvents,
     employees,
     // Två färdiga lönekörningar och månadens som pågår, så att Lön har
     // innehåll i demon. Raderna byggs som App.jsx:s newRunRow.

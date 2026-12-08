@@ -172,6 +172,7 @@ export default function DemoWorkspace({ initialTab = 'dashboard' } = {}) {
       zettle: seed.zettleLedgerEvents ? z.length : null,
       zettleDays: z.filter(e => e.kind === 'zettle_day').length,
       stripe: seed.stripeLedgerEvents ? seed.stripeLedgerEvents.length : null,
+      shopify: seed.shopifyLedgerEvents ? seed.shopifyLedgerEvents.length : null,
     };
   }, [seed]);
   // Samma notislista som riktiga appen (utils/notificationFeed.js), med
@@ -422,7 +423,7 @@ export default function DemoWorkspace({ initialTab = 'dashboard' } = {}) {
             onRegisterInvoicePayment={blocked} onMarkSupplierInvoicePaid={blocked} onAddVerification={blocked}
             paymentSources={demoPaymentSources} paymentsRequest={demoPaymentsRequest}
             user={demoUser} company={seed.company}
-            demoStripeItems={seed.stripeLedgerEvents || []} demoZettleItems={seed.zettleLedgerEvents || []}
+            demoStripeItems={seed.stripeLedgerEvents || []} demoZettleItems={seed.zettleLedgerEvents || []} demoShopifyItems={seed.shopifyLedgerEvents}
           />
         );
       case 'verifications':

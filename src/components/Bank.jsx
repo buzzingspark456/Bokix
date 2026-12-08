@@ -83,7 +83,6 @@ function BankStatus({ status }) {
   const key = STATUS_META[status] ? status : 'unmatched';
   return <span className={`bank-st bank-st--${key}`}>{key === 'unmatched' ? tr('bankList.todo') : STATUS_META[key].label}</span>;
 }
-const bankInitial = (text) => (String(text || '').replace(/^(kortköp|kortkop|betalning|swish|bg|pg|överföring)\s+/i, '').trim().charAt(0) || '·').toUpperCase();
 const bankDay = (iso) => { try { return dateTimeFormat(dateLocale(), { day: 'numeric', month: 'short' }).format(new Date(`${iso}T12:00:00`)); } catch { return iso; } };
 
 // ── Matchningskandidater (fullständig lista, inte bara "bästa gissning") ──
@@ -137,6 +136,7 @@ export default function Bank({
   onPaymentsChanged,
   demoStripeItems,
   demoZettleItems,
+  demoShopifyItems,
 }) {
   // Två uppgifter: gå igenom transaktionerna eller kontrollera mot banken.
   // Statusarna (Ej hanterade m.fl.) är filter inuti Transaktioner.
@@ -468,7 +468,7 @@ export default function Bank({
             onAddVerification={onAddVerification}
             onOpenInvoice={onOpenInvoice}
             onChanged={onPaymentsChanged}
-            demoStripeItems={demoStripeItems} demoZettleItems={demoZettleItems}
+            demoStripeItems={demoStripeItems} demoZettleItems={demoZettleItems} demoShopifyItems={demoShopifyItems}
           />
         </Suspense>
       )}
@@ -659,7 +659,6 @@ export default function Bank({
                   const sub = [hasMultipleAccounts ? accountById(accountIdOf(t)).name : null, t.reference ? tr('ui.ref') + ' ' + t.reference : null].filter(Boolean).join(' · ');
                   return (
                     <div className="bank-who">
-                      <span className={`bank-avatar${t.amount > 0 ? ' is-in' : ''}`} aria-hidden="true">{bankInitial(t.description)}</span>
                       <span className="bank-who-text">
                         <span className="bank-who-name">{t.description || (t.amount > 0 ? tr('ui.insattning') : tr('ui.uttag'))}</span>
                         {sugInv ? (
@@ -866,7 +865,8 @@ function BankRowDetail({ row, historySuggestion, matchSuggestion, invoiceCandida
   // Förvald med den faktura som troligast hör till raden (bankMatching.js).
   const [selectedId, setSelectedId] = useState(() => (matchSuggestion && candidates.some(c => c.id === matchSuggestion.id) ? matchSuggestion.id : ''));
   // Finns ett kvitto på samma köp är det det som gäller, inte ett nytt konto.
-  const [showQuickBook, setShowQuickBook] = useState(Boolean(historySuggestion?.accountCode) && receipts.length === 0);
+  // Inget kvitto och ingen trolig faktura: bokföringen visas direkt i raden.
+  const [showQuickBook, setShowQuickBook] = useState(receipts.length === 0 && (Boolean(historySuggestion?.accountCode) || !matchSuggestion || !candidates.some(c => c.id === matchSuggestion.id)));
   const [qbDate, setQbDate] = useState(row.date);
   const [qbDesc, setQbDesc] = useState(row.description || '');
   const [qbSeries, setQbSeries] = useState('A');
@@ -939,21 +939,6 @@ function BankRowDetail({ row, historySuggestion, matchSuggestion, invoiceCandida
         <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', margin: 0 }}>{tr('ui.ingen_matchande_obetald_faktura_hittades')}</p>
       )}
 
-      <div className="brd-actions" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', borderTop: candidates.length > 0 ? '1px solid var(--border-light)' : 'none', paddingTop: candidates.length > 0 ? '12px' : 0 }}>
-        <button onClick={() => setShowQuickBook(v => !v)} style={{ padding: '7px 14px', background: 'none', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer' }}>
-          {showQuickBook ? tr('ui.dolj_bokforingsformular') : tr('ui.bokfor_direkt')}
-        </button>
-        <button onClick={onIgnore} style={{ padding: '7px 14px', background: 'none', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer' }}>
-          {tr('ui.ignorera')}
-        </button>
-        {/* Ligger sist och längst till höger (marginLeft: auto) — det är den
-            enda oåterkalleliga handlingen i raden, och ska inte sitta
-            granne med de två vanliga. */}
-        <button onClick={onDelete} style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 14px', background: 'none', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '12.5px', fontWeight: 600, color: 'var(--status-red-text)', cursor: 'pointer' }}>
-          <Trash2 size={13} /> {tr('ui.ta_bort_raden')}
-        </button>
-      </div>
-
       {showQuickBook && (
         <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '8px', padding: '14px' }}>
           {lockedPeriod && (
@@ -962,18 +947,9 @@ function BankRowDetail({ row, historySuggestion, matchSuggestion, invoiceCandida
               <span>{tr('ui.denna_period_ar_redan_momsredovisad_andringar_ha')}</span>
             </div>
           )}
-          <div className="brd-qb-grid" style={{ display: 'grid', gridTemplateColumns: '130px 1fr 70px', gap: '10px', marginBottom: '10px' }}>
-            <div><label style={fieldLabel}>{tr('ui.datum')}</label><input type="date" value={qbDate} onChange={e => setQbDate(e.target.value)} style={inp} /></div>
-            <div className="brd-qb-desc"><label style={fieldLabel}>{tr('ui.beskrivning')}</label><input value={qbDesc} onChange={e => setQbDesc(e.target.value)} style={inp} /></div>
-            <div><label style={fieldLabel}>{tr('ui.serie')}</label>
-              <select value={qbSeries} onChange={e => setQbSeries(e.target.value)} style={{ ...inp, textAlign: 'center' }}>
-                {VERIFICATION_SERIES.map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
-            </div>
-          </div>
           <div className="brd-qb-row" style={{ display: 'flex', gap: '10px', alignItems: 'flex-end' }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <label style={fieldLabel}>{isInflow ? tr('ui.vad_var_det_for_pengar') : tr('ui.vad_galler_utgiften')} — {isInflow ? tr('ui.pengar_in_pa') : tr('ui.pengar_ut_fran')} {ledgerAccount} {tr('ui.bokas_automatiskt')} {fmt(Math.abs(row.amount))} {tr('ui.kr')}</label>
+              <label style={{ ...fieldLabel, fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>{isInflow ? tr('ui.vad_var_det_for_pengar') : tr('ui.vad_galler_utgiften')}</label>
               <AccountSearch
                 value={qbAccount}
                 onChange={v => { setQbAccount(v); setQbAccountIsSuggestion(false); }}
@@ -997,8 +973,28 @@ function BankRowDetail({ row, historySuggestion, matchSuggestion, invoiceCandida
               {tr('ui.bokfor_2')}
             </button>
           </div>
+          <p className="brd-qb-auto">{tr('bankList.autoSide', { account: ledgerAccount, amount: `${fmt(Math.abs(row.amount))} ${tr('ui.kr')}`, side: isInflow ? tr('bankList.sideIn') : tr('bankList.sideOut') })}</p>
+          <details className="brd-qb-more">
+            <summary>{tr('bankList.moreOptions')}</summary>
+            <div className="brd-qb-grid" style={{ display: 'grid', gridTemplateColumns: '130px 1fr 70px', gap: '10px', marginTop: '10px' }}>
+              <div><label style={fieldLabel}>{tr('ui.datum')}</label><input type="date" value={qbDate} onChange={e => setQbDate(e.target.value)} style={inp} /></div>
+              <div className="brd-qb-desc"><label style={fieldLabel}>{tr('ui.beskrivning')}</label><input value={qbDesc} onChange={e => setQbDesc(e.target.value)} style={inp} /></div>
+              <div><label style={fieldLabel}>{tr('ui.serie')}</label>
+                <select value={qbSeries} onChange={e => setQbSeries(e.target.value)} style={{ ...inp, textAlign: 'center' }}>
+                  {VERIFICATION_SERIES.map(s => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+            </div>
+          </details>
         </div>
       )}
+
+      <div className="brd-actions brd-links">
+        {!showQuickBook && <button type="button" onClick={() => setShowQuickBook(true)}>{tr('ui.bokfor_direkt')}</button>}
+        <button type="button" onClick={onIgnore}>{tr('ui.ignorera')}</button>
+        {/* Den enda oåterkalleliga handlingen, längst till höger. */}
+        <button type="button" className="danger" onClick={onDelete}><Trash2 size={13} /> {tr('ui.ta_bort_raden')}</button>
+      </div>
     </div>
   );
 }

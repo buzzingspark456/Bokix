@@ -7109,6 +7109,10 @@
     "of": "of {{n}}"
   },
   "bankList": {
+    "autoSide": "{{account}} is booked automatically with {{amount}} ({{side}}).",
+    "sideIn": "money in",
+    "sideOut": "money out",
+    "moreOptions": "Change date, text or series",
     "import": "Import",
     "todo": "To handle",
     "groupCount": "{{n}}",
