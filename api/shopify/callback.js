@@ -8,6 +8,7 @@
 //     status     → { connected, shop, shopName, lastSyncedAt, lastError, devStore }
 //     sync       → hämtar de senaste 30 dagarna igen (dubbletter hoppas över)
 //     disconnect → tar bort nycklarna. Hämtade dagsavslut står kvar.
+//     products   → { articles } butikens aktiva produkter som artiklar (2026-12-08)
 // Nycklarna lämnar aldrig servern (shopify_connections har ingen policy för
 // inloggade). Se api/_shopify.js.
 import { createClient } from '@supabase/supabase-js';
@@ -21,6 +22,7 @@ import {
   normalizeShop, isShop, shopifyConfigured, verifyQueryHmac, secretLooksRight, createState, verifyState,
   SHOPIFY_STATE_COOKIE, stateCookie, clearStateCookie, readCookie, authorizeUrl,
   exchangeCode, tokenColumns, shopifyGraphql, SHOP_QUERY, syncShopifyConnection,
+  accessTokenFor, fetchShopifyArticles,
 } from '../_shopify.js';
 
 const COMPANY_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
@@ -105,7 +107,7 @@ async function handleAction(req, res) {
   const body = await parseJsonBody(req).catch(() => ({}));
   const { company_id: companyId, action } = body || {};
   if (!COMPANY_ID_RE.test(String(companyId || ''))) return res.status(400).json({ error: 'company_id krävs.' });
-  if (!['status', 'start', 'sync', 'disconnect'].includes(action)) return res.status(400).json({ error: 'Okänd åtgärd.' });
+  if (!['status', 'start', 'sync', 'disconnect', 'products'].includes(action)) return res.status(400).json({ error: 'Okänd åtgärd.' });
 
   const admin = adminClient();
   if (!admin) return res.status(503).json({ error: 'Shopify är inte tillgängligt just nu.' });
@@ -142,6 +144,18 @@ async function handleAction(req, res) {
       return res.status(200).json({ count, ...statusOf(await loadRow()) });
     } catch (err) {
       return res.status(502).json({ error: err?.status === 401 ? 'Shopify godkände inte nyckeln längre. Koppla butiken igen.' : 'Kunde inte nå Shopify just nu. Försök igen om en stund.' });
+    }
+  }
+
+  if (action === 'products') {
+    let row;
+    try { row = await loadRow(); } catch { return res.status(500).json({ error: 'Kunde inte läsa Shopify-kopplingen.' }); }
+    if (!row) return res.status(404).json({ error: 'Shopify är inte kopplat.' });
+    try {
+      const token = await accessTokenFor(admin, row);
+      return res.status(200).json(await fetchShopifyArticles(row.shop, token));
+    } catch (err) {
+      return res.status(502).json({ error: err?.status === 401 ? 'Shopify godkände inte nyckeln längre. Koppla butiken igen.' : 'Kunde inte hämta produkterna från Shopify just nu.' });
     }
   }
 

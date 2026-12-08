@@ -83,7 +83,7 @@ const emptyArticle = () => ({
  * anta att id eller artikelnr finns — funkar därför även för gamla poster
  * som sparades innan `id` fanns.
  */
-export default function Articles({ articles = [], setArticles, accounts = [], company, verifications = [], invoices = [], expenses = [], onAddVerification, setCompanyInfo, v2 = false, tradeIncluded = true }) {
+export default function Articles({ articles = [], setArticles, accounts = [], company, verifications = [], invoices = [], expenses = [], onAddVerification, setCompanyInfo, v2 = false, tradeIncluded = true, onShopifyImport = null }) {
   // Nya Lager och Prissättning bara för admin än så länge (2026-11-22).
   const Inventory = v2 ? InventoryNew : InventoryLegacy;
   const PricingTool = v2 ? PricingToolNew : PricingToolLegacy;
@@ -138,6 +138,20 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
 
   const handleExportCsv = () => downloadCsv(`artiklar_${new Date().toISOString().split('T')[0]}.csv`, articlesToCsv(articles, { legacy: !v2 }));
   const handleImportClick = () => importFileRef.current?.click();
+  // Hämta från Shopify (2026-12-08): butikens produkter, samma förhandsvisning som en fil.
+  const handleShopifyImport = onShopifyImport ? async () => {
+    setImportMsg({ type: 'success', text: t('shopify.productsLoading') });
+    try {
+      const { articles: imported = [] } = await onShopifyImport();
+      setImportMsg(null);
+      if (!imported.length) { setImportMsg({ type: 'error', text: t('shopify.productsEmpty') }); setTimeout(() => setImportMsg(null), 6000); return; }
+      if (v2) setImportPreview({ fileName: 'Shopify', imported, skippedInactive: 0 });
+      else applyImport(imported);
+    } catch (err) {
+      setImportMsg({ type: 'error', text: t('ui.kunde_inte_importera', { message: err.message }) });
+      setTimeout(() => setImportMsg(null), 6000);
+    }
+  } : null;
   // Uppdaterar (matchar på artikelnr, när satt) om artikeln redan finns,
   // annars läggs en ny till — rader utan artikelnr i CSV:n blir alltid nya.
   const handleImportFile = (e) => {
@@ -172,7 +186,9 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
     let added = 0, updated = 0;
     imported.forEach(item => {
       const num = (item.articleNumber || '').trim().toLowerCase();
-      const idx = num ? next.findIndex(a => (a.articleNumber || '').trim().toLowerCase() === num) : -1;
+      let idx = num ? next.findIndex(a => (a.articleNumber || '').trim().toLowerCase() === num) : -1;
+      // Shopify-varianter utan SKU känns igen på variantens id.
+      if (idx === -1 && item.shopifyVariantId) idx = next.findIndex(a => a.shopifyVariantId === item.shopifyVariantId);
       // Befintlig artikel: fält som filen inte har (lager, bilder m.m.) behålls.
       const withId = idx !== -1 ? { ...next[idx], ...item, id: next[idx].id || newArticleId() } : { id: newArticleId(), ...item };
       if (idx === -1) { next.push(withId); added++; }
@@ -385,7 +401,7 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
           <ArticlesRegister
             articles={articles} setArticles={setArticles} company={company} setCompanyInfo={setCompanyInfo} invoices={invoices}
             onEdit={startEdit} onNew={startNew}
-            onDuplicate={(a) => { setEditing({ ...emptyArticle(), ...a, id: undefined, articleNumber: v2 ? nextArticleNumber(articles) : '', description: `${a.description} ${t('artReg.copySuffix')}` }); setEditingOriginal(null); setMoreOpen(true); }} onImport={handleImportClick} onExport={handleExportCsv} showStock={tradeIncluded}
+            onDuplicate={(a) => { setEditing({ ...emptyArticle(), ...a, id: undefined, articleNumber: v2 ? nextArticleNumber(articles) : '', description: `${a.description} ${t('artReg.copySuffix')}` }); setEditingOriginal(null); setMoreOpen(true); }} onImport={handleImportClick} onShopifyImport={handleShopifyImport} onExport={handleExportCsv} showStock={tradeIncluded}
             {...(v2 ? { settingsOpen: regSettingsOpen, onSettingsOpenChange: setRegSettingsOpen } : {})} />
         </div>
       )}

@@ -7153,6 +7153,9 @@
     "partSub": "addition",
     "giftcardsSold": "Gift cards sold {{amount}} are booked as a liability to the customer (2421) without VAT. They become sales when the card is used.",
     "liveUpdates": "New orders come in right away.",
-    "changed": "New orders have come in since you opened the day. Check the amounts and approve again."
+    "changed": "New orders have come in since you opened the day. Check the amounts and approve again.",
+    "productsImport": "Import from Shopify",
+    "productsLoading": "Fetching products from Shopify …",
+    "productsEmpty": "No active products found in Shopify."
   }
 }

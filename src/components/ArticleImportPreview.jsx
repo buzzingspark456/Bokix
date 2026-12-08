@@ -12,7 +12,8 @@ const key = (a) => (a.articleNumber || '').trim().toLowerCase();
 export default function ArticleImportPreview({ fileName, imported, skippedInactive = 0, existing = [], onConfirm, onCancel }) {
   const rows = useMemo(() => {
     const byNumber = new Map(existing.filter(a => key(a)).map(a => [key(a), a]));
-    return imported.map((a, i) => ({ i, a, update: Boolean(key(a) && byNumber.has(key(a))) }));
+    const byVariant = new Set(existing.map(a => a.shopifyVariantId).filter(Boolean));
+    return imported.map((a, i) => ({ i, a, update: Boolean((key(a) && byNumber.has(key(a))) || (a.shopifyVariantId && byVariant.has(a.shopifyVariantId))) }));
   }, [imported, existing]);
   const [picked, setPicked] = useState(() => new Set(rows.map(r => r.i)));
   const [updateExisting, setUpdateExisting] = useState(true);

@@ -7153,6 +7153,9 @@
     "partSub": "tillägg",
     "giftcardsSold": "Sålda presentkort {{amount}} bokas som skuld till kunden (2421) utan moms. Det blir försäljning när kortet används.",
     "liveUpdates": "Nya ordrar kommer in direkt.",
-    "changed": "Nya ordrar har kommit in sedan du öppnade dagen. Kontrollera beloppen och godkänn igen."
+    "changed": "Nya ordrar har kommit in sedan du öppnade dagen. Kontrollera beloppen och godkänn igen.",
+    "productsImport": "Hämta från Shopify",
+    "productsLoading": "Hämtar produkterna från Shopify …",
+    "productsEmpty": "Inga aktiva produkter hittades i Shopify."
   }
 }

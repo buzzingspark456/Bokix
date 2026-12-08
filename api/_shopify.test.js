@@ -285,3 +285,16 @@ describe('utbetalningar', () => {
     expect(isSafeOnslipItem({ summary: s })).toBe(false);
   });
 });
+
+describe('produkter till artiklar', () => {
+  it('en artikel per variant, pris utan moms, inköpspris och streckkod', async () => {
+    const { productToArticles } = await import('./_shopify.js');
+    const list = productToArticles({ title: 'Mössa', variants: { nodes: [
+      { id: 'gid://shopify/ProductVariant/11', title: 'Röd', sku: 'MOS-R', barcode: '735', price: '250.00', taxable: true, inventoryItem: { unitCost: { amount: '80' } } },
+      { id: 'gid://shopify/ProductVariant/12', title: 'Default Title', sku: '', barcode: '', price: '100.00', taxable: false },
+    ] } }, { taxesIncluded: true });
+    expect(list[0]).toMatchObject({ articleNumber: 'MOS-R', description: 'Mössa – Röd', unitPrice: 200, purchasePrice: 80, vatRate: 25, account: '3001', ean: '735', shopifyVariantId: '11', type: 'vara' });
+    expect(list[1]).toMatchObject({ articleNumber: '', description: 'Mössa', unitPrice: 100, purchasePrice: '', vatRate: 0, account: '3004', shopifyVariantId: '12' });
+    expect(productToArticles({ title: 'X', variants: { nodes: [{ id: '1', title: 'Default Title', price: '125', taxable: true }] } }, { taxesIncluded: false })[0].unitPrice).toBe(125);
+  });
+});

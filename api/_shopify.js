@@ -698,3 +698,78 @@ export async function syncShopifyConnection(admin, conn, { days = 14, now = Date
     throw err;
   }
 }
+
+// ── Produkter till Artiklar (2026-12-08) ──
+// Envägs, Shopify → Bokix: varje variant blir en artikel. Matchas på SKU
+// (artikelnummer) eller, utan SKU, på variantens id (shopifyVariantId).
+// Shopify sparar priser med eller utan moms beroende på butikens
+// inställning (shop.taxesIncluded); Bokix artiklar har pris utan moms.
+
+export const PRODUCTS_QUERY = (withCost = true) => `query Products($after: String) {
+  shop { taxesIncluded }
+  products(first: 50, after: $after, query: "status:active") {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      id title
+      variants(first: 100) {
+        nodes { id title sku barcode price taxable${withCost ? ' inventoryItem { unitCost { amount } }' : ''} }
+      }
+    }
+  }
+}`;
+
+/** En Shopify-produkt → artiklar (en per variant) i Bokix form. */
+export function productToArticles(product, { taxesIncluded = true, vatRate = 25 } = {}) {
+  const out = [];
+  for (const v of product?.variants?.nodes || []) {
+    const rate = v?.taxable === false ? 0 : vatRate;
+    const price = Number(v?.price) || 0;
+    const net = taxesIncluded && rate ? price / (1 + rate / 100) : price;
+    const variantTitle = String(v?.title || '').trim();
+    const description = [String(product?.title || '').trim(), variantTitle && variantTitle !== 'Default Title' ? variantTitle : '']
+      .filter(Boolean).join(' – ').slice(0, 200);
+    if (!description) continue;
+    const cost = v?.inventoryItem?.unitCost?.amount;
+    out.push({
+      type: 'vara',
+      articleNumber: String(v?.sku || '').trim().slice(0, 60),
+      description,
+      unitPrice: Math.round(net * 100) / 100,
+      purchasePrice: cost != null && cost !== '' ? Math.round(Number(cost) * 100) / 100 : '',
+      unit: 'st',
+      vatRate: rate,
+      account: rate ? '3001' : '3004',
+      ean: String(v?.barcode || '').trim().slice(0, 40),
+      shopifyVariantId: String(v?.id || '').split('/').pop(),
+    });
+  }
+  return out;
+}
+
+/** Alla aktiva produkter som artiklar (högst `maxPages` × 50 produkter). */
+export async function fetchShopifyArticles(shop, token, { maxPages = 40 } = {}) {
+  let withCost = true;
+  const articles = [];
+  let after = null;
+  let taxesIncluded = true;
+  let truncated = false;
+  for (let page = 0; page < maxPages; page += 1) {
+    let data;
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      data = await shopifyGraphql(shop, token, PRODUCTS_QUERY(withCost), { after });
+    } catch (err) {
+      // Inköpspriset kräver behörigheten att se produktkostnader; utan den hämtas resten.
+      if (!withCost || page > 0) throw err;
+      withCost = false;
+      // eslint-disable-next-line no-await-in-loop
+      data = await shopifyGraphql(shop, token, PRODUCTS_QUERY(false), { after });
+    }
+    if (page === 0) taxesIncluded = data?.shop?.taxesIncluded !== false;
+    for (const p of data?.products?.nodes || []) articles.push(...productToArticles(p, { taxesIncluded }));
+    if (!data?.products?.pageInfo?.hasNextPage) break;
+    after = data.products.pageInfo.endCursor;
+    if (page === maxPages - 1) truncated = true;
+  }
+  return { articles, taxesIncluded, truncated };
+}

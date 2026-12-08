@@ -34,7 +34,7 @@ const marginOf = (a) => {
   return p > 0 && c > 0 ? ((p - c) / p) * 100 : null;
 };
 
-export default function ArticlesRegister({ articles = [], setArticles, company, setCompanyInfo, invoices = [], onEdit, onNew, onDuplicate, onImport, onExport, showStock = true, settingsOpen: settingsOpenProp, onSettingsOpenChange }) {
+export default function ArticlesRegister({ articles = [], setArticles, company, setCompanyInfo, invoices = [], onEdit, onNew, onDuplicate, onImport, onShopifyImport = null, onExport, showStock = true, settingsOpen: settingsOpenProp, onSettingsOpenChange }) {
   // Redigera priser från inställningarna: alla artiklar i listan som visas.
   const [bulkItems, setBulkItems] = useState(null);
   const [q, setQ] = useState('');
@@ -313,6 +313,7 @@ export default function ArticlesRegister({ articles = [], setArticles, company, 
             <div className="ar-set-sec ar-set-btns">
               <button type="button" onClick={() => { setSettingsOpen(false); setBulkItems(rows); setBulkEdit({ focusPrices: true }); }} disabled={rows.length === 0}><Pencil size={14} /> {t('artSet.editPrices')}</button>
               {onImport && <button type="button" onClick={() => { setSettingsOpen(false); onImport(); }}><Upload size={14} /> {t('artSet.import')}</button>}
+              {onShopifyImport && <button type="button" onClick={() => { setSettingsOpen(false); onShopifyImport(); }}><Download size={14} /> {t('shopify.productsImport')}</button>}
               {onNew && <button type="button" onClick={() => { setSettingsOpen(false); onNew(); }}><Plus size={14} /> {t('ui.ny_artikel')}</button>}
               {onExport && <button type="button" onClick={onExport}><Download size={14} /> {t('artSet.export')}</button>}
             </div>

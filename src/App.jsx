@@ -6737,7 +6737,7 @@ function App() {
         return <Orders key={company?.id || data.activeCompanyId} activeCompanyId={data.activeCompanyId} onSyncBeforeServerCall={syncUserDataNow} company={company} setCompanyInfo={setCompanyInfo} articles={articles} contacts={contacts} invoices={invoices} onCreateContact={handleCreateContactFromOrder} onCreateInvoice={handleInvoiceFromOrder} onOpenInvoice={(id) => handleGlobalAction({ type: 'open_invoice', payload: { id } }, 'invoices')} onOpenQuote={(id) => handleGlobalAction({ type: 'open_quote', payload: { id } }, 'quotes')} globalAction={globalAction} clearGlobalAction={() => setGlobalAction(null)} />;
       case 'articles':
         if (!tradeIncluded) return null;
-        return <Articles key={company?.id || data.activeCompanyId} articles={articles} setArticles={setArticles} accounts={accounts} company={company} verifications={verifications} invoices={invoices} expenses={expenses} onAddVerification={handleAddVerification} setCompanyInfo={setCompanyInfo} v2={newUnderlagOn} tradeIncluded={tradeIncluded} />;
+        return <Articles key={company?.id || data.activeCompanyId} articles={articles} setArticles={setArticles} accounts={accounts} company={company} verifications={verifications} invoices={invoices} expenses={expenses} onAddVerification={handleAddVerification} setCompanyInfo={setCompanyInfo} v2={newUnderlagOn} tradeIncluded={tradeIncluded} onShopifyImport={shopifyOn && shopifyStatus.connected ? () => shopifyApi('products') : null} />;
       case 'projects':
         return (
           <ProjectsView
