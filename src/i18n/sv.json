@@ -7198,5 +7198,26 @@
     "disputeReason_GENERAL": "allmän",
     "disputeReason_UNRECOGNIZED": "kunden känner inte igen köpet",
     "ordersFact": "Order"
+  },
+  "oss": {
+    "tab": "OSS",
+    "empty": "Ingen OSS-försäljning än.",
+    "intro": "Försäljning till konsumenter i andra EU-länder med deras moms (bokad på 3106 och 2670). Den redovisas i OSS-deklarationen hos Skatteverket varje kvartal, inte i den vanliga momsdeklarationen. Skatteverket vill ha beloppen i euro.",
+    "quarter": "Kvartal {{q}} {{year}}",
+    "deadline": "Lämnas senast {{date}}",
+    "country": "Land",
+    "rate": "Moms",
+    "netSek": "Försäljning, kr",
+    "vatSek": "Moms, kr",
+    "netEur": "Försäljning, €",
+    "vatEur": "Moms, €",
+    "total": "Summa",
+    "rateOk": "Euro räknat med ECB:s kurs {{rate}} kr ({{date}}), sista dagen i kvartalet.",
+    "rateLoading": "Hämtar ECB:s kurs…",
+    "rateOpen": "Kvartalet pågår. Euro räknas när kvartalet är slut, med ECB:s kurs sista dagen.",
+    "rateError": "ECB:s kurs kunde inte hämtas. Beloppen i kronor stämmer ändå.",
+    "skv": "OSS hos Skatteverket",
+    "markFiled": "Markera som inlämnad",
+    "filed": "Inlämnad {{date}}"
   }
 }

@@ -56,6 +56,8 @@ const grocer = (re, name) => ({ re, name, account: '7690', choices: FOOD_CHOICES
  *  kontot beror på syftet, se FOOD_CHOICES ovan. */
 export const KNOWN_SUPPLIERS = [
   // Molntjänster & SaaS (utländska = 0% svensk moms, omvänd skattskyldighet)
+  // Shopify-abonnemang och appar faktureras från Shopify International (Irland): omvänd moms, tjänst från EU.
+  { re: /shopify/i, name: 'Shopify', account: '6540', vat: 0 },
   { re: /supabase/i, name: 'Supabase', account: '6540', vat: 0 },
   { re: /vercel/i, name: 'Vercel', account: '6540', vat: 0 },
   { re: /github/i, name: 'GitHub', account: '6540', vat: 0 },

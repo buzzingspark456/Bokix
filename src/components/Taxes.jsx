@@ -11,6 +11,8 @@ import Dividend from './Dividend';
 import ShareRegister from './ShareRegister';
 import AnnualReport from './AnnualReport';
 import EcSalesList from './EcSalesList';
+import OssReport from './OssReport';
+import { hasOssSales } from '../utils/ossReport';
 import { computeEcSalesList, ecPeriod, ecDeadline } from '../utils/ecSalesList';
 import { previousFiscalYear, annualReportDeadline, agmDeadline } from '../utils/annualReport';
 import { pendingDepreciation } from '../utils/fixedAssets';
@@ -888,6 +890,7 @@ export default function Taxes({
   // Lön ingår inte i Bas: ingen arbetsgivardeklaration att visa (2026-11-27).
   const hasPayroll = payrollIncluded && (employees.length > 0 || payrollRuns.length > 0);
   const hasEuCustomers = contacts.some(c => c.customerType === 'eu_company' && String(c.vatNumber || '').trim());
+  const hasOss = useMemo(() => hasOssSales(verifications), [verifications]);
   const sectionTabs = [
     { id: 'dates', label: tr('ui.oversikt') },
     // Inte momsregistrerat: ingen momsdeklaration att lämna.
@@ -901,6 +904,8 @@ export default function Taxes({
     ...(hasPayroll ? [{ id: 'ku', label: tr('ui.arsoversikt_lon') }] : []),
     // Periodisk sammanställning, när företaget har kunder i andra EU-länder.
     ...(company?.vatRegistered !== false && hasEuCustomers ? [{ id: 'ecsales', label: tr('ui.periodisk_sammanstallning') }] : []),
+    // OSS (2026-12-08): bara när företaget har sålt till konsumenter i andra EU-länder med deras moms.
+    ...(hasOss ? [{ id: 'oss', label: tr('oss.tab') }] : []),
     { id: 'yearend', label: tr('ui.arsbokslut') },
     // Årsredovisning till Bolagsverket, bara aktiebolag.
     ...(orgType === 'Aktiebolag (AB)' || orgType === 'Ekonomisk förening' ? [{ id: 'annual', label: tr('ui.arsredovisning') }] : []),
@@ -930,7 +935,7 @@ export default function Taxes({
   // gäller för bolagsformen (sectionTabs ovan avgör det).
   const TAX_GROUPS = [
     { id: 'g_overview', label: tr('ui.oversikt'), sections: ['dates', 'shares'] },
-    { id: 'g_vat', label: tr('ui.moms'), sections: ['vat', 'ecsales'] },
+    { id: 'g_vat', label: tr('ui.moms'), sections: ['vat', 'ecsales', 'oss'] },
     { id: 'g_payroll', label: tr('ui.skatt_lon'), sections: ['agi', 'ku'] },
     { id: 'g_yearend', label: tr('ui.bokslut'), sections: ['yearend', 'annual', 'partners', 'dividend', 'refund', 'ink2', 'ink3', 'ink4', 'ne'], numbered: true },
   ];
@@ -1360,6 +1365,10 @@ export default function Taxes({
 
           {activeSection === 'partners' && isTradingPartnership && (
             <Partners company={company} verifications={verifications} year={fyKey} period={{ start: fy.start, end: fy.end }} yearResult={yearResult} onAddVerification={onAddVerification} setCompanyInfo={setCompanyInfo} />
+          )}
+
+          {activeSection === 'oss' && (
+            <OssReport company={company} verifications={verifications} setCompanyInfo={setCompanyInfo} />
           )}
 
           {activeSection === 'ecsales' && (

@@ -2643,7 +2643,7 @@ const WEB_GENERIC = new Set([
 ]);
 // Namn som skrivs på ett särskilt sätt. Övriga får stor första bokstav.
 const WEB_DISPLAY = {
-  github: 'GitHub', openai: 'OpenAI', digitalocean: 'DigitalOcean', hubspot: 'HubSpot', wordpress: 'WordPress', godaddy: 'GoDaddy',
+  github: 'GitHub', shopify: 'Shopify', openai: 'OpenAI', digitalocean: 'DigitalOcean', hubspot: 'HubSpot', wordpress: 'WordPress', godaddy: 'GoDaddy',
   clasohlson: 'Clas Ohlson', netonnet: 'NetOnNet', aws: 'AWS', ikea: 'IKEA', hm: 'H&M',
 };
 const WEB_BUYER_RE = /faktur(?:a|era|eras)\s*till|fakturaadress|leveransadress|\bkund\b|customer|bill\s*to|billed\s*to|ship\s*to|sold\s*to|mottagare|k[öo]pare|invoice\s*to/i;
@@ -4200,7 +4200,7 @@ function parseOneReading(text, { confidence = null, weakTokens = null, today = n
   }
 
   // ── 4. Momssats ──────────────────────────────────────────────────────────
-  const isForeignService = /supabase|vercel|stripe|github|\baws\b|amazon web services|google cloud|openai|adobe|digitalocean|heroku|jetbrains|slack|\bzoom\b|figma|notion/i.test(headerText);
+  const isForeignService = /supabase|vercel|stripe|shopify|github|\baws\b|amazon web services|google cloud|openai|adobe|digitalocean|heroku|jetbrains|slack|\bzoom\b|figma|notion/i.test(headerText);
 
   // Satsen på kvittot går alltid före listans. Listan säger bara vad kedjan
   // brukar ta: Lidl säljer också byxor på 25 %, och där blev 12 % fel och såg

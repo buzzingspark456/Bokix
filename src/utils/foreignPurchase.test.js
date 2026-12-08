@@ -76,3 +76,20 @@ describe('parseReceiptText med tjänst från utlandet', () => {
     expect(p.reverseChargeUnclear).toBe(false);
   });
 });
+
+describe('Shopify-faktura (2026-12-08)', () => {
+  const shopify = `Shopify International Limited
+Victoria Buildings, 1-2 Haddington Road, Dublin 4, Ireland
+VAT ID: IE3337917JH
+Invoice #401234567
+Date 2026-12-01
+Shopify Basic plan subscription
+App charges
+Total SEK 399,00
+Reverse charge`;
+  it('bokas som omvänd moms för tjänst från EU', () => {
+    const r = parseReceiptText(shopify);
+    expect(r.reverseCharge).toMatchObject({ region: 'eu' });
+    expect(r.supplier).toMatch(/shopify/i);
+  });
+});

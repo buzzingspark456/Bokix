@@ -152,10 +152,12 @@ export function buildOnslipVerification(item, { payAccounts = {}, revenue = {} }
     const net = round2(v.net);
     const tax = round2(v.vat);
     const revenueAccount = revenue[vatKey(v)] || KIND_REVENUE[v.kind] || REVENUE_ACCOUNTS[v.rate] || REVENUE_ACCOUNTS[0];
-    if (net > 0) rows.push({ account: revenueAccount, debet: 0, kredit: net });
-    else if (net < 0) rows.push({ account: revenueAccount, debet: -net, kredit: 0 });
+    // OSS-raderna bär land och sats till OSS-sammanställningen (utils/ossReport.js).
+    const oss = v.kind === 'oss' ? { ossCountry: v.country || null, ossRate: v.rate } : {};
+    if (net > 0) rows.push({ account: revenueAccount, debet: 0, kredit: net, ...oss });
+    else if (net < 0) rows.push({ account: revenueAccount, debet: -net, kredit: 0, ...oss });
     const vatAccount = v.kind === 'oss' ? OSS_VAT_ACCOUNT : v.kind ? null : VAT_ACCOUNTS[v.rate];
-    if (tax && vatAccount) rows.push(tax > 0 ? { account: vatAccount, debet: 0, kredit: tax } : { account: vatAccount, debet: -tax, kredit: 0 });
+    if (tax && vatAccount) rows.push(tax > 0 ? { account: vatAccount, debet: 0, kredit: tax, ...oss } : { account: vatAccount, debet: -tax, kredit: 0, ...oss });
   }
   if (sum.giftcards > 0) rows.push({ account: GIFTCARD_ACCOUNT, debet: 0, kredit: sum.giftcards });
   else if (sum.giftcards < 0) rows.push({ account: GIFTCARD_ACCOUNT, debet: -sum.giftcards, kredit: 0 });

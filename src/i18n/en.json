@@ -7198,5 +7198,26 @@
     "disputeReason_GENERAL": "general",
     "disputeReason_UNRECOGNIZED": "unrecognized",
     "ordersFact": "Orders"
+  },
+  "oss": {
+    "tab": "OSS",
+    "empty": "No OSS sales yet.",
+    "intro": "Sales to consumers in other EU countries with their VAT (booked on 3106 and 2670). Reported in the quarterly OSS return to the Swedish Tax Agency, not the regular VAT return. Amounts are reported in euro.",
+    "quarter": "Quarter {{q}} {{year}}",
+    "deadline": "Due {{date}}",
+    "country": "Country",
+    "rate": "VAT",
+    "netSek": "Sales, SEK",
+    "vatSek": "VAT, SEK",
+    "netEur": "Sales, €",
+    "vatEur": "VAT, €",
+    "total": "Total",
+    "rateOk": "Euro at the ECB rate {{rate}} SEK ({{date}}), last day of the quarter.",
+    "rateLoading": "Fetching the ECB rate…",
+    "rateOpen": "The quarter is ongoing. Euro is calculated when it ends, at the ECB rate on the last day.",
+    "rateError": "The ECB rate could not be fetched. The SEK amounts are still correct.",
+    "skv": "OSS at the Tax Agency",
+    "markFiled": "Mark as filed",
+    "filed": "Filed {{date}}"
   }
 }

@@ -146,7 +146,7 @@ describe('dagsavslut', () => {
     expect(de.summary.vat).toEqual([{ rate: 19, gross: 119, net: 100, vat: 19, kind: 'oss', country: 'DE' }]);
     expect(isSafeOnslipItem(asItem(de))).toBe(true);
     const v = buildOnslipVerification(asItem(de));
-    expect(v.rows).toEqual(expect.arrayContaining([{ account: '3106', debet: 0, kredit: 100 }, { account: '2670', debet: 0, kredit: 19 }]));
+    expect(v.rows).toEqual(expect.arrayContaining([{ account: '3106', debet: 0, kredit: 100, ossCountry: 'DE', ossRate: 19 }, { account: '2670', debet: 0, kredit: 19, ossCountry: 'DE', ossRate: 19 }]));
     expect(isBalanced(v)).toBe(true);
   });
 
