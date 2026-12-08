@@ -3535,6 +3535,7 @@ export default function Settings({
             <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{tr('shopify.connected', { name: shopifyStatus.shopName || shopifyStatus.shop })}</div>
             <div style={{ color: 'var(--text-secondary)' }}>{shopifyStatus.shop}{shopifyStatus.devStore ? ` · ${tr('shopify.devStore')}` : ''}</div>
             <div style={{ color: 'var(--text-secondary)' }}>{shopifyStatus.lastSyncedAt ? tr('onslip.lastSynced', { when: onslipWhen(shopifyStatus.lastSyncedAt) }) : tr('onslip.neverSynced')}</div>
+            {shopifyStatus.live && <div style={{ color: 'var(--text-secondary)' }}>{tr('shopify.liveUpdates')}</div>}
             {shopifyStatus.lastError && <div style={{ color: 'var(--status-red-text)' }}>{tr('onslip.lastError', { v0: shopifyStatus.lastError })}</div>}
           </div>
           {shopifyNote && <p role="status" style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>{shopifyNote}</p>}

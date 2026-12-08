@@ -35,7 +35,7 @@ function adminClient() {
 }
 
 const statusOf = (row) => (row
-  ? { connected: true, shop: row.shop, shopName: row.shop_name || null, devStore: Boolean(row.dev_store), lastSyncedAt: row.last_synced_at || null, lastError: row.last_error || null }
+  ? { connected: true, shop: row.shop, shopName: row.shop_name || null, devStore: Boolean(row.dev_store), lastSyncedAt: row.last_synced_at || null, lastError: row.last_error || null, live: Boolean(row.webhooks_at) }
   : { connected: false });
 
 // why: kort kod för vilket steg som stoppade (visas i felmeddelandet), så att
