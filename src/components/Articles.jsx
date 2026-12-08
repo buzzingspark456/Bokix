@@ -83,7 +83,7 @@ const emptyArticle = () => ({
  * anta att id eller artikelnr finns — funkar därför även för gamla poster
  * som sparades innan `id` fanns.
  */
-export default function Articles({ articles = [], setArticles, accounts = [], company, verifications = [], invoices = [], expenses = [], onAddVerification, setCompanyInfo, v2 = false, tradeIncluded = true, onShopifyImport = null }) {
+export default function Articles({ articles = [], setArticles, accounts = [], company, verifications = [], invoices = [], expenses = [], onAddVerification, setCompanyInfo, v2 = false, tradeIncluded = true, onShopifyImport = null, channelDays = [], channelAvailable = false }) {
   // Nya Lager och Prissättning bara för admin än så länge (2026-11-22).
   const Inventory = v2 ? InventoryNew : InventoryLegacy;
   const PricingTool = v2 ? PricingToolNew : PricingToolLegacy;
@@ -387,7 +387,7 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
 
       {tradeIncluded && tab === 'inventory' && setCompanyInfo && (
         <div className={`art-tab${widthClass}`} style={{ flex: 1, overflowY: 'auto' }}>
-          <Inventory articles={articles} invoices={invoices} expenses={expenses} company={company} verifications={verifications} onAddVerification={onAddVerification} setCompanyInfo={setCompanyInfo} onAddArticle={() => { setTab('articles'); setEditing({ ...emptyArticle(), type: 'vara' }); setEditingOriginal(null); setMoreOpen(true); }} />
+          <Inventory channelDays={channelDays} channelAvailable={channelAvailable} articles={articles} invoices={invoices} expenses={expenses} company={company} verifications={verifications} onAddVerification={onAddVerification} setCompanyInfo={setCompanyInfo} onAddArticle={() => { setTab('articles'); setEditing({ ...emptyArticle(), type: 'vara' }); setEditingOriginal(null); setMoreOpen(true); }} />
         </div>
       )}
       {tradeIncluded && tab === 'pricing' && setCompanyInfo && (
@@ -399,6 +399,7 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
       {(tab === 'articles' || !tradeIncluded) && v2 && (
         <div className={`art-tab${widthClass}`} style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
           <ArticlesRegister
+            channelDays={channelDays}
             articles={articles} setArticles={setArticles} company={company} setCompanyInfo={setCompanyInfo} invoices={invoices}
             onEdit={startEdit} onNew={startNew}
             onDuplicate={(a) => { setEditing({ ...emptyArticle(), ...a, id: undefined, articleNumber: v2 ? nextArticleNumber(articles) : '', description: `${a.description} ${t('artReg.copySuffix')}` }); setEditingOriginal(null); setMoreOpen(true); }} onImport={handleImportClick} onShopifyImport={handleShopifyImport} onExport={handleExportCsv} showStock={tradeIncluded}

@@ -232,6 +232,62 @@ export function deriveInvoiceMovements({ invoices, articles, movements, since = 
   return out;
 }
 
+/**
+ * Lagerhändelser ur försäljningskanalernas dagsavslut (2026-12-08): Shopify
+ * sparar sålda artiklar per dag i summary.items ({ sku, variant, qty }, qty
+ * negativt för returer som läggs tillbaka i lager). En rad kopplas till
+ * artikeln via Shopify-variantens id (shopifyVariantId), annars via
+ * artikelnumret (SKU). Samma regel som för fakturor: bara varor som redan
+ * följs i lagret (har en egen lagerhändelse) berörs. Dagar före `since`
+ * räknas inte.
+ */
+export function deriveChannelMovements({ days, articles, movements, since = null }) {
+  const stocked = new Set((movements || []).filter(m => m.source !== 'invoice' && m.source !== 'channel').map(m => m.articleId));
+  const goods = (articles || []).filter(a => a.id && a.type === 'vara' && stocked.has(a.id));
+  const byVariant = new Map();
+  const byNumber = new Map();
+  for (const a of goods) {
+    if (a.shopifyVariantId) byVariant.set(String(a.shopifyVariantId), [...(byVariant.get(String(a.shopifyVariantId)) || []), a]);
+    const n = norm(a.articleNumber);
+    if (n) byNumber.set(n, [...(byNumber.get(n) || []), a]);
+  }
+  const articleFor = (item) => {
+    const v = item.variant ? byVariant.get(String(item.variant)) : null;
+    if (v && v.length === 1) return v[0];
+    const n = norm(item.sku);
+    const hits = n ? byNumber.get(n) : null;
+    return hits && hits.length === 1 ? hits[0] : null;
+  };
+  const out = [];
+  for (const day of days || []) {
+    const date = day?.report_date;
+    if (!date || (since && String(date) < since)) continue;
+    (day.summary?.items || []).forEach((item, i) => {
+      const qty = num(item.qty);
+      const article = qty ? articleFor(item) : null;
+      if (!article) return;
+      out.push({
+        id: `channel:${day.id}:${item.variant || item.sku || i}`,
+        articleId: article.id,
+        type: qty > 0 ? 'out' : 'in',
+        date,
+        qty: Math.abs(qty),
+        source: 'channel',
+        channel: day.source || 'shopify',
+        sourceId: day.id,
+      });
+    });
+  }
+  return out;
+}
+
+/** Alla lagerhändelser: egna, ur fakturor och ur försäljningskanalerna. */
+export function channelStockMovements({ company, articles, manual, channelDays = [] }) {
+  const s = company?.inventorySettings || {};
+  if (!s.stockFromChannels || !channelDays.length) return [];
+  return deriveChannelMovements({ days: channelDays, articles, movements: manual, since: s.stockFromChannelsSince || null });
+}
+
 // Konton där inköp av varor bokförs: 40xx (varuinköp), 4515/4516 (varor från
 // EU) och lagerkontona 1400–1469.
 const PURCHASE_ACCOUNT = /^(40\d\d|451[56]|14[0-6]\d)$/;

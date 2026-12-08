@@ -13,7 +13,7 @@ import { confirmDialog } from './shared/ConfirmDialog';
 import { t } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
 import { lockedPeriodFor } from '../utils/fiscalYear';
-import { valuateInventory, deriveInvoiceMovements } from '../utils/inventory';
+import { valuateInventory, deriveInvoiceMovements, channelStockMovements } from '../utils/inventory';
 import {
   num, nextOrderNumber, orderStatus, orderEditable, orderTotals, rowNet, reservedByArticle,
   rowLeftToDeliver, rowLeftToInvoice, deliverOrder, invoiceFromOrder, applyInvoiceExistence, orderTone,
@@ -54,7 +54,7 @@ const TONE_PILL = {
 };
 const tonePillLabel = (tone, st) => (tone === 'open' ? t(`so.status_${st}`) : t(`soTone.pill_${tone}`));
 
-export default function Orders({ activeCompanyId, onSyncBeforeServerCall, company, setCompanyInfo, articles = [], contacts = [], invoices = [], onCreateContact, onCreateInvoice, onOpenInvoice, onOpenQuote, globalAction, clearGlobalAction }) {
+export default function Orders({ channelDays = [], activeCompanyId, onSyncBeforeServerCall, company, setCompanyInfo, articles = [], contacts = [], invoices = [], onCreateContact, onCreateInvoice, onOpenInvoice, onOpenQuote, globalAction, clearGlobalAction }) {
   // Fakturerat räknas från fakturorna som finns (applyInvoiceExistence).
   const invoiceIdSet = useMemo(() => new Map((invoices || []).map(i => [i.id, i])), [invoices]);
   const orders = useMemo(() => (company?.salesOrders || []).map(o => applyInvoiceExistence(o, invoiceIdSet)), [company?.salesOrders, invoiceIdSet]);
@@ -73,12 +73,12 @@ export default function Orders({ activeCompanyId, onSyncBeforeServerCall, compan
     const settings = { method: 'avg', ...(company?.inventorySettings || {}) };
     const manual = company?.stockMovements || [];
     const fromInvoices = settings.stockFromInvoices ? deriveInvoiceMovements({ invoices, articles, movements: manual, since: settings.stockFromInvoicesSince || null }) : [];
-    const movements = [...manual, ...fromInvoices];
+    const movements = [...manual, ...fromInvoices, ...channelStockMovements({ company, articles, manual, channelDays })];
     const tracked = new Set(movements.map(m => m.articleId));
     const qty = new Map();
     if (movements.length) valuateInventory({ articles, movements, method: settings.method }).lines.forEach(l => qty.set(l.articleId, l.qty));
     return { qty, tracked, reorder: settings.reorderPoints || {} };
-  }, [company?.inventorySettings, company?.stockMovements, invoices, articles]);
+  }, [company?.inventorySettings, company?.stockMovements, invoices, articles, channelDays]); // eslint-disable-line react-hooks/exhaustive-deps
   const articleById = useMemo(() => new Map(articles.map(a => [a.id, a])), [articles]);
   const isStocked = (id) => articleById.get(id)?.type === 'vara' && (stock.tracked.has(id) || Number(stock.reorder[id]) > 0);
 

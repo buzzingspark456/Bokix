@@ -4,7 +4,7 @@ import { Plus, Minus, Trash2, X, Search, Truck, AlertTriangle, Inbox, Download, 
 import { confirmDialog } from './shared/ConfirmDialog';
 import { Panel, Overview, TaskRow, usePalette } from './shared/Workspace';
 import {
-  STOCK_ACCOUNT_KINDS, valuateInventory, ledgerBalanceAt, buildInventoryVerification, deriveInvoiceMovements, findPurchaseLines,
+  STOCK_ACCOUNT_KINDS, valuateInventory, ledgerBalanceAt, buildInventoryVerification, deriveInvoiceMovements, findPurchaseLines, channelStockMovements,
 } from '../utils/inventory';
 import { downloadInventoryListPdf, downloadInventoryListCsv } from '../utils/inventoryListPdf';
 import { reservedByArticle } from '../utils/salesOrders';
@@ -35,6 +35,7 @@ const MOVEMENT_TYPES = [
 const OUT_REASONS = ['sale', 'shrink', 'damaged', 'own_use', 'return_supplier', 'other'];
 const movementLabel = (m) => {
   if (m.source === 'invoice') return m.type === 'in' ? tr('ui.retur_kreditfaktura') : tr('ui.sald_pa_faktura');
+  if (m.source === 'channel') return m.type === 'in' ? tr('lager.channelReturn') : tr('lager.channelSold');
   const base = MOVEMENT_TYPES.find(t => t.id === m.type)?.label;
   return m.type === 'out' && m.reason ? `${base} · ${tr(`lager.reason_${m.reason}`)}` : base;
 };
@@ -89,7 +90,7 @@ function Sparkline({ points, color, min }) {
  * Beställningspunkterna sparas i inventorySettings.reorderPoints. Räkningen
  * (FIFO/vägt genomsnitt, lägsta värdets princip) ligger i utils/inventory.js.
  */
-export default function Inventory({ articles = [], invoices = [], expenses = [], company, verifications = [], onAddVerification, setCompanyInfo, onAddArticle }) {
+export default function Inventory({ articles = [], invoices = [], expenses = [], company, verifications = [], onAddVerification, setCompanyInfo, onAddArticle, channelDays = [], channelAvailable = false }) {
   const manualMovements = useMemo(() => company?.stockMovements || [], [company?.stockMovements]);
   const settings = { method: 'avg', accountKind: 'handelsvaror', lowestValue: true, stockFromInvoices: false, stockFromInvoicesSince: '', reorderPoints: {}, ...(company?.inventorySettings || {}) };
   // Lagerutgångar ur fakturor räknas fram här och sparas aldrig, så en ändrad
@@ -98,7 +99,13 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
     () => (settings.stockFromInvoices ? deriveInvoiceMovements({ invoices, articles, movements: manualMovements, since: settings.stockFromInvoicesSince || null }) : []),
     [settings.stockFromInvoices, settings.stockFromInvoicesSince, invoices, articles, manualMovements],
   );
-  const movements = useMemo(() => [...manualMovements, ...invoiceMovements], [manualMovements, invoiceMovements]);
+  // Sålda artiklar från Shopify (2026-12-08), räknas fram på samma sätt.
+  const channelMovements = useMemo(
+    () => channelStockMovements({ company, articles, manual: manualMovements, channelDays }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [company?.inventorySettings, articles, manualMovements, channelDays],
+  );
+  const movements = useMemo(() => [...manualMovements, ...invoiceMovements, ...channelMovements], [manualMovements, invoiceMovements, channelMovements]);
   // Högsta saldot per vara i ett svep, inte alla händelser per rad (10 000 varor).
   const peakQty = useMemo(() => {
     const byArticle = new Map();
@@ -586,7 +593,7 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
                         <span className="lg-move-type">{movementLabel(m)}</span>
                         <span className={`r lg-move-qty ${m.type}`}>{m.type === 'out' ? '−' : m.type === 'count' ? '= ' : '+'}{fmtQty(m.qty)} <small>{g?.unit || tr('ui.st')}</small></span>
                         <span className="r lg-move-price">{m.type === 'in' && m.unitCost != null ? `${fmt(m.unitCost)} kr` : ''}</span>
-                        <span className="r">{m.source === 'invoice'
+                        <span className="r">{(m.source === 'invoice' || m.source === 'channel')
                           ? <span className="lg-d-auto">{tr('ui.automatiskt')}</span>
                           : <button type="button" className="ws-icon-btn" title={tr('ui.ta_bort')} aria-label={tr('ui.ta_bort')} onClick={() => removeMovement(m)}><Trash2 size={14} /></button>}</span>
                       </div>
@@ -813,12 +820,12 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
                               <small>
                                 {formatShort(m.date)}
                                 {m.source === 'invoice' && m.invoiceNumber ? ` · ${tr('ui.faktura', { invoiceNumber: m.invoiceNumber })}` : ''}
-                                {m.type === 'in' && m.source !== 'invoice' && m.unitCost != null ? ` · ${fmt(m.unitCost)} kr/${detail.unit}` : ''}
+                                {m.type === 'in' && m.source !== 'invoice' && m.source !== 'channel' && m.unitCost != null ? ` · ${fmt(m.unitCost)} kr/${detail.unit}` : ''}
                                 {m.note ? ` · ${m.note}` : ''}
                               </small>
                             </span>
                             <span className="lg-d-qty">{m.type === 'out' ? '−' : m.type === 'count' ? '= ' : '+'}{fmtQty(m.qty)}</span>
-                            {m.source === 'invoice'
+                            {(m.source === 'invoice' || m.source === 'channel')
                               ? <span className="lg-d-auto">{tr('ui.automatiskt')}</span>
                               : <button type="button" className="ws-icon-btn" title={tr('ui.ta_bort')} aria-label={tr('ui.ta_bort')} onClick={() => removeMovement(m)}><Trash2 size={14} /></button>}
                           </li>
@@ -1102,6 +1109,12 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
                   <span className="ws-hint">{tr('ui.rakna_fakturor_fran_och_med')}</span>
                   <input type="date" className="ws-input" style={{ width: 'auto' }} value={settings.stockFromInvoicesSince} onChange={e => setSetting({ stockFromInvoicesSince: e.target.value })} />
                 </div>
+              )}
+              {(channelAvailable || settings.stockFromChannels) && (
+                <label className="ws-check">
+                  <input type="checkbox" checked={!!settings.stockFromChannels} onChange={e => setSetting({ stockFromChannels: e.target.checked, stockFromChannelsSince: e.target.checked ? (settings.stockFromChannelsSince || todayIso()) : settings.stockFromChannelsSince })} />
+                  <span>{tr('lager.fromChannels')}<small>{tr('lager.fromChannelsHint')}</small></span>
+                </label>
               )}
               <div className="modal-footer" style={{ marginTop: 0 }}>
                 <button type="button" className="agi-btn primary" onClick={() => setShowSettings(false)}>{tr('lager.done')}</button>

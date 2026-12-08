@@ -372,3 +372,22 @@ describe('chargebacks och kurser', () => {
     expect(fx('USD', '2026-12-06')).toBe(0);
   });
 });
+
+describe('sålda artiklar och tillägg (2026-12-08)', () => {
+  it('artiklar per dag, returer tillbaka i lager', async () => {
+    const o = order({ total: 250, tax: [[0.25, 50]], tx: [['SALE', 250, '2026-12-01T10:00:00Z'], ['REFUND', 125, '2026-12-03T10:00:00Z']] });
+    o.lineItems.nodes = [{ isGiftCard: false, sku: 'MOS-R', quantity: 2, name: 'Mössa', variant: { id: 'gid://shopify/ProductVariant/11' } }];
+    o.refunds = [{ createdAt: '2026-12-03T10:00:00Z', refundLineItems: { nodes: [{ quantity: 1, restockType: 'RETURN', lineItem: { sku: 'MOS-R', variant: { id: 'gid://shopify/ProductVariant/11' } } }] } }];
+    const [d1, d3] = buildShopifyDays([o]);
+    expect(d1.summary.items).toEqual([{ sku: 'MOS-R', variant: '11', name: 'Mössa', qty: 2 }]);
+    expect(d3.summary.items).toEqual([{ sku: 'MOS-R', variant: '11', name: null, qty: -1 }]);
+  });
+  it('tillägget behåller OSS, export och artiklar', async () => {
+    const { remainingSummary } = await import('./_shopify.js');
+    const full = { vat: [{ rate: 19, gross: 238, vat: 38, net: 200, kind: 'oss', country: 'DE' }, { rate: 0, gross: 300, vat: 0, net: 300, kind: 'export' }], payments: [{ method: 'card', amount: 538 }], items: [{ sku: 'A', variant: '1', qty: 3 }], receipts: 2 };
+    const booked = [{ vat: [{ rate: 19, gross: 119, vat: 19, net: 100, kind: 'oss', country: 'DE' }], payments: [{ method: 'card', amount: 119 }], items: [{ sku: 'A', variant: '1', qty: 1 }], receipts: 1 }];
+    const r = remainingSummary(full, booked);
+    expect(r.vat).toEqual([{ rate: 19, gross: 119, vat: 19, net: 100, kind: 'oss', country: 'DE' }, { rate: 0, gross: 300, vat: 0, net: 300, kind: 'export' }]);
+    expect(r.items).toEqual([{ sku: 'A', variant: '1', qty: 2 }]);
+  });
+});

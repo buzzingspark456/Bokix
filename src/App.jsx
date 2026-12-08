@@ -3912,6 +3912,29 @@ function App() {
     return () => { cancelled = true; };
   }, [user?.id, supabaseEnabled, data.activeCompanyId, onBankTab, notifTick, onslipStatus.connected, customStatus.connected, shopifyStatus.connected]);
 
+  // Lagret drar sålda artiklar från Shopify-dagarna när det är påslaget (2026-12-08).
+  const [channelDays, setChannelDays] = useState([]);
+  const channelInvSettings = data.companies?.[data.activeCompanyId]?.company?.inventorySettings;
+  const stockFromChannels = !!channelInvSettings?.stockFromChannels;
+  const stockFromChannelsSince = channelInvSettings?.stockFromChannelsSince || '';
+  useEffect(() => {
+    if (!user?.id || !supabaseEnabled || !data.activeCompanyId || !stockFromChannels || !shopifyStatus.connected) { setChannelDays([]); return undefined; }
+    let cancelled = false;
+    (async () => {
+      try {
+        let q = supabase.from('onslip_ledger_events')
+          .select('id, report_date, source, summary')
+          .eq('user_id', user.id)
+          .eq('company_id', data.activeCompanyId)
+          .eq('source', 'shopify');
+        if (stockFromChannelsSince) q = q.gte('report_date', stockFromChannelsSince);
+        const { data: rows, error } = await q.order('report_date', { ascending: true }).limit(5000);
+        if (!cancelled && !error) setChannelDays((rows || []).filter(r => Array.isArray(r.summary?.items) && r.summary.items.length));
+      } catch { /* lagret visar då bara egna händelser */ }
+    })();
+    return () => { cancelled = true; };
+  }, [user?.id, supabaseEnabled, data.activeCompanyId, stockFromChannels, stockFromChannelsSince, shopifyStatus.connected, notifTick]);
+
   // Sidomenyns grupper kan fällas ihop genom att klicka på rubriken. Valet sparas
   // i webbläsaren. Alla grupper är uppfällda som standard, och gruppen som
   // innehåller sidan man står på är alltid uppfälld (se nav-blocket längre ner).
@@ -4326,6 +4349,7 @@ function App() {
   // Current company data
   const currentCompany = data.companies[data.activeCompanyId];
   const company = currentCompany.company;
+
   // Betala-per-företag (kundkrav): reaktiv (omräknad varje render, inte en
   // useEffect/useState) — legacy-företag (!requiresOwnPayment, dvs. allt
   // som fanns innan den här ändringen samt kontots första företag) är
@@ -6777,10 +6801,10 @@ function App() {
         return <Quotes key={company?.id || data.activeCompanyId} quotes={quotes} setQuotes={setQuotes} onConvert={handleConvertQuoteToInvoice} onMakeOrder={ordersOn ? handleQuoteToOrder : null} orderIds={ordersOn ? new Set((company?.salesOrders || []).map(o => o.id)) : null} contacts={contacts} projects={projects} company={company} activeCompanyId={data.activeCompanyId} user={user} globalAction={globalAction} clearGlobalAction={() => setGlobalAction(null)} handleGlobalAction={handleGlobalAction} articles={tradeIncluded ? articles : []} setArticles={tradeIncluded ? setArticles : null} onSyncBeforeServerCall={syncUserDataNow} articleSearch={newUnderlagOn && tradeIncluded} />;
       case 'orders':
         if (!ordersOn) return null;
-        return <Orders key={company?.id || data.activeCompanyId} activeCompanyId={data.activeCompanyId} onSyncBeforeServerCall={syncUserDataNow} company={company} setCompanyInfo={setCompanyInfo} articles={articles} contacts={contacts} invoices={invoices} onCreateContact={handleCreateContactFromOrder} onCreateInvoice={handleInvoiceFromOrder} onOpenInvoice={(id) => handleGlobalAction({ type: 'open_invoice', payload: { id } }, 'invoices')} onOpenQuote={(id) => handleGlobalAction({ type: 'open_quote', payload: { id } }, 'quotes')} globalAction={globalAction} clearGlobalAction={() => setGlobalAction(null)} />;
+        return <Orders key={company?.id || data.activeCompanyId} channelDays={channelDays} activeCompanyId={data.activeCompanyId} onSyncBeforeServerCall={syncUserDataNow} company={company} setCompanyInfo={setCompanyInfo} articles={articles} contacts={contacts} invoices={invoices} onCreateContact={handleCreateContactFromOrder} onCreateInvoice={handleInvoiceFromOrder} onOpenInvoice={(id) => handleGlobalAction({ type: 'open_invoice', payload: { id } }, 'invoices')} onOpenQuote={(id) => handleGlobalAction({ type: 'open_quote', payload: { id } }, 'quotes')} globalAction={globalAction} clearGlobalAction={() => setGlobalAction(null)} />;
       case 'articles':
         if (!tradeIncluded) return null;
-        return <Articles key={company?.id || data.activeCompanyId} articles={articles} setArticles={setArticles} accounts={accounts} company={company} verifications={verifications} invoices={invoices} expenses={expenses} onAddVerification={handleAddVerification} setCompanyInfo={setCompanyInfo} v2={newUnderlagOn} tradeIncluded={tradeIncluded} onShopifyImport={shopifyOn && shopifyStatus.connected ? () => shopifyApi('products') : null} />;
+        return <Articles key={company?.id || data.activeCompanyId} articles={articles} setArticles={setArticles} accounts={accounts} company={company} verifications={verifications} invoices={invoices} expenses={expenses} onAddVerification={handleAddVerification} setCompanyInfo={setCompanyInfo} v2={newUnderlagOn} tradeIncluded={tradeIncluded} onShopifyImport={shopifyOn && shopifyStatus.connected ? () => shopifyApi('products') : null} channelDays={channelDays} channelAvailable={shopifyOn && shopifyStatus.connected} />;
       case 'projects':
         return (
           <ProjectsView

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  valuateArticle, lowestValue, valuateInventory, ledgerBalanceAt, buildInventoryVerification, deriveInvoiceMovements, findPurchaseLines,
+  valuateArticle, lowestValue, valuateInventory, ledgerBalanceAt, buildInventoryVerification, deriveInvoiceMovements, findPurchaseLines, deriveChannelMovements, channelStockMovements,
 } from './inventory'
 
 const art = { id: 'a1', description: 'Kaffe 500g', unitPrice: 100, purchasePrice: 40 }
@@ -223,5 +223,43 @@ describe('findPurchaseLines', () => {
   it('hoppar över inlagda och bortvalda inköp', () => {
     const lines = findPurchaseLines({ expenses, articles, movements: [{ id: 'm', purchaseKey: 'si1:0' }], ignored: ['r1:0'], since: '2026-01-01' })
     expect(lines).toHaveLength(0)
+  })
+})
+
+describe('deriveChannelMovements', () => {
+  const articles = [
+    { id: 'a1', type: 'vara', articleNumber: 'TS-1', name: 'T-shirt' },
+    { id: 'a2', type: 'vara', articleNumber: 'MUG', shopifyVariantId: 'gid://shopify/ProductVariant/9', name: 'Mugg' },
+    { id: 'a3', type: 'vara', articleNumber: 'X', name: 'Ej i lager' },
+    { id: 's1', type: 'tjanst', articleNumber: 'SVC', name: 'Tjänst' },
+  ]
+  const manual = [
+    { id: 'm1', articleId: 'a1', type: 'in', date: '2026-01-01', qty: 10, unitCost: 50 },
+    { id: 'm2', articleId: 'a2', type: 'in', date: '2026-01-01', qty: 5, unitCost: 20 },
+  ]
+  const days = [
+    { id: 'd1', report_date: '2026-03-01', source: 'shopify', summary: { items: [
+      { sku: 'ts-1', qty: 3 }, { variant: 'gid://shopify/ProductVariant/9', sku: 'other', qty: 2 }, { sku: 'X', qty: 1 }, { sku: 'SVC', qty: 1 },
+    ] } },
+    { id: 'd2', report_date: '2026-03-02', source: 'shopify', summary: { items: [{ sku: 'TS-1', qty: -1 }] } },
+    { id: 'd0', report_date: '2026-02-01', source: 'shopify', summary: { items: [{ sku: 'TS-1', qty: 4 }] } },
+  ]
+
+  it('drar sålda och lägger tillbaka returer, bara för varor med lagersaldo', () => {
+    const out = deriveChannelMovements({ days, articles, movements: manual, since: '2026-03-01' })
+    expect(out.map(m => [m.articleId, m.type, m.qty, m.date])).toEqual([
+      ['a1', 'out', 3, '2026-03-01'],
+      ['a2', 'out', 2, '2026-03-01'],
+      ['a1', 'in', 1, '2026-03-02'],
+    ])
+    expect(out[0]).toMatchObject({ source: 'channel', channel: 'shopify', sourceId: 'd1' })
+  })
+
+  it('räknas med i saldot via channelStockMovements när det är påslaget', () => {
+    const company = { inventorySettings: { stockFromChannels: true, stockFromChannelsSince: '2026-03-01' } }
+    const ch = channelStockMovements({ company, articles, manual, channelDays: days })
+    const v = valuateArticle(articles[0], [...manual, ...ch].filter(m => m.articleId === 'a1'), 'avg')
+    expect(v.qty).toBe(8)
+    expect(channelStockMovements({ company: { inventorySettings: {} }, articles, manual, channelDays: days })).toEqual([])
   })
 })

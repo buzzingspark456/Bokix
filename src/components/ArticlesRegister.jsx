@@ -9,7 +9,7 @@ import { confirmDialog } from './shared/ConfirmDialog';
 import { showUndo } from './shared/undoToast';
 import { t } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
-import { valuateInventory, deriveInvoiceMovements } from '../utils/inventory';
+import { valuateInventory, deriveInvoiceMovements, channelStockMovements } from '../utils/inventory';
 import { articlesToCsv, downloadCsv } from '../utils/csvRegister';
 import ListFooter from './shared/ListFooter';
 
@@ -34,7 +34,7 @@ const marginOf = (a) => {
   return p > 0 && c > 0 ? ((p - c) / p) * 100 : null;
 };
 
-export default function ArticlesRegister({ articles = [], setArticles, company, setCompanyInfo, invoices = [], onEdit, onNew, onDuplicate, onImport, onShopifyImport = null, onExport, showStock = true, settingsOpen: settingsOpenProp, onSettingsOpenChange }) {
+export default function ArticlesRegister({ channelDays = [], articles = [], setArticles, company, setCompanyInfo, invoices = [], onEdit, onNew, onDuplicate, onImport, onShopifyImport = null, onExport, showStock = true, settingsOpen: settingsOpenProp, onSettingsOpenChange }) {
   // Redigera priser från inställningarna: alla artiklar i listan som visas.
   const [bulkItems, setBulkItems] = useState(null);
   const [q, setQ] = useState('');
@@ -72,12 +72,12 @@ export default function ArticlesRegister({ articles = [], setArticles, company, 
     if (!showStock) return { byId: new Map(), any: false };
     const manual = company?.stockMovements || [];
     const fromInvoices = settings.stockFromInvoices ? deriveInvoiceMovements({ invoices, articles, movements: manual, since: settings.stockFromInvoicesSince || null }) : [];
-    const movements = [...manual, ...fromInvoices];
+    const movements = [...manual, ...fromInvoices, ...channelStockMovements({ company, articles, manual, channelDays })];
     if (movements.length === 0) return { byId: new Map(), any: false };
     const val = valuateInventory({ articles, movements, method: settings.method, applyLowestValue: settings.lowestValue !== false });
     const byId = new Map(val.lines.map(l => [l.articleId, { qty: l.qty, value: l.bookValue }]));
     return { byId, any: true, reorder: settings.reorderPoints || {}, locations: settings.locations || {} };
-  }, [company?.inventorySettings, company?.stockMovements, invoices, articles, showStock]);
+  }, [company?.inventorySettings, company?.stockMovements, invoices, articles, showStock, channelDays]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const keyOf = (a) => a.id || a.articleNumber || a.description;
   // Bara varor som haft lager eller har en beställningspunkt får saldo och
