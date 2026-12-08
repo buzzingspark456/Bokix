@@ -6969,6 +6969,7 @@
     "bankOpen": "Open",
     "tabShort": "Stripe/Zettle",
     "cardOnly": "Card {{card}}. Card money stays with Zettle (1686) until it is paid out to the bank.",
+    "giftcardsSold": "Gift cards sold {{amount}} are booked as a liability to the customer (2421) without VAT. They become sales when the card is used.",
     "otherPay": "Payment methods outside Zettle",
     "otherPayNote": "Zettle does not pay out this money. Check the account: Swish goes straight to the bank, gift cards reduce the liability for unredeemed gift cards.",
     "payType_SWISH": "Swish",

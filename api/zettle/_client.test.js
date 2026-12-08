@@ -16,3 +16,15 @@ describe('zettleFinanceRows', () => {
     ]);
   });
 });
+
+describe('zettleGiftcardAmount', () => {
+  it('summerar bara GIFTCARD-rader, i kronor', async () => {
+    const { zettleGiftcardAmount } = await import('./_client.js')
+    expect(zettleGiftcardAmount({ products: [
+      { type: 'PRODUCT', rowTaxableAmount: 10000 },
+      { type: 'GIFTCARD', rowTaxableAmount: 50000 },
+      { type: 'GIFTCARD', unitPrice: 20000, quantity: '2' },
+    ] })).toBe(900)
+    expect(zettleGiftcardAmount({})).toBe(0)
+  })
+})

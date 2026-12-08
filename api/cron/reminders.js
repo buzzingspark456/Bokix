@@ -13,7 +13,7 @@ import { logSystemEvent } from '../_systemEvents.js';
 import { hasPaidAccess } from '../_auth.js';
 import { syncOnslipConnection } from '../_onslip.js';
 import { syncShopifyConnection } from '../_shopify.js';
-import { refreshZettleToken, fetchZettlePurchases, fetchZettleFinanceTransactions, zettleFinanceRows } from '../zettle/_client.js';
+import { refreshZettleToken, fetchZettlePurchases, fetchZettleFinanceTransactions, zettleFinanceRows, zettleGiftcardAmount } from '../zettle/_client.js';
 import { invoiceCustomerRemaining } from '../../src/utils/rotRutConfig.js';
 import { withSentry } from '../_sentry.js';
 import { withTablesState } from '../_companyStore.js';
@@ -674,6 +674,8 @@ async function handler(req, res) {
                     // Flera betalsätt i samma köp (t.ex. kort + kontant) blir SPLIT och
                     // hanteras för hand; förut användes bara det första (2026-12-06).
                     payment_type: (p.payments?.length || 0) > 1 ? 'SPLIT' : (p.payments?.[0]?.type || null),
+                    // Sålda presentkort bokas på 2421 utan moms (src/utils/zettleLedger.js).
+                    giftcard_amount: zettleGiftcardAmount(p),
                     created_at_zettle: p.timestamp || p.created,
                   }));
 

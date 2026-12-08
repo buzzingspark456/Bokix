@@ -147,3 +147,21 @@ export function zettleFinanceRows(transactions, { userId, companyId, currency = 
     }));
   return [...fees, ...payouts];
 }
+
+/**
+ * Den del av ett köp som är sålda presentkort, i kronor (2026-12-08).
+ * Zettle märker raden products[].type = 'GIFTCARD' (purchase.adoc i
+ * iZettle/api-documentation). Beloppet är radens rowTaxableAmount (ören, efter
+ * rabatt); saknas det räknas styckpris × antal minus rabatt.
+ */
+export function zettleGiftcardAmount(purchase) {
+  let ore = 0;
+  for (const p of purchase?.products || []) {
+    if (String(p?.type || '').toUpperCase() !== 'GIFTCARD') continue;
+    const row = Number(p.rowTaxableAmount);
+    ore += Number.isFinite(row) && p.rowTaxableAmount != null
+      ? row
+      : (Number(p.unitPrice) || 0) * (Number(p.quantity) || 1) - (Number(p.discountValue) || 0);
+  }
+  return Math.round(ore) / 100;
+}

@@ -2889,7 +2889,8 @@ CREATE TABLE public.zettle_ledger_events (
     reviewed_at timestamp with time zone,
     verification_id text,
     created_at timestamp with time zone DEFAULT now(),
-    kind text DEFAULT 'purchase'::text NOT NULL
+    kind text DEFAULT 'purchase'::text NOT NULL,
+    giftcard_amount numeric DEFAULT 0 NOT NULL
 );
 
 

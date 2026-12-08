@@ -110,3 +110,33 @@ describe('betalsätt', () => {
     expect(isSafeZettleEntry(day)).toBe(true)
   })
 })
+
+// Sålda presentkort (products[].type = 'GIFTCARD'), 2026-12-08: skuld på 2421
+// utan moms, inte försäljning.
+describe('presentkort', () => {
+  it('ett sålt presentkort i ett köp går på 2421 och momsen räknas på resten', () => {
+    const [day] = groupZettleQueue([sale('a', '2026-12-01', 625, 25, { giftcard_amount: 500 })])
+    expect(isSafeZettleEntry(day)).toBe(true)
+    const sum = summarizeZettleDay(day)
+    expect(sum.rates).toEqual([{ rate: 25, gross: 125, net: 100, vat: 25, count: 1 }])
+    expect(sum).toMatchObject({ card: 625, giftcards: 500, total: 625 })
+    const v = buildZettleDayVerification(day)
+    expect(v.rows).toContainEqual({ account: '2421', debet: 0, kredit: 500 })
+    expect(v.rows).toContainEqual({ account: '1686', debet: 625, kredit: 0 })
+    expect(balance(v.rows)).toBe(0)
+  })
+
+  it('ett köp med bara ett presentkort är säkert och har ingen moms', () => {
+    const [day] = groupZettleQueue([sale('a', '2026-12-01', 300, 0, { giftcard_amount: 300, payment_type: 'IZETTLE_CASH' })])
+    expect(isSafeZettleEntry(day)).toBe(true)
+    const v = buildZettleDayVerification(day)
+    expect(v.rows).toEqual([{ account: '1910', debet: 300, kredit: 0 }, { account: '2421', debet: 0, kredit: 300 }])
+  })
+
+  it('betalning med presentkort tar ner skulden på 2421', () => {
+    const [day] = groupZettleQueue([sale('a', '2026-12-01', 125, 25, { payment_type: 'GIFTCARD' })])
+    const v = buildZettleDayVerification(day)
+    expect(v.rows).toContainEqual({ account: '2421', debet: 125, kredit: 0 })
+    expect(balance(v.rows)).toBe(0)
+  })
+})

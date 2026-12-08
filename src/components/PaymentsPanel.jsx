@@ -178,6 +178,7 @@ function ZettleDayDetail({ entry, accounts, onBook, busy }) {
           </tbody>
         </table>
         <p className="pq-note">{sum.cash > 0 ? t('payments.cardCash', { card: kr(sum.card), cash: kr(sum.cash) }) : t('payments.cardOnly', { card: kr(sum.card) })}</p>
+        {sum.giftcards > 0 && <p className="pq-note">{t('payments.giftcardsSold', { amount: kr(sum.giftcards) })}</p>}
       </div>
       {sum.other.length > 0 && (
         <div className="pq-section">

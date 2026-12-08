@@ -21,9 +21,18 @@ export const ZETTLE_CASH_ACCOUNT = '1910';
 export const ZETTLE_FEE_ACCOUNT = '6570';
 export const ZETTLE_BANK_ACCOUNT = '1930';
 export const VAT_RATES = [25, 12, 6, 0];
+// Sålda presentkort (Zettles products[].type = 'GIFTCARD', sparat som
+// giftcard_amount sedan 2026-12-08) är en skuld till kunden, inte försäljning:
+// beloppet går på 2421 utan moms. När kortet används betalas köpet med
+// betalsättet GIFTCARD, som tar ner 2421 igen.
+export const ZETTLE_GIFTCARD_ACCOUNT = '2421';
 
 const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 export const zettleDate = (item) => String(item?.created_at_zettle || '').slice(0, 10);
+/** Den del av köpet som är sålda presentkort (kr). */
+export const zettleGiftcard = (item) => round2(item?.giftcard_amount);
+/** Försäljningen med moms: köpet utan sålda presentkort. */
+const saleGross = (item) => round2((Number(item?.amount) || 0) - zettleGiftcard(item));
 
 /** Köp (sale), återbetalning (refund), delad betalning (split), dagens
  * avgifter (fee) eller utbetalning till banken (payout). */
@@ -38,7 +47,7 @@ export function zettleCategory(item) {
 /** Momssatsen närmast vat_amount/amount. Zettle skickar momsbeloppet, så det
  * här är en beräkning, men bara ett startvärde som användaren kan ändra. */
 export function guessVatRate(item) {
-  const gross = Number(item.amount) || 0;
+  const gross = saleGross(item);
   if (gross <= 0) return 25;
   const ratio = (Number(item.vat_amount) || 0) / gross;
   let best = 25;
@@ -54,8 +63,10 @@ export function guessVatRate(item) {
  * 0 kr moms räknas inte som säkert: det kan betyda att momsen saknas i Zettle. */
 export function isCertainZettleVat(item) {
   if (zettleCategory(item) !== 'sale') return false;
-  const gross = Number(item.amount) || 0;
+  const gross = saleGross(item);
   const vat = Number(item.vat_amount) || 0;
+  // Bara presentkort i köpet: ingen moms att gissa.
+  if (zettleGiftcard(item) > 0 && Math.abs(gross) < 0.005 && Math.abs(vat) < 0.005) return true;
   if (gross <= 0 || vat <= 0) return false;
   const rate = guessVatRate(item);
   return rate > 0 && Math.abs(vat - (gross * rate) / (100 + rate)) <= 1;
@@ -135,26 +146,32 @@ export function summarizeZettleDay(entry, rates = {}) {
   const byRate = new Map();
   let card = 0;
   let cash = 0;
+  let giftcards = 0;
   const other = new Map();
   for (const sale of entry.sales) {
-    const gross = round2(sale.amount);
+    const paidTotal = round2(sale.amount);
+    const giftcard = zettleGiftcard(sale);
+    giftcards = round2(giftcards + giftcard);
+    const gross = round2(paidTotal - giftcard);
     const rate = rates[sale.id] ?? guessVatRate(sale);
     const vat = rate > 0
       ? (isCertainZettleVat(sale) && guessVatRate(sale) === rate ? round2(sale.vat_amount) : round2(gross - gross / (1 + rate / 100)))
       : 0;
-    const row = byRate.get(rate) || { rate, gross: 0, net: 0, vat: 0, count: 0 };
-    row.gross = round2(row.gross + gross);
-    row.vat = round2(row.vat + vat);
-    row.net = round2(row.gross - row.vat);
-    row.count += 1;
-    byRate.set(rate, row);
+    if (gross !== 0 || !giftcard) {
+      const row = byRate.get(rate) || { rate, gross: 0, net: 0, vat: 0, count: 0 };
+      row.gross = round2(row.gross + gross);
+      row.vat = round2(row.vat + vat);
+      row.net = round2(row.gross - row.vat);
+      row.count += 1;
+      byRate.set(rate, row);
+    }
     const kind = zettlePayKind(sale);
-    if (kind === 'cash') cash = round2(cash + gross);
-    else if (kind === 'card') card = round2(card + gross);
+    if (kind === 'cash') cash = round2(cash + paidTotal);
+    else if (kind === 'card') card = round2(card + paidTotal);
     else {
       const type = String(sale.payment_type).toUpperCase();
       const o = other.get(type) || { type, amount: 0, count: 0, account: zettlePayAccount(sale) };
-      o.amount = round2(o.amount + gross);
+      o.amount = round2(o.amount + paidTotal);
       o.count += 1;
       other.set(type, o);
     }
@@ -164,7 +181,7 @@ export function summarizeZettleDay(entry, rates = {}) {
   const total = round2(card + cash + otherList.reduce((t, o) => t + o.amount, 0));
   return {
     rates: [...byRate.values()].sort((a, b) => b.rate - a.rate),
-    card, cash, other: otherList, fee, total,
+    card, cash, other: otherList, fee, total, giftcards,
     // Det Zettle betalar ut för dagen: kortförsäljningen minus avgiften.
     toBank: round2(card - fee),
   };
@@ -184,6 +201,7 @@ export function buildZettleDayVerification(entry, { rates = {}, accounts = {}, p
     rows.push({ account: accounts[r.rate] || REVENUE_ACCOUNTS[r.rate], debet: 0, kredit: r.net });
     if (r.vat > 0 && VAT_ACCOUNTS[r.rate]) rows.push({ account: VAT_ACCOUNTS[r.rate], debet: 0, kredit: r.vat });
   }
+  if (sum.giftcards > 0) rows.push({ account: ZETTLE_GIFTCARD_ACCOUNT, debet: 0, kredit: sum.giftcards });
   if (sum.fee > 0) {
     rows.push({ account: ZETTLE_FEE_ACCOUNT, debet: sum.fee, kredit: 0 });
     rows.push({ account: ZETTLE_BALANCE_ACCOUNT, debet: 0, kredit: sum.fee });
