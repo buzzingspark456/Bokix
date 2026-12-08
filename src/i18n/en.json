@@ -6994,7 +6994,10 @@
     "otherAccount": "Other account",
     "quickBank": "Bank",
     "quickCash": "Cash",
-    "quickInvoice": "Invoice"
+    "quickInvoice": "Invoice",
+    "autoBookLabel": "Book safe entries automatically",
+    "autoBookHint": "Daily closings and payouts that balance, with known VAT rates and payment methods, are booked when you open Bokix. Anything that needs a choice or a check waits under Bank → Sales.",
+    "autoBooked": "{{n}} sales entries booked automatically"
   },
   "custom": {
     "name": "Custom connection",

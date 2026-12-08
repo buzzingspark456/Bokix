@@ -506,7 +506,7 @@ const ICON = { onslip_day: CreditCard, zettle_day: CreditCard, zettle_payout: La
 // Bor i Bank som fliken Försäljning (en lista för alla kopplingar sedan 2026-12-06). `source` + `requestKey`: Att göra
 // och notiser väljer källa; ny requestKey byter till den även om fliken redan
 // är öppen.
-export default function PaymentsPanel({ source: initialSource = 'zettle', requestKey, user, company, accounts = [], onAddVerification, onOpenInvoice, onChanged, demoStripeItems, demoZettleItems, demoShopifyItems, onslipConnected = false, customConnected = false, shopifyConnected = false, companyKey = null }) {
+export default function PaymentsPanel({ source: initialSource = 'zettle', requestKey, user, company, accounts = [], onAddVerification, onOpenInvoice, onChanged, demoStripeItems, demoZettleItems, demoShopifyItems, onslipConnected = false, customConnected = false, shopifyConnected = false, companyKey = null, autoBook = false, onAutoBooked }) {
   // Raderna sparas på företagets nyckel (activeCompanyId), som för äldre
   // företag inte är company.id (2026-12-08: Shopify-dagen syntes i Att göra
   // men inte här).
@@ -661,10 +661,8 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
     }
   };
 
-  const bookAllSafe = async () => {
-    if (!safeEntries.length) return;
-    if (!isDemo && !(await confirmDialog(t('payments.bookAllConfirm', { n: safeEntries.length })))) return;
-    for (const entry of safeEntries) {
+  const bookEntries = async (list) => {
+    for (const entry of list) {
       let v = null;
       if (entry.kind === 'stripe') v = buildStripeVerification(entry.item, lastChoice || {});
       else if (entry.kind === 'onslip_day') v = buildOnslipVerification(entry.item);
@@ -674,6 +672,47 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
       await resolve(entry, v);
     }
   };
+  const bookAllSafe = async () => {
+    if (!safeEntries.length) return;
+    if (!isDemo && !(await confirmDialog(t('payments.bookAllConfirm', { n: safeEntries.length })))) return;
+    await bookEntries(safeEntries);
+  };
+
+  // Bokför säkra automatiskt (Inställningar, 2026-12-08): App monterar panelen
+  // utan att visa den. När raderna laddats bokförs de säkra, en gång, med
+  // samma regler som knappen; allt som kräver ett val ligger kvar.
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (!autoBook || isDemo || loading || autoRan.current) return;
+    autoRan.current = true;
+    // Varje rad låses (reviewed_at) innan den bokförs, så att en öppen
+    // Försäljning-flik inte kan bokföra samma rad samtidigt. Shopify-dagar
+    // låses av resolve själv, mot totalen.
+    const claim = async (entry) => {
+      if (entry.kind === 'onslip_day' && entry.item.source === 'shopify' && !isPayoutItem(entry.item) && !isDisputeItem(entry.item)) return true;
+      const [table, ids] = entry.kind === 'stripe' ? ['stripe_ledger_events', [entry.item.id]]
+        : entry.kind === 'onslip_day' ? ['onslip_ledger_events', [entry.item.id]]
+          : ['zettle_ledger_events', zettleEntryItems(entry).map(i => i.id)];
+      const { data, error } = await supabase.from(table).update({ reviewed_at: new Date().toISOString() }).in('id', ids).is('reviewed_at', null).select('id');
+      if (error) return false;
+      if ((data?.length || 0) === ids.length) return true;
+      // Bara en del låst (en annan flik hann före): lämna tillbaka det som låstes.
+      if (data?.length) await supabase.from(table).update({ reviewed_at: null }).in('id', data.map(r => r.id));
+      return false;
+    };
+    (async () => {
+      let booked = 0;
+      try {
+        for (const entry of safeEntries) {
+          // eslint-disable-next-line no-await-in-loop
+          if (!(await claim(entry))) continue;
+          // eslint-disable-next-line no-await-in-loop
+          await bookEntries([entry]);
+          booked += 1;
+        }
+      } finally { onAutoBooked?.(booked); }
+    })();
+  }, [autoBook, isDemo, loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [syncing, setSyncing] = useState(false);
   // Hämta nu: alla kopplingar som kan hämtas direkt (Zettle hämtas av servern).
@@ -712,6 +751,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
 
   const showList = !narrow || !selected;
   const showReader = !narrow || Boolean(selected);
+  if (autoBook) return null;
 
   return (
       <div className={`pq-shell mc ${narrow ? 'mc-narrow' : 'mc-wide'}`}>

@@ -5270,6 +5270,17 @@ export default function Settings({
             <div style={{ animation: 'fadeIn 0.2s ease' }}>
               {/* Sorterad i grupper (2026-12-05): betalningar, kassa, webbshop (2026-12-06),
                   e-post och kalender, egen koppling. Det som är kopplat står först i varje grupp. */}
+              {/* Bokför säkra automatiskt (2026-12-08): av som standard, per företag. */}
+              {integrationCatalogue.some(i => ['stripe', 'zettle', 'onslip', 'shopify', 'custom'].includes(i.id) && i.connected) && (
+                <SettingCard>
+                  <ToggleSwitch
+                    checked={Boolean(company?.autoBookSales)}
+                    onChange={() => setCompanyInfo({ ...company, autoBookSales: !company?.autoBookSales })}
+                    label={tr('payments.autoBookLabel')}
+                    hint={tr('payments.autoBookHint')}
+                  />
+                </SettingCard>
+              )}
               <div className="integ-groups">
                 {[
                   ['payments', ['stripe']],

@@ -393,6 +393,7 @@ const SupplierInvoices = lazy(() => import('./components/SupplierInvoices'));
 const Contacts = lazy(() => import('./components/Contacts'));
 const Verifications = lazy(() => import('./components/Verifications'));
 const Bank = lazy(() => import('./components/Bank'));
+const PaymentsPanel = lazy(() => import('./components/PaymentsPanel'));
 const Reports = lazy(() => import('./components/Reports'));
 const Settings = lazy(() => import('./components/Settings'));
 const Projects = lazy(() => import('./components/Projects'));
@@ -3857,6 +3858,8 @@ function App() {
   // Notiserna ska komma medan appen är öppen, inte bara vid inloggning: en
   // gång i minuten (bara när fliken syns) hämtas händelser och ändringar.
   const [notifTick, setNotifTick] = useState(0);
+  // Bokför säkra automatiskt (2026-12-08): en gång per företag och sidladdning.
+  const [autoBookedFor, setAutoBookedFor] = useState(() => new Set());
   const [bellRing, setBellRing] = useState(0);
   useEffect(() => { unlockNotifySound(); }, []);
   useEffect(() => {
@@ -7664,6 +7667,24 @@ function App() {
 
       {/* ── Toast — ersätter blockerande alert() för t.ex. "Stripe är nu
           ansluten", se stripe_connect-useEffect ── */}
+      {/* Bokför säkra automatiskt: panelen körs utan att synas (PaymentsPanel autoBook). */}
+      {company?.autoBookSales && !paymentReadOnly && data.activeCompanyId && !autoBookedFor.has(data.activeCompanyId)
+        && ((paymentSources.stripe || 0) + (paymentSources.zettle || 0) + (paymentSources.onslip || 0) + (paymentSources.custom || 0) + (paymentSources.shopify || 0)) > 0 && (
+        <Suspense fallback={null}>
+          <PaymentsPanel
+            key={`auto-${data.activeCompanyId}`}
+            autoBook
+            user={user} company={company} companyKey={data.activeCompanyId} accounts={accounts}
+            onslipConnected={paymentSources.onslip != null} customConnected={paymentSources.custom != null} shopifyConnected={paymentSources.shopify != null}
+            onAddVerification={handleAddVerification}
+            onAutoBooked={(n) => {
+              const key = data.activeCompanyId;
+              setAutoBookedFor(prev => new Set(prev).add(key));
+              if (n > 0) { setNotifTick(x => x + 1); setToast({ message: tr('payments.autoBooked', { n }), variant: 'success' }); }
+            }}
+          />
+        </Suspense>
+      )}
       <Toast message={toast?.message} variant={toast?.variant} action={toast?.action} duration={toast?.undo ? 8000 : 6000} onClose={closeToast} />
 
 

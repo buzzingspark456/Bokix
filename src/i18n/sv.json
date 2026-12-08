@@ -6994,7 +6994,10 @@
     "otherAccount": "Annat konto",
     "quickBank": "Bank",
     "quickCash": "Kassa",
-    "quickInvoice": "Faktura"
+    "quickInvoice": "Faktura",
+    "autoBookLabel": "Bokför säkra automatiskt",
+    "autoBookHint": "Dagsavslut och utbetalningar som går jämnt ut, med kända momssatser och betalsätt, bokförs när du öppnar Bokix. Allt som behöver ett val eller ska kontrolleras väntar under Bank → Försäljning.",
+    "autoBooked": "{{n}} försäljningsposter bokförda automatiskt"
   },
   "custom": {
     "name": "Egen koppling",
