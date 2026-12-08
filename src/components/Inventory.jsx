@@ -11,6 +11,7 @@ import { reservedByArticle } from '../utils/salesOrders';
 import { nextPoNumber, poStatus, poTotal, onOrderByArticle, receivePo, matchPurchaseOrder, rowRemaining } from '../utils/purchaseOrders';
 import PurchaseOrderModal, { PO_STATUS_PILL } from './PurchaseOrderModal';
 import ChipFilter from './shared/ChipFilter';
+import InventoryMargin from './InventoryMargin';
 import { t as tr } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
 import './workspace.css';
@@ -106,6 +107,7 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
     [company?.inventorySettings, articles, manualMovements, channelDays],
   );
   const movements = useMemo(() => [...manualMovements, ...invoiceMovements, ...channelMovements], [manualMovements, invoiceMovements, channelMovements]);
+  const hasSales = invoiceMovements.length > 0 || channelMovements.length > 0;
   // Högsta saldot per vara i ett svep, inte alla händelser per rad (10 000 varor).
   const peakQty = useMemo(() => {
     const byArticle = new Map();
@@ -536,7 +538,7 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
             <>
               <div className="ws-listbar" style={{ marginTop: 0 }}>
                 <div className="lg-views" role="tablist">
-                  {[['goods', tr('lager.goods'), goods.length], ['moves', tr('lager.viewMoves'), movements.length], ['order', tr('po.tab'), poCount('open')]].map(([id, label, n]) => (
+                  {[['goods', tr('lager.goods'), goods.length], ['moves', tr('lager.viewMoves'), movements.length], ['order', tr('po.tab'), poCount('open')], ...(hasSales ? [['margin', tr('lager.marginTab'), 0]] : [])].map(([id, label, n]) => (
                     <button key={id} type="button" role="tab" aria-selected={view === id} className={view === id ? 'on' : ''} onClick={() => setView(id)}>
                       {label}{n > 0 && <span className="lg-count">{n}</span>}
                     </button>
@@ -577,7 +579,9 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
                   </div>
                 )}
               </div>
-              {view === 'moves' ? (
+              {view === 'margin' ? (
+                <InventoryMargin articles={goods} movements={movements} method={settings.method} onOpen={setDetailId} />
+              ) : view === 'moves' ? (
                 moveRows.length === 0 ? <p className="ws-hint" style={{ padding: '12px 0' }}>{tr('lager.noMoves')}</p> : (
                   <div className="lg-moves">
                     <div className="lg-move head" aria-hidden="true">

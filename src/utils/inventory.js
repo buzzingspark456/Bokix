@@ -46,33 +46,42 @@ export function valuateArticle(article, movements, method = 'avg', asOf = null) 
   let avgCost = num(article.purchasePrice);
   let shortfall = 0;
   let lastCost = num(article.purchasePrice);
+  // Varukostnad per händelse (marginalen): uttag till sitt lagervärde,
+  // returer till det värde de läggs tillbaka med.
+  const movementCosts = {};
 
   const receive = (q, cost, date) => {
-    if (q <= 0) return;
+    if (q <= 0) return 0;
     if (method === 'avg') avgCost = qty + q > 0 ? (qty * avgCost + q * cost) / (qty + q) : cost;
     layers.push({ qty: q, cost, date });
     qty += q;
     lastCost = cost;
+    return q * cost;
   };
   const issue = (q) => {
-    if (q <= 0) return;
+    if (q <= 0) return 0;
     const taken = Math.min(q, qty);
     shortfall += q - taken;
+    // Det som saknas i lagret kostar senast kända inköpspris.
+    let cost = method === 'avg' ? taken * avgCost : 0;
+    cost += (q - taken) * (method === 'avg' ? avgCost : lastCost);
     qty -= taken;
     let left = taken;
     while (left > 1e-9 && layers.length) {
       const first = layers[0];
       const use = Math.min(first.qty, left);
+      if (method !== 'avg') cost += use * first.cost;
       first.qty -= use;
       left -= use;
       if (first.qty <= 1e-9) layers.shift();
     }
+    return cost;
   };
 
   list.forEach(m => {
     const q = num(m.qty);
-    if (m.type === 'in') receive(q, m.unitCost != null && m.unitCost !== '' ? num(m.unitCost) : lastCost, m.date);
-    else if (m.type === 'out') issue(q);
+    if (m.type === 'in') movementCosts[m.id] = receive(q, m.unitCost != null && m.unitCost !== '' ? num(m.unitCost) : lastCost, m.date);
+    else if (m.type === 'out') movementCosts[m.id] = issue(q);
     else if (m.type === 'count') {
       // Inventering: differensen mot bokfört saldo blir svinn (utgående) eller
       // överskott (inleverans till senast kända kostnad).
@@ -93,6 +102,53 @@ export function valuateArticle(article, movements, method = 'avg', asOf = null) 
     shortfall: round2(shortfall),
     // Kvarvarande partier, äldst först (det som säljs först med FIFO).
     layers: layers.filter(l => l.qty > 1e-9).map(l => ({ qty: round2(l.qty), cost: round2(l.cost), date: l.date })),
+    movementCosts,
+  };
+}
+
+/**
+ * Verklig marginal på det som sålts (2026-12-08): intäkt utan moms minus
+ * varukostnad, per artikel och kanal, för händelser från fakturor och
+ * försäljningskanaler mellan from och to. Returer drar av både intäkt och
+ * kostnad. Händelser utan känd intäkt räknas bara i antal.
+ */
+export function salesMargin({ articles, movements, method = 'avg', from = null, to = null }) {
+  const inRange = (d) => (!from || String(d) >= from) && (!to || String(d) <= to);
+  const isSale = (m) => (m.source === 'invoice' || m.source === 'channel') && inRange(m.date);
+  const byArticle = new Map();
+  for (const m of movements || []) if (isSale(m)) byArticle.set(m.articleId, true);
+  const rows = [];
+  const channels = new Map();
+  const total = { qty: 0, revenue: 0, cost: 0, profit: 0, unpriced: 0 };
+  for (const article of articles || []) {
+    if (!byArticle.has(article.id)) continue;
+    const own = (movements || []).filter(m => m.articleId === article.id);
+    const { movementCosts } = valuateArticle(article, own, method);
+    const row = { articleId: article.id, name: article.description || article.name || '', articleNumber: article.articleNumber || '', qty: 0, revenue: 0, cost: 0, unpriced: 0 };
+    for (const m of own) {
+      if (!isSale(m)) continue;
+      const sign = m.type === 'out' ? 1 : m.type === 'in' ? -1 : 0;
+      if (!sign) continue;
+      const channel = m.source === 'invoice' ? 'invoice' : (m.channel || 'shopify');
+      const c = channels.get(channel) || { channel, qty: 0, revenue: 0, cost: 0, unpriced: 0 };
+      const q = sign * num(m.qty);
+      row.qty += q; c.qty += q;
+      if (m.revenue == null) { row.unpriced += q; c.unpriced += q; channels.set(channel, c); continue; }
+      const cost = sign * num(movementCosts[m.id]);
+      const rev = sign * num(m.revenue);
+      row.revenue += rev; row.cost += cost; c.revenue += rev; c.cost += cost;
+      channels.set(channel, c);
+    }
+    const profit = row.revenue - row.cost;
+    rows.push({ ...row, qty: round2(row.qty), revenue: round2(row.revenue), cost: round2(row.cost), profit: round2(profit), pct: row.revenue > 0 ? Math.round((profit / row.revenue) * 1000) / 10 : null, unpriced: round2(row.unpriced) });
+    total.qty += row.qty; total.revenue += row.revenue; total.cost += row.cost; total.unpriced += row.unpriced;
+  }
+  total.profit = total.revenue - total.cost;
+  const fin = (o) => ({ ...o, qty: round2(o.qty), revenue: round2(o.revenue), cost: round2(o.cost), profit: round2(o.revenue - o.cost), pct: o.revenue > 0 ? Math.round(((o.revenue - o.cost) / o.revenue) * 1000) / 10 : null, unpriced: round2(o.unpriced) });
+  return {
+    rows: rows.sort((a, b) => b.profit - a.profit),
+    channels: [...channels.values()].map(fin).sort((a, b) => b.revenue - a.revenue),
+    total: fin(total),
   };
 }
 
@@ -226,6 +282,8 @@ export function deriveInvoiceMovements({ invoices, articles, movements, since = 
         source: 'invoice',
         sourceId: inv.id,
         invoiceNumber: inv.invoiceNumber || '',
+        // Intäkt utan moms i kronor (unitPrice är alltid nettot).
+        revenue: round2(Math.abs(qty * num(row.unitPrice) * (1 - num(row.discount) / 100)) * (inv.currency && inv.currency !== 'SEK' ? num(inv.fxRate) || 1 : 1)),
       });
     });
   });
@@ -275,6 +333,7 @@ export function deriveChannelMovements({ days, articles, movements, since = null
         source: 'channel',
         channel: day.source || 'shopify',
         sourceId: day.id,
+        ...(item.net != null ? { revenue: round2(Math.abs(num(item.net))) } : {}),
       });
     });
   }

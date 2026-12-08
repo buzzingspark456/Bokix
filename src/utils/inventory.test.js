@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  valuateArticle, lowestValue, valuateInventory, ledgerBalanceAt, buildInventoryVerification, deriveInvoiceMovements, findPurchaseLines, deriveChannelMovements, channelStockMovements,
+  valuateArticle, lowestValue, valuateInventory, ledgerBalanceAt, buildInventoryVerification, deriveInvoiceMovements, findPurchaseLines, deriveChannelMovements, channelStockMovements, salesMargin,
 } from './inventory'
 
 const art = { id: 'a1', description: 'Kaffe 500g', unitPrice: 100, purchasePrice: 40 }
@@ -139,7 +139,7 @@ describe('deriveInvoiceMovements', () => {
   const derive = (invoices, extra = {}) => deriveInvoiceMovements({ invoices, articles, movements, ...extra })
 
   it('en faktura ger en lagerutgång på rätt vara, antal och datum', () => {
-    expect(derive([inv()])).toEqual([{ id: 'invoice:i1:0', articleId: 'a1', type: 'out', date: '2026-03-01', qty: 3, source: 'invoice', sourceId: 'i1', invoiceNumber: '1001' }])
+    expect(derive([inv()])).toMatchObject([{ id: 'invoice:i1:0', articleId: 'a1', type: 'out', date: '2026-03-01', qty: 3, source: 'invoice', sourceId: 'i1', invoiceNumber: '1001' }])
   })
 
   it('utkast, offerter och fakturor före startdatumet räknas inte', () => {
@@ -261,5 +261,43 @@ describe('deriveChannelMovements', () => {
     const v = valuateArticle(articles[0], [...manual, ...ch].filter(m => m.articleId === 'a1'), 'avg')
     expect(v.qty).toBe(8)
     expect(channelStockMovements({ company: { inventorySettings: {} }, articles, manual, channelDays: days })).toEqual([])
+  })
+})
+
+describe('salesMargin', () => {
+  const art = { id: 'a1', description: 'Kaffe', articleNumber: 'K1', type: 'vara' }
+  const movements = [
+    { id: '1', articleId: 'a1', type: 'in', date: '2026-01-01', qty: 10, unitCost: 40 },
+    { id: '2', articleId: 'a1', type: 'in', date: '2026-01-05', qty: 10, unitCost: 60 },
+    { id: '3', articleId: 'a1', type: 'out', date: '2026-02-01', qty: 4, source: 'invoice', revenue: 400 },
+    { id: '4', articleId: 'a1', type: 'out', date: '2026-02-02', qty: 10, source: 'channel', channel: 'shopify', revenue: 1000 },
+    { id: '5', articleId: 'a1', type: 'in', date: '2026-02-03', qty: 2, source: 'channel', channel: 'shopify', revenue: 200 },
+    { id: '6', articleId: 'a1', type: 'out', date: '2026-02-04', qty: 1, source: 'channel', channel: 'shopify' },
+    { id: '7', articleId: 'a1', type: 'out', date: '2026-02-05', qty: 1, reason: 'shrink' },
+  ]
+
+  it('FIFO: varukostnad ur äldsta partiet, returer drar av', () => {
+    const r = salesMargin({ articles: [art], movements, method: 'fifo' })
+    const row = r.rows[0]
+    // 4×40 + (6×40 + 4×60) − retur 2×60 = 160 + 480 − 120 = 520
+    expect(row.cost).toBe(520)
+    expect(row.revenue).toBe(1200)
+    expect(row.profit).toBe(680)
+    expect(row.qty).toBe(13)
+    expect(row.unpriced).toBe(1)
+    expect(r.channels.map(c => [c.channel, c.revenue])).toEqual([['shopify', 800], ['invoice', 400]])
+  })
+
+  it('snittpris och period', () => {
+    const r = salesMargin({ articles: [art], movements, method: 'avg', from: '2026-02-02', to: '2026-02-02' })
+    expect(r.total.revenue).toBe(1000)
+    expect(r.total.cost).toBe(500)
+    expect(r.total.pct).toBe(50)
+  })
+
+  it('fakturor får intäkt utan moms', () => {
+    const inv = [{ id: 'i1', date: '2026-02-01', status: 'sent', rows: [{ id: 'r', articleNumber: 'K1', qty: 2, unitPrice: 100, discount: 10 }] }]
+    const out = deriveInvoiceMovements({ invoices: inv, articles: [art], movements: movements.slice(0, 1) })
+    expect(out[0].revenue).toBe(180)
   })
 })

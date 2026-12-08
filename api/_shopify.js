@@ -229,13 +229,13 @@ export const ORDERS_QUERY = `query Orders($q: String!, $after: String) {
   orders(first: 25, after: $after, query: $q) {
     pageInfo { hasNextPage endCursor }
     nodes {
-      id name test processedAt
+      id name test processedAt taxesIncluded
       shippingAddress { countryCodeV2 }
       billingAddress { countryCodeV2 }
       totalPriceSet { shopMoney { amount currencyCode } }
       taxLines { rate priceSet { shopMoney { amount } } }
-      lineItems(first: 50) { pageInfo { hasNextPage } nodes { isGiftCard sku quantity name variant { id } discountedTotalSet { shopMoney { amount } } } }
-      refunds(first: 20) { createdAt refundLineItems(first: 50) { nodes { quantity restockType lineItem { sku variant { id } } } } }
+      lineItems(first: 50) { pageInfo { hasNextPage } nodes { id isGiftCard sku quantity currentQuantity name variant { id } discountedTotalSet { shopMoney { amount } } priceAfterAllDiscountsBeforeTaxesSet { shopMoney { amount } } taxLines { priceSet { shopMoney { amount } } } } }
+      refunds(first: 20) { createdAt refundLineItems(first: 50) { nodes { quantity restockType lineItem { id sku variant { id } } } } }
       transactions(first: 50) { kind status gateway formattedGateway processedAt test amountSet { shopMoney { amount currencyCode } } }
     }
   }
@@ -349,11 +349,30 @@ export const REVIEW_TEXT = {
  * (src/utils/onslipLedger.js) plus review: [koder] och orders: antal.
  * Bara dagar från och med `fromDate` till och med `toDate` (ÅÅÅÅ-MM-DD).
  */
-function addItem(day, item, sign) {
+function addItem(day, item, sign, rate = 1) {
   const key = `${item.variant || ''}|${item.sku || ''}`;
   const cur = day.items.get(key) || { sku: item.sku || null, variant: item.variant || null, name: item.name || null, qty: 0 };
-  cur.qty += sign * (Number(item.qty) || 0);
+  const qty = Number(item.qty) || 0;
+  cur.qty += sign * qty;
+  // Intäkt utan moms efter alla rabatter, i kronor (marginalen i lagret).
+  if (item.unitNet != null) cur.net = round2((cur.net || 0) + sign * qty * item.unitNet * (rate || 1));
   day.items.set(key, cur);
+}
+
+/**
+ * Pris per styck utan moms efter alla rabatter, i butikens valuta. Shopify
+ * ger det för de styck som inte återbetalats; är allt återbetalat räknas det
+ * från radens pris minus radens moms (utan rabatter på hela ordern).
+ */
+export function lineUnitNet(line, taxesIncluded = false) {
+  const current = Number(line?.currentQuantity);
+  const after = line?.priceAfterAllDiscountsBeforeTaxesSet?.shopMoney?.amount;
+  if (current > 0 && after != null) return Number(after) / current;
+  const qty = Number(line?.quantity) || 0;
+  const total = line?.discountedTotalSet?.shopMoney?.amount;
+  if (!qty || total == null) return null;
+  const tax = taxesIncluded ? (line.taxLines || []).reduce((s, t) => s + (Number(t?.priceSet?.shopMoney?.amount) || 0), 0) : 0;
+  return (Number(total) - tax) / qty;
 }
 
 export function buildShopifyDays(orders, { timeZone = 'Europe/Stockholm', devStore = false, fromDate, toDate, fx = null } = {}) {
@@ -376,8 +395,10 @@ export function buildShopifyDays(orders, { timeZone = 'Europe/Stockholm', devSto
     // Lagret (2026-12-08): sålda artiklar räknas den dag ordern först betalades,
     // returer som läggs tillbaka i lager den dag återbetalningen gjordes.
     const soldItems = (order.lineItems?.nodes || []).filter(l => !l?.isGiftCard && Number(l?.quantity) > 0 && (l.sku || l.variant?.id))
-      .map(l => ({ sku: l.sku || null, variant: l.variant?.id ? String(l.variant.id).split('/').pop() : null, name: l.name ? String(l.name).slice(0, 80) : null, qty: Number(l.quantity) }));
+      .map(l => ({ id: l.id || null, sku: l.sku || null, variant: l.variant?.id ? String(l.variant.id).split('/').pop() : null, name: l.name ? String(l.name).slice(0, 80) : null, qty: Number(l.quantity), unitNet: lineUnitNet(l, !!order.taxesIncluded) }));
+    const unitNetOf = new Map(soldItems.filter(i => i.id).map(i => [i.id, i.unitNet]));
     let itemsPlaced = false;
+    let itemsRate = 1;
     buckets.forEach(b => { if (b?.review) orderReasons.push(b.review); });
 
     for (const tx of order.transactions || []) {
@@ -406,7 +427,7 @@ export function buildShopifyDays(orders, { timeZone = 'Europe/Stockholm', devSto
       orderReasons.forEach(r => day.review.add(r));
       if (kind === 'REFUND') day.returns = round2(day.returns + Math.abs(amount));
       // Andelen av ordern i butikens valuta, beloppen sedan i kronor.
-      if (!itemsPlaced && kind !== 'REFUND') { soldItems.forEach(i => addItem(day, i, 1)); itemsPlaced = true; }
+      if (!itemsPlaced && kind !== 'REFUND') { itemsRate = rate || 1; soldItems.forEach(i => addItem(day, i, 1, itemsRate)); itemsPlaced = true; }
       const share = original / split.total;
       const k = rate || 1;
       if (split.parts.length > 1 && Math.abs(Math.abs(share) - 1) > 0.001) day.review.add('partial_mixed');
@@ -431,7 +452,7 @@ export function buildShopifyDays(orders, { timeZone = 'Europe/Stockholm', devSto
         if (String(n?.restockType || '').toUpperCase() === 'NO_RESTOCK') continue;
         const li = n?.lineItem || {};
         if (!li.sku && !li.variant?.id) continue;
-        addItem(days.get(rDate), { sku: li.sku || null, variant: li.variant?.id ? String(li.variant.id).split('/').pop() : null, qty: Number(n.quantity) || 0 }, -1);
+        addItem(days.get(rDate), { sku: li.sku || null, variant: li.variant?.id ? String(li.variant.id).split('/').pop() : null, qty: Number(n.quantity) || 0, unitNet: li.id && unitNetOf.has(li.id) ? unitNetOf.get(li.id) : null }, -1, itemsRate);
       }
     }
   }
@@ -554,6 +575,7 @@ export function remainingSummary(full, booked = []) {
     for (const i of b.items || []) {
       const cur = itemMap.get(itemKey(i)) || { ...i, qty: 0 };
       cur.qty -= Number(i.qty) || 0;
+      if (i.net != null) cur.net = round2((Number(cur.net) || 0) - Number(i.net));
       itemMap.set(itemKey(i), cur);
     }
   }

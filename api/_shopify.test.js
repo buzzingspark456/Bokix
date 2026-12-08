@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import {
   normalizeShop, missingScopes, verifyQueryHmac, verifyWebhookHmac, createState, verifyState, authorizeUrl,
   orderRateSplit, buildShopifyDays, localDate, accessTokenFor, tokenColumns, readCookie,
-  remainingSummary, saveShopifyDays, payoutSummary,
+  remainingSummary, saveShopifyDays, payoutSummary, lineUnitNet,
 } from './_shopify.js';
 import { buildOnslipVerification, isBalanced, isSafeOnslipItem } from '../src/utils/onslipLedger.js';
 
@@ -382,6 +382,15 @@ describe('sålda artiklar och tillägg (2026-12-08)', () => {
     expect(d1.summary.items).toEqual([{ sku: 'MOS-R', variant: '11', name: 'Mössa', qty: 2 }]);
     expect(d3.summary.items).toEqual([{ sku: 'MOS-R', variant: '11', name: null, qty: -1 }]);
   });
+
+  it('intäkt utan moms per artikel, returen drar av samma styckpris', () => {
+    const o = order({ total: 250, tax: [[0.25, 50]], tx: [['SALE', 250, '2026-12-01T10:00:00Z'], ['REFUND', 125, '2026-12-03T10:00:00Z']] });
+    o.lineItems.nodes = [{ id: 'L1', isGiftCard: false, sku: 'MOS-R', quantity: 2, currentQuantity: 1, name: 'Mössa', variant: { id: 'gid://shopify/ProductVariant/11' }, priceAfterAllDiscountsBeforeTaxesSet: { shopMoney: { amount: '100' } } }];
+    o.refunds = [{ createdAt: '2026-12-03T10:00:00Z', refundLineItems: { nodes: [{ quantity: 1, restockType: 'RETURN', lineItem: { id: 'L1', sku: 'MOS-R', variant: { id: 'gid://shopify/ProductVariant/11' } } }] } }];
+    const [d1, d3] = buildShopifyDays([o]);
+    expect(d1.summary.items[0].net).toBe(200);
+    expect(d3.summary.items[0].net).toBe(-100);
+  });
   it('tillägget behåller OSS, export och artiklar', async () => {
     const { remainingSummary } = await import('./_shopify.js');
     const full = { vat: [{ rate: 19, gross: 238, vat: 38, net: 200, kind: 'oss', country: 'DE' }, { rate: 0, gross: 300, vat: 0, net: 300, kind: 'export' }], payments: [{ method: 'card', amount: 538 }], items: [{ sku: 'A', variant: '1', qty: 3 }], receipts: 2 };
@@ -391,3 +400,12 @@ describe('sålda artiklar och tillägg (2026-12-08)', () => {
     expect(r.items).toEqual([{ sku: 'A', variant: '1', qty: 2 }]);
   });
 });
+
+describe('lineUnitNet', () => {
+  it('använder priset efter alla rabatter för de styck som finns kvar', () => {
+    expect(lineUnitNet({ quantity: 3, currentQuantity: 2, priceAfterAllDiscountsBeforeTaxesSet: { shopMoney: { amount: '160.00' } } })).toBe(80)
+  })
+  it('allt återbetalat: radens pris minus moms när priserna är inkl. moms', () => {
+    expect(lineUnitNet({ quantity: 2, currentQuantity: 0, discountedTotalSet: { shopMoney: { amount: '250' } }, taxLines: [{ priceSet: { shopMoney: { amount: '50' } } }] }, true)).toBe(100)
+  })
+})
