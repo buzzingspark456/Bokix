@@ -6972,9 +6972,9 @@
     "tabShort": "Stripe/Zettle",
     "cardOnly": "Card {{card}}. Card money stays with Zettle (1686) until it is paid out to the bank.",
     "giftcardsSold": "Gift cards sold {{amount}} are booked as a liability to the customer (2421) without VAT. They become sales when the card is used.",
-    "chooseAccountNote": "Bokix does not know which account the money came in on. Your choice is saved for next time.",
+    "chooseAccountNote": "Your choice is saved for next time.",
     "pickAccountFor": "Choose account for {{name}}",
-    "pickAccountsFirst": "Choose an account for the payment methods above to balance the entry.",
+    "pickAccountsFirst": "Choose an account above, then you can approve.",
     "otherPay": "Payment methods outside Zettle",
     "otherPayNote": "Zettle does not pay out this money. Check the account: Swish goes straight to the bank, gift cards reduce the liability for unredeemed gift cards.",
     "payType_SWISH": "Swish",
@@ -6990,7 +6990,11 @@
     "syncAll": "Fetch now from all connections",
     "synced": "Done. {{n}} new daily summaries fetched.",
     "syncFailed": "Could not fetch everything: {{v0}}",
-    "emptyAll": "Nothing waiting. New items from your connections show up here as soon as they come in."
+    "emptyAll": "Nothing waiting. New items from your connections show up here as soon as they come in.",
+    "otherAccount": "Other account",
+    "quickBank": "Bank",
+    "quickCash": "Cash",
+    "quickInvoice": "Invoice"
   },
   "custom": {
     "name": "Custom connection",
@@ -7071,7 +7075,7 @@
     "method_swish": "Swish",
     "method_credit": "Invoice",
     "method_other": "Other",
-    "chooseAccount": "Choose an account for payment methods Bokix does not recognise",
+    "chooseAccount": "Where did the money go?",
     "chooseAccountNote": "For example gift cards or a custom payment method in Onslip.",
     "diffNote": "Payments and sales differ by {{diff}}. It may be tips or a missing payment method. Check the Z report in Onslip and book the day manually.",
     "unbalanced": "The entry does not balance yet.",
@@ -7139,7 +7143,7 @@
     "reviewTitle": "Check",
     "review_foreign_country": "Sale to a customer outside Sweden: check the VAT (OSS or export) and the account before booking.",
     "review_foreign_rate": "Foreign VAT rate on an order to Sweden: check the tax settings in Shopify.",
-    "review_untaxed": "Part of the sales has no VAT. Check what it is before booking.",
+    "review_untaxed": "Part of the sales has no VAT.",
     "review_gift_card_sold": "Gift cards were sold. That is a liability (2421) until the card is used, not sales with VAT.",
     "review_partial_mixed": "Partial payment or refund of an order with several VAT rates. The split between rates is estimated; check it against the order.",
     "review_currency": "The store sells in a currency other than SEK and the Riksbank rate could not be fetched. Fetch again later.",
@@ -7157,10 +7161,10 @@
     "payoutNet": "To bank",
     "payoutFee": "Fee",
     "payoutGross": "From sales",
-    "liveNote": "The day is still going. More orders may come in, and the row updates until you book it. If you book now, the rest comes as an addition.",
+    "liveNote": "The day is ongoing. New orders are added until you book.",
     "liveSub": "in progress",
     "partSub": "addition",
-    "giftcardsSold": "Gift cards sold {{amount}} are booked as a liability to the customer (2421) without VAT. They become sales when the card is used.",
+    "giftcardsSold": "Gift cards {{amount}}: liability on 2421, no VAT.",
     "liveUpdates": "New orders come in right away.",
     "changed": "New orders have come in since you opened the day. Check the amounts and approve again.",
     "productsImport": "Import from Shopify",
@@ -7181,7 +7185,7 @@
     "vatEu": "EU business, 0 %",
     "vatExport": "Export, 0 %",
     "fxNote": "Converted from {{currency}} at the Riksbank rate {{rate}}.",
-    "ossNote": "Sales to consumers in other EU countries with their VAT are booked on 3106 and the VAT on 2670. They are reported in the quarterly OSS return, not the regular VAT return.",
+    "ossNote": "EU sales with the country's VAT (OSS) are booked on 3106 and 2670 and reported in the quarterly OSS return.",
     "payoutAdjustments": "Adjustments {{amount}} (for example a chargeback or reserved funds) stay on 1686 until the dispute is settled or the funds are released.",
     "review_eu_untaxed": "Sales without VAT to the EU: only valid for businesses with a valid VAT number. Booked on 3108 (box 35) and must be included in the EC sales list.",
     "review_export_vat": "Swedish VAT on an order to a country outside the EU. Exports should be without VAT; check the tax settings in Shopify.",
@@ -7192,6 +7196,7 @@
     "disputeReason_CREDIT_NOT_PROCESSED": "credit not processed",
     "disputeReason_SUBSCRIPTION_CANCELLED": "subscription cancelled",
     "disputeReason_GENERAL": "general",
-    "disputeReason_UNRECOGNIZED": "unrecognized"
+    "disputeReason_UNRECOGNIZED": "unrecognized",
+    "ordersFact": "Orders"
   }
 }

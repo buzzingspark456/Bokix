@@ -6972,9 +6972,9 @@
     "tabShort": "Stripe/Zettle",
     "cardOnly": "Kort {{card}}. Kortpengarna ligger hos Zettle (1686) tills de betalas ut till banken.",
     "giftcardsSold": "Sålda presentkort {{amount}} bokas som skuld till kunden (2421) utan moms. Det blir försäljning först när kortet används.",
-    "chooseAccountNote": "Bokix vet inte vilket konto pengarna kom in på. Valet sparas till nästa gång.",
+    "chooseAccountNote": "Valet sparas till nästa gång.",
     "pickAccountFor": "Välj konto för {{name}}",
-    "pickAccountsFirst": "Välj konto för betalsätten ovan, sedan går verifikationen jämnt ut.",
+    "pickAccountsFirst": "Välj konto ovan, sedan kan du godkänna.",
     "otherPay": "Betalsätt utanför Zettle",
     "otherPayNote": "De här pengarna betalas inte ut av Zettle. Kontrollera kontot: Swish kommer direkt till banken, presentkort minskar skulden för ej inlösta presentkort.",
     "payType_SWISH": "Swish",
@@ -6990,7 +6990,11 @@
     "syncAll": "Hämta nu från alla kopplingar",
     "synced": "Klart. {{n}} nya dagsavslut hämtade.",
     "syncFailed": "Kunde inte hämta allt: {{v0}}",
-    "emptyAll": "Inget väntar. Nytt från dina kopplingar hamnar här så fort det kommer in."
+    "emptyAll": "Inget väntar. Nytt från dina kopplingar hamnar här så fort det kommer in.",
+    "otherAccount": "Annat konto",
+    "quickBank": "Bank",
+    "quickCash": "Kassa",
+    "quickInvoice": "Faktura"
   },
   "custom": {
     "name": "Egen koppling",
@@ -7071,7 +7075,7 @@
     "method_swish": "Swish",
     "method_credit": "Faktura",
     "method_other": "Övrigt",
-    "chooseAccount": "Välj konto för betalsätt som Bokix inte känner igen",
+    "chooseAccount": "Vart gick pengarna?",
     "chooseAccountNote": "Till exempel presentkort eller ett eget betalsätt i Onslip.",
     "diffNote": "Betalningarna och försäljningen skiljer sig med {{diff}}. Det kan vara dricks eller ett betalsätt som saknas. Kontrollera Z-rapporten i Onslip och bokför dagen för hand.",
     "unbalanced": "Verifikationen går inte jämnt ut än.",
@@ -7139,7 +7143,7 @@
     "reviewTitle": "Kontrollera",
     "review_foreign_country": "Försäljning till kund utanför Sverige: kontrollera momsen (OSS eller export) och kontot innan du bokför.",
     "review_foreign_rate": "Utländsk momssats på en order till Sverige: kontrollera skatteinställningen i Shopify.",
-    "review_untaxed": "En del av försäljningen saknar moms. Kontrollera vad det är innan du bokför.",
+    "review_untaxed": "En del av försäljningen saknar moms.",
     "review_gift_card_sold": "Presentkort har sålts. Det är en skuld (2421) tills kortet används, inte försäljning med moms.",
     "review_partial_mixed": "Delvis betalning eller återbetalning av en order med flera momssatser. Fördelningen mellan satserna är uppskattad, kontrollera mot ordern.",
     "review_currency": "Butiken säljer i en annan valuta än kronor och Riksbankens kurs kunde inte hämtas. Hämta igen senare.",
@@ -7157,10 +7161,10 @@
     "payoutNet": "Till banken",
     "payoutFee": "Avgift",
     "payoutGross": "Från försäljningen",
-    "liveNote": "Dagen pågår. Fler ordrar kan komma in, och raden uppdateras tills du bokför den. Bokför du nu kommer resten som ett tillägg.",
+    "liveNote": "Dagen pågår. Nya ordrar läggs till tills du bokför.",
     "liveSub": "pågår",
     "partSub": "tillägg",
-    "giftcardsSold": "Sålda presentkort {{amount}} bokas som skuld till kunden (2421) utan moms. Det blir försäljning när kortet används.",
+    "giftcardsSold": "Presentkort {{amount}}: skuld på 2421, ingen moms.",
     "liveUpdates": "Nya ordrar kommer in direkt.",
     "changed": "Nya ordrar har kommit in sedan du öppnade dagen. Kontrollera beloppen och godkänn igen.",
     "productsImport": "Hämta från Shopify",
@@ -7181,7 +7185,7 @@
     "vatEu": "EU-företag, 0 %",
     "vatExport": "Export, 0 %",
     "fxNote": "Omräknat från {{currency}} med Riksbankens kurs {{rate}}.",
-    "ossNote": "Försäljning till konsumenter i andra EU-länder med deras moms bokas på 3106 och momsen på 2670. Den redovisas i OSS-deklarationen hos Skatteverket varje kvartal, inte i den vanliga momsdeklarationen.",
+    "ossNote": "EU-försäljning med landets moms (OSS) bokas på 3106 och 2670 och redovisas i OSS-deklarationen varje kvartal.",
     "payoutAdjustments": "Justeringar {{amount}} (till exempel chargeback eller reserverade pengar) ligger kvar på 1686 tills tvisten avgjorts eller pengarna släpps.",
     "review_eu_untaxed": "Försäljning utan moms till EU: gäller bara företag med giltigt momsregistreringsnummer. Bokas på 3108 (ruta 35) och ska med i periodisk sammanställning.",
     "review_export_vat": "Svensk moms på en order till ett land utanför EU. Export ska vara utan moms; kontrollera skatteinställningen i Shopify.",
@@ -7192,6 +7196,7 @@
     "disputeReason_CREDIT_NOT_PROCESSED": "återbetalning uteblev",
     "disputeReason_SUBSCRIPTION_CANCELLED": "prenumerationen var uppsagd",
     "disputeReason_GENERAL": "allmän",
-    "disputeReason_UNRECOGNIZED": "kunden känner inte igen köpet"
+    "disputeReason_UNRECOGNIZED": "kunden känner inte igen köpet",
+    "ordersFact": "Order"
   }
 }

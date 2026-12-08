@@ -310,6 +310,13 @@ function ShopifyDisputeDetail({ entry, accounts, onBook, onHandled, busy }) {
   );
 }
 
+// Snabbval för ett okänt betalsätt (manuell betalning m.m.): användaren väljer, Bokix gissar inte.
+const QUICK_PAY = [
+  { code: '1930', label: 'payments.quickBank' },
+  { code: '1910', label: 'payments.quickCash' },
+  { code: '1510', label: 'payments.quickInvoice' },
+];
+
 /** Momsradens namn: satsen, eller land och OSS, EU-företag, export. */
 function vatLabel(v) {
   if (v.kind === 'oss') return t('shopify.vatOss', { country: v.country || '', rate: v.rate });
@@ -331,8 +338,10 @@ function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy, remembered 
     <>
       <div className="pq-facts">
         <div><span>{t('onslip.sales')}</span><b>{kr(sum.sales)}</b></div>
-        <div><span>{t('onslip.paid')}</span><b>{kr(sum.paid)}</b></div>
+        {/* Betalt bara när det skiljer sig från försäljningen. */}
+        {sum.diff !== 0 && <div><span>{t('onslip.paid')}</span><b>{kr(sum.paid)}</b></div>}
         {sum.diff !== 0 && <div><span>{t('onslip.diff')}</span><b>{kr(sum.diff)}</b></div>}
+        {item.source === 'shopify' && Number(item.summary?.receipts) > 0 && <div><span>{t('shopify.ordersFact')}</span><b>{item.summary.receipts}</b></div>}
       </div>
       {(item.summary?.review || []).length > 0 && (
         <div className="pq-callout warn">
@@ -378,15 +387,23 @@ function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy, remembered 
       {!offBy && unknown.length > 0 && (
         <div className="pq-section">
           <h3>{t('onslip.chooseAccount')}</h3>
-          <p className="pq-note">{t('payments.chooseAccountNote')}</p>
-          {unknown.map(p => (
-            <div key={payKey(p)} className="pq-choice">
-              <span><b>{onslipMethodLabel(p)}</b> <small>{kr(p.amount)}</small></span>
-              <div className="pq-choice-field">
-                <AccountSearch value={payAccounts[payKey(p)] || ''} onChange={v => setPayAccounts(prev => ({ ...prev, [payKey(p)]: v }))} accounts={accounts} placeholder={t('payments.account')} />
+          {unknown.map(p => {
+            const k = payKey(p);
+            const pick = (v) => setPayAccounts(prev => ({ ...prev, [k]: v }));
+            return (
+              <div key={k} className="pq-pay">
+                <div className="pq-pay-head"><b>{onslipMethodLabel(p)}</b><span>{kr(p.amount)}</span></div>
+                {/* Vanliga svar som ett klick; allt annat i sökfältet. */}
+                <div className="pq-quick">
+                  {QUICK_PAY.filter(q => !accounts.length || accounts.some(a => a.code === q.code)).map(q => (
+                    <button key={q.code} type="button" className={payAccounts[k] === q.code ? 'on' : ''} onClick={() => pick(q.code)}>{t(q.label)} <small>{q.code}</small></button>
+                  ))}
+                </div>
+                <div className="pq-choice-field"><AccountSearch value={payAccounts[k] || ''} onChange={pick} accounts={accounts} placeholder={t('payments.otherAccount')} /></div>
               </div>
-            </div>
-          ))}
+            );
+          })}
+          <p className="pq-note">{t('payments.chooseAccountNote')}</p>
         </div>
       )}
       {!offBy && (
