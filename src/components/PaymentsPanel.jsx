@@ -7,7 +7,7 @@
 // godkänner; "Bokför alla säkra" tar bara poster där allt kommer från Stripe
 // eller Zettle.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Check, CheckCircle2, ChevronLeft, RotateCcw, Paperclip, Landmark, CreditCard, Receipt } from './icons';
+import { X, Check, CheckCircle2, ChevronLeft, RotateCcw, Paperclip, Landmark, CreditCard, Receipt, Info, AlertTriangle } from './icons';
 import { AccountSearch } from './shared/SearchInputs';
 import { confirmDialog } from './shared/ConfirmDialog';
 import { supabase } from '../supabaseClient';
@@ -132,8 +132,8 @@ function AttachmentPicker({ file, onChange }) {
 }
 
 /** Konteringen som tabell, så att man ser vad som bokförs innan man godkänner. */
-function Booking({ rows, accounts }) {
-  if (!rows?.length) return null;
+function Booking({ rows, accounts, pending = [] }) {
+  if (!rows?.length && !pending.length) return null;
   const name = (code) => accounts.find(a => a.code === code)?.name || '';
   return (
     <div className="pq-section">
@@ -146,6 +146,14 @@ function Booking({ rows, accounts }) {
               <td><b>{r.account}</b> {name(r.account)}</td>
               <td className="num">{r.debet ? kr(r.debet) : ''}</td>
               <td className="num">{r.kredit ? kr(r.kredit) : ''}</td>
+            </tr>
+          ))}
+          {/* Betalsätt utan valt konto: raden finns, kontot saknas än. */}
+          {pending.map((p, i) => (
+            <tr key={`p${i}`} className="pq-pending">
+              <td>{t('payments.pickAccountFor', { name: p.label })}</td>
+              <td className="num">{p.amount > 0 ? kr(p.amount) : ''}</td>
+              <td className="num">{p.amount < 0 ? kr(-p.amount) : ''}</td>
             </tr>
           ))}
         </tbody>
@@ -279,7 +287,16 @@ function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy, remembered 
         <div><span>{t('onslip.paid')}</span><b>{kr(sum.paid)}</b></div>
         {sum.diff !== 0 && <div><span>{t('onslip.diff')}</span><b>{kr(sum.diff)}</b></div>}
       </div>
-      <div className="pq-section">
+      {(item.summary?.review || []).length > 0 && (
+        <div className="pq-callout warn">
+          <AlertTriangle size={16} />
+          <div>
+            <b>{t('shopify.reviewTitle')}</b>
+            {item.summary.review.map(code => <p key={code}>{t(`shopify.review_${code}`)}</p>)}
+          </div>
+        </div>
+      )}
+      {sum.vat.length > 0 && <div className="pq-section">
         <h3>{t('payments.vatPerRate')}</h3>
         <table className="pq-table">
           <thead><tr><th>{t('payments.rate')}</th><th className="num">{t('payments.gross')}</th><th className="num">{t('payments.vat')}</th><th className="num">{t('payments.net')}</th></tr></thead>
@@ -289,15 +306,15 @@ function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy, remembered 
             ))}
           </tbody>
         </table>
-        {Number(item.summary?.returns) > 0 && <p className="pq-note">{t('onslip.returns', { amount: kr(item.summary.returns) })}</p>}
-        {sum.giftcards > 0 && <p className="pq-note">{t('shopify.giftcardsSold', { amount: kr(sum.giftcards) })}</p>}
-        {item.summary?.live && <p className="pq-note">{t('shopify.liveNote')}</p>}
-      </div>
-      {/* Shopify: det som inte går att kontera säkert (utlandsförsäljning, presentkort m.m.). */}
-      {(item.summary?.review || []).length > 0 && (
-        <div className="pq-section">
-          <h3>{t('shopify.reviewTitle')}</h3>
-          {item.summary.review.map(code => <p key={code} className="pq-note">{t(`shopify.review_${code}`)}</p>)}
+      </div>}
+      {(Number(item.summary?.returns) > 0 || sum.giftcards > 0 || item.summary?.live) && (
+        <div className="pq-callout">
+          <Info size={16} />
+          <div>
+            {Number(item.summary?.returns) > 0 && <p>{t('onslip.returns', { amount: kr(item.summary.returns) })}</p>}
+            {sum.giftcards > 0 && <p>{t('shopify.giftcardsSold', { amount: kr(sum.giftcards) })}</p>}
+            {item.summary?.live && <p>{t('shopify.liveNote')}</p>}
+          </div>
         </div>
       )}
       <div className="pq-section">
@@ -312,11 +329,11 @@ function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy, remembered 
       {!offBy && unknown.length > 0 && (
         <div className="pq-section">
           <h3>{t('onslip.chooseAccount')}</h3>
-          <p className="pq-note">{t('onslip.chooseAccountNote')}</p>
+          <p className="pq-note">{t('payments.chooseAccountNote')}</p>
           {unknown.map(p => (
             <div key={payKey(p)} className="pq-choice">
-              <span>{onslipMethodLabel(p)} · {kr(p.amount)}</span>
-              <div style={{ flex: 1, minWidth: 200 }}>
+              <span><b>{onslipMethodLabel(p)}</b> <small>{kr(p.amount)}</small></span>
+              <div className="pq-choice-field">
                 <AccountSearch value={payAccounts[payKey(p)] || ''} onChange={v => setPayAccounts(prev => ({ ...prev, [payKey(p)]: v }))} accounts={accounts} placeholder={t('payments.account')} />
               </div>
             </div>
@@ -336,8 +353,8 @@ function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy, remembered 
           ))}
         </details>
       )}
-      {!offBy && <Booking rows={verification.rows} accounts={accounts} />}
-      {!offBy && !balanced && <p className="pq-note">{t('onslip.unbalanced')}</p>}
+      {!offBy && <Booking rows={verification.rows} accounts={accounts} pending={unknown.filter(p => !payAccounts[payKey(p)]).map(p => ({ label: onslipMethodLabel(p), amount: p.amount }))} />}
+      {!offBy && !balanced && <p className="pq-note">{unknown.some(p => !payAccounts[payKey(p)]) ? t('payments.pickAccountsFirst') : t('onslip.unbalanced')}</p>}
       <div className="pq-actions">
         {!offBy && <button type="button" className="pq-btn primary" disabled={busy || !balanced} onClick={() => onBook(verification, Object.fromEntries(unknown.filter(p => payAccounts[payKey(p)]).map(p => [payKey(p), payAccounts[payKey(p)]])))}><Check size={15} /> {t('payments.approveDay')}</button>}
         {offBy && <button type="button" className="pq-btn" disabled={busy} onClick={onHandled}>{t('ui.markera_som_hanterad')}</button>}

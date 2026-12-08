@@ -12736,6 +12736,17 @@ table th.fit-gap, table td.fit-gap { padding-left: 32px !important; }
 .pq-note { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); }
 .pq-choice { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0; font-size: 13px; color: var(--text-main); }
 .pq-choice > span { min-width: 140px; }
+.pq-choice > span small { margin-left: 6px; color: var(--text-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.pq-choice-field { flex: 1; min-width: 200px; max-width: 360px; }
+.pq-callout { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--bg-muted); color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+.pq-callout > svg { flex-shrink: 0; margin-top: 2px; color: var(--text-muted); }
+.pq-callout p { margin: 0; }
+.pq-callout p + p { margin-top: 4px; }
+.pq-callout b { display: block; margin-bottom: 2px; color: var(--text-main); font-weight: 600; }
+.pq-callout.warn { background: rgba(217, 119, 6, 0.08); }
+.pq-callout.warn > svg { color: #b45309; }
+[data-theme="dark"] .pq-callout.warn > svg { color: #f59e0b; }
+.pq-pending td { color: var(--text-muted); font-style: italic; }
 .pq-choice select { height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font-family: inherit; font-size: 13px; }
 .pq-more summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent-text); }
 .pq-more[open] summary { margin-bottom: 6px; }
