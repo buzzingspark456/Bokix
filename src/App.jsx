@@ -6904,6 +6904,7 @@ function App() {
       case 'bank':
         return (
           <Bank
+            companyKey={data.activeCompanyId}
             bankTransactions={bankTransactions}
             bankImportProfiles={company?.bankImportProfiles || {}}
             bankAccounts={company?.bankAccounts || []}

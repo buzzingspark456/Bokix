@@ -6985,7 +6985,7 @@
     "syncAll": "Fetch now from all connections",
     "synced": "Done. {{n}} new daily summaries fetched.",
     "syncFailed": "Could not fetch everything: {{v0}}",
-    "emptyAll": "Nothing waiting. New days from your connections are fetched here every night."
+    "emptyAll": "Nothing waiting. New items from your connections show up here as soon as they come in."
   },
   "custom": {
     "name": "Custom connection",

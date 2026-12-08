@@ -417,7 +417,11 @@ const ICON = { onslip_day: CreditCard, zettle_day: CreditCard, zettle_payout: La
 // Bor i Bank som fliken Försäljning (en lista för alla kopplingar sedan 2026-12-06). `source` + `requestKey`: Att göra
 // och notiser väljer källa; ny requestKey byter till den även om fliken redan
 // är öppen.
-export default function PaymentsPanel({ source: initialSource = 'zettle', requestKey, user, company, accounts = [], onAddVerification, onOpenInvoice, onChanged, demoStripeItems, demoZettleItems, onslipConnected = false, customConnected = false, shopifyConnected = false }) {
+export default function PaymentsPanel({ source: initialSource = 'zettle', requestKey, user, company, accounts = [], onAddVerification, onOpenInvoice, onChanged, demoStripeItems, demoZettleItems, onslipConnected = false, customConnected = false, shopifyConnected = false, companyKey = null }) {
+  // Raderna sparas på företagets nyckel (activeCompanyId), som för äldre
+  // företag inte är company.id (2026-12-08: Shopify-dagen syntes i Att göra
+  // men inte här).
+  const companyId = companyKey || company?.id || null;
   const isDemo = Array.isArray(demoStripeItems) || Array.isArray(demoZettleItems);
   const hasStripe = Boolean(company?.stripeAccountId) || Array.isArray(demoStripeItems);
   const hasZettle = Boolean(company?.zettleAccessToken) || Array.isArray(demoZettleItems);
@@ -446,9 +450,9 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
   }, []);
 
   const load = async () => {
-    if (isDemo || !user?.id || !company?.id) { setLoading(false); return; }
+    if (isDemo || !user?.id || !companyId) { setLoading(false); return; }
     setLoading(true);
-    const pick = (table, order) => supabase.from(table).select('*').eq('user_id', user.id).eq('company_id', company.id).is('reviewed_at', null).order(order, { ascending: false });
+    const pick = (table, order) => supabase.from(table).select('*').eq('user_id', user.id).eq('company_id', companyId).is('reviewed_at', null).order(order, { ascending: false });
     const [s, z, o, c, sh] = await Promise.all([
       hasStripe ? pick('stripe_ledger_events', 'created_at_stripe') : Promise.resolve({ data: [] }),
       hasZettle ? pick('zettle_ledger_events', 'created_at_zettle') : Promise.resolve({ data: [] }),
@@ -463,20 +467,20 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
     setShopifyItems(sh.data || []);
     setLoading(false);
   };
-  useEffect(() => { load(); }, [user?.id, company?.id, hasOnslip, hasCustom, hasShopify]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [user?.id, companyId, hasOnslip, hasCustom, hasShopify]); // eslint-disable-line react-hooks/exhaustive-deps
   // Shopify-ordrar kommer in direkt via webhook (2026-12-08): listan hämtas
   // om var 30:e sekund medan fliken syns, utan laddningsläge.
   useEffect(() => {
-    if (!hasShopify || isDemo || !user?.id || !company?.id) return undefined;
+    if (!hasShopify || isDemo || !user?.id || !companyId) return undefined;
     const timer = setInterval(async () => {
       if (typeof document !== 'undefined' && document.hidden) return;
       const { data: rows, error } = await supabase.from('onslip_ledger_events').select('*')
-        .eq('user_id', user.id).eq('company_id', company.id).is('reviewed_at', null).eq('source', 'shopify')
+        .eq('user_id', user.id).eq('company_id', companyId).is('reviewed_at', null).eq('source', 'shopify')
         .order('report_date', { ascending: false });
       if (!error && rows) setShopifyItems(rows);
     }, 30000);
     return () => clearInterval(timer);
-  }, [hasShopify, isDemo, user?.id, company?.id]);
+  }, [hasShopify, isDemo, user?.id, companyId]);
 
   const zEntries = useMemo(() => groupZettleQueue(zettleItems), [zettleItems]);
   const sEntries = useMemo(() => stripeEntries(stripeItems), [stripeItems]);
@@ -578,7 +582,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
     hasShopify && { endpoint: '/api/shopify/callback', body: { action: 'sync' }, days: true },
   ].filter(Boolean);
   const syncAll = async () => {
-    if (isDemo || syncing || !company?.id || !syncTargets.length) return;
+    if (isDemo || syncing || !companyId || !syncTargets.length) return;
     setSyncing(true);
     setMessage('');
     const { data: { session } = {} } = await supabase.auth.getSession();
@@ -590,7 +594,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
         const res = await fetch(target.endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
-          body: JSON.stringify({ company_id: company.id, ...target.body }),
+          body: JSON.stringify({ company_id: companyId, ...target.body }),
         });
         // eslint-disable-next-line no-await-in-loop
         const payload = await res.json().catch(() => ({}));

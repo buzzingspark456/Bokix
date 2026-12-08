@@ -6985,7 +6985,7 @@
     "syncAll": "Hämta nu från alla kopplingar",
     "synced": "Klart. {{n}} nya dagsavslut hämtade.",
     "syncFailed": "Kunde inte hämta allt: {{v0}}",
-    "emptyAll": "Inget väntar. Nya dagar från dina kopplingar hämtas hit varje natt."
+    "emptyAll": "Inget väntar. Nytt från dina kopplingar hamnar här så fort det kommer in."
   },
   "custom": {
     "name": "Egen koppling",

@@ -132,6 +132,7 @@ export default function Bank({
   paymentsRequest = null,
   user,
   company,
+  companyKey = null,
   onOpenInvoice,
   onPaymentsChanged,
   demoStripeItems,
@@ -463,7 +464,7 @@ export default function Bank({
             customConnected={paymentSources.custom != null}
             shopifyConnected={paymentSources.shopify != null}
             requestKey={paymentsRequest?.n}
-            user={user} company={company} accounts={accounts}
+            user={user} company={company} companyKey={companyKey} accounts={accounts}
             onAddVerification={onAddVerification}
             onOpenInvoice={onOpenInvoice}
             onChanged={onPaymentsChanged}
