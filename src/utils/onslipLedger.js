@@ -24,6 +24,19 @@ export const PAYOUT_CLEARING_ACCOUNT = '1686';
 
 /** Shopify-utbetalning (summary.kind = 'payout'), inte ett dagsavslut. */
 export const isPayoutItem = (item) => item?.summary?.kind === 'payout';
+/** Förlorad Shopify-chargeback (summary.kind = 'dispute'). */
+export const isDisputeItem = (item) => item?.summary?.kind === 'dispute';
+export const DISPUTE_LOSS_ACCOUNT = '6351'; // Konstaterade förluster på kundfordringar
+
+// Försäljning utan svensk moms (Shopify, 2026-12-08), summary.vat[].kind:
+//   oss: EU-konsument med landets moms, 3106 och momsen på 2670 (OSS-
+//        deklarationen, inte den svenska momsdeklarationen)
+//   eu: EU-företag utan moms, 3108 (ruta 35)
+//   export: utanför EU, 3105 (ruta 36)
+export const KIND_REVENUE = { oss: '3106', eu: '3108', export: '3105' };
+export const OSS_VAT_ACCOUNT = '2670';
+/** Nyckeln för en momsrad: satsen, eller sort:land:sats för utlandsförsäljning. */
+export const vatKey = (v) => (v?.kind ? `${v.kind}:${v.country || ''}:${v.rate}` : Number(v?.rate) || 0);
 export const ONSLIP_ROUNDING_ACCOUNT = '3740';
 const KNOWN_RATES = [25, 12, 6, 0];
 
@@ -71,11 +84,28 @@ export function isSafeOnslipItem(item) {
   // Dagen pågår (Shopify, dagens datum): fler ordrar kan komma.
   if (item?.summary?.live) return false;
   if (isPayoutItem(item)) return item.summary.fee >= 0 && item.summary.net > 0;
+  if (isDisputeItem(item)) return false; // en kundförlust godkänns alltid för hand
   const sum = summarizeOnslipDay(item);
   if ((!sum.vat.length && !sum.giftcards) || !sum.payments.length) return false;
-  if (sum.vat.some(v => !KNOWN_RATES.includes(v.rate))) return false;
+  if (sum.vat.some(v => v.kind !== 'oss' && !KNOWN_RATES.includes(v.rate))) return false;
   if (unknownOnslipPayments(item).length) return false;
   return Math.abs(sum.diff) < 1;
+}
+
+/** Förlorad chargeback: kundförlust 6351 mot 1686, där beloppet låg kvar. */
+export function buildDisputeVerification(item, { lossAccount = DISPUTE_LOSS_ACCOUNT } = {}) {
+  const s = item.summary || {};
+  const amount = round2(Math.abs(s.amount));
+  return {
+    date: item.report_date,
+    description: `Shopify chargeback${s.order ? ` ${s.order}` : ''} förlorad ${item.report_date}`,
+    source: 'onslip_ledger',
+    sourceId: item.id,
+    rows: amount ? [
+      { account: lossAccount || DISPUTE_LOSS_ACCOUNT, debet: amount, kredit: 0 },
+      { account: PAYOUT_CLEARING_ACCOUNT, debet: 0, kredit: amount },
+    ] : [],
+  };
 }
 
 /** Utbetalningen till banken: 1930 och avgiften 6570 mot 1686. */
@@ -105,6 +135,7 @@ export function buildPayoutVerification(item, { bankAccount = PAYOUT_BANK_ACCOUN
  */
 export function buildOnslipVerification(item, { payAccounts = {}, revenue = {} } = {}) {
   if (isPayoutItem(item)) return buildPayoutVerification(item);
+  if (isDisputeItem(item)) return buildDisputeVerification(item, { lossAccount: revenue.loss });
   const sum = summarizeOnslipDay(item);
   const rows = [];
   const debit = new Map();
@@ -120,10 +151,11 @@ export function buildOnslipVerification(item, { payAccounts = {}, revenue = {} }
   for (const v of sum.vat) {
     const net = round2(v.net);
     const tax = round2(v.vat);
-    const revenueAccount = revenue[v.rate] || REVENUE_ACCOUNTS[v.rate] || REVENUE_ACCOUNTS[0];
+    const revenueAccount = revenue[vatKey(v)] || KIND_REVENUE[v.kind] || REVENUE_ACCOUNTS[v.rate] || REVENUE_ACCOUNTS[0];
     if (net > 0) rows.push({ account: revenueAccount, debet: 0, kredit: net });
     else if (net < 0) rows.push({ account: revenueAccount, debet: -net, kredit: 0 });
-    if (tax && VAT_ACCOUNTS[v.rate]) rows.push(tax > 0 ? { account: VAT_ACCOUNTS[v.rate], debet: 0, kredit: tax } : { account: VAT_ACCOUNTS[v.rate], debet: -tax, kredit: 0 });
+    const vatAccount = v.kind === 'oss' ? OSS_VAT_ACCOUNT : v.kind ? null : VAT_ACCOUNTS[v.rate];
+    if (tax && vatAccount) rows.push(tax > 0 ? { account: vatAccount, debet: 0, kredit: tax } : { account: vatAccount, debet: -tax, kredit: 0 });
   }
   if (sum.giftcards > 0) rows.push({ account: GIFTCARD_ACCOUNT, debet: 0, kredit: sum.giftcards });
   else if (sum.giftcards < 0) rows.push({ account: GIFTCARD_ACCOUNT, debet: -sum.giftcards, kredit: 0 });

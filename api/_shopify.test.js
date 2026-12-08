@@ -15,13 +15,13 @@ beforeEach(() => {
 
 const money = (amount, currencyCode = 'SEK') => ({ shopMoney: { amount: String(amount), currencyCode } });
 let n = 0;
-function order({ total, tax = [], country = 'SE', tx = [], test = false, giftCard = false }) {
+function order({ total, tax = [], country = 'SE', tx = [], test = false, giftCard = false, currency = null }) {
   n += 1;
   return {
     id: `gid://shopify/Order/${n}`,
     test,
     shippingAddress: { countryCodeV2: country },
-    totalPriceSet: money(total),
+    totalPriceSet: currency ? { shopMoney: { amount: String(total), currencyCode: currency } } : money(total),
     taxLines: tax.map(([rate, amount]) => ({ rate, priceSet: money(amount) })),
     lineItems: { pageInfo: { hasNextPage: false }, nodes: giftCard ? [{ isGiftCard: true, discountedTotalSet: money(giftCard === true ? total : giftCard) }] : [{ isGiftCard: false }] },
     transactions: tx.map(([kind, amount, at, gateway = 'shopify_payments', status = 'SUCCESS']) => ({ kind, status, gateway, formattedGateway: gateway, processedAt: at, test, amountSet: money(amount) })),
@@ -140,10 +140,46 @@ describe('dagsavslut', () => {
     expect(isBalanced(buildOnslipVerification(asItem(days[0]), { payAccounts: { other: '1680' } }))).toBe(true);
   });
 
-  it('utlandsförsäljning och delvis återbetalning med flera satser märks för kontroll', () => {
+  it('OSS: EU-konsument med landets moms bokas på 3106 och 2670, säkert', () => {
     const [de] = buildShopifyDays([order({ total: 119, tax: [[0.19, 19]], country: 'DE', tx: [['SALE', 119, '2026-12-01T10:00:00Z']] })]);
-    expect(de.summary.review).toEqual(expect.arrayContaining(['foreign_country', 'foreign_rate']));
-    expect(isSafeOnslipItem(asItem(de))).toBe(false);
+    expect(de.summary.review).toBeUndefined();
+    expect(de.summary.vat).toEqual([{ rate: 19, gross: 119, net: 100, vat: 19, kind: 'oss', country: 'DE' }]);
+    expect(isSafeOnslipItem(asItem(de))).toBe(true);
+    const v = buildOnslipVerification(asItem(de));
+    expect(v.rows).toEqual(expect.arrayContaining([{ account: '3106', debet: 0, kredit: 100 }, { account: '2670', debet: 0, kredit: 19 }]));
+    expect(isBalanced(v)).toBe(true);
+  });
+
+  it('EU-kund med svensk moms (under OSS-gränsen) är vanlig svensk försäljning', () => {
+    const [fi] = buildShopifyDays([order({ total: 125, tax: [[0.25, 25]], country: 'FI', tx: [['SALE', 125, '2026-12-01T10:00:00Z']] })]);
+    expect(fi.summary.vat).toEqual([{ rate: 25, gross: 125, net: 100, vat: 25 }]);
+    expect(isSafeOnslipItem(asItem(fi))).toBe(true);
+  });
+
+  it('export utan moms på 3105 är säkert; momsfritt till EU kontrolleras och bokas på 3108', () => {
+    const [no] = buildShopifyDays([order({ total: 300, country: 'NO', tx: [['SALE', 300, '2026-12-01T10:00:00Z']] })]);
+    expect(no.summary.review).toBeUndefined();
+    expect(buildOnslipVerification(asItem(no)).rows).toContainEqual({ account: '3105', debet: 0, kredit: 300 });
+    expect(isSafeOnslipItem(asItem(no))).toBe(true);
+    const [dk] = buildShopifyDays([order({ total: 400, country: 'DK', tx: [['SALE', 400, '2026-12-01T10:00:00Z']] })]);
+    expect(dk.summary.review).toEqual(['eu_untaxed']);
+    expect(buildOnslipVerification(asItem(dk)).rows).toContainEqual({ account: '3108', debet: 0, kredit: 400 });
+    const [us] = buildShopifyDays([order({ total: 125, tax: [[0.25, 25]], country: 'US', tx: [['SALE', 125, '2026-12-01T10:00:00Z']] })]);
+    expect(us.summary.review).toEqual(['export_vat']);
+  });
+
+  it('butik i euro räknas om med Riksbankens kurs, utan kurs kontrolleras dagen', () => {
+    const o = order({ total: 10, tax: [[0.25, 2]], currency: 'EUR', tx: [['SALE', 10, '2026-12-01T10:00:00Z']] });
+    const [d] = buildShopifyDays([o], { fx: (c, date) => (c === 'EUR' && date === '2026-12-01' ? 11 : 0) });
+    expect(d.summary.vat).toEqual([{ rate: 25, gross: 110, net: 88, vat: 22 }]);
+    expect(d.summary.payments[0].amount).toBe(110);
+    expect(d.summary.fxRate).toBe(11);
+    expect(d.summary.review).toBeUndefined();
+    const [x] = buildShopifyDays([o]);
+    expect(x.summary.review).toEqual(['currency']);
+  });
+
+  it('delvis återbetalning med flera satser märks för kontroll', () => {
     const days = buildShopifyDays([order({ total: 348, tax: [[0.06, 5.66], [0.25, 49.6]], tx: [['SALE', 348, '2026-12-01T10:00:00Z'], ['REFUND', 100, '2026-12-03T10:00:00Z']] })]);
     expect(days[0].summary.review).toBeUndefined();
     expect(days[1].summary.review).toContain('partial_mixed');
@@ -278,9 +314,14 @@ describe('utbetalningar', () => {
       { account: '1686', debet: 0, kredit: 1000 },
     ]);
   });
-  it('justeringar och uttag kontrolleras för hand', () => {
+  it('justeringar ligger kvar på 1686; förskott och uttag kontrolleras för hand', () => {
+    const adj = payoutSummary({ id: 'y', status: 'PAID', net: { amount: '400', currencyCode: 'SEK' }, summary: { ...zero, chargesGross: m(500), adjustmentsGross: m(-100) } });
+    expect(adj.review).toBeUndefined();
+    expect(adj.adjustments).toBe(-100);
+    const adv = payoutSummary({ id: 'z', status: 'PAID', net: { amount: '900', currencyCode: 'SEK' }, summary: { ...zero, advanceGross: m(900) } });
+    expect(adv.review).toEqual(['payout_other']);
     const s = payoutSummary({ id: 'x', status: 'PAID', transactionType: 'WITHDRAWAL', net: { amount: '50', currencyCode: 'SEK' }, summary: { ...zero, adjustmentsGross: m(-50) } });
-    expect(s.review).toEqual(['payout_other', 'payout_withdrawal']);
+    expect(s.review).toEqual(['payout_withdrawal']);
     expect(s.net).toBe(-50);
     expect(isSafeOnslipItem({ summary: s })).toBe(false);
   });
@@ -305,5 +346,29 @@ describe('missingScopes', () => {
     const all = 'read_orders,read_customers,write_products,read_inventory,read_locations,read_shopify_payments_payouts,read_shopify_payments_disputes,read_returns,read_fulfillments';
     expect(missingScopes(all)).toEqual(['read_shopify_payments_accounts']);
     expect(missingScopes(all + ',read_shopify_payments_accounts')).toEqual([]);
+  });
+});
+
+describe('chargebacks och kurser', () => {
+  it('förlorad chargeback: 6351 mot 1686, alltid för hand', async () => {
+    const { disputeSummary } = await import('./_shopify.js');
+    const { buildOnslipVerification: build, isSafeOnslipItem: safe, isBalanced: bal } = await import('../src/utils/onslipLedger.js');
+    const summary = disputeSummary({ id: 'gid://shopify/ShopifyPaymentsDispute/7', status: 'LOST', amount: { amount: '250.00', currencyCode: 'SEK' }, reasonDetails: { reason: 'FRAUDULENT' }, order: { name: '#1001' } });
+    expect(summary).toMatchObject({ kind: 'dispute', amount: 250, status: 'LOST', reason: 'FRAUDULENT', order: '#1001' });
+    const item = { id: 'd', source: 'shopify', report_date: '2026-12-05', summary };
+    expect(safe(item)).toBe(false);
+    const v = build(item);
+    expect(v.rows).toEqual([{ account: '6351', debet: 250, kredit: 0 }, { account: '1686', debet: 0, kredit: 250 }]);
+    expect(bal(v)).toBe(true);
+  });
+
+  it('kursen för en helgdag är närmast föregående bankdags', async () => {
+    const { makeFx, fetchRiksbankRates } = await import('./_shopify.js');
+    const fetchImpl = async (url) => ({ ok: true, json: async () => (url.includes('SEKEURPMI') ? [{ date: '2026-12-04', value: 11.5 }] : []) });
+    const rates = await fetchRiksbankRates('EUR', '2026-11-24', '2026-12-06', { fetchImpl });
+    const fx = makeFx(new Map([['EUR', rates]]));
+    expect(fx('EUR', '2026-12-06')).toBe(11.5);
+    expect(fx('EUR', '2026-12-03')).toBe(0);
+    expect(fx('USD', '2026-12-06')).toBe(0);
   });
 });

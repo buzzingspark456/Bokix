@@ -254,6 +254,38 @@ export function localDate(iso, timeZone = 'Europe/Stockholm') {
 }
 
 const SWEDISH_RATES = [25, 12, 6];
+// EU:s momsområde utom Sverige (Åland, Kanarieöarna m.fl. ligger utanför men
+// har egna landskoder eller syns inte här).
+export const EU_COUNTRIES = new Set(['AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PL', 'PT', 'RO', 'SI', 'SK']);
+
+/** 'se' | 'eu' | 'export' ur landskoden (okänt land räknas som Sverige). */
+export function shopifyRegion(country) {
+  const c = String(country || '').toUpperCase();
+  if (!c || c === 'SE') return 'se';
+  return EU_COUNTRIES.has(c) ? 'eu' : 'export';
+}
+
+/**
+ * Vilken momshink en del av ordern hamnar i (2026-12-08):
+ *   Sverige, eller EU-kund med svensk sats (under OSS-gränsen): svensk moms.
+ *   EU-kund med utländsk sats: OSS (3106, momsen på 2670), inte i den svenska
+ *     momsdeklarationen.
+ *   EU-kund utan moms: momsfri EU-försäljning (3108, ruta 35), kontrolleras.
+ *   Kund utanför EU utan moms: export (3105, ruta 36).
+ * → { key, rate, kind?, country?, review? }
+ */
+export function vatBucket(rate, region, country) {
+  const c = String(country || '').toUpperCase() || null;
+  if (region === 'eu') {
+    if (rate === 0) return { key: 'eu:0', rate: 0, kind: 'eu', review: 'eu_untaxed' };
+    if (!SWEDISH_RATES.includes(rate)) return { key: `oss:${c}:${rate}`, rate, kind: 'oss', country: c };
+  }
+  if (region === 'export') {
+    if (rate === 0) return { key: 'export:0', rate: 0, kind: 'export' };
+    return { key: String(rate), rate, review: 'export_vat' };
+  }
+  return { key: String(rate), rate, ...(rate !== 0 && !SWEDISH_RATES.includes(rate) ? { review: 'foreign_rate' } : {}) };
+}
 
 /**
  * Orderns totalbelopp fördelat per momssats, ur orderns momsrader:
@@ -286,7 +318,6 @@ export function orderRateSplit(order) {
     parts.push({ rate: 0, vat: 0, gross: rest });
     if (rest > 0) reasons.push('untaxed');
   }
-  if (parts.some(p => p.rate !== 0 && p.rate !== 'giftcard' && !SWEDISH_RATES.includes(p.rate))) reasons.push('foreign_rate');
   return { parts, total, reasons };
 }
 
@@ -302,12 +333,13 @@ export function shopifyPayMethod(tx, { devStore = false } = {}) {
 }
 
 export const REVIEW_TEXT = {
-  foreign_country: 'Försäljning till kund utanför Sverige: kontrollera moms (OSS eller export) och konto.',
-  foreign_rate: 'Utländsk momssats: kontrollera OSS-redovisningen.',
+  foreign_rate: 'Utländsk momssats på en order till Sverige: kontrollera momsinställningen i Shopify.',
+  eu_untaxed: 'Försäljning utan moms till EU: gäller bara företag med momsregistreringsnummer, och ska med i periodisk sammanställning.',
+  export_vat: 'Svensk moms på en order till ett land utanför EU: export ska vara utan moms.',
   untaxed: 'Del av försäljningen saknar moms: kontrollera vad det är.',
   gift_card_sold: 'Presentkort har sålts: det är en skuld (2421), inte försäljning med moms.',
   partial_mixed: 'Delvis betalning eller återbetalning av en order med flera momssatser: kontrollera fördelningen.',
-  currency: 'Ordern är i en annan valuta än kronor.',
+  currency: 'Butiken säljer i en annan valuta än kronor och kursen kunde inte hämtas.',
   many_lines: 'Order med fler än 50 rader: kontrollera att inget presentkort ingår.',
 };
 
@@ -316,10 +348,10 @@ export const REVIEW_TEXT = {
  * (src/utils/onslipLedger.js) plus review: [koder] och orders: antal.
  * Bara dagar från och med `fromDate` till och med `toDate` (ÅÅÅÅ-MM-DD).
  */
-export function buildShopifyDays(orders, { timeZone = 'Europe/Stockholm', devStore = false, fromDate, toDate } = {}) {
+export function buildShopifyDays(orders, { timeZone = 'Europe/Stockholm', devStore = false, fromDate, toDate, fx = null } = {}) {
   const days = new Map();
   const dayOf = (date) => {
-    if (!days.has(date)) days.set(date, { vat: new Map(), payments: new Map(), orders: new Set(), returns: 0, giftcards: 0, review: new Set() });
+    if (!days.has(date)) days.set(date, { vat: new Map(), payments: new Map(), orders: new Set(), returns: 0, giftcards: 0, review: new Set(), currency: null, rate: null });
     return days.get(date);
   };
   for (const order of orders || []) {
@@ -327,11 +359,13 @@ export function buildShopifyDays(orders, { timeZone = 'Europe/Stockholm', devSto
     const split = orderRateSplit(order);
     if (!split.total) continue;
     const country = order.shippingAddress?.countryCodeV2 || order.billingAddress?.countryCodeV2 || null;
-    const orderReasons = [...split.reasons];
-    if (country && country !== 'SE') orderReasons.push('foreign_country');
+    const region = shopifyRegion(country);
+    // Utan moms till utlandet är väntat, inte något att kontrollera.
+    const orderReasons = split.reasons.filter(r => !(r === 'untaxed' && region !== 'se'));
     if (order.lineItems?.pageInfo?.hasNextPage) orderReasons.push('many_lines');
-    const orderCurrency = order.totalPriceSet?.shopMoney?.currencyCode;
-    if (orderCurrency && orderCurrency !== 'SEK') orderReasons.push('currency');
+    const orderCurrency = String(order.totalPriceSet?.shopMoney?.currencyCode || 'SEK').toUpperCase();
+    const buckets = split.parts.map(p => (p.rate === 'giftcard' ? null : vatBucket(p.rate, region, country)));
+    buckets.forEach(b => { if (b?.review) orderReasons.push(b.review); });
 
     for (const tx of order.transactions || []) {
       const kind = String(tx?.kind || '').toUpperCase();
@@ -340,22 +374,36 @@ export function buildShopifyDays(orders, { timeZone = 'Europe/Stockholm', devSto
       if (tx.test && !devStore) continue;
       const date = localDate(tx.processedAt, timeZone);
       if (!date || (fromDate && date < fromDate) || (toDate && date > toDate)) continue;
+      // Butik i annan valuta: allt räknas om till kronor med Riksbankens
+      // kurs för dagen (fx(valuta, datum)). Saknas kursen kontrolleras dagen.
+      let rate = 1;
+      if (orderCurrency !== 'SEK') {
+        rate = typeof fx === 'function' ? Number(fx(orderCurrency, date)) || 0 : 0;
+      }
       const sign = kind === 'REFUND' ? -1 : 1;
-      const amount = round2(sign * Math.abs(Number(tx.amountSet?.shopMoney?.amount) || 0));
+      const original = sign * Math.abs(Number(tx.amountSet?.shopMoney?.amount) || 0);
+      const amount = round2(original * (rate || 1));
       if (!amount) continue;
       const day = dayOf(date);
+      if (orderCurrency !== 'SEK') {
+        day.currency = orderCurrency;
+        if (rate) day.rate = rate; else day.review.add('currency');
+      }
       day.orders.add(order.id);
       orderReasons.forEach(r => day.review.add(r));
       if (kind === 'REFUND') day.returns = round2(day.returns + Math.abs(amount));
-      const share = amount / split.total;
+      // Andelen av ordern i butikens valuta, beloppen sedan i kronor.
+      const share = original / split.total;
+      const k = rate || 1;
       if (split.parts.length > 1 && Math.abs(Math.abs(share) - 1) > 0.001) day.review.add('partial_mixed');
-      for (const p of split.parts) {
-        if (p.rate === 'giftcard') { day.giftcards += p.gross * share; continue; }
-        const cur = day.vat.get(p.rate) || { gross: 0, vat: 0 };
-        cur.gross += p.gross * share;
-        cur.vat += p.vat * share;
-        day.vat.set(p.rate, cur);
-      }
+      split.parts.forEach((p, i) => {
+        if (p.rate === 'giftcard') { day.giftcards += p.gross * share * k; return; }
+        const b = buckets[i];
+        const cur = day.vat.get(b.key) || { gross: 0, vat: 0, rate: b.rate, kind: b.kind || null, country: b.country || null };
+        cur.gross += p.gross * share * k;
+        cur.vat += p.vat * share * k;
+        day.vat.set(b.key, cur);
+      });
       const pm = shopifyPayMethod(tx, { devStore });
       const key = `${pm.method}|${pm.name || ''}`;
       const cur = day.payments.get(key) || { ...pm, amount: 0 };
@@ -368,11 +416,12 @@ export function buildShopifyDays(orders, { timeZone = 'Europe/Stockholm', devSto
   for (const [date, d] of [...days].sort((a, b) => a[0].localeCompare(b[0]))) {
     const payments = [...d.payments.values()].filter(p => p.amount !== 0);
     const paid = round2(payments.reduce((s, p) => s + p.amount, 0));
-    let vat = [...d.vat].map(([rate, v]) => {
+    let vat = [...d.vat.values()].map(v => {
       const gross = round2(v.gross);
       const tax = round2(v.vat);
-      return { rate, gross, net: round2(gross - tax), vat: tax };
-    }).filter(v => v.gross !== 0 || v.vat !== 0);
+      return { rate: v.rate, gross, net: round2(gross - tax), vat: tax, ...(v.kind ? { kind: v.kind } : {}), ...(v.country ? { country: v.country } : {}) };
+    }).filter(v => v.gross !== 0 || v.vat !== 0)
+      .sort((a, b) => (a.kind ? 1 : 0) - (b.kind ? 1 : 0) || b.rate - a.rate);
     // Försäljningen ska gå jämnt ut med betalningarna: öresrester från
     // fördelningen läggs på den största satsen (bruttot, inte momsen).
     const giftcards = round2(d.giftcards);
@@ -395,6 +444,7 @@ export function buildShopifyDays(orders, { timeZone = 'Europe/Stockholm', devSto
         ...(giftcards ? { giftcards } : {}),
         returns: d.returns,
         receipts: d.orders.size,
+        ...(d.currency ? { currency: d.currency, ...(d.rate ? { fxRate: d.rate } : {}) } : {}),
         ...(d.review.size ? { review: [...d.review].sort() } : {}),
       },
     });
@@ -587,7 +637,11 @@ export function payoutSummary(payout) {
   const net = round2(sign * Math.abs(amt(payout?.net)));
   const fee = round2(['chargesFee', 'refundsFee', 'adjustmentsFee', 'reservedFundsFee', 'retriedPayoutsFee', 'advanceFees']
     .reduce((sum, k) => sum + Math.abs(amt(s[k])), 0));
-  const other = ['adjustmentsGross', 'reservedFundsGross', 'retriedPayoutsGross', 'advanceGross'].some(k => amt(s[k]) !== 0);
+  // 1686 krediteras med nettot plus avgifterna, så chargebacks, reserverade
+  // pengar och nya försök går jämnt ut över tid. Förskott (Shopify Capital)
+  // är ett lån och kontrolleras.
+  const other = amt(s.advanceGross) !== 0;
+  const adjustments = round2(amt(s.adjustmentsGross) + amt(s.reservedFundsGross));
   const currency = payout?.net?.currencyCode || 'SEK';
   const review = [];
   if (other) review.push('payout_other');
@@ -601,6 +655,7 @@ export function payoutSummary(payout) {
     gross: round2(net + fee),
     charges: amt(s.chargesGross),
     refunds: amt(s.refundsFeeGross),
+    ...(adjustments ? { adjustments } : {}),
     currency,
     ...(review.length ? { review } : {}),
   };
@@ -639,6 +694,119 @@ async function savePayouts(admin, conn, payouts) {
     total: p.summary.net,
     summary: p.summary,
   }));
+  const { data, error } = await admin.from('onslip_ledger_events')
+    .upsert(rows, { onConflict: 'user_id,company_id,onslip_key', ignoreDuplicates: true })
+    .select('id');
+  if (error) throw error;
+  return data?.length || 0;
+}
+
+// ── Valutakurser (2026-12-08) ──
+// Riksbankens öppna API (SWEA), ingen nyckel: SEK per en enhet, bara
+// bankdagar. En dag utan kurs (helg) får närmast föregående bankdags kurs.
+
+/** Kurserna för en valuta mellan två datum → Map(datum → kurs). */
+export async function fetchRiksbankRates(currency, fromDate, toDate, { fetchImpl = fetch } = {}) {
+  const code = String(currency || '').toUpperCase();
+  if (!/^[A-Z]{3}$/.test(code) || code === 'SEK') return new Map();
+  const res = await fetchImpl(`https://api.riksbank.se/swea/v1/Observations/SEK${code}PMI/${fromDate}/${toDate}`, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`Riksbanken svarade ${res.status}`);
+  const rows = await res.json();
+  return new Map((Array.isArray(rows) ? rows : []).filter(r => r?.date && Number(r.value) > 0).map(r => [r.date, Number(r.value)]));
+}
+
+/** fx(valuta, datum) ur hämtade kurser: dagens eller närmast före (högst 7 dagar). */
+export function makeFx(ratesByCurrency) {
+  return (currency, date) => {
+    const map = ratesByCurrency.get(String(currency || '').toUpperCase());
+    if (!map || !date) return 0;
+    const d = new Date(`${date}T12:00:00Z`);
+    for (let i = 0; i < 8; i++) {
+      const key = new Date(d.getTime() - i * 86400000).toISOString().slice(0, 10);
+      if (map.has(key)) return map.get(key);
+    }
+    return 0;
+  };
+}
+
+async function fxForOrders(orders, fromDate, toDate) {
+  const currencies = new Set((orders || []).map(o => String(o?.totalPriceSet?.shopMoney?.currencyCode || 'SEK').toUpperCase()).filter(c => c !== 'SEK'));
+  if (!currencies.size) return null;
+  const start = new Date(new Date(`${fromDate}T12:00:00Z`).getTime() - 10 * 86400000).toISOString().slice(0, 10);
+  const byCurrency = new Map();
+  for (const c of currencies) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      byCurrency.set(c, await fetchRiksbankRates(c, start, toDate));
+    } catch (err) {
+      console.warn('Riksbankens kurser:', err?.message || err);
+    }
+  }
+  return makeFx(byCurrency);
+}
+
+// ── Chargebacks (2026-12-08) ──
+// Shopify drar det omtvistade beloppet ur saldot, så utbetalningen blir
+// mindre och beloppet ligger kvar på 1686. Vinner butiken kommer pengarna
+// tillbaka i en senare utbetalning och 1686 går jämnt ut av sig själv.
+// Förlorar den (LOST, eller ACCEPTED: butiken gav upp) blir det en
+// kundförlust: 6351 mot 1686. Avgiften ingår i utbetalningens avgifter.
+export const DISPUTES_QUERY = `query Disputes($after: String) {
+  shopifyPaymentsAccount {
+    disputes(first: 50, after: $after, reverse: true) {
+      pageInfo { hasNextPage endCursor }
+      nodes { id status type initiatedAt finalizedOn amount { amount currencyCode } reasonDetails { reason } order { name } }
+    }
+  }
+}`;
+
+export function disputeSummary(d) {
+  return {
+    kind: 'dispute',
+    disputeId: String(d?.id || ''),
+    amount: round2(Math.abs(Number(d?.amount?.amount) || 0)),
+    currency: String(d?.amount?.currencyCode || 'SEK').toUpperCase(),
+    status: String(d?.status || '').toUpperCase(),
+    reason: d?.reasonDetails?.reason ? String(d.reasonDetails.reason).toUpperCase() : null,
+    order: d?.order?.name || null,
+  };
+}
+
+/** Förlorade chargebacks avgjorda de senaste `days` dagarna. */
+export async function fetchShopifyDisputes(shop, token, { days = 60, now = Date.now(), timeZone = 'Europe/Stockholm', maxPages = 4 } = {}) {
+  const since = new Date(now - days * 86400000).toISOString().slice(0, 10);
+  const out = [];
+  let after = null;
+  for (let page = 0; page < maxPages; page++) {
+    // eslint-disable-next-line no-await-in-loop
+    const data = await shopifyGraphql(shop, token, DISPUTES_QUERY, { after });
+    const conn = data?.shopifyPaymentsAccount?.disputes;
+    if (!conn) break;
+    for (const d of conn.nodes || []) {
+      const status = String(d?.status || '').toUpperCase();
+      if (!['LOST', 'ACCEPTED'].includes(status) || !d.finalizedOn) continue;
+      const date = localDate(d.finalizedOn, timeZone);
+      if (!date || date < since) continue;
+      out.push({ date, summary: disputeSummary(d) });
+    }
+    if (!conn.pageInfo?.hasNextPage) break;
+    after = conn.pageInfo.endCursor;
+  }
+  return out;
+}
+
+async function saveDisputes(admin, conn, disputes) {
+  const rows = disputes.filter(d => d.summary.disputeId && d.summary.amount > 0).map(d => ({
+    user_id: conn.user_id,
+    company_id: conn.company_id,
+    source: 'shopify',
+    onslip_key: `shopify:${conn.shop}:dispute:${d.summary.disputeId.split('/').pop()}`,
+    till_name: conn.shop_name || conn.shop,
+    report_date: d.date,
+    total: -d.summary.amount,
+    summary: d.summary,
+  }));
+  if (!rows.length) return 0;
   const { data, error } = await admin.from('onslip_ledger_events')
     .upsert(rows, { onConflict: 'user_id,company_id,onslip_key', ignoreDuplicates: true })
     .select('id');
@@ -686,7 +854,8 @@ export async function syncShopifyConnection(admin, conn, { days = 14, now = Date
     // Två dagar extra bakåt, så att ordrar som ändrats strax före gränsen kommer med.
     const since = new Date(now - (days + 2) * 86400000).toISOString();
     const orders = await fetchOrdersSince(conn.shop, token, since);
-    const list = buildShopifyDays(orders, { timeZone, devStore: Boolean(conn.dev_store), fromDate, toDate: today });
+    const fx = await fxForOrders(orders, fromDate, today);
+    const list = buildShopifyDays(orders, { timeZone, devStore: Boolean(conn.dev_store), fromDate, toDate: today, fx });
     let inserted = await saveShopifyDays(admin, conn, list, { today });
     const update = { last_synced_at: new Date(now).toISOString(), last_error: null };
     if (payouts) {
@@ -695,6 +864,11 @@ export async function syncShopifyConnection(admin, conn, { days = 14, now = Date
       } catch (err) {
         // Saknad behörighet eller ingen Shopify Payments: ordrarna fungerar ändå.
         console.warn('Shopify-utbetalningar:', err?.message || err);
+      }
+      try {
+        inserted += await saveDisputes(admin, conn, await fetchShopifyDisputes(conn.shop, token, { now, timeZone }));
+      } catch (err) {
+        console.warn('Shopify-chargebacks:', err?.message || err);
       }
     }
     if (!conn.webhooks_at) {

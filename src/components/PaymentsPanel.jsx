@@ -18,7 +18,7 @@ import {
   groupZettleQueue, isSafeZettleEntry, summarizeZettleDay, buildZettleDayVerification, buildZettleFinanceVerification,
   zettleEntryItems, guessVatRate, isCertainZettleVat, VAT_RATES,
 } from '../utils/zettleLedger';
-import { summarizeOnslipDay, isSafeOnslipItem, buildOnslipVerification, unknownOnslipPayments, isBalanced, isPayoutItem, payKey } from '../utils/onslipLedger';
+import { summarizeOnslipDay, isSafeOnslipItem, buildOnslipVerification, unknownOnslipPayments, isBalanced, isPayoutItem, isDisputeItem, payKey, vatKey, KIND_REVENUE } from '../utils/onslipLedger';
 import { uploadFileToStorage } from '../utils/fileUpload';
 import { numberFormat } from '../utils/intlCache';
 
@@ -60,7 +60,7 @@ function entryGroup(entry) {
 function entryTitle(entry) {
   switch (entry.kind) {
     case 'zettle_day': return t('payments.dayTitle', { date: dayLabel(entry.date) });
-    case 'onslip_day': return isPayoutItem(entry.item) ? t('shopify.payoutTitle') : t('onslip.dayTitle', { date: dayLabel(entry.date) });
+    case 'onslip_day': return isPayoutItem(entry.item) ? t('shopify.payoutTitle') : isDisputeItem(entry.item) ? t('shopify.disputeTitle') : t('onslip.dayTitle', { date: dayLabel(entry.date) });
     case 'zettle_payout': return t('payments.payoutTitle');
     case 'zettle_fee': return t('payments.feeTitle');
     case 'zettle_manual': return entry.item.is_refund ? t('payments.refundTitle') : t('payments.splitTitle');
@@ -69,7 +69,7 @@ function entryTitle(entry) {
 }
 
 function entryAmount(entry) {
-  if (entry.kind === 'onslip_day') return isPayoutItem(entry.item) ? Number(entry.item.summary.net) || 0 : summarizeOnslipDay(entry.item).sales;
+  if (entry.kind === 'onslip_day') return isPayoutItem(entry.item) ? Number(entry.item.summary.net) || 0 : isDisputeItem(entry.item) ? -(Number(entry.item.summary.amount) || 0) : summarizeOnslipDay(entry.item).sales;
   if (entry.kind === 'zettle_day') return summarizeZettleDay(entry).total;
   if (entry.kind === 'stripe') return Math.abs(Number(entry.item.amount) || 0) || Number(entry.item.platform_fee_amount) || 0;
   return Number(entry.item.amount) || 0;
@@ -90,6 +90,9 @@ function EntrySubLine({ entry }) {
 }
 
 function entrySubRest(entry) {
+  if (entry.kind === 'onslip_day' && isDisputeItem(entry.item)) {
+    return [dayLabel(entry.date), entry.item.summary.order, t('shopify.disputeSub')].filter(Boolean).join(' · ');
+  }
   if (entry.kind === 'onslip_day' && isPayoutItem(entry.item)) {
     return [dayLabel(entry.date), t('shopify.payoutSub', { net: kr(entry.item.summary.net), fee: kr(entry.item.summary.fee) })].join(' · ');
   }
@@ -256,6 +259,7 @@ function ShopifyPayoutDetail({ entry, accounts, onBook, onHandled, busy }) {
         <div><span>{t('shopify.payoutNet')}</span><b>{kr(s.net)}</b></div>
       </div>
       <p className="pq-note">{t('shopify.payoutNote')}</p>
+      {Number(s.adjustments) !== 0 && s.adjustments != null && <p className="pq-note">{t('shopify.payoutAdjustments', { amount: kr(s.adjustments) })}</p>}
       {(s.review || []).length > 0 && (
         <div className="pq-section">
           <h3>{t('shopify.reviewTitle')}</h3>
@@ -269,6 +273,49 @@ function ShopifyPayoutDetail({ entry, accounts, onBook, onHandled, busy }) {
       </div>
     </>
   );
+}
+
+/** Förlorad chargeback: kundförlust mot 1686. */
+function ShopifyDisputeDetail({ entry, accounts, onBook, onHandled, busy }) {
+  const s = entry.item.summary || {};
+  const [loss, setLoss] = useState('6351');
+  const verification = buildOnslipVerification(entry.item, { revenue: { loss } });
+  const reason = s.reason ? t(`shopify.disputeReason_${s.reason}`) : '';
+  return (
+    <>
+      <div className="pq-facts">
+        <div><span>{t('shopify.disputeAmount')}</span><b>{kr(s.amount)}</b></div>
+        {s.order && <div><span>{t('shopify.disputeOrder')}</span><b>{s.order}</b></div>}
+      </div>
+      <div className="pq-callout">
+        <Info size={16} />
+        <div>
+          <p>{t('shopify.disputeNote')}</p>
+          {reason && !reason.startsWith('shopify.') && <p>{t('shopify.disputeReason', { reason })}</p>}
+        </div>
+      </div>
+      {s.currency && s.currency !== 'SEK' && (
+        <div className="pq-callout warn"><AlertTriangle size={16} /><div><p>{t('shopify.disputeCurrency', { currency: s.currency })}</p></div></div>
+      )}
+      <details className="pq-more">
+        <summary>{t('shopify.disputeChangeAccount')}</summary>
+        <div className="pq-choice"><span>{t('shopify.disputeLossAccount')}</span><div className="pq-choice-field"><AccountSearch value={loss} onChange={setLoss} accounts={accounts} placeholder={t('payments.account')} /></div></div>
+      </details>
+      <Booking rows={verification.rows} accounts={accounts} />
+      <div className="pq-actions">
+        <button type="button" className="pq-btn primary" disabled={busy || !isBalanced(verification) || (s.currency && s.currency !== 'SEK')} onClick={() => onBook(verification)}><Check size={15} /> {t('payments.approve')}</button>
+        <button type="button" className="pq-btn" disabled={busy} onClick={onHandled}>{t('ui.markera_som_hanterad')}</button>
+      </div>
+    </>
+  );
+}
+
+/** Momsradens namn: satsen, eller land och OSS, EU-företag, export. */
+function vatLabel(v) {
+  if (v.kind === 'oss') return t('shopify.vatOss', { country: v.country || '', rate: v.rate });
+  if (v.kind === 'eu') return t('shopify.vatEu');
+  if (v.kind === 'export') return t('shopify.vatExport');
+  return `${v.rate} %`;
 }
 
 function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy, remembered }) {
@@ -302,18 +349,20 @@ function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy, remembered 
           <thead><tr><th>{t('payments.rate')}</th><th className="num">{t('payments.gross')}</th><th className="num">{t('payments.vat')}</th><th className="num">{t('payments.net')}</th></tr></thead>
           <tbody>
             {sum.vat.map(v => (
-              <tr key={v.rate}><td>{v.rate} %</td><td className="num">{kr(v.gross)}</td><td className="num">{kr(v.vat)}</td><td className="num">{kr(v.net)}</td></tr>
+              <tr key={vatKey(v)}><td>{vatLabel(v)}</td><td className="num">{kr(v.gross)}</td><td className="num">{kr(v.vat)}</td><td className="num">{kr(v.net)}</td></tr>
             ))}
           </tbody>
         </table>
       </div>}
-      {(Number(item.summary?.returns) > 0 || sum.giftcards > 0 || item.summary?.live) && (
+      {(Number(item.summary?.returns) > 0 || sum.giftcards > 0 || item.summary?.live || item.summary?.fxRate || sum.vat.some(v => v.kind === 'oss')) && (
         <div className="pq-callout">
           <Info size={16} />
           <div>
             {Number(item.summary?.returns) > 0 && <p>{t('onslip.returns', { amount: kr(item.summary.returns) })}</p>}
             {sum.giftcards > 0 && <p>{t('shopify.giftcardsSold', { amount: kr(sum.giftcards) })}</p>}
             {item.summary?.live && <p>{t('shopify.liveNote')}</p>}
+            {item.summary?.fxRate && <p>{t('shopify.fxNote', { currency: item.summary.currency, rate: String(item.summary.fxRate).replace('.', ',') })}</p>}
+            {sum.vat.some(v => v.kind === 'oss') && <p>{t('shopify.ossNote')}</p>}
           </div>
         </div>
       )}
@@ -344,10 +393,10 @@ function OnslipDayDetail({ entry, accounts, onBook, onHandled, busy, remembered 
         <details className="pq-more">
           <summary>{t('payments.changeRevenue')}</summary>
           {sum.vat.map(v => (
-            <div key={v.rate} className="pq-choice">
-              <span>{v.rate} %</span>
-              <div style={{ flex: 1, minWidth: 200 }}>
-                <AccountSearch value={revenue[v.rate] || REVENUE_ACCOUNTS[v.rate]} onChange={val => setRevenue(prev => ({ ...prev, [v.rate]: val }))} accounts={accounts} placeholder={t('ui.intaktskonto')} />
+            <div key={vatKey(v)} className="pq-choice">
+              <span>{vatLabel(v)}</span>
+              <div className="pq-choice-field">
+                <AccountSearch value={revenue[vatKey(v)] || KIND_REVENUE[v.kind] || REVENUE_ACCOUNTS[v.rate]} onChange={val => setRevenue(prev => ({ ...prev, [vatKey(v)]: val }))} accounts={accounts} placeholder={t('ui.intaktskonto')} />
               </div>
             </div>
           ))}
@@ -558,7 +607,7 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
       // (webhook, 2026-12-08). Raden låses först, och bara om beloppet är
       // detsamma som det som visas; annars laddas den om och inget bokförs.
       let claimed = false;
-      if (!isDemo && entry.kind === 'onslip_day' && entry.item.source === 'shopify' && !isPayoutItem(entry.item)) {
+      if (!isDemo && entry.kind === 'onslip_day' && entry.item.source === 'shopify' && !isPayoutItem(entry.item) && !isDisputeItem(entry.item)) {
         const { data: hit, error: claimError } = await supabase.from('onslip_ledger_events')
           .update({ reviewed_at: new Date().toISOString() })
           .eq('id', entry.item.id).is('reviewed_at', null).eq('total', entry.item.total)
@@ -705,7 +754,8 @@ export default function PaymentsPanel({ source: initialSource = 'zettle', reques
                   <p className="pq-date"><EntrySubLine entry={selected} /></p>
                 </div>
                 {selected.kind === 'onslip_day' && isPayoutItem(selected.item) && <ShopifyPayoutDetail key={selected.key} entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} onHandled={() => resolve(selected, null)} />}
-                {selected.kind === 'onslip_day' && !isPayoutItem(selected.item) && <OnslipDayDetail key={selected.key} entry={selected} accounts={accounts} busy={busy} remembered={payChoices} onBook={(v, pay) => { rememberPay(pay); resolve(selected, v); }} onHandled={() => resolve(selected, null)} />}
+                {selected.kind === 'onslip_day' && isDisputeItem(selected.item) && <ShopifyDisputeDetail key={selected.key} entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} onHandled={() => resolve(selected, null)} />}
+                {selected.kind === 'onslip_day' && !isPayoutItem(selected.item) && !isDisputeItem(selected.item) && <OnslipDayDetail key={selected.key} entry={selected} accounts={accounts} busy={busy} remembered={payChoices} onBook={(v, pay) => { rememberPay(pay); resolve(selected, v); }} onHandled={() => resolve(selected, null)} />}
                 {selected.kind === 'zettle_day' && <ZettleDayDetail key={selected.key} entry={selected} accounts={accounts} busy={busy} remembered={payChoices} onBook={(v, pay) => { rememberPay(pay); resolve(selected, v); }} />}
                 {(selected.kind === 'zettle_payout' || selected.kind === 'zettle_fee' || selected.kind === 'zettle_manual') && (
                   <ZettleSingleDetail entry={selected} accounts={accounts} busy={busy} onBook={(v) => resolve(selected, v)} onHandled={() => resolve(selected, null)} />

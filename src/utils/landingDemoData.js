@@ -514,11 +514,11 @@ export function createDemoSeed() {
     },
     {
       id: 'demo_shopify_2', source: 'shopify', onslip_key: 'shopify:demo:day:yesterday', report_date: daysFromToday(-1),
-      till_name: null, total: 2828, reviewed_at: null,
+      till_name: null, total: 3066, reviewed_at: null,
       summary: {
-        receipts: 6,
-        vat: [{ rate: 25, gross: 2380, vat: 476, net: 1904 }, { rate: 12, gross: 448, vat: 48, net: 400 }],
-        payments: [{ method: 'card', name: null, amount: 2828 }],
+        receipts: 7,
+        vat: [{ rate: 25, gross: 2380, vat: 476, net: 1904 }, { rate: 12, gross: 448, vat: 48, net: 400 }, { rate: 19, gross: 238, vat: 38, net: 200, kind: 'oss', country: 'DE' }],
+        payments: [{ method: 'card', name: null, amount: 3066 }],
       },
     },
   ];
