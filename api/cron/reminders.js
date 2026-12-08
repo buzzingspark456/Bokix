@@ -13,7 +13,7 @@ import { logSystemEvent } from '../_systemEvents.js';
 import { hasPaidAccess } from '../_auth.js';
 import { syncOnslipConnection } from '../_onslip.js';
 import { syncShopifyConnection } from '../_shopify.js';
-import { refreshZettleToken, fetchZettlePurchases, fetchZettleFinanceTransactions, zettleFinanceRows, zettleGiftcardAmount } from '../zettle/_client.js';
+import { refreshZettleToken, fetchZettlePurchases, fetchZettleFinanceTransactions, zettleFinanceRows, zettleGiftcardAmount, zettlePaymentsList } from '../zettle/_client.js';
 import { invoiceCustomerRemaining } from '../../src/utils/rotRutConfig.js';
 import { withSentry } from '../_sentry.js';
 import { withTablesState } from '../_companyStore.js';
@@ -676,6 +676,7 @@ async function handler(req, res) {
                     payment_type: (p.payments?.length || 0) > 1 ? 'SPLIT' : (p.payments?.[0]?.type || null),
                     // Sålda presentkort bokas på 2421 utan moms (src/utils/zettleLedger.js).
                     giftcard_amount: zettleGiftcardAmount(p),
+                    payments: zettlePaymentsList(p),
                     created_at_zettle: p.timestamp || p.created,
                   }));
 
@@ -683,9 +684,15 @@ async function handler(req, res) {
                   summary.wouldSend.push({ type: 'zettle_ledger', companyId, count: toInsert.length });
                   summary.zettleLedgerEvents += toInsert.length;
                 } else {
-                  const { error: insertError } = await admin
+                  let { error: insertError } = await admin
                     .from('zettle_ledger_events')
                     .upsert(toInsert, { onConflict: 'zettle_purchase_uuid', ignoreDuplicates: true });
+                  // Kolumnen payments saknas (20261208_zettle_betalsatt.sql inte körd): spara utan.
+                  if (insertError && /payments/.test(String(insertError.message || ''))) {
+                    ({ error: insertError } = await admin
+                      .from('zettle_ledger_events')
+                      .upsert(toInsert.map(({ payments, ...rest }) => rest), { onConflict: 'zettle_purchase_uuid', ignoreDuplicates: true }));
+                  }
                   if (insertError) throw insertError;
                   summary.zettleLedgerEvents += toInsert.length;
                 }

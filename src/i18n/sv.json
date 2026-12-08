@@ -6954,7 +6954,8 @@
       "fee": "Stripe-avgift",
       "sale": "Kortbetalning utan faktura",
       "refund": "Återbetalning",
-      "manual": "Annan transaktion"
+      "manual": "Annan transaktion",
+      "dispute": "Chargeback (tvist)"
     },
     "stripeNote": {
       "platform_fee": "Avgiften är beräknad ur fakturans bokförda belopp.",
@@ -6964,7 +6965,8 @@
       "fee": "En fristående avgift från Stripe. Kontrollera mot Stripes faktura, den kan ha moms.",
       "sale": "Ingen faktura matchade betalningen. Välj momssats och intäktskonto.",
       "refund": "Välj samma momssats och konto som försäljningen hade.",
-      "manual": "Utländsk valuta eller en ovanlig typ. Bokför den för hand och markera den som hanterad."
+      "manual": "Utländsk valuta eller en ovanlig typ. Bokför den för hand och markera den som hanterad.",
+      "dispute": "Kortinnehavaren har bestridit ett köp och Stripe har dragit beloppet och tvistavgiften från saldot. Det bokas som kundförlust (6351). Vinner du tvisten kommer pengarna tillbaka som en egen rad som bokar tillbaka förlusten."
     },
     "bankOpen": "Öppna",
     "tabShort": "Stripe/Zettle",

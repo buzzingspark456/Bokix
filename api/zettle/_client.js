@@ -154,6 +154,13 @@ export function zettleFinanceRows(transactions, { userId, companyId, currency = 
  * iZettle/api-documentation). Beloppet är radens rowTaxableAmount (ören, efter
  * rabatt); saknas det räknas styckpris × antal minus rabatt.
  */
+/** Beloppet per betalsätt i ett köp (kr), för köp med flera betalsätt. */
+export function zettlePaymentsList(purchase) {
+  return (purchase?.payments || [])
+    .map(p => ({ type: String(p?.type || '').toUpperCase() || null, amount: Math.round(Number(p?.amount) || 0) / 100 }))
+    .filter(p => p.type && p.amount !== 0);
+}
+
 export function zettleGiftcardAmount(purchase) {
   let ore = 0;
   for (const p of purchase?.products || []) {

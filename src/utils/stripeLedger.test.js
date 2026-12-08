@@ -50,3 +50,24 @@ describe('buildStripeVerification', () => {
     expect(buildStripeVerification({ id: 'e', type: 'charge', currency: 'sek', amount: 100, fee: 2 })).toBeNull();
   });
 });
+
+describe('chargebacks och återbetalda avgifter (2026-12-08)', () => {
+  const base = { id: 'bt', currency: 'sek', created_at_stripe: '2026-12-05T10:00:00Z' };
+  it('tvist: kundförlust och avgift mot 1686, vunnen tvist bokas tillbaka', () => {
+    const lost = { ...base, type: 'adjustment', amount: -500, fee: 150, description: 'Chargeback withdrawal for ch_1' };
+    expect(categorizeStripeItem(lost)).toBe('dispute');
+    expect(isSafeStripeItem(lost)).toBe(false);
+    expect(buildStripeVerification(lost).rows).toEqual([
+      { account: '6351', debet: 500, kredit: 0 }, { account: '1686', debet: 0, kredit: 500 },
+      { account: '6570', debet: 150, kredit: 0 }, { account: '1686', debet: 0, kredit: 150 },
+    ]);
+    const won = { ...base, type: 'adjustment', amount: 500, fee: -150, description: 'Chargeback reversal for ch_1' };
+    expect(buildStripeVerification(won).rows).toEqual([
+      { account: '1686', debet: 500, kredit: 0 }, { account: '6351', debet: 0, kredit: 500 },
+      { account: '1686', debet: 150, kredit: 0 }, { account: '6570', debet: 0, kredit: 150 },
+    ]);
+  });
+  it('annan justering är fortfarande manuell', () => {
+    expect(categorizeStripeItem({ ...base, type: 'adjustment', amount: -20, fee: 0, description: 'Other' })).toBe('manual');
+  });
+});

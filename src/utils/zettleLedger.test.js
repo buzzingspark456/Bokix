@@ -140,3 +140,32 @@ describe('presentkort', () => {
     expect(balance(v.rows)).toBe(0)
   })
 })
+
+describe('återbetalningar och flera betalsätt i dagsavslutet (2026-12-08)', () => {
+  const at = '2026-12-05T10:00:00Z';
+  const sale = { id: 's1', amount: 250, vat_amount: 50, currency: 'SEK', is_refund: false, payment_type: 'IZETTLE_CARD', created_at_zettle: at };
+  it('återbetalning med säker moms minskar dagen och går jämnt ut', () => {
+    const refund = { id: 'r1', amount: -125, vat_amount: -25, currency: 'SEK', is_refund: true, payment_type: 'IZETTLE_CARD', created_at_zettle: at };
+    const [day] = groupZettleQueue([sale, refund]);
+    expect(day.kind).toBe('zettle_day');
+    expect(day.uncertain).toBe(0);
+    const v = buildZettleDayVerification(day);
+    expect(v.rows).toEqual(expect.arrayContaining([{ account: '1686', debet: 125, kredit: 0 }, { account: '3001', debet: 0, kredit: 100 }, { account: '2611', debet: 0, kredit: 25 }]));
+    const sumD = v.rows.reduce((s, r) => s + r.debet - r.kredit, 0);
+    expect(Math.abs(sumD)).toBeLessThan(0.005);
+  });
+  it('bara återbetalning: intäkt och moms i debet, 1686 i kredit', () => {
+    const refund = { id: 'r2', amount: -125, vat_amount: -25, currency: 'SEK', is_refund: true, payment_type: 'IZETTLE_CARD', created_at_zettle: at };
+    const [day] = groupZettleQueue([refund]);
+    expect(buildZettleDayVerification(day).rows).toEqual([{ account: '1686', debet: 0, kredit: 125 }, { account: '3001', debet: 100, kredit: 0 }, { account: '2611', debet: 25, kredit: 0 }]);
+  });
+  it('kort + kontant i samma köp fördelas; äldre SPLIT utan belopp är manuell', () => {
+    const split = { id: 'p1', amount: 250, vat_amount: 50, currency: 'SEK', payment_type: 'SPLIT', payments: [{ type: 'IZETTLE_CARD', amount: 200 }, { type: 'IZETTLE_CASH', amount: 50 }], created_at_zettle: at };
+    const [day] = groupZettleQueue([split]);
+    expect(day.kind).toBe('zettle_day');
+    const rows = buildZettleDayVerification(day).rows;
+    expect(rows).toEqual(expect.arrayContaining([{ account: '1686', debet: 200, kredit: 0 }, { account: '1910', debet: 50, kredit: 0 }]));
+    const [old] = groupZettleQueue([{ ...split, payments: null }]);
+    expect(old.kind).toBe('zettle_manual');
+  });
+});

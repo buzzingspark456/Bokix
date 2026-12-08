@@ -6954,7 +6954,8 @@
       "fee": "Stripe fee",
       "sale": "Card payment without invoice",
       "refund": "Refund",
-      "manual": "Other transaction"
+      "manual": "Other transaction",
+      "dispute": "Chargeback (dispute)"
     },
     "stripeNote": {
       "platform_fee": "The fee is calculated from the invoice amount.",
@@ -6964,7 +6965,8 @@
       "fee": "A separate fee from Stripe. Check it against the Stripe invoice, it may include VAT.",
       "sale": "No invoice matched the payment. Choose VAT rate and revenue account.",
       "refund": "Choose the same VAT rate and account as the sale.",
-      "manual": "Foreign currency or an unusual type. Book it manually and mark it as handled."
+      "manual": "Foreign currency or an unusual type. Book it manually and mark it as handled.",
+      "dispute": "The cardholder disputed a purchase and Stripe took the amount and the dispute fee from the balance. It is booked as a customer loss (6351). If you win, the money comes back as a separate row that reverses the loss."
     },
     "bankOpen": "Open",
     "tabShort": "Stripe/Zettle",

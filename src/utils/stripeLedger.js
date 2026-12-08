@@ -8,12 +8,18 @@
 //   annan försäljning         1686 D / 30xx K + moms K  (momssats väljs av användaren)
 //   återbetalning             30xx D + moms D / 1686 K  (momssats väljs av användaren)
 //   utbetalning till banken   1930 D / 1686 K  (säker)
+//   chargeback (tvist)        6351 D + avgift 6570 D / 1686 K; vunnen tvist
+//                             tillbaka: 1686 D / 6351 K (2026-12-08)
 //
 // Stripes kortavgifter är momsfria finansiella tjänster, ingen omvänd moms.
 
 export const STRIPE_BALANCE_ACCOUNT = '1686';
 export const STRIPE_FEE_ACCOUNT = '6570';
 export const BANK_ACCOUNT = '1930';
+export const STRIPE_DISPUTE_ACCOUNT = '6351'; // Konstaterade förluster på kundfordringar
+
+/** Stripe bokför en tvist som en justering med texten "Chargeback ..." eller "dispute". */
+const isDisputeAdjustment = (item) => item?.type === 'adjustment' && /chargeback|dispute/i.test(String(item.description || ''));
 
 const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 
@@ -33,6 +39,7 @@ export function categorizeStripeItem(item) {
   }
   if (item.type === 'refund' || item.type === 'payment_refund') return amount < 0 ? 'refund' : 'manual';
   if (item.type === 'payout') return amount < 0 ? 'payout' : 'manual';
+  if (isDisputeAdjustment(item) && amount !== 0) return 'dispute';
   if (item.type === 'stripe_fee' || item.type === 'tax_fee') return amount < 0 ? 'fee' : 'manual';
   return 'manual';
 }
@@ -66,9 +73,12 @@ export function buildStripeVerification(item, choice = {}) {
   const amount = round2(item.amount);
   const feeAccount = choice.feeAccount || STRIPE_FEE_ACCOUNT;
   const bankAccount = choice.bankAccount || BANK_ACCOUNT;
+  // En negativ avgift är en avgift Stripe betalat tillbaka.
   const feeRows = fee > 0
     ? [{ account: feeAccount, debet: fee, kredit: 0 }, { account: STRIPE_BALANCE_ACCOUNT, debet: 0, kredit: fee }]
-    : [];
+    : fee < 0
+      ? [{ account: STRIPE_BALANCE_ACCOUNT, debet: -fee, kredit: 0 }, { account: feeAccount, debet: 0, kredit: -fee }]
+      : [];
 
   switch (category) {
     case 'platform_fee': {
@@ -95,6 +105,20 @@ export function buildStripeVerification(item, choice = {}) {
         ...base,
         description: `Stripe-avgift${item.description ? ` ${item.description}` : ''}`,
         rows: [{ account: feeAccount, debet: out, kredit: 0 }, { account: STRIPE_BALANCE_ACCOUNT, debet: 0, kredit: out }],
+      };
+    }
+    case 'dispute': {
+      // Pengarna dras från saldot när tvisten öppnas: bokas som kundförlust
+      // direkt. Vinner företaget kommer en positiv justering som tar tillbaka den.
+      const lossAccount = choice.lossAccount || STRIPE_DISPUTE_ACCOUNT;
+      const out = Math.abs(amount);
+      const rows = amount < 0
+        ? [{ account: lossAccount, debet: out, kredit: 0 }, { account: STRIPE_BALANCE_ACCOUNT, debet: 0, kredit: out }]
+        : [{ account: STRIPE_BALANCE_ACCOUNT, debet: out, kredit: 0 }, { account: lossAccount, debet: 0, kredit: out }];
+      return {
+        ...base,
+        description: amount < 0 ? 'Stripe chargeback (tvist), kundförlust' : 'Stripe chargeback vunnen, tillbaka',
+        rows: [...rows, ...feeRows],
       };
     }
     case 'sale':

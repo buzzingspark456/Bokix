@@ -242,7 +242,7 @@ function ZettleDayDetail({ entry, accounts, onBook, busy, remembered }) {
       </details>
       <Booking rows={verification.rows} accounts={accounts} />
       <div className="pq-actions">
-        <button type="button" className="pq-btn primary" disabled={busy} onClick={() => onBook(verification, Object.fromEntries(sum.other.filter(o => payAccounts[o.type]).map(o => [o.type, payAccounts[o.type]])))}><Check size={15} /> {t('payments.approveDay')}</button>
+        <button type="button" className="pq-btn primary" disabled={busy || !isBalanced(verification)} onClick={() => onBook(verification, Object.fromEntries(sum.other.filter(o => payAccounts[o.type]).map(o => [o.type, payAccounts[o.type]])))}><Check size={15} /> {t('payments.approveDay')}</button>
       </div>
     </>
   );

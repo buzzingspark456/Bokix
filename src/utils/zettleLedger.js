@@ -47,9 +47,10 @@ export function zettleCategory(item) {
 /** Momssatsen närmast vat_amount/amount. Zettle skickar momsbeloppet, så det
  * här är en beräkning, men bara ett startvärde som användaren kan ändra. */
 export function guessVatRate(item) {
-  const gross = saleGross(item);
+  // Återbetalningar har negativa belopp: satsen räknas på beloppen utan tecken.
+  const gross = Math.abs(saleGross(item));
   if (gross <= 0) return 25;
-  const ratio = (Number(item.vat_amount) || 0) / gross;
+  const ratio = Math.abs(Number(item.vat_amount) || 0) / gross;
   let best = 25;
   let bestDiff = Infinity;
   for (const r of VAT_RATES) {
@@ -62,15 +63,43 @@ export function guessVatRate(item) {
 /** Stämmer Zettles moms på kronan med 25, 12 eller 6 % är förslaget säkert.
  * 0 kr moms räknas inte som säkert: det kan betyda att momsen saknas i Zettle. */
 export function isCertainZettleVat(item) {
-  if (zettleCategory(item) !== 'sale') return false;
+  if (!inDay(item)) return false;
   const gross = saleGross(item);
   const vat = Number(item.vat_amount) || 0;
   // Bara presentkort i köpet: ingen moms att gissa.
-  if (zettleGiftcard(item) > 0 && Math.abs(gross) < 0.005 && Math.abs(vat) < 0.005) return true;
-  if (gross <= 0 || vat <= 0) return false;
+  if (zettleGiftcard(item) !== 0 && Math.abs(gross) < 0.005 && Math.abs(vat) < 0.005) return true;
+  // Försäljning positiv, återbetalning negativ, momsen med samma tecken.
+  if (!gross || !vat || Math.sign(gross) !== Math.sign(vat)) return false;
   const rate = guessVatRate(item);
-  return rate > 0 && Math.abs(vat - (gross * rate) / (100 + rate)) <= 1;
+  return rate > 0 && Math.abs(Math.abs(vat) - (Math.abs(gross) * rate) / (100 + rate)) <= 1;
 }
+
+/**
+ * Betalningarna i ett köp: [{ type, amount }]. Köp med flera betalsätt har
+ * dem sparade per betalsätt (payments, 2026-12-08); äldre sådana rader har
+ * bara 'SPLIT' och ger null (bokförs för hand).
+ */
+export function zettlePaymentParts(item) {
+  const amount = round2(item?.amount);
+  if (String(item?.payment_type || '').toUpperCase() === 'SPLIT') {
+    const list = Array.isArray(item?.payments) ? item.payments : [];
+    const sum = round2(list.reduce((s, p) => s + (Number(p?.amount) || 0), 0));
+    if (!list.length || Math.abs(sum - amount) > 0.01) return null;
+    return list.map(p => ({ type: String(p.type || '').toUpperCase(), amount: round2(p.amount) }));
+  }
+  return [{ type: String(item?.payment_type || '').toUpperCase(), amount }];
+}
+
+/** Hör köpet till dagsavslutet? Försäljning, återbetalning (negativ) och
+ * köp med flera betalsätt där fördelningen är känd. */
+function inDay(item) {
+  const cat = zettleCategory(item);
+  if (cat === 'sale') return true;
+  if (cat === 'refund') return Number(item.amount) < 0;
+  if (cat === 'split') return zettlePaymentParts(item) !== null;
+  return false;
+}
+export const isZettleDayItem = (item) => inDay(item);
 
 const CARD_TYPES = ['IZETTLE_CARD', 'IZETTLE_CARD_ONLINE', 'CARD'];
 const CASH_TYPES = ['IZETTLE_CASH', 'CASH'];
@@ -85,7 +114,10 @@ export const ZETTLE_OTHER_PAY_FALLBACK = '1680';
 
 /** 'card' (via Zettle), 'cash' eller 'other'. Saknas typen (äldre rader) räknas kort. */
 export function zettlePayKind(item) {
-  const type = String(item?.payment_type || '').toUpperCase();
+  return zettleTypeKind(item?.payment_type);
+}
+function zettleTypeKind(paymentType) {
+  const type = String(paymentType || '').toUpperCase();
   if (!type || CARD_TYPES.includes(type)) return 'card';
   if (CASH_TYPES.includes(type)) return 'cash';
   return 'other';
@@ -109,7 +141,7 @@ export function groupZettleQueue(items = []) {
   for (const item of items) {
     const cat = zettleCategory(item);
     const date = zettleDate(item);
-    if (cat === 'sale') {
+    if (inDay(item)) {
       if (!days.has(date)) days.set(date, { key: `zday:${date}`, kind: 'zettle_day', date, sales: [], fees: [] });
       days.get(date).sales.push(item);
     } else {
@@ -127,7 +159,7 @@ export function groupZettleQueue(items = []) {
   }
   for (const entry of out) {
     // Osäker moms eller ett betalsätt utanför Zettle: användaren tar ställning.
-    if (entry.kind === 'zettle_day') entry.uncertain = entry.sales.filter(s => !isCertainZettleVat(s) || zettlePayKind(s) === 'other').length;
+    if (entry.kind === 'zettle_day') entry.uncertain = entry.sales.filter(s => !isCertainZettleVat(s) || (zettlePaymentParts(s) || []).some(p => zettleTypeKind(p.type) === 'other')).length;
   }
   return out.sort((a, b) => b.date.localeCompare(a.date) || a.kind.localeCompare(b.kind));
 }
@@ -165,15 +197,17 @@ export function summarizeZettleDay(entry, rates = {}) {
       row.count += 1;
       byRate.set(rate, row);
     }
-    const kind = zettlePayKind(sale);
-    if (kind === 'cash') cash = round2(cash + paidTotal);
-    else if (kind === 'card') card = round2(card + paidTotal);
-    else {
-      const type = String(sale.payment_type).toUpperCase();
-      const o = other.get(type) || { type, amount: 0, count: 0, account: zettlePayAccount(sale) };
-      o.amount = round2(o.amount + paidTotal);
-      o.count += 1;
-      other.set(type, o);
+    for (const part of zettlePaymentParts(sale) || [{ type: sale.payment_type, amount: paidTotal }]) {
+      const kind = zettleTypeKind(part.type);
+      if (kind === 'cash') cash = round2(cash + part.amount);
+      else if (kind === 'card') card = round2(card + part.amount);
+      else {
+        const type = String(part.type).toUpperCase();
+        const o = other.get(type) || { type, amount: 0, count: 0, account: ZETTLE_OTHER_PAY_ACCOUNTS[type] || ZETTLE_OTHER_PAY_FALLBACK };
+        o.amount = round2(o.amount + part.amount);
+        o.count += 1;
+        other.set(type, o);
+      }
     }
   }
   const fee = round2(entry.fees.reduce((s, f) => s + (Number(f.amount) || 0), 0));
@@ -192,23 +226,23 @@ export function summarizeZettleDay(entry, rates = {}) {
 export function buildZettleDayVerification(entry, { rates = {}, accounts = {}, payAccounts = {} } = {}) {
   const sum = summarizeZettleDay(entry, rates);
   const rows = [];
-  if (sum.card > 0) rows.push({ account: ZETTLE_BALANCE_ACCOUNT, debet: sum.card, kredit: 0 });
-  if (sum.cash > 0) rows.push({ account: ZETTLE_CASH_ACCOUNT, debet: sum.cash, kredit: 0 });
-  for (const o of sum.other) {
-    if (o.amount) rows.push({ account: payAccounts[o.type] || o.account, debet: o.amount > 0 ? o.amount : 0, kredit: o.amount < 0 ? -o.amount : 0 });
-  }
+  // Belopp med tecken: positivt i debet, negativt i kredit (återbetalningar).
+  const debit = (account, amount) => { const a = round2(amount); if (a > 0) rows.push({ account, debet: a, kredit: 0 }); else if (a < 0) rows.push({ account, debet: 0, kredit: -a }); };
+  debit(ZETTLE_BALANCE_ACCOUNT, sum.card);
+  debit(ZETTLE_CASH_ACCOUNT, sum.cash);
+  for (const o of sum.other) debit(payAccounts[o.type] || o.account, o.amount);
   for (const r of sum.rates) {
-    rows.push({ account: accounts[r.rate] || REVENUE_ACCOUNTS[r.rate], debet: 0, kredit: r.net });
-    if (r.vat > 0 && VAT_ACCOUNTS[r.rate]) rows.push({ account: VAT_ACCOUNTS[r.rate], debet: 0, kredit: r.vat });
+    debit(accounts[r.rate] || REVENUE_ACCOUNTS[r.rate], -r.net);
+    if (VAT_ACCOUNTS[r.rate]) debit(VAT_ACCOUNTS[r.rate], -r.vat);
   }
-  if (sum.giftcards > 0) rows.push({ account: ZETTLE_GIFTCARD_ACCOUNT, debet: 0, kredit: sum.giftcards });
+  debit(ZETTLE_GIFTCARD_ACCOUNT, -sum.giftcards);
   if (sum.fee > 0) {
     rows.push({ account: ZETTLE_FEE_ACCOUNT, debet: sum.fee, kredit: 0 });
     rows.push({ account: ZETTLE_BALANCE_ACCOUNT, debet: 0, kredit: sum.fee });
   }
   return {
     date: entry.date,
-    description: `Zettle dagsavslut ${entry.date} (${entry.sales.length} köp)`,
+    description: `Zettle dagsavslut ${entry.date} (${entry.sales.length} köp${entry.sales.some(s => zettleCategory(s) === 'refund') ? ', med återbetalning' : ''})`,
     source: 'zettle_ledger',
     sourceId: entry.key,
     rows,
