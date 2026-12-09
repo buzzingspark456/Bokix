@@ -2,7 +2,7 @@
 // ── Versionslista för bilderna på webbplatsen (2026-11-24) ─────────────
 // Google behåller sin kopia av en bildadress länge, så en skärmbild som byts
 // med samma filnamn visades gammal i bildsök. Skriptet räknar ut 8 tecken av
-// sha256 för varje bild under public/{product,og,blog,videos,screenshots,bilder} och
+// sha256 för varje bild under public/{product,og,blog,videos,screenshots} och
 // skriver src/content/marketing/assetVersions.json. utils/assetUrl.js lägger
 // på ?v=<version>, så en ändrad bild får en ny adress och hämtas på nytt.
 // Körs först i "npm run build" (och går att köra för hand). Checka in filen.
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pub = path.join(root, 'public');
 const out = path.join(root, 'src/content/marketing/assetVersions.json');
-const DIRS = ['product', 'og', 'blog', 'videos', 'screenshots', 'bilder'];
+const DIRS = ['product', 'og', 'blog', 'videos', 'screenshots'];
 const IMAGE = /\.(?:jpe?g|png|webp|avif|gif)$/i;
 
 const versions = {};

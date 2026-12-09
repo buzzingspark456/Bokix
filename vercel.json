@@ -121,10 +121,6 @@
       "destination": "/guider/:slug/index.html"
     },
     {
-      "source": "/bilder",
-      "destination": "/bilder/index.html"
-    },
-    {
       "source": "/bokix-i-korthet",
       "destination": "/bokix-i-korthet/index.html"
     },
@@ -487,6 +483,11 @@
     }
   ],
   "redirects": [
+    {
+      "source": "/bilder",
+      "destination": "/",
+      "permanent": true
+    },
     {
       "source": "/og/:name((?!bokix-)[a-z0-9-]+\\.jpg)",
       "destination": "/og/bokix-:name",

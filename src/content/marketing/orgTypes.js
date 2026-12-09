@@ -80,25 +80,6 @@ export const ORG_TYPE_PAGES = [
         { kicker: 'Deklaration', title: 'NE-bilagan ur bokföringen', shot: 'mk:ne', body: 'Bokix fyller i det som går från bokföringen. Du skriver över ett fält om det är fel och laddar ner filen.', points: ['SRU-fil att läsa in hos Skatteverket', 'PDF att kontrollera siffrorna mot', 'Du lämnar in med BankID, som privatperson'] },
         { kicker: 'Översikt', title: 'Alla datum på ett ställe', shot: 'mk:attgoraEf', body: 'Under Skatt och bokslut ser du vad som ska lämnas in härnäst och hur långt du har kommit.', points: ['Moms, årsbokslut och NE-bilaga i ordning', 'Dagar kvar till varje datum', 'Ett klick till rätt steg'] },
       ],
-      year: {
-        title: 'Ditt år med enskild firma',
-        lead: 'Det här ska göras under ett vanligt år. Bokix visar dina egna datum under Skatt och bokslut.',
-        every: 'Preliminärskatten (F-skatt) dras från skattekontot den 12:e, i januari och augusti den 17:e.',
-        quarters: [
-          { label: 'Januari–mars', events: [
-            { date: 'Januari', title: 'Bokslut för förra året', bokix: 'Årsbokslutet steg för steg: bank, kundfakturor, leverantörer, periodisering och lager.', key: true },
-          ] },
-          { label: 'April–juni', events: [
-            { date: '2 maj', title: 'Inkomstdeklaration 1 med NE-bilaga', bokix: 'Förslag på beloppen, SRU-fil och PDF. Du lämnar in med BankID.', key: true },
-            { date: '12 maj', title: 'Moms för hela förra året', bokix: 'Deklarationen fylls i ur bokföringen.', key: true },
-          ] },
-          { label: 'Juli–september', events: [], empty: 'Löpande bokföring: kvitton, fakturor och bank.' },
-          { label: 'Oktober–december', events: [
-            { date: '31 december', title: 'Räkenskapsåret slutar', bokix: 'En enskild firma har nästan alltid kalenderår. Året låses när bokslutet är klart.' },
-          ] },
-        ],
-        note: 'Exemplet gäller moms per år, som är vanligt när omsättningen är högst en miljon kronor. Infaller ett datum på en helg flyttas det till nästa vardag.',
-      },
       compare: {
         title: 'Själv, med byrå eller med Bokix',
         lead: 'En byrå passar om du vill lämna bort allt. Bokix passar om du vill ha koll själv och betala lite.',
@@ -173,31 +154,6 @@ export const ORG_TYPE_PAGES = [
         { kicker: 'Lön', title: 'Lön utan lönebyrå', shot: 'mk:lonKorning', body: 'Välj månad och utbetalningsdag. Bokix räknar skatt och arbetsgivaravgift för varje anställd och bokför lönen.', points: ['Skattetabeller och arbetsgivaravgift efter ålder', 'Lönebesked till de anställda', 'AGI-fil och betalfil till banken'] },
         { kicker: 'Deklaration', title: 'INK2 ur bokföringen', shot: 'mk:ink2', body: 'Balans- och resultaträkningen hämtas från bokföringen. Du fyller bara i det som gäller bolagets skatt.', points: ['Räkenskapsschemat ifyllt rad för rad', 'SRU-fil och Skatteverkets blankett ifylld', 'Det som behöver kontrolleras markeras'] },
       ],
-      year: {
-        title: 'Ditt år som aktiebolag',
-        lead: 'Det här ska göras under ett vanligt år. Bokix visar dina egna datum under Skatt och bokslut.',
-        every: 'Lön och arbetsgivardeklaration. Den lämnas och betalas den 12:e månaden efter löneutbetalningen, i januari och augusti den 17:e.',
-        quarters: [
-          { label: 'Januari–mars', events: [
-            { date: 'Januari', title: 'Bokslut för förra året', bokix: 'Årsbokslutet steg för steg: bank, kundfakturor, leverantörer, periodisering och lager.', key: true },
-            { date: '12 februari', title: 'Moms för oktober–december', bokix: 'Deklarationen fylls i ur bokföringen.' },
-          ] },
-          { label: 'April–juni', events: [
-            { date: '12 maj', title: 'Moms för januari–mars', bokix: 'Deklarationen fylls i ur bokföringen.' },
-            { date: 'Senast 30 juni', title: 'Bolagsstämma', bokix: 'Stämman fastställer årsredovisningen och beslutar om utdelning, som Bokix bokför.', key: true },
-          ] },
-          { label: 'Juli–september', events: [
-            { date: 'Senast 31 juli', title: 'Årsredovisningen till Bolagsverket', bokix: 'PDF enligt K2. Du lämnar in den själv.', key: true },
-            { date: '1 augusti', title: 'Inkomstdeklaration 2', bokix: 'SRU-fil och blankett ifylld. Datumet gäller när du lämnar in digitalt.', key: true },
-            { date: '17 augusti', title: 'Moms för april–juni', bokix: 'Deklarationen fylls i ur bokföringen.' },
-          ] },
-          { label: 'Oktober–december', events: [
-            { date: '12 november', title: 'Moms för juli–september', bokix: 'Deklarationen fylls i ur bokföringen.' },
-            { date: '31 december', title: 'Räkenskapsåret slutar', bokix: 'Året låses när bokslutet är klart, så att inget ändras i efterhand.' },
-          ] },
-        ],
-        note: 'Exemplet gäller räkenskapsår som kalenderår och moms per kvartal. Infaller ett datum på en helg flyttas det till nästa vardag.',
-      },
       compare: {
         title: 'Själv, med byrå eller med Bokix',
         lead: 'En byrå passar om du vill lämna bort allt. Bokix passar om du vill ha koll själv och betala lite.',
@@ -276,25 +232,6 @@ export const ORG_TYPE_PAGES = [
         { kicker: 'Deklaration', title: 'INK4 steg för steg', shot: 'mk:ink4', body: 'Räkenskaperna hämtas från bokföringen. Du går igenom justeringar och delägare, och laddar ner SRU-filen.', points: ['Räkenskapsschema (INK4R)', 'Skattemässiga justeringar (INK4S)', 'Delägaruppgifter (INK4DU) för varje delägare'] },
         { kicker: 'Moms', title: 'Momsdeklarationen räknas fram', shot: 'mk:moms', body: 'Rutorna fylls i ur bokföringen. Du kontrollerar, granskar och bokför, och laddar ner filen till Skatteverket.', points: ['Per år, kvartal eller månad', 'Kontroll av perioden innan du lämnar in', 'Momsen bokförs mot skattekontot'] },
       ],
-      year: {
-        title: 'Ert år som handelsbolag',
-        lead: 'Det här ska göras under ett vanligt år. Bokix visar era egna datum under Skatt och bokslut.',
-        every: 'Bolaget betalar ingen inkomstskatt. Varje delägare betalar preliminärskatt på sin andel av resultatet, på sitt eget skattekonto.',
-        quarters: [
-          { label: 'Januari–mars', events: [
-            { date: 'Januari', title: 'Bokslut för förra året', bokix: 'Årsbokslutet steg för steg. När året låses bokförs resultatet på delägarnas konton.', key: true },
-            { date: '26 februari', title: 'Moms för hela förra året', bokix: 'Deklarationen fylls i ur bokföringen.', key: true },
-          ] },
-          { label: 'April–juni', events: [
-            { date: 'Början av maj', title: 'INK4 för bolaget, N3A för delägarna', bokix: 'Bilagorna till INK4 som SRU-fil, och underlaget till varje delägares N3A.', key: true },
-          ] },
-          { label: 'Juli–september', events: [], empty: 'Löpande bokföring: kvitton, fakturor och bank.' },
-          { label: 'Oktober–december', events: [
-            { date: '31 december', title: 'Räkenskapsåret slutar', bokix: 'Året låses när bokslutet är klart, så att inget ändras i efterhand.' },
-          ] },
-        ],
-        note: 'Exemplet gäller räkenskapsår som kalenderår och moms per år. Exakta datum för INK4 står hos Skatteverket. Infaller ett datum på en helg flyttas det till nästa vardag.',
-      },
       compare: {
         title: 'Själv, med byrå eller med Bokix',
         lead: 'En byrå passar om ni vill lämna bort allt. Bokix passar om ni vill ha koll själva och betala lite.',
@@ -372,30 +309,6 @@ export const ORG_TYPE_PAGES = [
         { kicker: 'Rapporter', title: 'Siffrorna till styrelsemötet', shot: 'mk:resultat', body: 'Resultaträkningen med en kort sammanfattning i ord, att visa styrelsen eller skriva ut till mötet.', points: ['Resultat- och balansräkning', 'Utveckling per månad', 'Skriv ut eller spara som PDF'] },
         { kicker: 'Deklaration', title: 'INK2 ur bokföringen', shot: 'mk:ink2', body: 'Balans- och resultaträkningen hämtas från bokföringen. Ni fyller bara i det som gäller föreningens skatt.', points: ['Räkenskapsschemat ifyllt rad för rad', 'SRU-fil och Skatteverkets blankett ifylld', 'Avdraget för återbäring följer med'] },
       ],
-      year: {
-        title: 'Ert år som ekonomisk förening',
-        lead: 'Det här ska göras under ett vanligt år. Bokix visar era egna datum under Skatt och bokslut.',
-        every: 'Har föreningen anställda: lön och arbetsgivardeklaration, som lämnas och betalas den 12:e månaden efter löneutbetalningen, i januari och augusti den 17:e.',
-        quarters: [
-          { label: 'Januari–mars', events: [
-            { date: 'Januari', title: 'Bokslut för förra året', bokix: 'Årsbokslutet steg för steg: bank, kundfakturor, leverantörer, periodisering och lager.', key: true },
-            { date: '12 februari', title: 'Moms för oktober–december', bokix: 'Deklarationen fylls i ur bokföringen.' },
-          ] },
-          { label: 'April–juni', events: [
-            { date: '12 maj', title: 'Moms för januari–mars', bokix: 'Deklarationen fylls i ur bokföringen.' },
-            { date: 'Senast 30 juni', title: 'Föreningsstämma', bokix: 'Stämman fastställer årsredovisningen och beslutar om överskottet och eventuell återbäring.', key: true },
-          ] },
-          { label: 'Juli–september', events: [
-            { date: '1 augusti', title: 'Inkomstdeklaration 2', bokix: 'SRU-fil och blankett ifylld. Datumet gäller när ni lämnar in digitalt.', key: true },
-            { date: '17 augusti', title: 'Moms för april–juni', bokix: 'Deklarationen fylls i ur bokföringen.' },
-          ] },
-          { label: 'Oktober–december', events: [
-            { date: '12 november', title: 'Moms för juli–september', bokix: 'Deklarationen fylls i ur bokföringen.' },
-            { date: '31 december', title: 'Räkenskapsåret slutar', bokix: 'Året låses när bokslutet är klart, så att inget ändras i efterhand.' },
-          ] },
-        ],
-        note: 'Exemplet gäller räkenskapsår som kalenderår och moms per kvartal. Om årsredovisningen ska skickas till Bolagsverket beror på föreningens storlek. Infaller ett datum på en helg flyttas det till nästa vardag.',
-      },
       compare: {
         title: 'Själva, med byrå eller med Bokix',
         lead: 'En byrå passar om ni vill lämna bort allt. Bokix passar om kassören vill ha koll själv och föreningen vill betala lite.',
@@ -476,27 +389,6 @@ ORG_TYPE_PAGES.push({
         { kicker: 'Deklaration', title: 'Bilagorna till INK3', shot: 'mk:ink3', body: 'Svara på några frågor om föreningen, så tar Bokix fram de bilagor som gäller er som SRU-fil.', points: ['Särskild uppgift för allmännyttiga föreningar', 'Räkenskapsschema om det finns skattepliktig verksamhet', 'Första sidan fyller ni i hos Skatteverket'] },
         { kicker: 'Översikt', title: 'Alla datum på ett ställe', shot: 'mk:attgoraIdeell', body: 'Under Skatt och bokslut ser ni vad som ska göras härnäst och hur långt ni har kommit.', points: ['Årsbokslut och deklaration i ordning', 'Dagar kvar till varje datum', 'Ett klick till rätt steg'] },
       ],
-      year: {
-        title: 'Föreningens år',
-        lead: 'Så brukar året se ut för en ideell förening med kalenderår som räkenskapsår.',
-        every: 'Löpande bokföring: kvitton, medlemsavgifter och bank. Har föreningen anställda: lön och arbetsgivardeklaration varje månad.',
-        quarters: [
-          { label: 'Januari–mars', events: [
-            { date: 'Januari', title: 'Bokslut för förra året', bokix: 'Årsbokslutet steg för steg, med resultat- och balansräkning.', key: true },
-            { date: 'Efter bokslutet', title: 'Revisorn granskar', bokix: 'Revisorn bjuds in och granskar samma bokföring.' },
-          ] },
-          { label: 'April–juni', events: [
-            { date: 'Enligt stadgarna', title: 'Årsmöte', bokix: 'Resultat- och balansräkningen att visa. Årsmötet beslutar om ansvarsfrihet för styrelsen.', key: true },
-          ] },
-          { label: 'Juli–september', events: [
-            { date: '1 augusti', title: 'Inkomstdeklaration 3', bokix: 'Bilagorna som SRU-fil. Datumet gäller när ni lämnar in digitalt.', key: true },
-          ] },
-          { label: 'Oktober–december', events: [
-            { date: '31 december', title: 'Räkenskapsåret slutar', bokix: 'Året låses när bokslutet är klart, så att inget ändras i efterhand.' },
-          ] },
-        ],
-        note: 'När årsmötet hålls står i föreningens stadgar. Är föreningen momsregistrerad tillkommer momsdeklarationen, som Bokix fyller i ur bokföringen.',
-      },
       compare: {
         title: 'Själva, med byrå eller med Bokix',
         lead: 'En byrå passar om ni vill lämna bort allt. Bokix passar om kassören vill ha koll själv och föreningen vill betala lite.',

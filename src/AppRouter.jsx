@@ -3,6 +3,8 @@ import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-
 import LandingPage from './components/LandingPage';
 // Bara lokalt: registreringens frågor fristående (src/dev/DevOnboarding.jsx).
 const DevOnboarding = import.meta.env.DEV ? lazy(() => import('./dev/DevOnboarding')) : null;
+// Bara lokalt: appvyerna en och en, för scripts/render-mockups.mjs.
+const DevMockup = import.meta.env.DEV ? lazy(() => import('./dev/DevMockup')) : null;
 import CookieBanner from './components/CookieBanner';
 import { allLocalizedRoutes } from './content/marketing/routes';
 import { isAppHost, shouldForwardToApp, appUrl, readAppIntent, adoptTransferredSession } from './utils/appHost';
@@ -79,7 +81,6 @@ const BlogPostPage = lazy(() => import('./components/marketing/BlogPostPage'));
 const NewsPage = lazy(() => import('./components/marketing/NewsPage'));
 const StatusPage = lazy(() => import('./components/marketing/StatusPage'));
 const LogosPage = lazy(() => import('./components/marketing/LogosPage'));
-const AppGalleryPage = lazy(() => import('./components/marketing/AppGalleryPage'));
 // Det dolda admin-läget — ingen länk till den någonstans i den publika
 // navigeringen, se InternalApp.jsx för behörighetskollen (klient-sidan är
 // bara UI, den riktiga spärren är api/admin/index.js:s ADMIN_EMAILS).
@@ -353,6 +354,7 @@ export default function AppRouter() {
       <Routes>
         <Route path="/" element={<RootRoute />} />
         {DevOnboarding && <Route path="/dev/onboarding" element={<Suspense fallback={<AppLoadingFallback />}><DevOnboarding /></Suspense>} />}
+        {DevMockup && <Route path="/dev/mockup" element={<Suspense fallback={<AppLoadingFallback />}><DevMockup /></Suspense>} />}
         {/* Sitemap (Sida 29) — varje marknadssida en egen riktig route/URL,
             inte ett skroll-ankare på startsidan. Loggan i MarketingLayout
             går alltid till "/" oavsett vilken av dessa man står på. */}
@@ -399,7 +401,6 @@ export default function AppRouter() {
         <Route path="/status" element={<Suspense fallback={<AppLoadingFallback />}><StatusPage /></Suspense>} />
         {/* Varumärkessida för direktlänkning. Noindex i PageMeta och
             X-Robots-Tag i vercel.json; medvetet inte förrenderad eller i sitemap. */}
-        <Route path="/bilder" element={<Suspense fallback={<AppLoadingFallback />}><AppGalleryPage /></Suspense>} />
         <Route path="/logotyper" element={<Suspense fallback={<AppLoadingFallback />}><LogosPage /></Suspense>} />
         {/* Artiklar med `body` i blog.js och news.js — en route per inlägg, härledd ur listan. */}
         {ARTICLE_ROUTES.map(p => (

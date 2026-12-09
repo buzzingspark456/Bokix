@@ -53,7 +53,7 @@ export const DEFAULT_OG_IMAGE = `${SITE_URL}/og-image.png`;
 const CRUMB_NAMES = {
   '/funktioner': 'Funktioner', '/priser': 'Priser', '/byt-bokforingsprogram': 'Byt bokföringsprogram',
   '/koppla-bank': 'Koppla bank', '/uf': 'UF-företag', '/lon': 'Lön', '/om-oss': 'Om oss',
-  '/bokix-i-korthet': 'Bokix i korthet', '/bilder': 'Bokix i bilder', '/lagg-till-pa-hemskarmen': 'Lägg till på hemskärmen',
+  '/bokix-i-korthet': 'Bokix i korthet', '/lagg-till-pa-hemskarmen': 'Lägg till på hemskärmen',
   '/kontakt': 'Kontakt', '/ordlista': 'Ordlista', '/guider': 'Videoguider', '/blogg': 'Blogg',
   '/nyheter': 'Nyheter', '/vanliga-fragor': 'Vanliga frågor', '/integrationer': 'Integrationer',
   '/sakerhet': 'Säkerhet', '/verktyg': 'Verktyg', '/verktyg/skanna-kvitto': 'Skanna kvitto',

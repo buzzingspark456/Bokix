@@ -1204,7 +1204,8 @@ export function FeatureMockup({ name }) {
   }, []);
   const Scene = SCENES[name];
   if (!Scene) return null;
-  return <div ref={ref} className={play ? 'mk mk-play' : 'mk'} aria-hidden="true"><Scene /></div>;
+  // data-mk: prerender hittar vyn och lägger dess bildfil i bildsitemapen (content/marketing/mockupImages.js).
+  return <div ref={ref} className={play ? 'mk mk-play' : 'mk'} data-mk={name} aria-hidden="true"><Scene /></div>;
 }
 
 /** `items` från content/marketing/landing.js (features.items). */
@@ -1346,7 +1347,8 @@ export default function LandingFeatureGrid({ items }) {
                 <Link to={meta.to} className="fx-link">Läs mer om {String(item.title || '').toLowerCase()} <ArrowRight size={15} /></Link>
               )}
             </div>
-            <div className="fx-scene" aria-hidden="true">
+            {/* data-mk-tabs: alla vyer i flikarna, för bildsitemapen (scripts/prerender.mjs). */}
+            <div className="fx-scene" aria-hidden="true" data-mk-tabs={META.map(m => m.key).join(" ")}>
               <Scene />
             </div>
           </div>

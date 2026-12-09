@@ -101,7 +101,7 @@ export function HeroShowcase({ tabs, interval = 5200 }) {
         ))}
       </div>}
       {isMk(tabs[0].shot) ? (
-        <div className="pk-mkstack">
+        <div className="pk-mkstack" data-mk-tabs={tabs.filter(t => isMk(t.shot)).map(t => t.shot.slice(3)).join(" ")}>
           <div key={tabs[active].shot} className="pk-mk"><FeatureMockup name={tabs[active].shot.slice(3)} /></div>
         </div>
       ) : (
@@ -159,51 +159,6 @@ export function FeatureBlock({ id, kicker, title, body, points, shot, alt, flip 
       <Reveal delay={90} className={'pk-feature-shot' + (isMk(shot) ? ' pk-feature-stage tone-' + tone : '')}>
         <ProductShot name={shot} alt={alt || kicker || title} />
       </Reveal>
-    </div>
-  );
-}
-
-/**
- * Året (eller månaden) som tidslinje: rubrik, ingress och det som återkommer
- * varje månad till vänster (står kvar när man skrollar), händelserna i
- * ordning till höger. Viktiga datum (key) får en fylld prick.
- */
-export function YearSection({ title, lead, every, everyLabel = 'Varje månad', quarters, note }) {
-  return (
-    <div className="pk-yr">
-      <Reveal className="pk-yr-side">
-        <h2 className="kx-h2 pk-h2 pk-yr-title">{title}</h2>
-        {lead && <p className="pk-lead">{lead}</p>}
-        {every && (
-          <div className="pk-yr-every">
-            <div className="pk-yr-ticks" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} />)}</div>
-            <div className="pk-yr-every-label">{everyLabel}</div>
-            <p>{every}</p>
-          </div>
-        )}
-        {note && <p className="pk-yr-note">{note}</p>}
-      </Reveal>
-      <div className="pk-yr-list">
-        {quarters.map((q, qi) => (
-          <Reveal key={q.label} delay={qi * 60} className="pk-yr-group">
-            <div className="pk-yr-glabel"><span>{q.label}</span></div>
-            {q.events.length === 0 && (
-              <div className="pk-yr-ev is-empty"><div className="pk-yr-date" /><div className="pk-yr-dot" /><div className="pk-yr-body"><p className="pk-yr-bokix">{q.empty || 'Löpande bokföring.'}</p></div></div>
-            )}
-            {q.events.map(e => (
-              <div key={e.date + e.title} className={'pk-yr-ev' + (e.key ? ' is-key' : '')}>
-                <div className="pk-yr-date">{e.date}</div>
-                <div className="pk-yr-dot" aria-hidden="true" />
-                <div className="pk-yr-body">
-                  <div className="pk-yr-mdate">{e.date}</div>
-                  <h3 className="pk-yr-etitle">{e.title}</h3>
-                  {e.bokix && <p className="pk-yr-bokix"><span>I Bokix</span>{e.bokix}</p>}
-                </div>
-              </div>
-            ))}
-          </Reveal>
-        ))}
-      </div>
     </div>
   );
 }
@@ -268,7 +223,7 @@ export function HowSteps({ steps, interval = 6000 }) {
           </li>
         ))}
       </ol>
-      <div className="pk-how-stage" aria-hidden="true">
+      <div className="pk-how-stage" aria-hidden="true" data-mk-tabs={steps.map(s => s.shot).filter(Boolean).join(" ")}>
         <div key={active} className="pk-mk pk-how-mk"><FeatureMockup name={steps[active].shot} /></div>
       </div>
     </div>
@@ -439,35 +394,6 @@ html[data-theme="dark"] #lp-root .pk-jump-ico { color: #f3f6f2; background: #1a2
 .pk-more:hover { text-decoration: underline; }
 
 
-.pk-yr { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 80px; align-items: start; }
-.pk-yr-side { position: sticky; top: 110px; }
-.pk-yr-title { text-align: left; }
-.pk-yr-side .pk-lead { margin-bottom: 28px; }
-.pk-yr-every { padding: 20px 22px; border-radius: 16px; border: 1px solid var(--mkt-card-border); background: var(--mkt-card-bg); }
-.pk-yr-ticks { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin-bottom: 16px; }
-.pk-yr-ticks i { height: 6px; border-radius: 3px; background: var(--mkt-accent-green-fg); opacity: 0.85; }
-.pk-yr-every-label { font-size: 12.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mkt-ink); margin-bottom: 6px; }
-.pk-yr-every p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--mkt-ink-soft); }
-.pk-yr-note { margin: 18px 0 0; font-size: 14px; line-height: 1.6; color: var(--mkt-muted); }
-.pk-yr-list { position: relative; }
-.pk-yr-list::before { content: ''; position: absolute; left: 151px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--mkt-border-soft); }
-.pk-yr-group + .pk-yr-group { margin-top: 12px; }
-.pk-yr-glabel { display: grid; grid-template-columns: 140px 24px 1fr; gap: 0 0; margin-bottom: 6px; }
-.pk-yr-glabel span { grid-column: 3; padding-left: 20px; font-size: 12.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mkt-muted); }
-.pk-yr-ev { display: grid; grid-template-columns: 140px 24px 1fr; align-items: start; padding: 12px 0; }
-.pk-yr-date { padding-top: 3px; padding-right: 18px; text-align: right; font-size: 14px; font-weight: 700; color: var(--mkt-muted); font-variant-numeric: tabular-nums; line-height: 1.35; }
-.pk-yr-ev.is-key .pk-yr-date { color: var(--mkt-ink); }
-.pk-yr-dot { position: relative; z-index: 1; width: 12px; height: 12px; margin: 6px auto 0; border-radius: 50%; background: var(--mkt-ivory); border: 2px solid var(--mkt-btn-border); }
-.pk-section:not(.is-alt) .pk-yr-dot { background: var(--mkt-page-bg); }
-.pk-yr-ev.is-key .pk-yr-dot { width: 14px; height: 14px; margin-top: 5px; background: var(--mkt-accent-green-fg); border-color: var(--mkt-accent-green-fg); box-shadow: 0 0 0 5px var(--mkt-accent-green-soft); }
-.pk-yr-body { padding-left: 20px; min-width: 0; }
-.pk-yr-mdate { display: none; }
-.pk-yr-etitle { margin: 0 0 6px; font-size: 18px; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; color: var(--mkt-ink); }
-.pk-yr-ev:not(.is-key) .pk-yr-etitle { font-size: 16.5px; font-weight: 600; color: var(--mkt-ink-soft); }
-.pk-yr-bokix { margin: 0; font-size: 15px; line-height: 1.55; color: var(--mkt-ink-soft); text-wrap: pretty; }
-.pk-yr-bokix span { display: inline-block; margin-right: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; vertical-align: 1px; color: var(--mkt-accent-green-fg); background: var(--mkt-accent-green-soft); }
-.pk-yr-ev.is-empty .pk-yr-bokix { color: var(--mkt-muted); font-style: normal; }
-.pk-yr-ev.is-empty .pk-yr-dot { width: 8px; height: 8px; margin-top: 8px; border-width: 0; background: var(--mkt-border-soft); }
 .pk-cmp { border: 1px solid var(--mkt-card-border); border-radius: 16px; overflow: hidden; background: var(--mkt-card-bg); }
 .pk-cmp-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--pk-cmp-cols, 3), minmax(0, 1.15fr)); border-top: 1px solid var(--mkt-border-soft); }
 .pk-cmp-row:first-child { border-top: 0; }
@@ -514,22 +440,12 @@ html[data-theme="dark"] #lp-root .pk-cmp-row > span.is-us { background: #1c3022;
 .pk-links a { color: var(--mkt-accent-green-fg); font-weight: 600; font-size: 15px; }
 
 @media (max-width: 960px) {
-  .pk-yr { grid-template-columns: 1fr; gap: 36px; }
-  .pk-yr-side { position: static; }
   .pk-reasons { grid-template-columns: 1fr; gap: 28px; }
   .pk-feature, .pk-feature.is-flip { grid-template-columns: 1fr; gap: 28px; }
   .pk-feature.is-flip .pk-feature-text { order: 0; }
   .pk-features { gap: 72px; }
 }
 @media (max-width: 640px) {
-  .pk-yr-list::before { left: 7px; }
-  .pk-yr-glabel, .pk-yr-ev { grid-template-columns: 16px 1fr; }
-  .pk-yr-glabel span { grid-column: 2; padding-left: 16px; }
-  .pk-yr-date { display: none; }
-  .pk-yr-dot { margin-left: 1px; }
-  .pk-yr-body { padding-left: 16px; }
-  .pk-yr-mdate { display: block; font-size: 13px; font-weight: 700; color: var(--mkt-muted); margin-bottom: 2px; }
-  .pk-yr-ev.is-key .pk-yr-mdate { color: var(--mkt-accent-green-fg); }
   .pk-hero { padding: 104px 16px 0; }
   .pk-hero-text { text-align: left; }
   .pk-hero-lead { margin-left: 0; font-size: 17.5px; }

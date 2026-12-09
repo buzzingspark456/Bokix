@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import MarketingLayout, { Reveal } from './MarketingLayout';
 import { KitStyles, KitSection, KitFaq, PrimaryButton } from './subpageKit';
 import { PageMeta, JsonLd } from '../../utils/seo';
-import { TONES, HeroShowcase, HowSteps, ProductShot, ReasonRow, FeatureBlock, YearSection, CompareColumns, SectionHead, PRODUCT_KIT_CSS } from './productKit';
+import { TONES, HeroShowcase, HowSteps, ProductShot, ReasonRow, FeatureBlock, CompareColumns, SectionHead, PRODUCT_KIT_CSS } from './productKit';
 import { SplitHero, HeroVisual, Signature, SIGNATURE_CSS } from './productSignatures';
 import { MockupStyles } from './LandingFeatureGrid';
 import PlanCards from './PlanCards';
@@ -182,14 +182,6 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
       )}
 
       {p.jump && reasonsBlock}
-
-      {p.year && (
-        <section className="pk-section is-alt">
-          <div className="pk-wrap">
-            <YearSection {...p.year} />
-          </div>
-        </section>
-      )}
 
       {p.compare && (
         <section className="pk-section">

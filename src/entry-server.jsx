@@ -45,7 +45,6 @@ import BokixFactsPage from './components/marketing/BokixFactsPage.jsx';
 import HomeScreenPage from './components/marketing/HomeScreenPage.jsx';
 import FaqPage from './components/marketing/FaqPage.jsx';
 import LogosPage from './components/marketing/LogosPage.jsx';
-import AppGalleryPage from './components/marketing/AppGalleryPage.jsx';
 import IntegrationsPage from './components/marketing/IntegrationsPage.jsx';
 import SecurityPage from './components/marketing/SecurityPage.jsx';
 import PayrollPage from './components/marketing/PayrollPage.jsx';
@@ -94,7 +93,6 @@ const BASE_PAGES = {
   '/blogg': BlogPage,
   '/nyheter': NewsPage,
   '/logotyper': LogosPage,
-  '/bilder': AppGalleryPage,
   '/status': StatusPage,
   ...BLOG_ARTICLE_PAGES,
   '/verktyg': ToolsHubPage,

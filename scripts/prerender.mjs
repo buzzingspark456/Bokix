@@ -26,6 +26,7 @@ import { GUIDE_GROUPS, GUIDE_UPLOAD_DATE } from '../src/content/marketing/guides
 import { schemaDate } from '../src/utils/schemaDate.js';
 import { ORG_TYPE_PAGES } from '../src/content/marketing/orgTypes.js';
 import { FEATURE_PAGES, HERO_VIDEO_DATE, HERO_VIDEO_DURATION, heroVideoFile } from '../src/content/marketing/featurePages.js';
+import { mockupImagePath, mockupImageName } from '../src/content/marketing/mockupImages.js';
 import { MARKETING_ROUTES, DEFAULT_LOCALE, LOCALE_META, availableLocalesFor, localizedPath } from '../src/content/marketing/routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -47,6 +48,39 @@ fs.writeFileSync(path.join(distDir, 'app-shell.html'), template.replace('<div id
 
 const HEAD_START = '<!-- BOKIX_SEO_META_START -->';
 const HEAD_END = '<!-- BOKIX_SEO_META_END -->';
+
+// De ritade appvyerna (data-mk) har en bildfil var (content/marketing/mockupImages.js,
+// 2026-12-09). Vyerna på sidan är kod, så bildsöket får bildfilen via
+// bildsitemapen och som ImageObject här, med Bokix som upphov.
+function mockupScenesIn(html) {
+  const scenes = new Set();
+  // data-mk = vyn som visas, data-mk-tabs = alla vyer i samma flikrad.
+  const names = [...html.matchAll(/\bdata-mk="([a-zA-Z0-9]+)"/g)].map(m => m[1])
+    .concat([...html.matchAll(/\bdata-mk-tabs="([a-zA-Z0-9 ]+)"/g)].flatMap(m => m[1].split(" ")));
+  for (const name of names) {
+    const file = mockupImagePath(name);
+    if (file && fs.existsSync(path.join(root, 'public', file))) scenes.add(name);
+  }
+  return [...scenes];
+}
+function addMockupImageSchema(html, routePath) {
+  const scenes = mockupScenesIn(html);
+  if (!scenes.length) return html;
+  const data = scenes.map(name => ({
+    '@context': 'https://schema.org',
+    '@type': 'ImageObject',
+    contentUrl: `${SITE_URL}${mockupImagePath(name)}`,
+    name: mockupImageName(name),
+    caption: mockupImageName(name),
+    creditText: 'Bokix',
+    creator: { '@type': 'Organization', name: 'Bokix', url: SITE_URL },
+    copyrightNotice: 'Bokix',
+    representativeOfPage: false,
+    isPartOf: { '@type': 'WebPage', url: `${SITE_URL}${routePath}` },
+  }));
+  const tag = `<script type="application/ld+json">${JSON.stringify(data.length === 1 ? data[0] : data).replace(/</g, '\\u003c')}</script>`;
+  return html.replace('</head>', tag + '</head>');
+}
 
 function buildPage(render, routePath) {
   const rendered = render(routePath);
@@ -75,6 +109,7 @@ function buildPage(render, routePath) {
   html = html.replace('<div id="root"></div>', `<div id="root">${bodyHtml}</div>`);
   // Marknadssidor får zooma (index.html har user-scalable=no för appen).
   // AppViewportLock i AppRouter.jsx låser den igen när själva appen monteras.
+  html = addMockupImageSchema(html, routePath);
   html = html.replace(/<meta name="viewport"[^>]*>/, (tag) => tag.replace(/, maximum-scale=1(?:\.0)?/, '').replace(/, user-scalable=no/, ''));
   return html;
 }
@@ -151,6 +186,7 @@ function imagesFromHtml(html) {
     const content = attributes.match(/\bcontent=["']([^"']+)["']/i)?.[1];
     if (content && new URL(content, SITE_URL).pathname.startsWith('/og/')) addImage(content);
   }
+  for (const name of mockupScenesIn(html)) images.add(`${SITE_URL}${mockupImagePath(name)}`);
   return [...images];
 }
 
@@ -217,7 +253,6 @@ const SITEMAP_MANIFEST = [
   { path: '/lon', changefreq: 'monthly', priority: '0.7' },
   { path: '/om-oss', changefreq: 'monthly', priority: '0.5' },
   { path: '/bokix-i-korthet', changefreq: 'monthly', priority: '0.7' },
-  { path: '/bilder', changefreq: 'monthly', priority: '0.6' },
   { path: '/lagg-till-pa-hemskarmen', changefreq: 'monthly', priority: '0.6' },
   { path: '/kontakt', changefreq: 'monthly', priority: '0.5' },
   { path: '/verktyg', changefreq: 'monthly', priority: '0.7' },

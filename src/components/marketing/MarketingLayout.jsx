@@ -1647,7 +1647,6 @@ const FOOTER_COLUMNS = [
       { label: 'Blogg', to: '/blogg' },
       { label: 'Bokföringsordlista', to: '/ordlista' },
       { label: 'Bokix i korthet', to: '/bokix-i-korthet' },
-      { label: 'Bokix i bilder', to: '/bilder' },
       { label: 'Säkerhet', to: '/sakerhet' },
       { label: 'Driftstatus', href: 'https://status.bokix.se/sv' },
       { label: 'Kontakt', to: '/kontakt' },
