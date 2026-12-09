@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { lockedPeriodFor } from '../utils/fiscalYear';
-import { Plus, Minus, Trash2, X, Search, Truck, AlertTriangle, Inbox, Download, Settings2, ClipboardCheck, PackageMinus, Scale, RefreshCw, ChevronLeft, ChevronRight } from './icons';
+import { Plus, Minus, Trash2, X, Search, Truck, AlertTriangle, Inbox, Download, Settings2, ClipboardCheck, Scale, RefreshCw, ChevronLeft, ChevronRight } from './icons';
+import RowActionMenu from './shared/RowActionMenu';
 import { confirmDialog } from './shared/ConfirmDialog';
 import { Panel, Overview, TaskRow, usePalette } from './shared/Workspace';
 import {
@@ -149,6 +150,7 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
   const [poOpen, setPoOpen] = useState(null);
   const [goodsPage, setGoodsPage] = useState(0);
   const [todoOpen, setTodoOpen] = useState(false);
+  const [histAll, setHistAll] = useState(false);
   const [poFilter, setPoFilter] = useState('open');
   const [poSearch, setPoSearch] = useState('');
 
@@ -221,8 +223,6 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
     .filter(r => !q || r.description.toLowerCase().includes(q) || (r.articleNumber || '').toLowerCase().includes(q) || (supplierOf(r.articleId) || '').toLowerCase().includes(q) || String(locationOf(r.articleId) || '').toLowerCase().includes(q))
     .sort((a, b) => order[a.status] - order[b.status] || a.description.localeCompare(b.description, 'sv'));
   const count = (s) => allRows.filter(r => r.status === s).length;
-  const lowRows = allRows.filter(r => r.status === 'low');
-  const issueRows = allRows.filter(r => r.shortfall > 0);
   // Inköp av varor ur leverantörsfakturor och kvitton som inte finns i lagret
   // än: från första lagerhändelsen, eller årets början om lagret är nytt.
   const firstMovement = manualMovements.map(m => m.date).filter(Boolean).sort()[0];
@@ -355,15 +355,8 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
       .sort((a, b) => String(b.m.date).localeCompare(String(a.m.date)) || String(b.m.id).localeCompare(String(a.m.id)));
   }, [movements, moveType, moveSearch, goods]);
 
-  // Antal saker att göra och en kort sammanfattning till knappen.
+  // Bokför lagervärdet visas i Mer-menyn när värdet skiljer sig från bokföringen.
   const showClosing = valuation.lines.length > 0 && closing && !alreadyBooked;
-  const todoCount = (visiblePurchases.length > 0 ? 1 : 0) + issueRows.length + (lowRows.length > 0 ? 1 : 0) + (showClosing ? 1 : 0);
-  const todoSummary = [
-    lowRows.length ? (lowRows.length === 1 ? tr('lager.lowTitle', { name: lowRows[0].description }) : tr('lager.lowMany', { n: lowRows.length })) : null,
-    visiblePurchases.length ? (visiblePurchases.length === 1 ? tr('lager.purchasesOne') : tr('lager.purchasesMany', { n: visiblePurchases.length })) : null,
-    issueRows.length ? tr('lager.issueShort', { n: issueRows.length }) : null,
-    showClosing ? tr('lager.bookValueShort') : null,
-  ].filter(Boolean).join(' · ');
 
   const exportLines = valuation.lines.filter(l => l.qty > 0).map(l => ({ ...l, unit: goods.find(g => g.id === l.articleId)?.unit || 'st' }));
   const exportArgs = { company, date: closingDate, methodName: settings.method === 'fifo' ? 'FIFO' : tr('lager.methodAvg'), account: kind.stockAccount, lines: exportLines, total: valuation.bookValue, writeDown: valuation.writeDown };
@@ -410,6 +403,10 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
     setMessage(tr('ui.lagerjusteringen_ar_bokford'));
   };
 
+  // Kolumner utan något ifyllt visas inte (2026-12-09), som TG i Artiklar.
+  const anyMin = allRows.some(r => r.min > 0);
+  const anyCost = allRows.some(r => r.unitCost > 0);
+  const anySupplier = allRows.some(r => supplierOf(r.articleId));
   const methodName = settings.method === 'fifo' ? tr('lager.methodFifo') : tr('lager.methodAvg');
   const statusPill = (r) => (r.shortfall > 0
     ? <span className="agi-pill warn" title={tr('ui.fler_uttag_an_inleveranser_registrerade')}>{tr('lager.check')}</span>
@@ -423,7 +420,6 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
     const top = r.min > 0 ? r.min * 2 : Math.max(r.qty, peakQty.get(r.articleId) || 0, 1); // högsta saldot, räknat i ett svep (2026-11-26)
     return Math.max(0, Math.min(100, (r.qty / top) * 100));
   };
-  const initial = (name) => (name || '?').trim().charAt(0).toUpperCase();
 
   return (
     <>
@@ -435,16 +431,26 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
       <div className="ws-page ws-edge">
         <Panel
           title={tr('ui.lager')}
-          sub={tr('lager.overviewSubV2', { method: methodName, account: kind.stockAccount, date: formatShort(closingDate) })}
           actions={<>
-            {goods.length > 0 && <button type="button" className="agi-btn" onClick={() => setListOpen(true)} title={tr('lager.countList')}><Download size={14} /> <span className="lg-hide-sm">{tr('lager.countList')}</span></button>}
-            <button type="button" className="agi-btn" onClick={() => setShowSettings(true)} title={tr('lager.settings')} aria-label={tr('lager.settings')}><Settings2 size={15} /></button>
-            {goods.length > 0 && <>
-              <span className="lg-act-sep" aria-hidden="true" />
-              <button type="button" className="agi-btn" onClick={openCountSheet}><ClipboardCheck size={14} /> {tr('lager.typeCount')}</button>
-              <button type="button" className="agi-btn" onClick={() => startMovement('out')}><PackageMinus size={14} /> {tr('lager.typeOut')}</button>
-              <button type="button" className="agi-btn primary" onClick={() => startDelivery()}><Plus size={14} /> {tr('lager.typeIn')}</button>
-            </>}
+            {/* Lagerknapparna (2026-12-09): tre vardagsåtgärder i en grupp,
+                resten (lista, inköp att lägga in, bokföra värdet, inställningar)
+                i Mer-menyn. Ingen Att göra-rad: användaren väljer själv. */}
+            {goods.length > 0 && (
+              <span className="lg-acts">
+                <button type="button" className="lg-act" onClick={openCountSheet}><ClipboardCheck size={15} /> <span>{tr('lager.typeCount')}</span></button>
+                <button type="button" className="lg-act" onClick={() => startMovement('out')}><Minus size={15} /> <span>{tr('lager.typeOut')}</span></button>
+                <button type="button" className="lg-act is-primary" onClick={() => startDelivery()}><Plus size={15} /> <span>{tr('lager.typeIn')}</span></button>
+              </span>
+            )}
+            <span className="lg-more">
+              <RowActionMenu ariaLabel={tr('ui.fler_atgarder')} items={[
+                ...(goods.length > 0 ? [{ key: 'list', label: tr('lager.countList'), icon: Download, onClick: () => setListOpen(true) }] : []),
+                ...(visiblePurchases.length > 0 ? [{ key: 'purch', label: visiblePurchases.length === 1 ? tr('lager.purchasesOne') : tr('lager.purchasesMany', { n: visiblePurchases.length }), icon: Inbox, onClick: () => setPurchaseOpen(true) }] : []),
+                ...(showClosing ? [{ key: 'close', label: tr('lager.bookValueShort'), icon: Scale, onClick: () => setTodoOpen(true) }] : []),
+                ...(goods.length > 0 ? [{ divider: true }] : []),
+                { key: 'set', label: tr('lager.settings'), icon: Settings2, onClick: () => setShowSettings(true) },
+              ]} />
+            </span>
           </>}
         >
           {goods.length > 0 && (
@@ -454,7 +460,7 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
                 <strong className="lg-kpi-val">{fmtKr(valuation.bookValue)}</strong>
               </div>
               <button type="button" className={`lg-kpi is-ok${filter === 'instock' ? ' on' : ''}`} onClick={() => { setView('goods'); setFilter(filter === 'instock' ? 'all' : 'instock'); }}>
-                <span className="lg-kpi-label">{tr('lager.inStockPill')}</span>
+                <span className="lg-kpi-label">{tr('lager.kpiInStock')}</span>
                 <strong className="lg-kpi-val">{inStock.length}</strong>
               </button>
               <button type="button" className={`lg-kpi is-low${filter === 'low' ? ' on' : ''}${count('low') ? '' : ' is-zero'}`} onClick={() => { setView('goods'); setFilter(filter === 'low' ? 'all' : 'low'); }}>
@@ -468,51 +474,15 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
             </div>
           )}
 
-          {/* Att göra som en knapp (2026-11-24): översikten är ren, listan öppnas i en ruta. */}
-          {todoCount > 0 && (
-            <button type="button" className="lg-todo-btn" onClick={() => setTodoOpen(true)}>
-              <span className="lg-todo-ic" aria-hidden="true"><ClipboardCheck size={17} /></span>
-              <span className="lg-todo-text"><strong>{tr('lager.todo')}</strong><small>{todoSummary}</small></span>
-              <span className="lg-todo-n">{todoCount}</span>
-              <ChevronRight size={16} aria-hidden="true" />
-            </button>
-          )}
+          {/* Bokför lagervärdet öppnas från Mer-menyn (2026-12-09). */}
           {todoOpen && (
             <div className="modal-overlay" onClick={() => setTodoOpen(false)}>
               <div className="modal-content" style={{ maxWidth: '760px' }} onClick={e => e.stopPropagation()}>
                 <div className="modal-header">
-                  <span className="modal-title">{tr('lager.todo')}</span>
+                  <span className="modal-title">{tr('lager.bookValueShort')}</span>
                   <button type="button" className="modal-close" onClick={() => setTodoOpen(false)} aria-label={tr('ui.stang')}><X size={18} /></button>
                 </div>
                 <div className="ws-tasks lg-attn" onClickCapture={e => { const btn = e.target.closest('button'); if (btn && !btn.classList.contains('modal-close')) setTimeout(() => setTodoOpen(false), 0); }}>
-              {visiblePurchases.length > 0 && (
-                <TaskRow icon={Inbox} tone="brand" onClick={() => setPurchaseOpen(true)}
-                  title={visiblePurchases.length === 1 ? tr('lager.purchasesOne') : tr('lager.purchasesMany', { n: visiblePurchases.length })}
-                  detail={tr('lager.purchasesDetail')}>
-                  <span className="agi-btn">{tr('lager.receive')}</span>
-                </TaskRow>
-              )}
-              {issueRows.map(r => (
-                <TaskRow key={`issue-${r.articleId}`} icon={AlertTriangle} onClick={() => setDetailId(r.articleId)}
-                  title={tr('lager.issueTitle', { name: r.description })}
-                  detail={tr('lager.issueDetail', { n: fmtQty(r.shortfall) })}>
-                  <button type="button" className="agi-btn primary" onClick={() => startMovement('in', r.articleId)}>{tr('lager.addReceipt')}</button>
-                </TaskRow>
-              ))}
-              {lowRows.length === 1 && lowRows.map(r => (
-                <TaskRow key={r.articleId} icon={Truck} onClick={() => setDetailId(r.articleId)}
-                  title={tr('lager.lowTitle', { name: r.description })}
-                  detail={tr('lager.lowDetail', { qty: fmtQty(r.qty), min: fmtQty(r.min), unit: r.unit })}>
-                  <button type="button" className="agi-btn" onClick={() => startMovement('in', r.articleId)}>{tr('lager.typeIn')}</button>
-                </TaskRow>
-              ))}
-              {lowRows.length > 1 && (
-                <TaskRow icon={Truck} onClick={() => setView('order')}
-                  title={tr('lager.lowMany', { n: lowRows.length })}
-                  detail={lowRows.slice(0, 3).map(r => r.description).join(', ') + (lowRows.length > 3 ? ' …' : '')}>
-                  <button type="button" className="agi-btn" onClick={(e) => { e.stopPropagation(); setView('order'); }}>{tr('lager.seeOrder')}</button>
-                </TaskRow>
-              )}
               {valuation.lines.length > 0 && closing && !alreadyBooked && (
                 <TaskRow icon={Scale} tone="brand"
                   title={tr('lager.bookValueTitle', { kr: fmtKr(Math.abs(diff)), dir: diff > 0 ? tr('lager.dirUp') : tr('lager.dirDown') })}
@@ -668,11 +638,11 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
                     <table className="ar-table">
                       <thead>
                         <tr>
-                          <th className="ar-num-col">{tr('ui.artikelnr')}</th>
                           <th>{tr('ui.vara')}</th>
                           <th className="lg-w-qty">{tr('lager.inStock')}</th>
-                          <th className="r ar-hide-md lg-w-min">{tr('lager.reorderShort')}</th>
-                          <th className="r ar-w-cost ar-hide-md">{tr('lager.unitCost')}</th>
+                          {anySupplier && <th className="ar-hide-md lg-c-sup">{tr('artReg.supplier')}</th>}
+                          {anyMin && <th className="r ar-hide-md lg-w-min lg-c-min">{tr('lager.reorderShort')}</th>}
+                          {anyCost && <th className="r ar-w-cost ar-hide-md lg-c-cost">{tr('lager.unitCost')}</th>}
                           <th className="r ar-w-value">{tr('ui.varde')}</th>
                           <th className="r lg-w-status" />
                         </tr>
@@ -680,12 +650,13 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
                       <tbody>
                         {rows.slice(Math.min(goodsPage, Math.max(0, Math.ceil(rows.length / 50) - 1)) * 50).slice(0, 50).map(r => (
                           <tr key={r.articleId} className={`is-${r.status}`} onClick={() => setDetailId(r.articleId)}>
-                            <td className="ar-num">{r.articleNumber || '–'}</td>
-                            <td className="ar-name">
+                            <td className="ar-name lg-name-cell">
+                              <span className="lg-name-txt">
                               <strong>{r.description}</strong>
                               {r.shortfall > 0
                                 ? <small className="lg-issue">{tr('lager.shortfall', { n: fmtQty(r.shortfall) })}</small>
-                                : <small>{[supplierOf(r.articleId), resOf(r.articleId) ? tr('so.reservedShort', { qty: fmtQty(resOf(r.articleId)) }) : null, onOrder.get(r.articleId) ? tr('po.onOrderShort', { qty: fmtQty(onOrder.get(r.articleId).qty) }) : null, locationOf(r.articleId) ? tr('lager.locationShort', { loc: locationOf(r.articleId) }) : null, r.layers.length > 1 ? tr('lager.batchCount', { n: r.layers.length }) : null].filter(Boolean).join(' · ') || ' '}</small>}
+                                : <small>{[r.articleNumber || null, anySupplier ? null : supplierOf(r.articleId), resOf(r.articleId) ? tr('so.reservedShort', { qty: fmtQty(resOf(r.articleId)) }) : null, onOrder.get(r.articleId) ? tr('po.onOrderShort', { qty: fmtQty(onOrder.get(r.articleId).qty) }) : null, locationOf(r.articleId) ? tr('lager.locationShort', { loc: locationOf(r.articleId) }) : null, r.layers.length > 1 ? tr('lager.batchCount', { n: r.layers.length }) : null].filter(Boolean).join(' · ') || ' '}</small>}
+                              </span>
                             </td>
                             <td className="lg-qty-cell">
                               {r.status === 'none' ? <span className="ar-muted">–</span> : (
@@ -695,10 +666,19 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
                                 </span>
                               )}
                             </td>
-                            <td className="r ar-hide-md ar-muted">{r.min > 0 ? fmtQty(r.min) : '–'}</td>
-                            <td className="r ar-hide-md ar-muted">{r.unitCost > 0 ? `${fmt(r.unitCost)} kr` : '–'}</td>
+                            {anySupplier && <td className="ar-hide-md ar-muted ar-ellip lg-c-sup">{supplierOf(r.articleId) || '–'}</td>}
+                            {anyMin && <td className="r ar-hide-md ar-muted lg-c-min">{r.min > 0 ? fmtQty(r.min) : r.status === 'none' ? '–' : <button type="button" className="lg-set-min" onClick={e => { e.stopPropagation(); setDetailId(r.articleId); setTimeout(() => document.getElementById('lg-min')?.focus(), 250); }}>{tr('lager.setMin')}</button>}</td>}
+                            {anyCost && <td className="r ar-hide-md ar-muted lg-c-cost">{r.unitCost > 0 ? `${fmt(r.unitCost)} kr` : '–'}</td>}
                             <td className="r ar-price">{r.bookValue > 0 ? fmtKr(r.bookValue) : <span className="ar-muted">–</span>}</td>
-                            <td className="r">{r.status === 'none' ? null : statusPill(r)}</td>
+                            <td className="r lg-status-cell">
+                              <span className="lg-row-status">{r.status === 'none' ? null : statusPill(r)}</span>
+                              {r.status !== 'none' && (
+                                <span className="lg-row-quick" onClick={e => e.stopPropagation()}>
+                                  <button type="button" onClick={() => startMovement('out', r.articleId)} title={tr('lager.typeOut')} aria-label={`${tr('lager.typeOut')}: ${r.description}`}><Minus size={15} /></button>
+                                  <button type="button" className="is-in" onClick={() => startMovement('in', r.articleId)} title={tr('lager.typeIn')} aria-label={`${tr('lager.typeIn')}: ${r.description}`}><Plus size={15} /></button>
+                                </span>
+                              )}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -727,37 +707,43 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
         </Panel>
       </div>
 
-      {/* Varans sida från höger (2026-11-22): siffrorna överst, knapparna,
-          saldot över tid, beställningspunkten, partierna och händelserna
-          som en ren lista med ikon per typ. */}
+      {/* Varans sida från höger, enklare 2026-12-09: namn utan ikon, tre lika
+          knappar, en tydlig varning med knapp, siffrorna, saldot över tid,
+          varans inställningar i ett kort, partier och de senaste händelserna. */}
       {detail && (() => {
         const history = movements.filter(m => m.articleId === detail.articleId).sort((a, b) => String(b.date).localeCompare(String(a.date)));
         const points = stockHistory(movements, detail.articleId);
         const margin = detail.salePrice > 0 ? Math.round(((detail.salePrice - detail.unitCost) / detail.salePrice) * 1000) / 10 : null;
         const evIcon = { in: Plus, out: Minus, count: ClipboardCheck };
+        const closeDetail = () => { setDetailId(null); setHistAll(false); };
+        const shownHistory = histAll ? history : history.slice(0, 6);
         return (
-          <div className="lg-drawer-overlay" onClick={() => setDetailId(null)}>
+          <div className="lg-drawer-overlay" onClick={closeDetail}>
             <aside className="lg-drawer lg-drawer--v2" onClick={e => e.stopPropagation()} aria-label={detail.description}>
               <div className="lg-drawer-head">
-                <span className="lg-avatar lg" aria-hidden="true">{initial(detail.description)}</span>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <h2 className="wsp-title" style={{ fontSize: '19px' }}>{detail.description}</h2>
                   <p className="wsp-sub">{[detail.articleNumber, supplierOf(detail.articleId), methodName].filter(Boolean).join(' · ')}</p>
                 </div>
                 {statusPill(detail)}
-                <button type="button" className="modal-close" onClick={() => setDetailId(null)} aria-label={tr('ui.stang')}><X size={18} /></button>
+                <button type="button" className="modal-close" onClick={closeDetail} aria-label={tr('ui.stang')}><X size={18} /></button>
               </div>
 
               <div className="lg-drawer-body">
-                <div className="lg-d-actions">
-                  <button type="button" className="agi-btn primary" onClick={() => startMovement('in', detail.articleId)}><Plus size={14} /> {tr('lager.typeIn')}</button>
-                  <button type="button" className="agi-btn" onClick={() => startMovement('out', detail.articleId)}><PackageMinus size={14} /> {tr('lager.typeOut')}</button>
-                  <button type="button" className="agi-btn" onClick={() => startMovement('count', detail.articleId)}><ClipboardCheck size={14} /> {tr('lager.typeCount')}</button>
+                <div className="lg-d-acts">
+                  <button type="button" className="lg-act is-primary" onClick={() => startMovement('in', detail.articleId)}><Plus size={15} /> <span>{tr('lager.typeIn')}</span></button>
+                  <button type="button" className="lg-act" onClick={() => startMovement('out', detail.articleId)}><Minus size={15} /> <span>{tr('lager.typeOut')}</span></button>
+                  <button type="button" className="lg-act" onClick={() => startMovement('count', detail.articleId)}><ClipboardCheck size={15} /> <span>{tr('lager.typeCount')}</span></button>
                 </div>
 
                 {detail.shortfall > 0 && (
-                  <div className="ws-tasks" style={{ marginTop: 0 }}>
-                    <TaskRow icon={AlertTriangle} title={tr('lager.shortfall', { n: fmtQty(detail.shortfall) })} detail={tr('lager.shortfallHint')} />
+                  <div className="lg-d-warn" role="status">
+                    <AlertTriangle size={18} aria-hidden="true" />
+                    <div>
+                      <strong>{tr('lager.shortfall', { n: fmtQty(detail.shortfall) })}</strong>
+                      <p>{tr('lager.shortfallHint')}</p>
+                    </div>
+                    <button type="button" className="lg-act" onClick={() => startMovement('in', detail.articleId)}>{tr('lager.addReceipt')}</button>
                   </div>
                 )}
 
@@ -770,27 +756,28 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
                 {points.length >= 2 && (
                   <section className="lg-d-card">
                     <div className="lg-d-card-head"><h3>{tr('lager.stockOverTime')}</h3><span>{formatShort(points[0].date)} – {formatShort(points[points.length - 1].date)}</span></div>
-                    <Sparkline points={points} color={palette.income} min={detail.min} />
+                    <Sparkline points={points} color={palette.profit} min={detail.min} />
                   </section>
                 )}
 
-                <section className="lg-d-card lg-d-min">
-                  <div>
-                    <h3><label htmlFor="lg-min">{tr('lager.reorderPoint')}</label></h3>
-                    <p>{tr('lager.reorderHint')}</p>
+                <section className="lg-d-card lg-d-set">
+                  <div className="lg-d-min">
+                    <div>
+                      <h3><label htmlFor="lg-min">{tr('lager.reorderPoint')}</label></h3>
+                      <p>{tr('lager.reorderHint')}</p>
+                    </div>
+                    <div className="ws-input-suffix" style={{ width: '120px', flexShrink: 0 }}>
+                      <input id="lg-min" type="number" min="0" className="ws-input" placeholder="0" value={detail.min || ''} onChange={e => setReorderPoint(detail.articleId, e.target.value)} />
+                      <span>{detail.unit}</span>
+                    </div>
                   </div>
-                  <div className="ws-input-suffix" style={{ width: '120px', flexShrink: 0 }}>
-                    <input id="lg-min" type="number" min="0" className="ws-input" placeholder="0" value={detail.min || ''} onChange={e => setReorderPoint(detail.articleId, e.target.value)} />
-                    <span>{detail.unit}</span>
+                  <div className="lg-d-min">
+                    <div>
+                      <h3><label htmlFor="lg-loc">{tr('lager.location')}</label></h3>
+                      <p>{tr('lager.locationHint')}</p>
+                    </div>
+                    <input id="lg-loc" className="ws-input" style={{ width: '120px', flexShrink: 0 }} placeholder={tr('lager.locationPlaceholder')} value={locationOf(detail.articleId)} onChange={e => setLocation(detail.articleId, e.target.value)} />
                   </div>
-                </section>
-
-                <section className="lg-d-card lg-d-min">
-                  <div>
-                    <h3><label htmlFor="lg-loc">{tr('lager.location')}</label></h3>
-                    <p>{tr('lager.locationHint')}</p>
-                  </div>
-                  <input id="lg-loc" className="ws-input" style={{ width: '140px', flexShrink: 0 }} placeholder={tr('lager.locationPlaceholder')} value={locationOf(detail.articleId)} onChange={e => setLocation(detail.articleId, e.target.value)} />
                 </section>
 
                 {detail.layers.length > 0 && (
@@ -815,7 +802,7 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
                   <div className="lg-d-card-head"><h3>{tr('lager.history')}</h3><span>{history.length}</span></div>
                   {history.length === 0 ? <p className="lg-d-empty">{tr('lager.noHistory')}</p> : (
                     <ul className="lg-d-list">
-                      {history.map(m => {
+                      {shownHistory.map(m => {
                         const Ic = evIcon[m.type] || Plus;
                         return (
                           <li key={m.id} className={`is-${m.type}`}>
@@ -837,6 +824,9 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
                         );
                       })}
                     </ul>
+                  )}
+                  {history.length > 6 && (
+                    <button type="button" className="lg-d-more" onClick={() => setHistAll(v => !v)}>{histAll ? tr('dashboard.todo.showLess') : tr('lager.showAll') + ` (${history.length})`}</button>
                   )}
                 </section>
               </div>

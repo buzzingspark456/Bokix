@@ -7,7 +7,7 @@ import NotificationPanel from './NotificationPanel';
 import useFitLevel from '../utils/useFitLevel';
 import {
   Menu, X, HelpCircle, LogOut, Bell, Sun, Moon, ChevronDown, ChevronRight, FolderTree, FileCheck, Shield, Calculator, AlertTriangle, UsersRound,
-  LayoutDashboard, Users, Package, NavHomeIcon, NavQuotesIcon, NavInvoicesIcon, Inbox, NavUnderlagIcon, Briefcase, ClipboardCheck, BookOpen, Landmark, BarChart3,
+  LayoutDashboard, Users, Package, NavHomeIcon, NavQuotesIcon, NavInvoicesIcon, Inbox, NavUnderlagIcon, Briefcase, ClipboardCheck, ClipboardList, BookOpen, Landmark, BarChart3,
   Settings as SettingsIcon, Banknote, CalendarClock,
 } from './icons';
 import { BRAND } from '../utils/brandColors';
@@ -22,6 +22,7 @@ import { grossInvoiceAmount } from '../utils/reportCalculations';
 import Dashboard from './Dashboard';
 import Contacts from './Contacts';
 import Articles from './Articles';
+import Orders from './Orders';
 import Quotes from './Quotes';
 import Invoices from './Invoices';
 import SupplierInvoices from './SupplierInvoices';
@@ -72,6 +73,7 @@ const SIDEBAR_GROUPS = [
   { title: 'Pengar in', items: [
     { id: 'contacts', label: 'Kunder', icon: Users },
     { id: 'quotes', label: 'Offerter', icon: NavQuotesIcon },
+    { id: 'orders', label: 'Order', icon: ClipboardList },
     { id: 'invoices', label: 'Kundfakturor', icon: NavInvoicesIcon },
     { id: 'articles', label: 'Artiklar och lager', icon: Package },
     { id: 'projects', label: 'Projekt och tid', icon: Briefcase },
@@ -360,7 +362,10 @@ export default function DemoWorkspace({ initialTab = 'dashboard' } = {}) {
         return <Contacts contacts={demoContacts} setContacts={setDemoContacts} accounts={seed.accounts} invoices={demoInvoices} expenses={demoExpenses} globalAction={globalAction} clearGlobalAction={clearGlobalAction} />;
       case 'articles':
         // Med company och setCompanyInfo syns även flikarna Lager och Prissättning, som i appen.
-        return <Articles articles={demoArticles} setArticles={setDemoArticles} accounts={seed.accounts} company={settingsCompany} setCompanyInfo={setSettingsCompany} verifications={demoVerifications} invoices={demoInvoices} expenses={demoExpenses} onAddVerification={blocked} />;
+        return <Articles articles={demoArticles} setArticles={setDemoArticles} accounts={seed.accounts} company={settingsCompany} setCompanyInfo={setSettingsCompany} verifications={demoVerifications} invoices={demoInvoices} expenses={demoExpenses} onAddVerification={blocked} channelDays={seed.shopifyLedgerEvents || []} channelAvailable marginOn v2 tradeIncluded />;
+      case 'orders':
+        // Samma Order som i appen; exempelordern ligger på företaget (landingDemoData.js).
+        return <Orders channelDays={seed.shopifyLedgerEvents || []} activeCompanyId="demo_company" company={settingsCompany} setCompanyInfo={setSettingsCompany} articles={demoArticles} contacts={demoContacts} invoices={demoInvoices} onCreateContact={blocked} onCreateInvoice={blocked} onOpenInvoice={() => openTab('invoices')} onOpenQuote={() => openTab('quotes')} globalAction={globalAction} clearGlobalAction={clearGlobalAction} />;
       case 'quotes':
         return (
           <Quotes

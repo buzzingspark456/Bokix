@@ -12,7 +12,9 @@ export const PAGE_SIZES = [25, 50, 100, 0];
 // Sidbredd (Smal/Bred) är gemensam för alla sidor sedan 2026-12-05: väljer
 // man Smal i en lista gäller det överallt. Sparas i PAGE_WIDTH_KEY.
 export const PAGE_WIDTH_KEY = 'bokix.pageWidth';
-export function readPageWidth(fallback) {
+// defaultWidth: Artiklar och lager är breda som standard (2026-12-09), många
+// kolumner. Ett eget sparat val (Smal eller Bred) gäller alltid före.
+export function readPageWidth(fallback, defaultWidth = 'narrow') {
   try {
     const v = localStorage.getItem(PAGE_WIDTH_KEY);
     if (v === 'narrow' || v === 'wide') return v;
@@ -20,7 +22,7 @@ export function readPageWidth(fallback) {
   // Smal är standard för alla sedan 2026-12-06. Äldre sparade värden per
   // lista (fallback) räknas inte: där stod oftast bara gamla förvalet Bred.
   void fallback;
-  return 'narrow';
+  return defaultWidth === 'wide' ? 'wide' : 'narrow';
 }
 export function writePageWidth(w) {
   try { localStorage.setItem(PAGE_WIDTH_KEY, w === 'narrow' ? 'narrow' : 'wide'); } catch { /* privat läge */ }

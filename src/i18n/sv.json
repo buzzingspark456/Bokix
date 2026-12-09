@@ -5774,6 +5774,8 @@
     "addReceipt": "Lägg till inleverans",
     "showing": "Visar: {{what}}",
     "showAll": "Visa alla",
+    "kpiInStock": "Varor i lager",
+    "setMin": "Sätt",
     "countList": "Inventeringslista",
     "countListHint": "Alla varor med antal, à-pris och värde per dagen du väljer, med en rad för underskrift. Spara den med bokslutet.",
     "listSummary": "{{n}} varor i lager",

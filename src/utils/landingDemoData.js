@@ -324,6 +324,14 @@ export function createDemoSeed() {
     supplier: 'Exempelkontor AB', supplierId: 'demo_c3', status: 'unpaid',
     amount: 4250, netAmount: 3400, vatAmount: 850, vatRate: 25, costAccount: '6110',
   });
+  // Fler leverantörsfakturor (2026-12-09) så att listan visar alla lägen:
+  // förfallen, obetald och betalda. Varorna köps in från Testleverantören.
+  expenses.push(
+    { id: 'demo_exp_supplier2', type: 'supplier_invoice', invoiceNumber: 'TL-20417', date: daysFromToday(-34), dueDate: daysFromToday(-4), description: 'Varuinköp, mössor och halsdukar', supplier: 'Testleverantören AB', supplierId: 'demo_c7', status: 'unpaid', amount: 3725, netAmount: 2980, vatAmount: 745, vatRate: 25, costAccount: '4010' },
+    { id: 'demo_exp_supplier3', type: 'supplier_invoice', invoiceNumber: 'KM-3290', date: daysFromToday(-3), dueDate: daysFromToday(27), description: 'Skrivarpapper och toner', supplier: 'Exempelkontor AB', supplierId: 'demo_c3', status: 'unpaid', amount: 1612.5, netAmount: 1290, vatAmount: 322.5, vatRate: 25, costAccount: '6110' },
+    { id: 'demo_exp_supplier4', type: 'supplier_invoice', invoiceNumber: 'TL-20188', date: daysFromToday(-52), dueDate: daysFromToday(-22), paidDate: daysFromToday(-24), description: 'Varuinköp, koppar', supplier: 'Testleverantören AB', supplierId: 'demo_c7', status: 'paid', amount: 2400, netAmount: 1920, vatAmount: 480, vatRate: 25, costAccount: '4010' },
+    { id: 'demo_exp_supplier5', type: 'supplier_invoice', invoiceNumber: 'KM-3104', date: daysFromToday(-70), dueDate: daysFromToday(-40), paidDate: daysFromToday(-41), description: 'Kontorsstolar', supplier: 'Exempelkontor AB', supplierId: 'demo_c3', status: 'paid', amount: 8750, netAmount: 7000, vatAmount: 1750, vatRate: 25, costAccount: '5410' },
+  );
 
   const verifications = [
     ...invoices.filter(i => i.type === 'invoice' && i.status !== 'draft').map(bookInvoice),
@@ -331,8 +339,12 @@ export function createDemoSeed() {
     ...expenses.filter(e => e.type === 'receipt' && e.costAccount).map(bookExpense),
   ];
   // Leverantörsfaktura bokas separat (skuld, inte direkt kostnad+bank).
-  const supplierInv = expenses.find(e => e.id === 'demo_exp_supplier1');
-  if (supplierInv) {
+  for (const supplierInv of expenses.filter(e => e.type === 'supplier_invoice')) {
+    if (supplierInv.status === 'paid') verifications.push({
+      date: supplierInv.paidDate, description: `Betalning leverantörsfaktura ${supplierInv.invoiceNumber}`,
+      source: 'supplier_payment', sourceId: supplierInv.id,
+      rows: [{ account: '2440', debet: c2(supplierInv.amount), kredit: 0 }, { account: '1930', debet: 0, kredit: c2(supplierInv.amount) }],
+    });
     verifications.push({
       date: supplierInv.date, description: `Leverantörsfaktura ${supplierInv.invoiceNumber}`,
       source: 'supplier_invoice', sourceId: supplierInv.id,
@@ -510,6 +522,7 @@ export function createDemoSeed() {
         receipts: 3, live: true, giftcards: 300,
         vat: [{ rate: 25, gross: 1245, vat: 249, net: 996 }],
         payments: [{ method: 'card', name: null, amount: 1045 }, { method: 'other', name: 'Klarna', amount: 500 }],
+        items: [{ sku: 'MOS-R', name: 'Mössa, röd', qty: 2, net: 498 }, { sku: 'KOP-1', name: 'Kopp', qty: 2, net: 498 }],
       },
     },
     {
@@ -519,6 +532,10 @@ export function createDemoSeed() {
         receipts: 7,
         vat: [{ rate: 25, gross: 2380, vat: 476, net: 1904 }, { rate: 12, gross: 448, vat: 48, net: 400 }, { rate: 19, gross: 238, vat: 38, net: 200, kind: 'oss', country: 'DE' }],
         payments: [{ method: 'card', name: null, amount: 3066 }],
+        items: [
+          { sku: 'MOS-R', name: 'Mössa, röd', qty: 4, net: 996 }, { sku: 'KOP-1', name: 'Kopp', qty: 2, net: 498 },
+          { sku: 'HAL-G', name: 'Halsduk, grå', qty: 1, net: 410 }, { sku: 'TE-12', name: 'Te, 100 g', qty: 3, net: 600 },
+        ],
       },
     },
   ];
@@ -648,6 +665,15 @@ export function createDemoSeed() {
 
   return {
     company: {
+      // Lagret i demon: inleveranser och Shopify-försäljningen drar av.
+      inventorySettings: { method: 'fifo', accountKind: 'handelsvaror', lowestValue: true, stockFromChannels: true, stockFromChannelsSince: daysFromToday(-30), reorderPoints: { demo_art_7: 3 } },
+      stockMovements: [
+        { id: 'demo_mv_1', articleId: 'demo_art_5', type: 'in', date: daysFromToday(-30), qty: 20, unitCost: 90, note: 'Inleverans' },
+        { id: 'demo_mv_2', articleId: 'demo_art_5', type: 'in', date: daysFromToday(-10), qty: 10, unitCost: 105, note: 'Inleverans' },
+        { id: 'demo_mv_3', articleId: 'demo_art_6', type: 'in', date: daysFromToday(-30), qty: 24, unitCost: 80, note: 'Inleverans' },
+        { id: 'demo_mv_4', articleId: 'demo_art_7', type: 'in', date: daysFromToday(-30), qty: 3, unitCost: 190, note: 'Inleverans' },
+        { id: 'demo_mv_5', articleId: 'demo_art_8', type: 'in', date: daysFromToday(-30), qty: 40, unitCost: 70, note: 'Inleverans' },
+      ],
       id: 'demo_company', name: 'Exempel AB', orgNr: '556677-8899', vatNr: 'SE556677889901',
       address: 'Storgatan 12', postalCode: '111 51', city: 'Stockholm', email: 'info@exempel.se',
       phone: '08-123 456 78', logoUrl: '', fSkatt: 'Innehar F-skattsedel',
@@ -667,6 +693,12 @@ export function createDemoSeed() {
       // Exempelorder (2026-11-26) så att Order visar alla lägen i demon: öppna,
       // försenade, levererade att fakturera, fakturerade och en makulerad.
       // Fakturerat står direkt på raderna (ingen kopplad faktura i demon).
+      // Inköpsorder (2026-12-09) så att Lager → Inköp visar beställt, delvis och mottaget.
+      purchaseOrders: [
+        { id: 'demo_po_3', number: '3', supplier: 'Nordisk Stickning AB', date: daysFromToday(-2), expectedDate: daysFromToday(8), sentAt: daysFromToday(-2), note: '', rows: [{ key: 'demo_po_r5', articleId: 'demo_art_7', description: 'Halsduk, grå', qty: 12, unitCost: 185, unit: 'st', received: 0 }, { key: 'demo_po_r6', articleId: 'demo_art_5', description: 'Mössa, röd', qty: 20, unitCost: 95, unit: 'st', received: 0 }] },
+        { id: 'demo_po_2', number: '2', supplier: 'Teimporten i Göteborg', date: daysFromToday(-12), expectedDate: daysFromToday(-3), sentAt: daysFromToday(-12), note: '', rows: [{ key: 'demo_po_r3', articleId: 'demo_art_8', description: 'Te, 100 g', qty: 60, unitCost: 70, unit: 'st', received: 40 }] },
+        { id: 'demo_po_1', number: '1', supplier: 'Keramikhuset AB', date: daysFromToday(-35), expectedDate: daysFromToday(-30), sentAt: daysFromToday(-35), note: '', rows: [{ key: 'demo_po_r1', articleId: 'demo_art_6', description: 'Kopp', qty: 24, unitCost: 80, unit: 'st', received: 24 }] },
+      ],
       salesOrders: (() => {
         const art = {
           k: { articleId: 'demo_art_1', articleNumber: 'K-100', description: 'Konsulttimme', unit: 'tim', unitPrice: 950 },
@@ -707,6 +739,11 @@ export function createDemoSeed() {
       { id: 'demo_art_2', type: 'tjanst', articleNumber: 'W-200', description: 'Webbdesign, fas', descriptionEn: '', unitPrice: 55200, purchasePrice: '', unit: 'st', vatRate: 25, account: '3001', ean: '', rotRut: 'none', notes: '' },
       { id: 'demo_art_3', type: 'tjanst', articleNumber: 'S-300', description: 'Support, månadsavgift', descriptionEn: '', unitPrice: 4500, purchasePrice: '', unit: 'st', vatRate: 25, account: '3001', ean: '', rotRut: 'none', notes: '' },
       { id: 'demo_art_4', type: 'vara', articleNumber: 'H-400', description: 'Domän och hosting, år', descriptionEn: '', unitPrice: 1200, purchasePrice: 700, unit: 'st', vatRate: 25, account: '3001', ean: '', rotRut: 'none', notes: '' },
+      // Varor som säljs i Shopify-butiken, så att Lager och Marginal visar något.
+      { id: 'demo_art_5', type: 'vara', articleNumber: 'MOS-R', description: 'Mössa, röd', descriptionEn: '', unitPrice: 249, purchasePrice: 95, unit: 'st', vatRate: 25, account: '3001', ean: '', supplier: 'Nordisk Stickning AB', rotRut: 'none', notes: '' },
+      { id: 'demo_art_6', type: 'vara', articleNumber: 'KOP-1', description: 'Kopp', descriptionEn: '', unitPrice: 249, purchasePrice: 80, unit: 'st', vatRate: 25, account: '3001', ean: '', supplier: 'Keramikhuset AB', rotRut: 'none', notes: '' },
+      { id: 'demo_art_7', type: 'vara', articleNumber: 'HAL-G', description: 'Halsduk, grå', descriptionEn: '', unitPrice: 410, purchasePrice: 190, unit: 'st', vatRate: 25, account: '3001', ean: '', supplier: 'Nordisk Stickning AB', rotRut: 'none', notes: '' },
+      { id: 'demo_art_8', type: 'vara', articleNumber: 'TE-12', description: 'Te, 100 g', descriptionEn: '', unitPrice: 200, purchasePrice: 70, unit: 'st', vatRate: 12, account: '3002', ean: '', supplier: 'Teimporten i Göteborg', rotRut: 'none', notes: '' },
     ],
     timeEntries,
     bankTransactions,

@@ -1095,7 +1095,8 @@ button.lg-kpi:hover { filter: brightness(1.06); box-shadow: 0 6px 18px rgba(0,0,
 .ws-listbar:has(.lg-views) { flex-wrap: wrap; row-gap: 8px; }
 .ws-listbar:has(.lg-views) .lg-listtools { flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 1280px) {
-  .lg-tbl:not(.po-tbl) .lg-w-min, .lg-tbl:not(.po-tbl) td:nth-child(4), .lg-tbl:not(.po-tbl) .ar-w-cost, .lg-tbl:not(.po-tbl) td:nth-child(5) { display: none; }
+  /* Med klass, inte position: kolumnerna kan döljas när de är tomma, och Marginal-tabellen tappade sina kolumner 4 och 5. */
+  .lg-tbl .lg-c-min, .lg-tbl .lg-c-cost { display: none; }
   .lg-w-qty { width: 150px; }
   .lg-q .pz-m-track { max-width: 60px; }
 }
@@ -1358,3 +1359,84 @@ button.lg-kpi:hover { filter: brightness(1.06); box-shadow: 0 6px 18px rgba(0,0,
 .mg-neg { color: var(--status-red-text, #c0392b); }
 .mg-view .lg-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 560px) { .mg-view .lg-kpis { grid-template-columns: 1fr; } }
+
+/* Siffrorutorna i en färg (2026-12-09): vita kort med samma ljusa kant, bara
+   talet färgas när något behöver göras (lågt lager, slut). Vald ruta får en
+   grön ring. Gäller Lager, Prissättning, Order och Marginal. */
+.lg-kpis--plain .lg-kpi,
+.lg-kpis--plain .lg-kpi.is-value,
+.lg-kpis--plain .lg-kpi.is-ok,
+.lg-kpis--plain .lg-kpi.is-low,
+.lg-kpis--plain .lg-kpi.is-out { --kc: var(--accent); background: var(--bg-card); border: 1px solid var(--border-light, var(--border)); }
+.lg-kpis--plain button.lg-kpi:hover { border-color: var(--border); }
+.lg-kpis--plain .lg-kpi.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+.lg-tbl .lg-c-sup { max-width: 180px; }
+
+/* ── Lager 2026-12-09: knappgrupp, Mer-meny och en lista med snabbknappar ── */
+.ws-card-actions:has(.lg-acts) { align-items: center; gap: 8px; }
+.lg-acts { display: inline-flex; align-items: center; gap: 8px; }
+.lg-act { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 15px; border-radius: 10px; border: 1px solid var(--border-light, var(--border)); background: var(--bg-card); color: var(--text-main); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color .15s, border-color .15s, box-shadow .15s, transform .1s; }
+.lg-act svg { color: var(--text-secondary); }
+.lg-act:hover { background: var(--bg-muted); border-color: var(--border); }
+.lg-act:active { transform: translateY(1px); }
+.lg-act.is-primary { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.08), inset 0 1px 0 rgba(255,255,255,.12); }
+.lg-act.is-primary svg { color: #fff; }
+.lg-act.is-primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); border-color: color-mix(in srgb, var(--accent) 88%, #000); }
+.lg-act:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+.lg-more > button { width: 38px !important; height: 38px !important; border-radius: 10px !important; border: 1px solid var(--border-light, var(--border)) !important; background: var(--bg-card) !important; }
+.lg-more > button:hover, .lg-more > button[aria-expanded="true"] { background: var(--bg-muted) !important; border-color: var(--border) !important; }
+@media (max-width: 720px) {
+  .ws-card-actions:has(.lg-acts) { width: 100%; flex-wrap: nowrap; }
+  .lg-acts { flex: 1; min-width: 0; }
+  .lg-act { flex: 1; justify-content: center; padding: 0 8px; font-size: 13.5px; min-width: 0; }
+  .lg-act span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+/* Varulistan: utan ikon (2026-12-09), lugn hover, snabbknappar för uttag och inleverans. */
+.lg-tbl .lg-name-cell { display: flex; align-items: center; gap: 12px; }
+.lg-name-txt { display: flex; flex-direction: column; min-width: 0; }
+.lg-name-txt strong { font-weight: 600; }
+.lg-name-txt small { color: var(--text-muted); font-size: 12px; margin-top: 1px; }
+.lg-tbl .ar-table tbody tr { cursor: pointer; transition: background-color .12s; }
+.lg-tbl .ar-table tbody tr:hover { background: color-mix(in srgb, var(--bg-muted) 70%, transparent); }
+.lg-status-cell { position: relative; white-space: nowrap; min-width: 92px; }
+.lg-row-quick { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: inline-flex; gap: 6px; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.lg-row-quick button { width: 32px; height: 32px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-main); cursor: pointer; }
+.lg-row-quick button:hover { background: var(--bg-muted); }
+.lg-row-quick button.is-in { background: var(--accent); border-color: var(--accent); color: #fff; }
+.lg-row-quick button.is-in:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
+.lg-row-status { transition: opacity .12s; }
+@media (hover: hover) {
+  .lg-tbl tbody tr:hover .lg-row-quick, .lg-tbl tbody tr:focus-within .lg-row-quick { opacity: 1; pointer-events: auto; }
+  .lg-tbl tbody tr:hover .lg-row-status:has(+ .lg-row-quick), .lg-tbl tbody tr:focus-within .lg-row-status:has(+ .lg-row-quick) { opacity: 0; }
+}
+:root[data-theme="dark"] .lg-act.is-primary, :root[data-theme="dark"] .lg-row-quick button.is-in { color: #fff; }
+
+/* Varans panel, enklare 2026-12-09: tre lika knappar, varning med knapp, inställningar i ett kort. */
+.lg-drawer--v2 .lg-d-acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.lg-drawer--v2 .lg-d-acts .lg-act { justify-content: center; }
+.lg-d-warn { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--status-amber-bg); color: var(--status-amber-text); }
+.lg-d-warn > svg { flex: none; }
+.lg-d-warn > div { flex: 1; min-width: 0; }
+.lg-d-warn strong { display: block; font-size: 14px; color: var(--text-main); }
+.lg-d-warn p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--text-secondary); }
+.lg-d-warn .lg-act { flex: none; height: 34px; font-size: 13px; }
+.lg-d-set { padding: 0; }
+.lg-d-set .lg-d-min { padding: 14px 16px; }
+.lg-d-set .lg-d-min + .lg-d-min { border-top: 1px solid var(--border-light, var(--border)); }
+.lg-d-main .lg-d-tag { align-self: flex-start; display: inline-block; width: auto; margin: 3px 0 0; }
+.lg-d-more { display: block; width: 100%; margin-top: 4px; padding: 10px; border: none; border-top: 1px solid var(--border-light, var(--border)); background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--accent-text, var(--accent)); cursor: pointer; }
+.lg-d-more:hover { text-decoration: underline; }
+@media (max-width: 520px) { .lg-d-warn { flex-wrap: wrap; } .lg-d-warn .lg-act { width: 100%; justify-content: center; } }
+@media (max-width: 440px) { .lg-acts .lg-act svg { display: none; } .lg-acts .lg-act { padding: 0 6px; } }
+/* Mobil: sök och filter på egna rader, inget som skjuts ut till vänster (2026-12-09). */
+@media (max-width: 600px) {
+  .ws-listbar:has(.lg-views) .lg-listtools { flex-wrap: wrap; flex-basis: 100%; justify-content: stretch; }
+  .ws-listbar:has(.lg-views) .lg-listtools .lg-search { flex: 1 1 100%; min-width: 0; }
+  .ws-listbar:has(.lg-views) .lg-listtools .cf-select { flex: 1 1 100%; width: 100%; }
+}
+.lg-set-min { border: none; background: none; padding: 2px 4px; font: inherit; font-size: 13px; font-weight: 600; color: var(--accent-text, var(--accent)); cursor: pointer; border-radius: 6px; }
+.lg-set-min:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+/* Lagertabellen börjar med varans namn, inte en kryssruta: ingen fast smal första kolumn på mobil. */
+@media (max-width: 760px) { .lg-tbl:not(.po-tbl) .ar-table th:first-child, .lg-tbl:not(.po-tbl) .ar-table td:first-child { width: auto; } }

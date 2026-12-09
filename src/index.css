@@ -11220,7 +11220,7 @@ html[data-theme='dark'] .emp-summary dl div.is-missing dd { color: #fb923c; }
 .ar-table td { padding-top: 9px; padding-bottom: 9px; }
 .ar-name strong { font-size: 13.5px; }
 .ar-num { font-size: 13px; }
-.ar-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--bg-muted) 45%, transparent); }
+/* Inga randade rader (2026-12-09): alla listor har en färg, bara hover markerar. */
 .ar-table tbody tr:hover { background: var(--bg-muted); }
 .ar-tg { min-width: 40px; padding: 1px 7px; font-size: 12px; }
 .ar-bulk { background: color-mix(in srgb, var(--accent) 10%, var(--bg-card)); color: var(--text-main); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); box-shadow: 0 6px 18px rgba(0,0,0,.08); }
@@ -13175,13 +13175,13 @@ table th.fit-gap, table td.fit-gap { padding-left: 32px !important; }
 [data-theme="dark"] .bank-sug { color: #60a5fa; }
 [data-theme="dark"] .bank-st--unmatched { color: #fb923c; }
 
-/* Valda knappar (2026-12-05): svart i ljust tema, mjukt blått i mörkt. */
+/* Valda knappar (2026-12-05): svart i ljust tema, ljusgrått med mörk text i mörkt (inte blått, 2026-12-09). */
 .ar-chip.on { background: var(--text-main); color: var(--bg-card); box-shadow: none; }
 .ar-chip.on span { background: rgba(255, 255, 255, .2); color: inherit; }
 .ctf-seg button.on { background: var(--text-main); border-color: var(--text-main); color: var(--bg-card); }
-:root[data-theme="dark"] .ar-chip.on { background: rgba(96, 165, 250, .18); color: #93c5fd; box-shadow: 0 0 0 1px rgba(96, 165, 250, .35); }
-:root[data-theme="dark"] .ar-chip.on span { background: rgba(96, 165, 250, .22); color: #bfdbfe; }
-:root[data-theme="dark"] .ctf-seg button.on { background: rgba(96, 165, 250, .18); border-color: rgba(96, 165, 250, .45); color: #93c5fd; }
+:root[data-theme="dark"] .ar-chip.on { background: #e8eaed; color: #111; box-shadow: none; }
+:root[data-theme="dark"] .ar-chip.on span { background: rgba(0, 0, 0, .12); color: #111; }
+:root[data-theme="dark"] .ctf-seg button.on { background: #e8eaed; border-color: #e8eaed; color: #111; }
 
 /* Underlag i smal bredd: kortet slutar efter sidfoten, ingen tom yta under. */
 .ut-std.lt-page-narrow > .ut-std-main:has(> .ut-pv-wrap:not(.on)) { flex: 0 1 auto; border-bottom: 1px solid var(--border); border-radius: 0 0 14px 14px; }
@@ -13326,3 +13326,15 @@ select.sif-vat { appearance: none; -webkit-appearance: none; padding-right: 30px
   .ck-actions { width: 100%; }
   .ck-actions button { flex: 1; height: 36px; }
 }
+/* Bred i Artiklar och lager har ett tak (2026-12-09): raderna blir inte för långa på stora skärmar. */
+.lt-page-wide-cap > * { max-width: 1600px; width: 100%; margin-left: auto !important; margin-right: auto !important; box-sizing: border-box; }
+
+/* Tabellrubriken i Artiklar, Lager, Order och Marginal (2026-12-09): ljus rad
+   utan lodstreck och utan versaler. Sorterad kolumn markeras som knapparna,
+   en neutral grå platta med mörk text, inte grönt. */
+.ar-table-wrap .ar-table thead th { background: var(--bg-card); border-right: none; border-bottom: 1px solid var(--border-light, var(--border)); padding-top: 10px; padding-bottom: 10px; font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
+.ar-table-wrap .ar-table thead th > span { padding: 4px 8px; margin: 0 -8px; border-radius: 8px; transition: background-color .12s, color .12s; }
+.ar-table-wrap .ar-table thead th.ar-sortable:hover > span { background: var(--bg-muted); color: var(--text-main); }
+.ar-table-wrap .ar-table thead th[aria-sort] { background: var(--bg-card); color: var(--text-main); }
+.ar-table-wrap .ar-table thead th[aria-sort] > span { background: var(--bg-muted); color: var(--text-main); box-shadow: inset 0 0 0 1px var(--border-light, var(--border)); }
+.ar-table-wrap .ar-table thead th[aria-sort] svg { color: var(--text-secondary); }

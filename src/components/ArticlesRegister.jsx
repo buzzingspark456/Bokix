@@ -24,10 +24,12 @@ const fmtKr = (v) => `${numberFormat('sv-SE', { maximumFractionDigits: 0 }).form
 const PAGE_SIZES = [25, 50, 100, 0];
 // Listans inställningar sparas per webbläsare (bara bekvämlighet).
 const PREFS_KEY = 'bokix.artReg.prefs';
-const DEFAULT_COLS = { num: true, price: true, cost: true, tg: true, stock: true, value: true, supplier: false, unit: false };
+// Alla kolumner på som standard (2026-12-09). Sparade val från före dess
+// (utan v: 2) får Leverantör och Enhet påslagna en gång.
+const DEFAULT_COLS = { num: true, price: true, cost: true, tg: true, stock: true, value: true, supplier: true, unit: true };
 const loadPrefs = () => {
-  try { const v = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null'); if (v && typeof v === 'object') return { cols: { ...DEFAULT_COLS, ...(v.cols || {}) }, density: v.density === 'compact' ? 'compact' : 'normal', width: readPageWidth(v.width), pageSize: PAGE_SIZES.includes(v.pageSize) ? v.pageSize : 50 }; } catch { /* privat läge */ }
-  return { cols: { ...DEFAULT_COLS }, density: 'normal', width: readPageWidth(), pageSize: 50 };
+  try { const v = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null'); if (v && typeof v === 'object') return { v: 2, cols: { ...DEFAULT_COLS, ...(v.cols || {}), ...(v.v === 2 ? {} : { supplier: true, unit: true }) }, density: v.density === 'compact' ? 'compact' : 'normal', width: readPageWidth(v.width, 'wide'), pageSize: PAGE_SIZES.includes(v.pageSize) ? v.pageSize : 50 }; } catch { /* privat läge */ }
+  return { v: 2, cols: { ...DEFAULT_COLS }, density: 'normal', width: readPageWidth(undefined, 'wide'), pageSize: 50 };
 };
 const marginOf = (a) => {
   const p = Number(a.unitPrice) || 0; const c = Number(a.purchasePrice) || 0;
@@ -66,6 +68,8 @@ export default function ArticlesRegister({ channelDays = [], articles = [], setA
   const [bulkEdit, setBulkEdit] = useState(null);
 
   // Lagersaldo per vara, som i Lager-fliken.
+  // TG visas bara när någon artikel har både utpris och inköpspris.
+  const anyMargin = useMemo(() => articles.some(a => marginOf(a) != null), [articles]);
   const stock = useMemo(() => {
     const settings = { method: 'avg', reorderPoints: {}, ...(company?.inventorySettings || {}) };
     // Utan Handel-planen visas inget lager i registret (2026-11-25).
@@ -252,7 +256,7 @@ export default function ArticlesRegister({ channelDays = [], articles = [], setA
                   {cols.unit && <th className="ar-w-unit">{t('ui.enhet')}</th>}
                   {cols.price && <Th k="unitPrice" className="r ar-w-price">{t('artReg.price')}</Th>}
                   {cols.cost && <Th k="purchasePrice" className="r ar-hide-md ar-w-cost">{t('artReg.cost')}</Th>}
-                  {cols.tg && <Th k="margin" className="r ar-hide-md ar-w-tg">{t('artReg.margin')}</Th>}
+                  {cols.tg && anyMargin && <Th k="margin" className="r ar-hide-md ar-w-tg">{t('artReg.margin')}</Th>}
                   {stock.any && cols.stock && <Th k="stock" className="r ar-w-stock">{t('artReg.stock')}</Th>}
                   {stock.any && cols.value && <Th k="value" className="r ar-hide-lg ar-w-value">{t('artReg.value')}</Th>}
                   <th className="ar-act" />
@@ -278,7 +282,7 @@ export default function ArticlesRegister({ channelDays = [], articles = [], setA
                       {cols.unit && <td className="ar-unit-td">{a.unit || 'st'}</td>}
                       {cols.price && <td className="r ar-price">{Number(a.unitPrice) > 0 ? `${fmt(a.unitPrice)} kr` : <span className="ar-missing">{t('artReg.noPriceShort')}</span>}</td>}
                       {cols.cost && <td className="r ar-hide-md ar-muted ar-cost-td">{Number(a.purchasePrice) > 0 ? `${fmt(a.purchasePrice)} kr` : <span className="ar-muted">–</span>}</td>}
-                      {cols.tg && <td className="r ar-hide-md">{m == null ? <span className="ar-muted">–</span> : <span className={`ar-tg${m < 20 ? ' low' : m >= 50 ? ' high' : ''}`}>{numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(m)} %</span>}</td>}
+                      {cols.tg && anyMargin && <td className="r ar-hide-md">{m == null ? <span className="ar-muted">–</span> : <span className={`ar-tg${m < 20 ? ' low' : m >= 50 ? ' high' : ''}`}>{numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(m)} %</span>}</td>}
                       {stock.any && cols.stock && <td className="r">{s ? <span className={`ar-stock is-${st}`}><i aria-hidden="true" />{fmtQty(s.qty)} <small>{a.unit || 'st'}</small></span> : <span className="ar-muted">–</span>}</td>}
                       {stock.any && cols.value && <td className="r ar-hide-lg ar-muted">{s && s.value > 0 ? fmtKr(s.value) : '–'}</td>}
                       <td className="ar-act" onClick={e => e.stopPropagation()}>

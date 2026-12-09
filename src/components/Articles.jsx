@@ -92,7 +92,7 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
   // dem (t.ex. demoläget) visas bara registret.
   const [tab, setTab] = useState('articles');
   // Sidbredd (Smal/Bred) från artikellistans inställningar gäller alla tre flikarna.
-  const readWidth = () => { let old; try { old = JSON.parse(localStorage.getItem('bokix.artReg.prefs') || '{}').width; } catch { /* privat läge */ } return readPageWidth(old); };
+  const readWidth = () => { let old; try { old = JSON.parse(localStorage.getItem('bokix.artReg.prefs') || '{}').width; } catch { /* privat läge */ } return readPageWidth(old, 'wide'); };
   const [pageWidth, setPageWidth] = useState(readWidth);
   const [regSettingsOpen, setRegSettingsOpen] = useState(false);
   useEffect(() => {
@@ -356,7 +356,7 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
   // i ListFilterBar (en del av headerkortet), och listan sitter flush direkt
   // under, utan sidopadding. ──
   return (
-    <div className={v2 && pageWidth === 'narrow' ? 'lt-page-narrow' : undefined} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>
+    <div className={v2 ? (pageWidth === 'narrow' ? 'lt-page-narrow' : 'lt-page-wide-cap') : undefined} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>
       <ListPageHeader
         title={tradeIncluded ? t('nav.articles') : t('nav.articlesOnly')}
         onSettings={v2 && tab === 'articles' ? () => setRegSettingsOpen(true) : null}

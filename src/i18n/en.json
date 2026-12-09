@@ -5774,6 +5774,8 @@
     "addReceipt": "Add receipt",
     "showing": "Showing: {{what}}",
     "showAll": "Show all",
+    "kpiInStock": "Items in stock",
+    "setMin": "Set",
     "countList": "Stock count list",
     "countListHint": "Every item with quantity, unit cost and value on the date you pick, with a line for a signature. Keep it with the year-end closing.",
     "listSummary": "{{n}} items in stock",
