@@ -1,0 +1,22 @@
+{
+  // TypeScript i projektet (2026-12-09). Appen är JavaScript; nya filer kan
+  // skrivas i .ts/.tsx och blandas fritt (Vite bygger båda). JavaScript-filerna
+  // kontrolleras inte (checkJs: false). Kör kontrollen: npm run typecheck
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "allowJs": true,
+    "checkJs": false,
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "types": ["vite/client"]
+  },
+  "include": ["src"]
+}
