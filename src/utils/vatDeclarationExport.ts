@@ -1,4 +1,6 @@
 import jsPDF from 'jspdf';
+import type { RutaCode, VatRate } from './vatConfig';
+import type { VatPeriodResult } from './vatCalculation';
 
 // ─────────────────────────────────────────────────────────────────────────
 // XML-export (eSKD, "Deklarera via fil" på skatteverket.se) — tidigare
@@ -37,7 +39,7 @@ import jsPDF from 'jspdf';
 
 // Taggarna i den ordning Skatteverket anger dem, med rutan de hör till.
 // Ruta 49 (MomsBetala) skrivs sist, separat.
-const ESKD_TAGS = [
+const ESKD_TAGS: Array<[string, RutaCode]> = [
   ['ForsMomsEjAnnan', '05'], ['UttagMoms', '06'], ['UlagMargbesk', '07'],
   ['MomsUtgHog', '10'], ['MomsUtgMedel', '11'], ['MomsUtgLag', '12'],
   ['InkopVaruAnnatEg', '20'], ['InkopTjanstAnnatEg', '21'], ['InkopTjanstUtomEg', '22'],
@@ -50,15 +52,24 @@ const ESKD_TAGS = [
   ['MomsIngAvdr', '48'],
 ];
 
+/** Det avrundade resultatet (roundedVatPeriod) som filen och PDF:en skrivs ur.
+ * Fälten utöver de obligatoriska kan saknas i äldre sparade objekt. */
+export type EskdRounded = Pick<VatPeriodResult, 'underlagByRate' | 'outputVatByRate' | 'inputVat' | 'netToPay'> & Partial<VatPeriodResult>;
+
+export interface EskdCompany {
+  name?: string;
+  orgNr?: string | null;
+}
+
 // Värdet för en ruta ur det avrundade resultatet (roundedVatPeriod). Tål
 // äldre objekt som bara har reversePurchaseEu/NonEu i stället för purchaseByRuta.
-function eskdValue(ruta, r) {
-  const rate = { 10: 25, 11: 12, 12: 6, 30: 25, 31: 12, 32: 6, 60: 25, 61: 12, 62: 6 }[ruta];
+function eskdValue(ruta: RutaCode, r: EskdRounded): number {
+  const rate = (<Record<string, VatRate>>{ 10: 25, 11: 12, 12: 6, 30: 25, 31: 12, 32: 6, 60: 25, 61: 12, 62: 6 })[ruta];
   switch (ruta) {
     case '05': return r.underlagByRate[25] + r.underlagByRate[12] + r.underlagByRate[6];
     case '10': case '11': case '12': return r.outputVatByRate[rate];
-    case '30': case '31': case '32': return (r.reverseVatByRate || {})[rate] || 0;
-    case '60': case '61': case '62': return (r.importVatByRate || {})[rate] || 0;
+    case '30': case '31': case '32': return (r.reverseVatByRate || ({} as Partial<Record<VatRate, number>>))[rate] || 0;
+    case '60': case '61': case '62': return (r.importVatByRate || ({} as Partial<Record<VatRate, number>>))[rate] || 0;
     case '21': return r.purchaseByRuta?.['21'] ?? r.reversePurchaseEu ?? 0;
     case '22': return r.purchaseByRuta?.['22'] ?? r.reversePurchaseNonEu ?? 0;
     case '06': return r.ownUse || 0;
@@ -70,14 +81,14 @@ function eskdValue(ruta, r) {
 
 /** ÅÅÅÅMM — sista månaden i kvartalet, det format Skatteverkets eSKD-fil
  * kräver för kvartalsvis momsredovisning. */
-function eskdPeriod(year, quarter) {
+function eskdPeriod(year: number, quarter: number): string {
   const lastMonth = quarter * 3;
   return `${year}${String(lastMonth).padStart(2, '0')}`;
 }
 
 /** "xxxxxx-xxxx" oavsett hur orgNr råkar vara lagrat (med/utan bindestreck,
  * mellanslag) — eSKD-filen kräver bindestrecket på plats. */
-function formatOrgNrForEskd(orgNr) {
+function formatOrgNrForEskd(orgNr: string | null | undefined): string | null {
   const digits = (orgNr || '').replace(/\D/g, '');
   if (digits.length !== 10) return null;
   return `${digits.slice(0, 6)}-${digits.slice(6)}`;
@@ -87,7 +98,16 @@ function formatOrgNrForEskd(orgNr) {
  * kommentaren ovan för vilka fält som är bekräftade och varför bara de
  * tas med. Kastar om org.numret saknas/är ogiltigt — filen kan inte
  * skickas till Skatteverket utan ett giltigt org.nummer. */
-export function generateVatDeclarationXml({ company, year, quarter, rounded, eskdPeriod: periodOverride = null }) {
+export interface VatDeclarationXmlArgs {
+  company: EskdCompany | null | undefined;
+  year: number;
+  quarter: number;
+  rounded: EskdRounded;
+  /** ÅÅÅÅMM när perioden inte är ett vanligt kvartal (t.ex. månads- eller årsmoms). */
+  eskdPeriod?: string | null;
+}
+
+export function generateVatDeclarationXml({ company, year, quarter, rounded, eskdPeriod: periodOverride = null }: VatDeclarationXmlArgs): string {
   const orgNr = formatOrgNrForEskd(company?.orgNr);
   if (!orgNr) {
     throw new Error('Företaget saknar ett giltigt organisationsnummer (10 siffror) — lägg till det i Inställningar innan XML-filen kan skapas.');
@@ -117,7 +137,7 @@ export function generateVatDeclarationXml({ company, year, quarter, rounded, esk
 // per-tecken-avkortning fungerar här. Företagsnamn ingår inte i denna fil
 // (bara siffror och versaler i taggarna), men principen upprätthålls ändå
 // för att inte tyst producera en fil med fel deklarerad encoding.
-function encodeIso88591(str) {
+function encodeIso88591(str: string): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(str.length);
   for (let i = 0; i < str.length; i++) {
     const code = str.charCodeAt(i);
@@ -126,7 +146,7 @@ function encodeIso88591(str) {
   return bytes;
 }
 
-export function downloadVatDeclarationXml({ company, year, quarter, rounded, eskdPeriod = null }, filename) {
+export function downloadVatDeclarationXml({ company, year, quarter, rounded, eskdPeriod = null }: VatDeclarationXmlArgs, filename: string): void {
   const xml = generateVatDeclarationXml({ company, year, quarter, rounded, eskdPeriod });
   const blob = new Blob([encodeIso88591(xml)], { type: 'application/xml' });
   const url = URL.createObjectURL(blob);
@@ -145,7 +165,15 @@ export function downloadVatDeclarationXml({ company, year, quarter, rounded, esk
  * inte en offentlig mall vi kan återge exakt), utan ett Bokix-dokument
  * användaren kan skriva av beloppen från rakt in i Skatteverkets e-tjänst.
  */
-export function generateVatDeclarationPdf({ company, periodLabel, rounded, rutor }) {
+export interface VatDeclarationPdfArgs {
+  company: EskdCompany | null | undefined;
+  periodLabel: string;
+  rounded: Pick<VatPeriodResult, 'netToPay'>;
+  /** Rutorna som visas, med avrundat värde. null/undefined hoppas över. */
+  rutor: Array<{ ruta: RutaCode; label: string; value: number | null | undefined }>;
+}
+
+export function generateVatDeclarationPdf({ company, periodLabel, rounded, rutor }: VatDeclarationPdfArgs): jsPDF {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const marginX = 48;
   let y = 56;
@@ -205,7 +233,7 @@ export function generateVatDeclarationPdf({ company, periodLabel, rounded, rutor
   return doc;
 }
 
-export function downloadVatDeclarationPdf(args, filename) {
+export function downloadVatDeclarationPdf(args: VatDeclarationPdfArgs, filename: string): void {
   const doc = generateVatDeclarationPdf(args);
   doc.save(filename);
 }

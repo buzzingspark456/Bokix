@@ -3,7 +3,7 @@
 //
 // Bugkritiskt (enligt spec): denna mappning mellan (momssats/kontotyp) och
 // rutnummer ligger som ren konfiguration, separat från beräkningslogiken i
-// vatCalculation.js. Skatteverket justerar ibland rutnummer/beteckningar
+// vatCalculation.ts. Skatteverket justerar ibland rutnummer/beteckningar
 // mellan år — då räcker det att uppdatera tabellen nedan, utan att röra
 // summeringskoden.
 //
@@ -18,7 +18,43 @@
 // x12/x13). Alla momsbokningar på 12 eller 6 % hamnade alltså på fel
 // konto sedan den här filen skapades — se App.jsx: handleBookVatPeriod,
 // enda stället som faktiskt BOKFÖR mot den här mappningen.
+//
+// TypeScript sedan 2026-12-10. Typerna nedan delas av vatCalculation.ts
+// och vatDeclarationExport.ts.
 // ─────────────────────────────────────────────────────────────────────────
+
+/** De tre svenska momssatserna. 0 (momsfritt) finns bara i SALES_ACCOUNT_BY_RATE. */
+export type VatRate = 25 | 12 | 6;
+export type RateMap<T> = Record<VatRate, T>;
+/** Ett BAS-konto som sträng, t.ex. '2611'. */
+export type AccountCode = string;
+/** Ett rutnummer på momsdeklarationen som sträng, t.ex. '05' eller '49'. */
+export type RutaCode = string;
+
+export type ReverseVatKindKey = 'foreign' | 'domestic' | 'import';
+export interface ReverseVatKind {
+  output: RateMap<AccountCode>;
+  input: AccountCode;
+  outputRuta: RateMap<RutaCode>;
+}
+export type ReversePurchaseKindKey = 'euGoods' | 'eu' | 'nonEu' | 'seGoods' | 'seServices' | 'import';
+export interface ReversePurchaseKind {
+  ruta: RutaCode;
+  vat: ReverseVatKindKey;
+  accounts: RateMap<AccountCode>;
+  label: string;
+}
+
+export type VatRutaKind =
+  | 'salesTotal' | 'ownUse' | 'margin' | 'output' | 'purchase' | 'reverseOutput'
+  | 'importOutput' | 'exemptSales' | 'input' | 'net';
+export interface VatRuta {
+  ruta: RutaCode;
+  label: string;
+  kind: VatRutaKind;
+  /** Bara för rutor per momssats (output, reverseOutput, importOutput). */
+  rate?: VatRate;
+}
 
 // Momssats → ruta för momspliktig försäljning (underlag, exkl. moms).
 // Bugfix: alla momssatser går i SAMMA ruta (05) — ruta 05 är en enda
@@ -28,41 +64,41 @@
 // — helt andra typer av underlag, inte "12%-" respektive "6%-försäljning"
 // som det stod här tidigare. Själva rutuppdelningen per momssats sker
 // först i utgående moms (ruta 10/11/12), se VAT_RUTOR nedan.
-export const SALES_RUTA_BY_RATE = {
+export const SALES_RUTA_BY_RATE: RateMap<RutaCode> = {
   25: '05',
   12: '05',
   6: '05',
 };
 
 // Momssats → ruta för utgående moms
-export const OUTPUT_VAT_RUTA_BY_RATE = {
+export const OUTPUT_VAT_RUTA_BY_RATE: RateMap<RutaCode> = {
   25: '10',
   12: '11',
   6: '12',
 };
 
 // Momssats → bokföringskonto (samma konton som Invoices/Verifications bokför mot)
-export const OUTPUT_VAT_ACCOUNT_BY_RATE = {
+export const OUTPUT_VAT_ACCOUNT_BY_RATE: RateMap<AccountCode> = {
   25: '2611',
   12: '2621',
   6: '2631',
 };
 
-export const SALES_ACCOUNT_BY_RATE = {
+export const SALES_ACCOUNT_BY_RATE: Record<VatRate | 0, AccountCode> = {
   25: '3001',
   12: '3002',
   6: '3003',
   0: '3004',
 };
 
-export const INPUT_VAT_ACCOUNT = '2641';
+export const INPUT_VAT_ACCOUNT: AccountCode = '2641';
 
 // Ruta 06: momspliktiga uttag (egna uttag, BAS 3401-3403). Ruta 07:
 // beskattningsunderlag vid vinstmarginalbeskattning (BAS 3211 positiv och
 // 3212 negativ vinstmarginal). Utgående moms på dem bokförs som vanligt på
 // 2611/2621/2631 och hamnar i ruta 10-12 (2026-11-17).
-export const OWN_USE_RATE_BY_ACCOUNT = { 3401: 25, 3402: 12, 3403: 6 };
-export const MARGIN_SCHEME_ACCOUNTS = ['3211', '3212'];
+export const OWN_USE_RATE_BY_ACCOUNT: Record<AccountCode, VatRate> = { 3401: 25, 3402: 12, 3403: 6 };
+export const MARGIN_SCHEME_ACCOUNTS: AccountCode[] = ['3211', '3212'];
 
 // Omvänd skattskyldighet: köparen redovisar momsen själv. Kostnaden bokförs
 // på ett konto som anger vad som köpts och varifrån, med momssats, och
@@ -79,12 +115,12 @@ export const MARGIN_SCHEME_ACCOUNTS = ['3211', '3212'];
 // 2645 (utlandet och import) och 2647 (Sverige), båda till ruta 48.
 // Kontona är BAS; rutorna och eSKD-taggarna är kontrollerade mot
 // Skatteverkets beskrivning av filformatet (2026-09-27).
-export const REVERSE_VAT_KINDS = {
+export const REVERSE_VAT_KINDS: Record<ReverseVatKindKey, ReverseVatKind> = {
   foreign: { output: { 25: '2614', 12: '2624', 6: '2634' }, input: '2645', outputRuta: { 25: '30', 12: '31', 6: '32' } },
   domestic: { output: { 25: '2617', 12: '2627', 6: '2637' }, input: '2647', outputRuta: { 25: '30', 12: '31', 6: '32' } },
   import: { output: { 25: '2615', 12: '2625', 6: '2635' }, input: '2645', outputRuta: { 25: '60', 12: '61', 6: '62' } },
 };
-export const REVERSE_PURCHASE_KINDS = {
+export const REVERSE_PURCHASE_KINDS: Record<ReversePurchaseKindKey, ReversePurchaseKind> = {
   euGoods: { ruta: '20', vat: 'foreign', accounts: { 25: '4515', 12: '4516', 6: '4517' }, label: 'Varor från annat EU-land' },
   eu: { ruta: '21', vat: 'foreign', accounts: { 25: '4535', 12: '4536', 6: '4537' }, label: 'Tjänster från annat EU-land' },
   nonEu: { ruta: '22', vat: 'foreign', accounts: { 25: '4531', 12: '4532', 6: '4533' }, label: 'Tjänster från land utanför EU' },
@@ -93,11 +129,13 @@ export const REVERSE_PURCHASE_KINDS = {
   import: { ruta: '50', vat: 'import', accounts: { 25: '4545', 12: '4546', 6: '4547' }, label: 'Import av varor' },
 };
 // Äldre namn som resten av appen (kvittoavläsningen m.fl.) redan använder.
-export const REVERSE_PURCHASE_ACCOUNTS = Object.fromEntries(Object.entries(REVERSE_PURCHASE_KINDS).map(([k, v]) => [k, v.accounts]));
-export const REVERSE_OUTPUT_VAT_ACCOUNT_BY_RATE = REVERSE_VAT_KINDS.foreign.output;
-export const REVERSE_OUTPUT_VAT_RUTA_BY_RATE = { 25: '30', 12: '31', 6: '32' };
-export const REVERSE_INPUT_VAT_ACCOUNT = '2645';
-export const VAT_SETTLEMENT_ACCOUNT = '2650'; // Redovisningskonto för moms
+export const REVERSE_PURCHASE_ACCOUNTS = Object.fromEntries(
+  Object.entries(REVERSE_PURCHASE_KINDS).map(([k, v]) => [k, v.accounts]),
+) as Record<ReversePurchaseKindKey, RateMap<AccountCode>>;
+export const REVERSE_OUTPUT_VAT_ACCOUNT_BY_RATE: RateMap<AccountCode> = REVERSE_VAT_KINDS.foreign.output;
+export const REVERSE_OUTPUT_VAT_RUTA_BY_RATE: RateMap<RutaCode> = { 25: '30', 12: '31', 6: '32' };
+export const REVERSE_INPUT_VAT_ACCOUNT: AccountCode = '2645';
+export const VAT_SETTLEMENT_ACCOUNT: AccountCode = '2650'; // Redovisningskonto för moms
 
 // Försäljning utan svensk moms, per konto och ruta:
 //   35 varor till annat EU-land, 36 varor utanför EU (export),
@@ -105,7 +143,7 @@ export const VAT_SETTLEMENT_ACCOUNT = '2650'; // Redovisningskonto för moms
 //   40 övrig försäljning av tjänster utanför Sverige,
 //   41 försäljning där köparen är skattskyldig i Sverige (t.ex. byggtjänster),
 //   42 övrig försäljning m.m. (momsfri försäljning i Sverige, 3004).
-export const EXEMPT_SALES_RUTA_BY_ACCOUNT = {
+export const EXEMPT_SALES_RUTA_BY_ACCOUNT: Record<AccountCode, RutaCode> = {
   '3108': '35',
   '3105': '36',
   '3308': '39',
@@ -118,7 +156,7 @@ export const EXEMPT_SALES_RUTA_BY_ACCOUNT = {
 // värdet 0 visas inte (VatDeclaration.jsx), bara ruta 49 alltid.
 // 'salesTotal' summerar underlagByRate över alla tre satserna till EN rad
 // (ruta 05) — se kommentaren vid SALES_RUTA_BY_RATE ovan för varför.
-export const VAT_RUTOR = [
+export const VAT_RUTOR: VatRuta[] = [
   { ruta: '05', label: 'Momspliktig försäljning (underlag, exkl. moms)', kind: 'salesTotal' },
   { ruta: '06', label: 'Momspliktiga uttag', kind: 'ownUse' },
   { ruta: '07', label: 'Beskattningsunderlag vid vinstmarginalbeskattning', kind: 'margin' },
