@@ -1,5 +1,32 @@
 import { getDebet, getKredit } from './verificationAmounts';
 import { lockedPeriodFor } from './fiscalYear';
+import type { FiscalYearLock } from './fiscalYear';
+import type { Verification, NewRow } from './ledgerTypes';
+
+/** En anläggningstillgång i registret. Belopp kan vara strängar från formuläret. */
+export interface Asset {
+  id?: string | number;
+  name?: string;
+  category?: string;
+  cost?: unknown;
+  residualValue?: unknown;
+  usefulLifeMonths?: unknown;
+  acquisitionDate?: string;
+  startDate?: string;
+  disposedDate?: string | null;
+  openingAccumulated?: unknown;
+  openingMonth?: string;
+  assetAccount?: string;
+  accumulatedAccount?: string;
+  expenseAccount?: string;
+  sourceVerificationId?: unknown;
+  [key: string]: unknown;
+}
+export interface DepreciationItem { asset: Asset; amount: number }
+export interface PendingMonth { month: string; items: DepreciationItem[]; total: number }
+export interface PendingDepreciation { months: PendingMonth[]; blockedByLock: number; total: number }
+export interface DepreciationYear { key: string; label: string; end: string; months: string[]; items: DepreciationItem[]; total: number }
+export interface Acquisition { verificationId: unknown; date: string | undefined; description: string; account: string; amount: number; category: string; reclassFrom?: string }
 
 /**
  * Anläggningsregister och avskrivningar.
@@ -30,13 +57,13 @@ export const ASSET_CATEGORIES = [
   { id: 'immateriell', label: 'Immateriella tillgångar (programvara m.m.)', assetAccount: '1010', accumulatedAccount: '1019', expenseAccount: '7810', lifeMonths: 60 },
 ];
 
-export function categoryById(id) {
+export function categoryById(id: unknown) {
   return ASSET_CATEGORIES.find(c => c.id === id) || ASSET_CATEGORIES[1];
 }
 
 /** Vilken kategori ett tillgångskonto (1010–1299) hör till — används för
  * att föreslå kategori när en redan bokförd anskaffning läggs i registret. */
-export function categoryForAccount(code) {
+export function categoryForAccount(code: unknown): string | null {
   const c = String(code || '');
   if (c === '1224') return 'dator';
   if (c === '1226') return 'bil';
@@ -49,45 +76,45 @@ export function categoryForAccount(code) {
 
 // Prisbasbeloppet (SCB, förordning per år). Inventarier under ett halvt
 // prisbasbelopp får kostnadsföras direkt; över det är de en tillgång.
-export const PRICE_BASE_AMOUNT = { 2025: 58800, 2026: 59200, 2027: 59600 };
-export function halfPriceBase(date) {
+export const PRICE_BASE_AMOUNT: Record<number, number> = { 2025: 58800, 2026: 59200, 2027: 59600 };
+export function halfPriceBase(date: unknown): number {
   const y = Number(String(date || '').slice(0, 4));
   const years = Object.keys(PRICE_BASE_AMOUNT).map(Number).sort((a, b) => a - b);
   const year = years.includes(y) ? y : (y > years[years.length - 1] ? years[years.length - 1] : years[0]);
   return PRICE_BASE_AMOUNT[year] / 2;
 }
 
-export const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const num = (v) => Number(v) || 0;
+export const round2 = (n: unknown): number => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+const num = (v: unknown): number => Number(v) || 0;
 
-function monthOf(dateStr) { return String(dateStr || '').slice(0, 7); }
-function monthIndex(ym) {
+function monthOf(dateStr: unknown): string { return String(dateStr || '').slice(0, 7); }
+function monthIndex(ym: unknown): number {
   const [y, m] = String(ym).split('-').map(Number);
   return y * 12 + (m - 1);
 }
-function indexToMonth(idx) {
+function indexToMonth(idx: number): string {
   const y = Math.floor(idx / 12);
   const m = (idx % 12) + 1;
   return `${y}-${String(m).padStart(2, '0')}`;
 }
-export function lastDayOfMonth(ym) {
+export function lastDayOfMonth(ym: string): string {
   const [y, m] = ym.split('-').map(Number);
   const d = new Date(y, m, 0).getDate();
   return `${ym}-${String(d).padStart(2, '0')}`;
 }
 
 /** Avskrivningsunderlag: anskaffningsvärde minus beräknat restvärde. */
-export function depreciableBase(asset) {
+export function depreciableBase(asset: Asset): number {
   return Math.max(0, round2(num(asset.cost) - num(asset.residualValue)));
 }
 
-function startIndex(asset) {
+function startIndex(asset: Asset): number {
   return monthIndex(monthOf(asset.startDate || asset.acquisitionDate));
 }
 
 /** Sista månadsindex som får en avskrivning: livslängdens slut, eller
  * månaden FÖRE avyttringsmånaden om tillgången avyttrats dessförinnan. */
-function lastIndex(asset) {
+function lastIndex(asset: Asset): number {
   const life = Math.max(1, Math.round(num(asset.usefulLifeMonths)));
   let last = startIndex(asset) + life - 1;
   if (asset.disposedDate) last = Math.min(last, monthIndex(monthOf(asset.disposedDate)) - 1);
@@ -95,14 +122,14 @@ function lastIndex(asset) {
 }
 
 /** Tidigare avskrivningar från ett annat program: belopp och sista månad. */
-function opening(asset) {
+function opening(asset: Asset): { amount: number; idx: number } | null {
   const amount = round2(num(asset.openingAccumulated));
   if (!(amount > 0) || !/^\d{4}-\d{2}$/.test(String(asset.openingMonth || ''))) return null;
   return { amount: Math.min(amount, depreciableBase(asset)), idx: monthIndex(asset.openingMonth) };
 }
 
 /** Ackumulerad avskrivning till och med en given månad (YYYY-MM). */
-export function accumulatedThrough(asset, ym) {
+export function accumulatedThrough(asset: Asset | null | undefined, ym: string): number {
   if (!asset?.acquisitionDate || !num(asset.usefulLifeMonths)) return 0;
   const life = Math.max(1, Math.round(num(asset.usefulLifeMonths)));
   const start = startIndex(asset);
@@ -122,7 +149,7 @@ export function accumulatedThrough(asset, ym) {
 }
 
 /** Avskrivningen för en enskild månad. */
-export function depreciationForMonth(asset, ym) {
+export function depreciationForMonth(asset: Asset, ym: string): number {
   const idx = monthIndex(ym);
   if (idx < startIndex(asset) || idx > lastIndex(asset)) return 0;
   // Månader som redan skrivits av i det tidigare programmet bokas inte igen.
@@ -132,14 +159,14 @@ export function depreciationForMonth(asset, ym) {
 }
 
 /** Bokfört värde vid slutet av en månad (anskaffningsvärde minus ackumulerat). */
-export function bookValueAt(asset, ym) {
+export function bookValueAt(asset: Asset, ym: string): number {
   return round2(num(asset.cost) - accumulatedThrough(asset, ym));
 }
 
 /** Hela avskrivningsplanen, en rad per månad. */
-export function scheduleOf(asset) {
+export function scheduleOf(asset: Asset | null | undefined): Array<{ month: string; amount: number; accumulated: number; bookValue: number }> {
   if (!asset?.acquisitionDate || !num(asset.usefulLifeMonths)) return [];
-  const rows = [];
+  const rows: Array<{ month: string; amount: number; accumulated: number; bookValue: number }> = [];
   for (let idx = startIndex(asset); idx <= lastIndex(asset); idx++) {
     const month = indexToMonth(idx);
     rows.push({
@@ -153,21 +180,21 @@ export function scheduleOf(asset) {
 }
 
 /** Månadsavskrivningen i ett normalt läge — för visning i formulär. */
-export function monthlyAmount(asset) {
+export function monthlyAmount(asset: Asset): number {
   const life = Math.max(1, Math.round(num(asset.usefulLifeMonths)));
   return round2(depreciableBase(asset) / life);
 }
 
 /** Vilka månader som redan har bokförda avskrivningar, per tillgång:
  * Map<månad, Set<tillgångs-id>>. Läser verifikationernas egna fält. */
-export function bookedDepreciationMap(verifications) {
-  const map = new Map();
+export function bookedDepreciationMap(verifications: Verification[] | null | undefined): Map<string, Set<unknown>> {
+  const map = new Map<string, Set<unknown>>();
   (verifications || []).forEach(v => {
     if (v.source !== 'depreciation' || (v.status || 'booked') === 'draft') return;
-    const months = Array.isArray(v.depreciationMonths) && v.depreciationMonths.length ? v.depreciationMonths : [monthOf(v.date)];
+    const months: string[] = Array.isArray(v.depreciationMonths) && v.depreciationMonths.length ? v.depreciationMonths : [monthOf(v.date)];
     months.forEach(month => {
       if (!map.has(month)) map.set(month, new Set());
-      (v.depreciationAssetIds || []).forEach(id => map.get(month).add(id));
+      ((v.depreciationAssetIds as unknown[] | undefined) || []).forEach(id => map.get(month)!.add(id));
     });
   });
   return map;
@@ -179,15 +206,15 @@ export function bookedDepreciationMap(verifications) {
  * räknas i stället i `blockedByLock` så UI:t kan förklara varför något
  * saknas. Resultatet är grupperat per månad, äldst först.
  */
-export function pendingDepreciation(assets, verifications, untilMonth, lockedYears = []) {
+export function pendingDepreciation(assets: Asset[] | null | undefined, verifications: Verification[] | null | undefined, untilMonth: string, lockedYears: Array<string | number> | Record<string, FiscalYearLock> | null | undefined = []): PendingDepreciation {
   const booked = bookedDepreciationMap(verifications);
   // Låsen kommer antingen som en lista kalenderår (äldre anrop) eller som
   // company.lockedFiscalYears, där ett brutet år har start och slut.
   const lockedList = new Set((Array.isArray(lockedYears) ? lockedYears : []).map(String));
   const isLocked = Array.isArray(lockedYears)
-    ? (month) => lockedList.has(month.slice(0, 4))
-    : (month) => Boolean(lockedPeriodFor(lastDayOfMonth(month), lockedYears));
-  const byMonth = new Map();
+    ? (month: string) => lockedList.has(month.slice(0, 4))
+    : (month: string) => Boolean(lockedPeriodFor(lastDayOfMonth(month), lockedYears as Record<string, FiscalYearLock> | null | undefined));
+  const byMonth = new Map<string, DepreciationItem[]>();
   let blockedByLock = 0;
 
   (assets || []).forEach(asset => {
@@ -199,14 +226,14 @@ export function pendingDepreciation(assets, verifications, untilMonth, lockedYea
       if (booked.get(month)?.has(asset.id)) continue;
       if (isLocked(month)) { blockedByLock += 1; continue; }
       if (!byMonth.has(month)) byMonth.set(month, []);
-      byMonth.get(month).push({ asset, amount });
+      byMonth.get(month)!.push({ asset, amount });
     }
   });
 
   const months = [...byMonth.keys()].sort().map(month => ({
     month,
-    items: byMonth.get(month),
-    total: round2(byMonth.get(month).reduce((s, i) => s + i.amount, 0)),
+    items: byMonth.get(month)!,
+    total: round2(byMonth.get(month)!.reduce((s, i) => s + i.amount, 0)),
   }));
   return { months, blockedByLock, total: round2(months.reduce((s, m) => s + m.total, 0)) };
 }
@@ -214,9 +241,9 @@ export function pendingDepreciation(assets, verifications, untilMonth, lockedYea
 /** En verifikation för en månads avskrivningar (alla tillgångar samlade).
  * Debet-raderna slås ihop per kostnadskonto och kredit-raderna per
  * ackumulerat konto, så verifikationen blir kort även med många tillgångar. */
-export function buildDepreciationVerification(month, items) {
-  const debet = new Map();
-  const kredit = new Map();
+export function buildDepreciationVerification(month: string, items: DepreciationItem[]) {
+  const debet = new Map<unknown, number>();
+  const kredit = new Map<unknown, number>();
   items.forEach(({ asset, amount }) => {
     debet.set(asset.expenseAccount, round2((debet.get(asset.expenseAccount) || 0) + amount));
     kredit.set(asset.accumulatedAccount, round2((kredit.get(asset.accumulatedAccount) || 0) + amount));
@@ -228,8 +255,8 @@ export function buildDepreciationVerification(month, items) {
     sourceId: `depreciation_${month}`,
     depreciationAssetIds: items.map(i => i.asset.id),
     rows: [
-      ...[...debet].map(([account, amount]) => ({ account, debet: amount, kredit: 0 })),
-      ...[...kredit].map(([account, amount]) => ({ account, debet: 0, kredit: amount })),
+      ...[...debet].map(([account, amount]) => ({ account: account as string, debet: amount, kredit: 0 })),
+      ...[...kredit].map(([account, amount]) => ({ account: account as string, debet: 0, kredit: amount })),
     ],
   };
 }
@@ -240,13 +267,14 @@ export function buildDepreciationVerification(month, items) {
  * har slutat (slutdatum senast `today`) tas med.
  * `yearOf(month)` ger { key, label, end } för räkenskapsåret månaden ligger i.
  */
-export function pendingByYear(pending, yearOf, today) {
-  const years = new Map();
+type YearRef = { key: string; label: string; end: string; [key: string]: unknown };
+export function pendingByYear(pending: PendingDepreciation, yearOf: (month: string) => YearRef | null | undefined, today: string): DepreciationYear[] {
+  const years = new Map<string, YearRef & { months: string[]; byAsset: Map<unknown, DepreciationItem> }>();
   pending.months.forEach(m => {
     const fy = yearOf(m.month);
     if (!fy || fy.end > today) return;
     if (!years.has(fy.key)) years.set(fy.key, { ...fy, months: [], byAsset: new Map() });
-    const y = years.get(fy.key);
+    const y = years.get(fy.key)!;
     y.months.push(m.month);
     m.items.forEach(({ asset, amount }) => {
       const cur = y.byAsset.get(asset.id) || { asset, amount: 0 };
@@ -260,7 +288,7 @@ export function pendingByYear(pending, yearOf, today) {
   });
 }
 
-export function buildYearDepreciationVerification(year) {
+export function buildYearDepreciationVerification(year: DepreciationYear) {
   const v = buildDepreciationVerification(year.end.slice(0, 7), year.items);
   return { ...v, date: year.end, description: `Avskrivningar ${year.label}`, sourceId: `depreciation_year_${year.key}`, depreciationMonths: year.months };
 }
@@ -269,7 +297,7 @@ export function buildYearDepreciationVerification(year) {
  * Omföring när ett köp bokförts som kostnad (5410) men är en tillgång:
  * D tillgångskontot, K kostnadskontot.
  */
-export function buildReclassVerification(asset, fromAccount, date) {
+export function buildReclassVerification(asset: Asset, fromAccount: string, date: string) {
   const amount = round2(num(asset.cost));
   return {
     date,
@@ -286,17 +314,17 @@ export function buildReclassVerification(asset, fromAccount, date) {
  * anskaffningsvärde + ev. vinst. Moms på försäljningen ingår INTE — priset
  * här är exkl. moms, momsen bokförs separat.
  */
-export function buildDisposalVerification(asset, { date, proceeds = 0, proceedsAccount = '1930' }) {
+export function buildDisposalVerification(asset: Asset, { date, proceeds = 0, proceedsAccount = '1930' }: { date: string; proceeds?: unknown; proceedsAccount?: string }) {
   // Samma regel som avskrivningsplanen: avskrivning t.o.m. månaden FÖRE
   // avyttringsmånaden. Utan `disposedDate` här räknades avyttringsmånaden med.
   const accumulated = accumulatedThrough({ ...asset, disposedDate: date }, monthOf(date));
   const cost = round2(num(asset.cost));
   const price = round2(num(proceeds));
   const result = round2(price + accumulated - cost);
-  const rows = [];
-  if (accumulated > 0) rows.push({ account: asset.accumulatedAccount, debet: accumulated, kredit: 0 });
+  const rows: NewRow[] = [];
+  if (accumulated > 0) rows.push({ account: asset.accumulatedAccount as string, debet: accumulated, kredit: 0 });
   if (price > 0) rows.push({ account: proceedsAccount, debet: price, kredit: 0 });
-  rows.push({ account: asset.assetAccount, debet: 0, kredit: cost });
+  rows.push({ account: asset.assetAccount as string, debet: 0, kredit: cost });
   if (result > 0) rows.push({ account: '3973', debet: 0, kredit: result });
   if (result < 0) rows.push({ account: '7970', debet: -result, kredit: 0 });
   return {
@@ -314,12 +342,12 @@ export function buildDisposalVerification(asset, { date, proceeds = 0, proceedsA
  * verifikation som redan finns. Ackumulerade avskrivningskonton (slutar på
  * 8/9) och pågående nyanläggningar (128x) hoppas över.
  */
-export function unregisteredAcquisitions(verifications, assets, { includeExpensed = false } = {}) {
+export function unregisteredAcquisitions(verifications: Verification[] | null | undefined, assets: Asset[] | null | undefined, { includeExpensed = false }: { includeExpensed?: boolean } = {}): Acquisition[] {
   const linked = new Set((assets || []).map(a => a.sourceVerificationId).filter(Boolean));
-  const out = [];
+  const out: Acquisition[] = [];
   (verifications || []).forEach(v => {
     if ((v.status || 'booked') === 'draft') return;
-    if (['depreciation', 'asset_disposal', 'year_end_close', 'accrual', 'inventory', 'asset_reclass', 'accrual_spread'].includes(v.source)) return;
+    if (['depreciation', 'asset_disposal', 'year_end_close', 'accrual', 'inventory', 'asset_reclass', 'accrual_spread'].includes(v.source as string)) return;
     if (linked.has(v.id)) return;
     (v.rows || []).forEach(r => {
       const code = String(r.account || '');
@@ -353,7 +381,7 @@ export function unregisteredAcquisitions(verifications, assets, { includeExpense
 
 /** Summering av registret vid slutet av en månad. Avyttrade tillgångar
  * räknas inte som kvarvarande efter avyttringsmånaden. */
-export function registerSummary(assets, ym) {
+export function registerSummary(assets: Asset[] | null | undefined, ym: string) {
   let cost = 0;
   let accumulated = 0;
   (assets || []).forEach(asset => {

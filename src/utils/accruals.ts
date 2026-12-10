@@ -1,4 +1,18 @@
 import { round2, lastDayOfMonth } from './fixedAssets';
+import type { Verification, NewRow } from './ledgerTypes';
+
+export type AccrualKind = (typeof ACCRUAL_KINDS)[number];
+/** En periodisering som användaren lagt upp. Beloppet kan vara en sträng. */
+export interface Accrual {
+  id?: string | number;
+  kind?: string;
+  date: string;
+  reversalDate?: string | null;
+  description?: string;
+  amount?: unknown;
+  counterAccount: string;
+  [key: string]: unknown;
+}
 
 /**
  * Periodiseringar vid bokslut — upplupna och förutbetalda poster.
@@ -40,19 +54,19 @@ export const ACCRUAL_KINDS = [
   },
 ];
 
-export function accrualKind(id) {
+export function accrualKind(id: unknown) {
   return ACCRUAL_KINDS.find(k => k.id === id) || null;
 }
 
 /** Dagen efter bokföringsdatumet — återföringen sker första dagen i nästa
  * period. Bokslutsdatum är i praktiken alltid räkenskapsårets sista dag. */
-export function reversalDateFor(dateStr) {
+export function reversalDateFor(dateStr: string): string {
   const [y, m, d] = dateStr.split('-').map(Number);
   const next = new Date(y, m - 1, d + 1);
   return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`;
 }
 
-function rowsFor(kind, amount, counterAccount, reverse) {
+function rowsFor(kind: AccrualKind, amount: unknown, counterAccount: string, reverse: boolean): NewRow[] {
   const a = round2(amount);
   // Kostnadssidan: bokföring = D balanskonto/K kostnad (förutbetald) resp.
   // D kostnad/K balanskonto (upplupen). Intäktssidan är spegelvänd.
@@ -63,8 +77,9 @@ function rowsFor(kind, amount, counterAccount, reverse) {
     : [{ account: counterAccount, debet: a, kredit: 0 }, { account: kind.balanceAccount, debet: 0, kredit: a }];
 }
 
-export function buildAccrualVerification(accrual) {
-  const kind = accrualKind(accrual.kind);
+export function buildAccrualVerification(accrual: Accrual) {
+  // Okänd typ kastar som förut (formuläret låter bara välja en känd).
+  const kind = accrualKind(accrual.kind)!;
   return {
     date: accrual.date,
     description: `${kind.label}: ${accrual.description}`,
@@ -74,8 +89,8 @@ export function buildAccrualVerification(accrual) {
   };
 }
 
-export function buildReversalVerification(accrual) {
-  const kind = accrualKind(accrual.kind);
+export function buildReversalVerification(accrual: Accrual) {
+  const kind = accrualKind(accrual.kind)!;
   return {
     date: accrual.reversalDate || reversalDateFor(accrual.date),
     description: `Återföring ${kind.label.toLowerCase()}: ${accrual.description}`,
@@ -87,7 +102,7 @@ export function buildReversalVerification(accrual) {
 
 /** Vilka periodiseringar som har bokförts / återförts, avläst från
  * verifikationerna själva. */
-export function accrualStatus(accrual, verifications) {
+export function accrualStatus(accrual: Accrual, verifications: Verification[] | null | undefined): { booked: boolean; reversed: boolean } {
   const ids = new Set((verifications || [])
     .filter(v => v.source === 'accrual' && (v.status || 'booked') !== 'draft')
     .map(v => v.sourceId));
@@ -99,14 +114,14 @@ export function accrualStatus(accrual, verifications) {
 
 /** Återföringar vars datum passerat men som ännu inte bokförts — de som
  * annars glöms och gör att kostnaden räknas två gånger. */
-export function dueReversals(accruals, verifications, today) {
+export function dueReversals(accruals: Accrual[] | null | undefined, verifications: Verification[] | null | undefined, today: string): Accrual[] {
   return (accruals || []).filter(a => {
     const s = accrualStatus(a, verifications);
     return s.booked && !s.reversed && (a.reversalDate || reversalDateFor(a.date)) <= today;
   });
 }
 
-export function accrualsTotal(accruals, verifications) {
+export function accrualsTotal(accruals: Accrual[] | null | undefined, verifications: Verification[] | null | undefined): number {
   return round2((accruals || [])
     .filter(a => accrualStatus(a, verifications).booked)
     .reduce((s, a) => s + Number(a.amount || 0), 0));

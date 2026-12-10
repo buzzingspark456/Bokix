@@ -1,5 +1,25 @@
 import { round2, lastDayOfMonth } from './fixedAssets';
 import { lockedPeriodFor } from './fiscalYear';
+import type { FiscalYearLock } from './fiscalYear';
+import type { Verification, LedgerRow, NewRow } from './ledgerTypes';
+
+export type SpreadSide = 'income' | 'expense';
+/** En utspridning av en kostnad eller intäkt över flera månader. */
+export interface Spread {
+  id?: string | number;
+  date?: string;
+  description?: string;
+  /** Kan vara en sträng från formuläret; Math.abs gör om den som förut. */
+  amount?: unknown;
+  account: string;
+  balanceAccount: string;
+  side?: string;
+  startMonth: string;
+  months?: unknown;
+  [key: string]: unknown;
+}
+export interface SpreadPlanRow { month: string; amount: number; date: string }
+export interface SpreadDue { spread: Spread; month: string; amount: number }
 
 /**
  * Månadsperiodisering (2026-11-22, som Bokio och Fortnox): ett belopp som är
@@ -28,7 +48,7 @@ export const SPREAD_SOURCE = 'accrual_spread';
 
 /** Kostnad eller intäkt utifrån kontot: klass 3 är intäkter, 4–8 kostnader
  * (finansiella intäkter i 8 avgörs av vilken sida beloppet stod på). */
-export function sideForAccount(account, sign = 1) {
+export function sideForAccount(account: unknown, sign = 1): SpreadSide {
   const c = String(account || '');
   if (c.startsWith('3')) return 'income';
   if (c.startsWith('8')) return sign < 0 ? 'income' : 'expense';
@@ -36,26 +56,26 @@ export function sideForAccount(account, sign = 1) {
 }
 
 /** Balanskontot: hyra 1710, övriga kostnader 1790, intäkter 2970 (BAS). */
-export function balanceAccountFor(side, account) {
+export function balanceAccountFor(side: unknown, account: unknown): string {
   if (side === 'income') return '2970';
   return /^50[1-2]/.test(String(account || '')) ? '1710' : '1790';
 }
 
-export function isResultAccount(account) {
+export function isResultAccount(account: unknown): boolean {
   return /^[3-8]\d{3}$/.test(String(account || ''));
 }
 
-function monthIndex(ym) { const [y, m] = String(ym).split('-').map(Number); return y * 12 + (m - 1); }
-function indexToMonth(i) { return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`; }
+function monthIndex(ym: unknown): number { const [y, m] = String(ym).split('-').map(Number); return y * 12 + (m - 1); }
+function indexToMonth(i: number): string { return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`; }
 
-export function spreadMonths(startMonth, count) {
+export function spreadMonths(startMonth: string, count: unknown): string[] {
   const n = Math.max(1, Math.min(120, Math.round(Number(count) || 1)));
   const s = monthIndex(startMonth);
   return Array.from({ length: n }, (_, k) => indexToMonth(s + k));
 }
 
 /** Lika delar i hela ören; sista delen tar resten. */
-export function spreadShares(amount, count) {
+export function spreadShares(amount: unknown, count: unknown): number[] {
   const total = round2(Math.abs(Number(amount) || 0));
   const n = Math.max(1, Math.round(Number(count) || 1));
   const each = Math.floor((total / n) * 100) / 100;
@@ -65,19 +85,19 @@ export function spreadShares(amount, count) {
 }
 
 /** Hela planen: månad, del och datum. */
-export function spreadPlan(spread) {
+export function spreadPlan(spread: Spread): SpreadPlanRow[] {
   const months = spreadMonths(spread.startMonth, spread.months);
   const shares = spreadShares(spread.amount, months.length);
   return months.map((month, i) => ({ month, amount: shares[i], date: lastDayOfMonth(month) }));
 }
 
-const rows = (debit, credit, amount) => [
+const rows = (debit: string, credit: string, amount: number): NewRow[] => [
   { account: debit, debet: round2(amount), kredit: 0 },
   { account: credit, debet: 0, kredit: round2(amount) },
 ];
 
-export function buildSpreadStart(spread) {
-  const amount = round2(Math.abs(spread.amount));
+export function buildSpreadStart(spread: Spread) {
+  const amount = round2(Math.abs(spread.amount as number));
   return {
     date: spread.date,
     description: `Periodisering: ${spread.description}`,
@@ -89,7 +109,7 @@ export function buildSpreadStart(spread) {
   };
 }
 
-export function buildSpreadMonth(spread, month, amount) {
+export function buildSpreadMonth(spread: Spread, month: string, amount: number) {
   return {
     date: lastDayOfMonth(month),
     description: `Periodisering ${month}: ${spread.description}`,
@@ -102,7 +122,7 @@ export function buildSpreadMonth(spread, month, amount) {
 }
 
 /** Vad som är bokfört, avläst från verifikationerna. */
-export function spreadStatus(spread, verifications) {
+export function spreadStatus(spread: Spread, verifications: Verification[] | null | undefined) {
   const ids = new Set((verifications || [])
     .filter(v => v.source === SPREAD_SOURCE && (v.status || 'booked') !== 'draft')
     .map(v => v.sourceId));
@@ -117,7 +137,7 @@ export function spreadStatus(spread, verifications) {
     booked: bookedMonths.length,
     total: plan.length,
     distributed,
-    remaining: round2(Math.abs(spread.amount) - distributed),
+    remaining: round2(Math.abs(spread.amount as number) - distributed),
     done: started && !undone && bookedMonths.length === plan.length,
     next: undone ? null : plan.find(p => !ids.has(`spread_${spread.id}_${p.month}`)) || null,
   };
@@ -127,8 +147,8 @@ export function spreadStatus(spread, verifications) {
  * Månader vars sista dag har kommit men som inte är bokförda. Månader i ett
  * låst räkenskapsår tas inte med (de räknas i blockedByLock).
  */
-export function dueSpreadMonths(spreads, verifications, today, lockedFiscalYears) {
-  const due = [];
+export function dueSpreadMonths(spreads: Spread[] | null | undefined, verifications: Verification[] | null | undefined, today: string, lockedFiscalYears: Record<string, FiscalYearLock> | null | undefined): { due: SpreadDue[]; blockedByLock: number; total: number } {
+  const due: SpreadDue[] = [];
   let blockedByLock = 0;
   (spreads || []).forEach(spread => {
     const st = spreadStatus(spread, verifications);
@@ -145,7 +165,7 @@ export function dueSpreadMonths(spreads, verifications, today, lockedFiscalYears
 }
 
 /** Ångra: det som ännu inte fördelats flyttas tillbaka till resultatkontot. */
-export function buildSpreadUndo(spread, verifications, date) {
+export function buildSpreadUndo(spread: Spread, verifications: Verification[] | null | undefined, date: string) {
   const st = spreadStatus(spread, verifications);
   if (!st.started || st.undone || st.remaining <= 0) return null;
   return {
@@ -163,8 +183,8 @@ export function buildSpreadUndo(spread, verifications, date) {
  * Förslag ur en verifikation: ett belopp per resultatkonto (debet minus
  * kredit), som i Bokio där man väljer vilka konton som ska periodiseras.
  */
-export function spreadCandidates(verification, getDebet, getKredit) {
-  const byAccount = new Map();
+export function spreadCandidates(verification: Verification | null | undefined, getDebet: (r: LedgerRow) => number, getKredit: (r: LedgerRow) => number) {
+  const byAccount = new Map<unknown, number>();
   (verification?.rows || []).forEach(r => {
     if (!isResultAccount(r.account)) return;
     byAccount.set(r.account, round2((byAccount.get(r.account) || 0) + getDebet(r) - getKredit(r)));
