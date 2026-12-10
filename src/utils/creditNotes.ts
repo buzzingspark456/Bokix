@@ -11,11 +11,26 @@
 // datamigrering. Riktiga betalningar ligger kvar i `paidAmount`.
 import { invoiceCustomerDue } from './rotRutConfig';
 
-const cache = new WeakMap();
-const isCreditNote = (i) => Boolean(i?.creditFor) && i.type !== 'quote';
-const settledByCredit = (i) => i.status === 'paid' && i.paidVia === 'credit';
+/** En faktura eller kreditfaktura (creditFor = numret på fakturan den krediterar). */
+export interface CreditInvoice {
+  id?: unknown;
+  type?: string;
+  status?: string;
+  creditFor?: unknown;
+  invoiceNumber?: unknown;
+  paidVia?: string;
+  paidDate?: string;
+  paidAmount?: unknown;
+  creditedAmount?: number;
+  date?: string;
+  [key: string]: unknown;
+}
 
-function settle(inv, settled, date) {
+const cache = new WeakMap<object, unknown>();
+const isCreditNote = (i: CreditInvoice | null | undefined): boolean => Boolean(i?.creditFor) && i!.type !== 'quote';
+const settledByCredit = (i: CreditInvoice): boolean => i.status === 'paid' && i.paidVia === 'credit';
+
+function settle<T extends CreditInvoice>(inv: T, settled: boolean, date?: string): T {
   if (settled && (inv.status === 'sent' || inv.status === 'unpaid')) {
     return { ...inv, status: 'paid', paidVia: 'credit', paidDate: date || inv.paidDate };
   }
@@ -25,19 +40,19 @@ function settle(inv, settled, date) {
   return inv;
 }
 
-export function applyCreditNotes(invoices) {
+export function applyCreditNotes<T extends CreditInvoice, L extends T[] | null | undefined>(invoices: L): L {
   if (!Array.isArray(invoices)) return invoices;
-  if (cache.has(invoices)) return cache.get(invoices);
+  if (cache.has(invoices)) return cache.get(invoices) as L;
 
-  const notesByNumber = new Map();
+  const notesByNumber = new Map<string, T[]>();
   for (const inv of invoices) {
     if (!isCreditNote(inv) || inv.status === 'draft') continue;
     const key = String(inv.creditFor);
     if (!notesByNumber.has(key)) notesByNumber.set(key, []);
-    notesByNumber.get(key).push(inv);
+    notesByNumber.get(key)!.push(inv);
   }
 
-  const replaced = new Map();
+  const replaced = new Map<unknown, T>();
   for (const orig of invoices) {
     if (isCreditNote(orig) || orig.type === 'quote' || orig.status === 'draft') continue;
     const notes = notesByNumber.get(String(orig.invoiceNumber)) || [];
@@ -46,7 +61,7 @@ export function applyCreditNotes(invoices) {
     const applied = Math.round(Math.min(credit, open) * 100) / 100;
     const lastDate = notes.reduce((max, n) => (n.date && n.date > max ? n.date : max), '');
 
-    let next = (orig.creditedAmount || 0) === applied ? orig : { ...orig, creditedAmount: applied || undefined };
+    let next: T = (orig.creditedAmount || 0) === applied ? orig : { ...orig, creditedAmount: applied || undefined };
     next = settle(next, applied > 0 && open - applied <= 0.5, lastDate);
     if (next !== orig) replaced.set(orig.id, next);
 
@@ -67,7 +82,7 @@ export function applyCreditNotes(invoices) {
     }
   }
 
-  const result = replaced.size ? invoices.map(i => replaced.get(i.id) || i) : invoices;
+  const result = (replaced.size ? invoices.map(i => replaced.get(i.id) || i) : invoices) as L;
   cache.set(invoices, result);
   return result;
 }

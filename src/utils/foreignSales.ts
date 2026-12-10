@@ -10,11 +10,15 @@
 //   EU-företag utan momsregistreringsnummer behandlas som en svensk kund,
 //     med svensk moms (kundformuläret varnar för det).
 
-const SERVICES = { eu: '3308', nonEu: '3305' };
-const GOODS = { eu: '3108', nonEu: '3105' };
+export type ForeignRegion = 'eu' | 'nonEu';
+export interface ForeignCustomer { customerType?: string; vatNumber?: unknown; [key: string]: unknown }
+type SaleRow = { account?: unknown; vatRate?: unknown; [key: string]: unknown };
+
+const SERVICES: Record<ForeignRegion, string> = { eu: '3308', nonEu: '3305' };
+const GOODS: Record<ForeignRegion, string> = { eu: '3108', nonEu: '3105' };
 
 /** 'eu' | 'nonEu' | null — om fakturor till kunden ska vara utan svensk moms. */
-export function foreignSaleRegion(customer) {
+export function foreignSaleRegion(customer: ForeignCustomer | null | undefined): ForeignRegion | null {
   if (!customer) return null;
   if (customer.customerType === 'eu_company' && String(customer.vatNumber || '').trim()) return 'eu';
   if (customer.customerType === 'non_eu_company') return 'nonEu';
@@ -26,7 +30,7 @@ export const FOREIGN_SALES_ACCOUNTS = new Set([...Object.values(SERVICES), ...Ob
 
 /** Kontot för en momsfri rad till kunden: radens eget om det redan är ett
  * utlandskonto (varor eller tjänster), annars tjänstekontot för regionen. */
-export function foreignSaleAccount(region, rowAccount) {
+export function foreignSaleAccount(region: ForeignRegion | null | undefined, rowAccount: unknown): string | null {
   if (!region) return null;
   const own = String(rowAccount || '');
   if (own === SERVICES[region] || own === GOODS[region]) return own;
@@ -38,7 +42,7 @@ export function foreignSaleAccount(region, rowAccount) {
  * utomlands, och tillbaka till 25 % och 3001 om kunden byts till en svensk
  * kund (bara rader som står på ett utlandskonto rörs då).
  */
-export function rowsForCustomer(rows, customer) {
+export function rowsForCustomer<T extends SaleRow>(rows: T[] | null | undefined, customer: ForeignCustomer | null | undefined): T[] {
   const region = foreignSaleRegion(customer);
   return (rows || []).map(r => {
     if (region) return { ...r, vatRate: 0, account: foreignSaleAccount(region, r.account) };
@@ -51,7 +55,7 @@ export function rowsForCustomer(rows, customer) {
  * Texten fakturan ska ha när den saknar svensk moms för att kunden finns
  * utomlands, eller null. Varor och tjänster på samma faktura får båda texterna.
  */
-export function foreignSaleNote(customer, rows) {
+export function foreignSaleNote(customer: ForeignCustomer | null | undefined, rows: SaleRow[] | null | undefined): string | null {
   const region = foreignSaleRegion(customer);
   if (!region) return null;
   // En faktura med svensk moms på någon rad (t.ex. en äldre) får ingen sådan text.
@@ -59,7 +63,7 @@ export function foreignSaleNote(customer, rows) {
   const accounts = new Set((rows || []).map(r => String(r.account || '')));
   const goods = accounts.has(GOODS[region]);
   const services = accounts.has(SERVICES[region]) || !goods;
-  const parts = [];
+  const parts: string[] = [];
   if (region === 'eu') {
     if (services) parts.push('Omvänd betalningsskyldighet / Reverse charge (artikel 196, direktiv 2006/112/EG).');
     if (goods) parts.push('Unionsintern varuleverans, undantagen från moms (artikel 138, direktiv 2006/112/EG).');

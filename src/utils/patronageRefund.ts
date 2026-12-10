@@ -1,6 +1,7 @@
 import { invoiceLineNet } from './invoiceBooking';
 import { STATSLANERANTA } from './ink2s';
 import type { Verification, NewVerification } from './ledgerTypes';
+import type { InvoiceLine } from './invoiceBooking';
 
 export interface RefundMember { contactId?: unknown; name?: string; turnover?: unknown; [key: string]: unknown }
 /** Ett återbäringsbeslut i en ekonomisk förening. */
@@ -17,7 +18,7 @@ export interface PatronageRefund {
   members?: RefundMember[];
   [key: string]: unknown;
 }
-interface TurnoverInvoice { customerId?: unknown; status?: string; date?: string; fxRate?: unknown; rows?: unknown[]; [key: string]: unknown }
+interface TurnoverInvoice { customerId?: unknown; status?: string; date?: string; fxRate?: unknown; rows?: InvoiceLine[]; [key: string]: unknown }
 interface TurnoverExpense { type?: string; supplierId?: unknown; date?: string; netAmount?: unknown; fxRate?: unknown; [key: string]: unknown }
 type Fy = { start: string; end: string };
 

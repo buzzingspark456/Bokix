@@ -15,18 +15,22 @@
  */
 
 import { EXEMPT_SALES_RUTA_BY_ACCOUNT } from './vatConfig';
+import type { NewRow } from './ledgerTypes';
 
-const round2 = (v) => Math.round(v * 100) / 100;
+/** En fakturarad. Antal, pris och rabatt kan vara strängar från formuläret. */
+export interface InvoiceLine { qty?: unknown; unitPrice?: unknown; discount?: unknown; vatRate?: unknown; account?: unknown; [key: string]: unknown }
+
+const round2 = (v: number): number => Math.round(v * 100) / 100;
 
 /** En rad med ett belopp: positivt på ursprunglig sida, negativt på motsatt. */
-function signed(account, amount, positiveSide) {
+function signed(account: string, amount: number, positiveSide: 'debet' | 'kredit'): NewRow {
   const a = round2(amount);
   const positive = positiveSide === 'debet' ? { debet: a, kredit: 0 } : { debet: 0, kredit: a };
   const negative = positiveSide === 'debet' ? { debet: 0, kredit: -a } : { debet: -a, kredit: 0 };
   return { account, ...(a >= 0 ? positive : negative) };
 }
 
-export function invoiceLineNet(row) {
+export function invoiceLineNet(row: InvoiceLine | null | undefined): number {
   const qty = Number(row?.qty) || 0;
   const price = Number(row?.unitPrice) || 0;
   const discount = Number(row?.discount) || 0;
@@ -43,15 +47,15 @@ export function invoiceLineNet(row) {
  *   Skatteverket, inte på kunden, och bokas på 1513 (Kundfordringar – delad
  *   faktura) i stället för 1510.
  */
-export function invoiceBookingRows(rows, { revenueAccounts = {}, vatAccounts = {}, receivableAccount = '1510', rate = 1, rotRutDeduction = 0 } = {}) {
+export function invoiceBookingRows(rows: InvoiceLine[] | null | undefined, { revenueAccounts = {}, vatAccounts = {}, receivableAccount = '1510', rate = 1, rotRutDeduction = 0 }: { revenueAccounts?: Record<string | number, string>; vatAccounts?: Record<string | number, string>; receivableAccount?: string; rate?: unknown; rotRutDeduction?: unknown } = {}): NewRow[] {
   const fx = Number(rate) > 0 ? Number(rate) : 1;
-  const vatByRate = {};
+  const vatByRate: Record<number, number> = {};
   let gross = 0;
   // Intäkter per konto. En rad utan moms behåller sitt eget konto när det är
   // ett konto för försäljning utan svensk moms (3108, 3308, 3105, 3305, 3231,
   // 3004), så att den hamnar i rätt ruta i momsdeklarationen (35-42). Övriga
   // rader bokas per momssats som förr.
-  const revenue = new Map();
+  const revenue = new Map<string, number>();
   (rows || []).forEach(r => {
     const rate = Number(r.vatRate) || 0;
     const net = invoiceLineNet(r) * fx;
