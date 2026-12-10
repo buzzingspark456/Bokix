@@ -13,7 +13,24 @@ import { validatePersonnummer, toTwelveDigits } from './personnummer';
 import { isValidIban } from './salaryPaymentFile';
 import { MIN_VACATION_DAYS } from './payrollConfig';
 
-const EMPLOYEE_COLUMNS = [
+export type EmployeeColumn = [string, string] | [string, string, string[]];
+export interface ImportedEmployee {
+  firstName: string; lastName: string; ssn: string;
+  email: string; phone: string; address: string; postalCode: string; city: string;
+  employmentType: string; startDate: string; endDate: string;
+  employmentRate: number | ''; hoursPerWeek: number | ''; daysPerWeek: number;
+  salaryForm: string; monthlySalary: number | ''; hourlyRate: number | '';
+  taxForm: string; secondaryIncome: boolean;
+  municipality: string; taxTableMode: 'manual'; taxTable: { tabellnr: string; kolumn: number | ''; year: number };
+  vacationRule: string; vacationDays: number | ''; savedVacationDays: number;
+  costCenter: string; projectId: string;
+  clearingNumber: string; accountNumber: string; iban: string; bic: string;
+  active: boolean;
+}
+export interface EmployeeImportRow { line: number; defaulted: string[]; needsTaxTable: boolean; name: string; employee: ImportedEmployee; errors: string[] }
+export interface ExistingEmployee { id?: string; ssn?: string; [key: string]: unknown }
+
+const EMPLOYEE_COLUMNS: EmployeeColumn[] = [
   ['firstName', 'Förnamn'], ['lastName', 'Efternamn'], ['ssn', 'Personnummer', ['Personnr', 'Person-nr']],
   ['email', 'E-post'], ['phone', 'Telefon'], ['address', 'Adress'], ['postalCode', 'Postnummer'], ['city', 'Ort'],
   ['employmentType', 'Anställningsform'], ['startDate', 'Anställd från', ['Anställningsdatum', 'Startdatum', 'Anställd sedan']], ['endDate', 'Anställd till', ['Slutdatum', 'Anställd t.o.m.']],
@@ -25,30 +42,30 @@ const EMPLOYEE_COLUMNS = [
   ['iban', 'IBAN'], ['bic', 'BIC'],
 ];
 
-const EMPLOYMENT_TYPES = { 'anställd': 'anstalld', anstalld: 'anstalld', 'företagsledare': 'foretagsledare', foretagsledare: 'foretagsledare', styrelseledamot: 'styrelseledamot' };
-const EMPLOYMENT_TYPE_LABELS = { anstalld: 'Anställd', foretagsledare: 'Företagsledare', styrelseledamot: 'Styrelseledamot' };
-const SALARY_FORMS = { 'månadslön': 'manadslon', manadslon: 'manadslon', 'timlön': 'timlon', timlon: 'timlon' };
-const SALARY_FORM_LABELS = { manadslon: 'Månadslön', timlon: 'Timlön' };
-const TAX_FORMS = { 'a-skatt': 'a_skatt', a_skatt: 'a_skatt', 'f-skatt': 'f_skatt', f_skatt: 'f_skatt', 'fa-skatt': 'fa_skatt', fa_skatt: 'fa_skatt', 'ej verifierad': 'ej_verifierad', ej_verifierad: 'ej_verifierad' };
-const TAX_FORM_LABELS = { a_skatt: 'A-skatt', f_skatt: 'F-skatt', fa_skatt: 'FA-skatt', ej_verifierad: 'Ej verifierad' };
+const EMPLOYMENT_TYPES: Record<string, string | undefined> = { 'anställd': 'anstalld', anstalld: 'anstalld', 'företagsledare': 'foretagsledare', foretagsledare: 'foretagsledare', styrelseledamot: 'styrelseledamot' };
+const EMPLOYMENT_TYPE_LABELS: Record<string, string | undefined> = { anstalld: 'Anställd', foretagsledare: 'Företagsledare', styrelseledamot: 'Styrelseledamot' };
+const SALARY_FORMS: Record<string, string | undefined> = { 'månadslön': 'manadslon', manadslon: 'manadslon', 'timlön': 'timlon', timlon: 'timlon' };
+const SALARY_FORM_LABELS: Record<string, string | undefined> = { manadslon: 'Månadslön', timlon: 'Timlön' };
+const TAX_FORMS: Record<string, string | undefined> = { 'a-skatt': 'a_skatt', a_skatt: 'a_skatt', 'f-skatt': 'f_skatt', f_skatt: 'f_skatt', 'fa-skatt': 'fa_skatt', fa_skatt: 'fa_skatt', 'ej verifierad': 'ej_verifierad', ej_verifierad: 'ej_verifierad' };
+const TAX_FORM_LABELS: Record<string, string | undefined> = { a_skatt: 'A-skatt', f_skatt: 'F-skatt', fa_skatt: 'FA-skatt', ej_verifierad: 'Ej verifierad' };
 
-const yesNo = (v) => {
+const yesNo = (v: unknown): boolean | null => {
   const s = String(v || '').trim().toLowerCase();
   if (['ja', 'j', 'yes', 'y', 'x', '1', 'true'].includes(s)) return true;
   if (['nej', 'n', 'no', '0', 'false'].includes(s)) return false;
   return null;
 };
 // "25 000,50" / "25000.5" / "25 000 kr" → 25000.5. Tomt → ''. Ogiltigt → NaN.
-const num = (v) => {
+const num = (v: unknown): number | '' => {
   const s = String(v || '').replace(/kr|%|\s| /gi, '').replace(',', '.');
   if (s === '') return '';
   const n = Number(s);
   return Number.isFinite(n) ? n : NaN;
 };
-const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(new Date(s).getTime());
-const orDefault = (v, d) => (v === '' || Number.isNaN(v) ? d : v);
+const isDate = (s: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(new Date(s).getTime());
+const orDefault = <D>(v: number | '', d: D): number | D => (v === '' || Number.isNaN(v) ? d : v);
 
-export function employeesToCsv(list) {
+export function employeesToCsv(list: Array<Record<string, any>> | null | undefined): string {
   return rowsToCsv(EMPLOYEE_COLUMNS.map(([, h]) => h), (list || []).map(e => EMPLOYEE_COLUMNS.map(([key]) => {
     switch (key) {
       case 'employmentType': return EMPLOYMENT_TYPE_LABELS[e.employmentType] || '';
@@ -64,8 +81,8 @@ export function employeesToCsv(list) {
 }
 
 /** Mall med rubrikerna och en exempelrad, att fylla i Excel. */
-export function employeeTemplateCsv() {
-  const example = {
+export function employeeTemplateCsv(): string {
+  const example: Record<string, unknown> = {
     firstName: 'Anna', lastName: 'Andersson', ssn: '19900101-0017', email: 'anna@exempel.se', phone: '070-123 45 67',
     address: 'Storgatan 1', postalCode: '931 30', city: 'Skellefteå', employmentType: 'Anställd', startDate: '2026-01-01',
     endDate: '', employmentRate: 100, hoursPerWeek: 40, salaryForm: 'Timlön', monthlySalary: '', hourlyRate: 165,
@@ -80,11 +97,11 @@ export function employeeTemplateCsv() {
  * { line, name, employee, errors }, där `errors` är svenska felmeddelanden.
  * Bara rader utan fel ska importeras.
  */
-export function csvToEmployees(text, { currentYear = new Date().getFullYear() } = {}) {
-  const objs = rowsToObjects(parseCsv(text, detectDelimiter(text)), EMPLOYEE_COLUMNS);
-  const kommunByLower = new Map(SWEDISH_MUNICIPALITIES.map(k => [k.toLowerCase(), k]));
+export function csvToEmployees(text: string, { currentYear = new Date().getFullYear() }: { currentYear?: number } = {}): EmployeeImportRow[] {
+  const objs: Array<Record<string, string>> = rowsToObjects(parseCsv(text, detectDelimiter(text) as string), EMPLOYEE_COLUMNS as unknown as Parameters<typeof rowsToObjects>[1]);
+  const kommunByLower = new Map<string, string>(SWEDISH_MUNICIPALITIES.map((k: string) => [k.toLowerCase(), k] as [string, string]));
   return objs.map((o, i) => {
-    const errors = [];
+    const errors: string[] = [];
     // Skattetabell som inte går att avgöra ur filen stoppar inte importen:
     // den hämtas från Skatteverket (Anställda → Hämta skattetabeller).
     let needsTaxTable = false;
@@ -93,7 +110,7 @@ export function csvToEmployees(text, { currentYear = new Date().getFullYear() } 
     if (!o.firstName) errors.push('Förnamn saknas.');
     if (!o.lastName) errors.push('Efternamn saknas.');
     const pnr = validatePersonnummer(ssn);
-    if (!pnr.valid) errors.push(pnr.error);
+    if (!pnr.valid) errors.push(pnr.error as string);
     if (!isDate(o.startDate)) errors.push('Anställd från ska vara ett datum (ÅÅÅÅ-MM-DD).');
     if (o.endDate && !isDate(o.endDate)) errors.push('Anställd till ska vara ett datum (ÅÅÅÅ-MM-DD).');
 
@@ -104,12 +121,12 @@ export function csvToEmployees(text, { currentYear = new Date().getFullYear() } 
     let tabellnr = '';
     const given = num(o.taxTableNr);
     if (given !== '') {
-      if (!Number.isInteger(given) || given < 29 || given > 42) errors.push(`Skattetabell ${o.taxTableNr} finns inte.`);
+      if (!Number.isInteger(given) || (given as number) < 29 || (given as number) > 42) errors.push(`Skattetabell ${o.taxTableNr} finns inte.`);
       else tabellnr = String(given);
     } else if (kommun) {
       const s = suggestTaxTables(kommun);
       const member = yesNo(o.churchMember);
-      const options = !s ? [] : member === true ? s.medlem : member === false ? s.ejMedlem : [...new Set([...s.ejMedlem, ...s.medlem])];
+      const options: number[] = !s ? [] : member === true ? s.medlem : member === false ? s.ejMedlem : [...new Set([...s.ejMedlem, ...s.medlem])];
       if (options.length === 1) tabellnr = String(options[0]);
       else needsTaxTable = true;
     }
@@ -120,7 +137,7 @@ export function csvToEmployees(text, { currentYear = new Date().getFullYear() } 
     if (kolumn === '') {
       if (birthYear && currentYear - birthYear >= 66) errors.push('Fyll i Kolumn, den anställda är 66 år eller äldre.');
       kolumn = 1;
-    } else if (![1, 2, 3, 4, 5, 6].includes(kolumn)) errors.push('Kolumn ska vara 1 till 6.');
+    } else if (![1, 2, 3, 4, 5, 6].includes(kolumn as number)) errors.push('Kolumn ska vara 1 till 6.');
 
     const employmentType = o.employmentType ? EMPLOYMENT_TYPES[o.employmentType.toLowerCase()] : 'anstalld';
     if (!employmentType) errors.push(`Okänd anställningsform: ${o.employmentType}.`);
@@ -134,18 +151,18 @@ export function csvToEmployees(text, { currentYear = new Date().getFullYear() } 
     if (!salaryForm) { errors.push(`Okänd löneform: ${o.salaryForm}.`); salaryForm = 'manadslon'; }
 
     const vacationDays = num(o.vacationDays);
-    if (vacationDays !== '' && (Number.isNaN(vacationDays) || vacationDays < MIN_VACATION_DAYS)) errors.push(`Minst ${MIN_VACATION_DAYS} semesterdagar krävs enligt semesterlagen.`);
+    if (vacationDays !== '' && (Number.isNaN(vacationDays) || (vacationDays as number) < MIN_VACATION_DAYS)) errors.push(`Minst ${MIN_VACATION_DAYS} semesterdagar krävs enligt semesterlagen.`);
     const iban = o.iban.replace(/\s/g, '').toUpperCase();
     if (iban && !isValidIban(iban)) errors.push('IBAN ser inte korrekt ut.');
 
-    const employee = {
+    const employee: ImportedEmployee = {
       firstName: o.firstName, lastName: o.lastName, ssn,
       email: o.email, phone: o.phone, address: o.address, postalCode: o.postalCode, city: o.city,
       employmentType: employmentType || 'anstalld', startDate: o.startDate, endDate: o.endDate,
       employmentRate: orDefault(num(o.employmentRate), 100),
       hoursPerWeek: orDefault(num(o.hoursPerWeek), 40),
       daysPerWeek: 5,
-      salaryForm, monthlySalary: orDefault(monthlySalary, ''), hourlyRate: orDefault(hourlyRate, ''),
+      salaryForm: salaryForm as string, monthlySalary: orDefault(monthlySalary, '' as const), hourlyRate: orDefault(hourlyRate, '' as const),
       taxForm: taxForm || 'a_skatt', secondaryIncome: yesNo(o.secondaryIncome) === true,
       municipality: kommun || '', taxTableMode: 'manual', taxTable: { tabellnr, kolumn, year: currentYear },
       // Semesterlagen: sammalöneregeln vid fast månadslön, procentregeln vid timlön.
@@ -169,11 +186,11 @@ export function csvToEmployees(text, { currentYear = new Date().getFullYear() } 
  */
 const NOT_IN_FILE = ['daysPerWeek', 'taxTableMode', 'vacationRule', 'savedVacationDays', 'costCenter', 'projectId', 'active'];
 
-export function mergeImportedEmployees(existing, imported, now = Date.now()) {
+export function mergeImportedEmployees<E extends ExistingEmployee>(existing: E[] | null | undefined, imported: Array<{ employee: ImportedEmployee; defaulted?: string[]; needsTaxTable?: boolean }>, now: number = Date.now()): { list: Array<E | (ImportedEmployee & { id: string })>; added: number; updated: number } {
   // imported: rader från csvToEmployees (utan fel).
-  const list = [...(existing || [])];
+  const list: Array<E | (ImportedEmployee & { id: string })> = [...(existing || [])];
   let added = 0, updated = 0;
-  const key = (ssn) => String(ssn || '').replace(/\D/g, '');
+  const key = (ssn: unknown) => String(ssn || '').replace(/\D/g, '');
   imported.forEach(({ employee: emp, defaulted = [], needsTaxTable = false }, i) => {
     const idx = list.findIndex(e => key(e.ssn) && key(e.ssn) === key(emp.ssn));
     if (idx === -1) {
@@ -183,7 +200,7 @@ export function mergeImportedEmployees(existing, imported, now = Date.now()) {
       // Tomma celler och fält som inte finns i filen ska inte sudda ut det
       // som redan är ifyllt på den anställda.
       const patch = Object.fromEntries(Object.entries(emp).filter(([k, v]) => v !== '' && !NOT_IN_FILE.includes(k) && !defaulted.includes(k) && !(needsTaxTable && k === 'taxTable')));
-      list[idx] = { ...list[idx], ...patch, id: list[idx].id };
+      list[idx] = { ...list[idx], ...patch, id: list[idx].id } as E;
       updated++;
     }
   });

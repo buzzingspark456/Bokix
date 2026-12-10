@@ -21,16 +21,22 @@
 // "nästan alla fel", Coop blev alltid Representation). I stället får
 // användaren välja bland de vanliga fallen, med en förklaring (i18n-nyckel).
 // Första valet är det vanligaste. Koderna finns i AccountsData.js.
-export const FOOD_CHOICES = [
+export interface AccountChoice { code: string; why: string }
+export interface KnownSupplier { re: RegExp; name: string; account: string; vat: number; choices?: AccountChoice[] }
+export interface AccountRule { re: RegExp; code: string | null }
+export interface AccountGuess { supplier: string | null; supplierMatched: boolean; accountCode: string | null; vatRate: number | null }
+export interface ReceiptCategory { id: string; label: string; accounts: string[] }
+
+export const FOOD_CHOICES: AccountChoice[] = [
   { code: '7690', why: 'ui.val_mat_personal' },
   { code: '6071', why: 'ui.val_kund' },
   { code: '5460', why: 'ui.val_forbrukning' },
 ];
-export const MEAL_CHOICES = [
+export const MEAL_CHOICES: AccountChoice[] = [
   { code: '6071', why: 'ui.val_kund' },
   { code: '7690', why: 'ui.val_mat_personal_kort' },
 ];
-export const EQUIPMENT_CHOICES = [
+export const EQUIPMENT_CHOICES: AccountChoice[] = [
   { code: '5410', why: 'ui.val_utrustning' },
   { code: '5460', why: 'ui.val_material' },
   { code: '6110', why: 'ui.val_kontorsmaterial' },
@@ -43,18 +49,18 @@ export const EQUIPMENT_CHOICES = [
  * kvittots moms inte gick att läsa; den avlästa momsen går alltid före.
  * Utan datum räknas dagens datum. */
 export const FOOD_VAT_CUT = { rate: 6, normal: 12, from: '2026-04-01', to: '2027-12-31' };
-export function foodVatRate(date = new Date().toISOString().slice(0, 10)) {
+export function foodVatRate(date: unknown = new Date().toISOString().slice(0, 10)): number {
   const d = String(date).slice(0, 10);
   return d >= FOOD_VAT_CUT.from && d <= FOOD_VAT_CUT.to ? FOOD_VAT_CUT.rate : FOOD_VAT_CUT.normal;
 }
 // Livsmedelsbutiker och kiosker: momssatsen följer datumet, därför en getter.
-const grocer = (re, name) => ({ re, name, account: '7690', choices: FOOD_CHOICES, get vat() { return foodVatRate(); } });
+const grocer = (re: RegExp, name: string): KnownSupplier => ({ re, name, account: '7690', choices: FOOD_CHOICES, get vat() { return foodVatRate(); } });
 
 /** Kända leverantörer → namn, konto och (om känt) momssats. Matchas mot
  *  HELA den avlästa/importerade texten (kvittots OCR-text, eller en
  *  bankrads beskrivning), i listad ordning — första träff vinner. `choices`:
  *  kontot beror på syftet, se FOOD_CHOICES ovan. */
-export const KNOWN_SUPPLIERS = [
+export const KNOWN_SUPPLIERS: KnownSupplier[] = [
   // Molntjänster & SaaS (utländska = 0% svensk moms, omvänd skattskyldighet)
   // Shopify-abonnemang och appar faktureras från Shopify International (Irland): omvänd moms, tjänst från EU.
   { re: /shopify/i, name: 'Shopify', account: '6540', vat: 0 },
@@ -139,7 +145,7 @@ export const KNOWN_SUPPLIERS = [
  * tv-spel är tre olika saker. `code: null` betyder att varan oftast är privat
  * (spel och spelkonsoler), och då föreslås inget konto alls.
  */
-export const ITEM_ACCOUNT_RULES = [
+export const ITEM_ACCOUNT_RULES: AccountRule[] = [
   { re: /playstation|\bps[45]\b|xbox|nintendo|spelkonsol|spelkontroll|dualsense|tv-spel|gamingstol/, code: null },
   { re: /bärbar dator|laptop|macbook|stationär dator|\bdator\b|bildskärm|datorskärm|monitor|tangentbord|datormus|\bmus\b|router|headset|hörlurar|webbkamera|surfplatta|ipad|skrivare|mobiltelefon(?!i)|smartphone|iphone|dockningsstation|projektor/, code: '5410' },
   { re: /kabel|sladd|batteri|batterier|laddare|adapter|\busb\b|minneskort|förlängningssladd|glödlampa|eluttag|grenuttag|tejp|skruv|spik/, code: '5460' },
@@ -147,7 +153,7 @@ export const ITEM_ACCOUNT_RULES = [
   { re: /programvara|antivirus|office 365|microsoft 365/, code: '5420' },
 ];
 
-export const ACCOUNT_KEYWORD_RULES = [
+export const ACCOUNT_KEYWORD_RULES: AccountRule[] = [
   // ── Specifika regler först ────────────────────────────────────────────
   // Kravet här är att texten själv säger vad det gäller. Ett ord som kan
   // betyda flera saker ("reparation", "medlemsavgift", "kaffe") har därför
@@ -241,7 +247,7 @@ export const ACCOUNT_KEYWORD_RULES = [
  * en bankrads beskrivning är sällan en läsbar första textrad att falla
  * tillbaka på).
  */
-export function guessAccountFromText(text) {
+export function guessAccountFromText(text: unknown): AccountGuess {
   const fullText = String(text || '').toLowerCase();
   if (!fullText) return { supplier: null, supplierMatched: false, accountCode: null, vatRate: null };
 
@@ -262,7 +268,7 @@ export function guessAccountFromText(text) {
  *  (Expenses.jsx) — en handfull vardagliga hinkar, inte en 1:1-karta mot
  *  varje enskild BAS-kod. Koderna som INTE finns med här hamnar i
  *  "Övrigt", aldrig i en påhittad kategori. */
-export const RECEIPT_CATEGORIES = [
+export const RECEIPT_CATEGORIES: ReceiptCategory[] = [
   { id: 'resor', label: 'Resor', accounts: ['5611', '5619', '5612', '5613', '5615', '5616', '5810', '5820', '5830', '5831', '5832', '5890'] },
   { id: 'mat', label: 'Mat & representation', accounts: ['6071', '6072'] },
   { id: 'kontor', label: 'Kontor & material', accounts: ['5400', '5410', '5460', '6100', '6110'] },
@@ -272,13 +278,13 @@ export const RECEIPT_CATEGORIES = [
   { id: 'lokal', label: 'Lokal & el', accounts: ['5000', '5010', '5020', '5030', '5040', '5060', '5061', '5062', '5064', '5065'] },
 ];
 
-const CATEGORY_BY_ACCOUNT = new Map(
-  RECEIPT_CATEGORIES.flatMap(cat => cat.accounts.map(code => [code, cat]))
+const CATEGORY_BY_ACCOUNT = new Map<string, ReceiptCategory>(
+  RECEIPT_CATEGORIES.flatMap(cat => cat.accounts.map(code => [code, cat] as [string, ReceiptCategory]))
 );
 
 /** Kategorin ett kontokod hör till, eller `null` om koden inte finns i
  *  någon av hinkarna ovan (kvittot syns då under "Övrigt" i listan, inte
  *  under en kategori som låtsas veta bättre). */
-export function categoryForAccountCode(code) {
-  return CATEGORY_BY_ACCOUNT.get(code) || null;
+export function categoryForAccountCode(code: string | null | undefined): ReceiptCategory | null {
+  return CATEGORY_BY_ACCOUNT.get(code as string) || null;
 }
