@@ -17,6 +17,39 @@ import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import { invoiceCustomerRemaining } from './rotRutConfig';
 
+export type Cell = unknown;
+export type RawRow = Record<string, Cell>;
+export interface BankTable { headers: string[]; rows: RawRow[] }
+export interface ColumnMapping {
+  date: string;
+  description: string;
+  amountMode: 'single' | 'split';
+  amountColumn: string;
+  debitColumn: string;
+  creditColumn: string;
+  balanceColumn: string;
+  referenceColumn: string;
+  invertSign: boolean;
+}
+export interface NormalizedRow { date: string; description: string; amount: number; balance?: number; reference?: string; rawRow: RawRow; accountId?: string | null }
+export interface RowError { rowIndex: number; raw: RawRow; reason: string }
+export interface BankTransactionRecord {
+  id: string;
+  importBatchId: string;
+  accountId?: string;
+  date: string;
+  description: string;
+  amount: number;
+  balance?: number;
+  reference?: string;
+  rawRow: RawRow;
+  status: 'unmatched';
+  createdAt: string;
+}
+export interface MatchBankRow { amount: number; date?: string; description?: string; reference?: string }
+export interface MatchableInvoice { id?: string; status?: string; dueDate?: string; customerId?: string; invoiceNumber?: unknown; [key: string]: unknown }
+export interface MatchableExpense { id?: string; type?: string; status?: string; paidByOwnerPrivately?: boolean; amount?: number; dueDate?: string; ocrNumber?: string }
+
 // ── Teckenkodning (bara CSV — .xlsx har sin egen inbyggda kodning) ──────
 // De flesta banker exporterar UTF-8 numera, men Windows-1252 (Excel-export
 // från äldre internetbanker) förekommer fortfarande. En Windows-1252-fil
@@ -24,7 +57,7 @@ import { invoiceCustomerRemaining } from './rotRutConfig';
 // tecken (U+FFFD) — det är signalen vi letar efter, inte en fullständig
 // BOM-detektering (bankexporter har typiskt ingen BOM, till skillnad från
 // csvRegister.js:s EGEN export som medvetet lägger till en).
-export function decodeBankCsvText(arrayBuffer) {
+export function decodeBankCsvText(arrayBuffer: BufferSource): string {
   const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(arrayBuffer);
   if (utf8.includes('�')) {
     try {
@@ -39,8 +72,8 @@ export function decodeBankCsvText(arrayBuffer) {
 // ── Delimiter-tolerant CSV-parsning ──────────────────────────────────────
 // papaparse auto-detekterar avgränsare när `delimiter` utelämnas — täcker
 // både kommatecken- och semikolon-exporter utan att vi behöver gissa själva.
-export function parseDelimited(text) {
-  const result = Papa.parse((text || '').trim(), { header: false, skipEmptyLines: true });
+export function parseDelimited(text: string | null | undefined): BankTable & { errors: unknown[] } {
+  const result = Papa.parse<Cell[]>((text || '').trim(), { header: false, skipEmptyLines: true });
   return { ...tableFromGrid(result.data || []), errors: result.errors || [] };
 }
 
@@ -51,15 +84,15 @@ export function parseDelimited(text) {
 // Transaktionsdatum, Text, Belopp, Saldo) kommer först några rader ner.
 // Rubrikraden är den första raden där minst två celler ser ut som
 // kända kolumnnamn: ett datum och ett belopp eller en beskrivning.
-function headerScore(cells) {
+function headerScore(cells: string[]): number {
   const norm = cells.map(normalizeHeader);
-  const has = (key) => norm.some(h => h && HEADER_DICTIONARY[key].some(c => h === c || h.includes(c)));
+  const has = (key: keyof typeof HEADER_DICTIONARY) => norm.some(h => h && HEADER_DICTIONARY[key].some(c => h === c || h.includes(c)));
   const date = has('date');
   const money = has('amount') || has('debit') || has('credit');
   return date && (money || has('description')) ? 2 : 0;
 }
 
-export function findHeaderRow(grid) {
+export function findHeaderRow(grid: Cell[][]): number {
   const limit = Math.min(grid.length, 40);
   for (let i = 0; i < limit; i++) {
     const cells = (grid[i] || []).map(c => (c ?? '').toString());
@@ -71,11 +104,11 @@ export function findHeaderRow(grid) {
 /** Rader som listor (från CSV eller Excel) till {headers, rows}. Tomma och
  * dubblerade rubriker får egna namn så att ingen kolumn skriver över en
  * annan, och helt tomma rader efter tabellen hoppas över. */
-export function tableFromGrid(grid) {
-  const rowsIn = (grid || []).filter(r => Array.isArray(r));
+export function tableFromGrid(grid: unknown[] | null | undefined): BankTable {
+  const rowsIn = (grid || []).filter((r): r is Cell[] => Array.isArray(r));
   if (!rowsIn.length) return { headers: [], rows: [] };
   const at = findHeaderRow(rowsIn);
-  const seen = new Map();
+  const seen = new Map<string, number>();
   const headers = (rowsIn[at] || []).map((raw, i) => {
     let h = (raw ?? '').toString().trim() || `Kolumn ${i + 1}`;
     const n = seen.get(h) || 0;
@@ -83,10 +116,10 @@ export function tableFromGrid(grid) {
     if (n) h = `${h} (${n + 1})`;
     return h;
   });
-  const rows = [];
+  const rows: RawRow[] = [];
   for (const r of rowsIn.slice(at + 1)) {
     if (!r.some(c => (c ?? '').toString().trim() !== '')) continue;
-    const obj = {};
+    const obj: RawRow = {};
     headers.forEach((h, i) => { obj[h] = r[i] ?? ''; });
     rows.push(obj);
   }
@@ -94,7 +127,7 @@ export function tableFromGrid(grid) {
 }
 
 // ── Filinläsning (CSV eller Excel) → samma {headers, rows}-form oavsett ──
-export async function parseBankFile(file) {
+export async function parseBankFile(file: { arrayBuffer(): Promise<ArrayBuffer>; name?: string }): Promise<BankTable & { errors: unknown[] }> {
   const buf = await file.arrayBuffer();
   const name = (file.name || '').toLowerCase();
   if (name.endsWith('.xlsx') || name.endsWith('.xls')) {
@@ -112,7 +145,7 @@ export async function parseBankFile(file) {
     // när banken lagt kontouppgifter överst (tableFromGrid).
     // raw:true: datumceller kommer som Date (cellDates) och belopp som tal,
     // i stället för cellens visningsformat ("9/3/26" går inte att tolka).
-    const grid = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true, blankrows: false });
+    const grid: unknown[] = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true, blankrows: false });
     return { ...tableFromGrid(grid), errors: [] };
   }
   const text = decodeBankCsvText(buf);
@@ -132,7 +165,7 @@ export async function parseBankFile(file) {
 // förekommer i filen vinner. Därför står de mest specifika först — "bokfört
 // saldo" före "saldo", "transaction date" före "date" — annars kan en bredare
 // term råka fånga fel kolumn i en fil som har båda.
-const HEADER_DICTIONARY = {
+const HEADER_DICTIONARY: Record<'date' | 'description' | 'amount' | 'debit' | 'credit' | 'balance' | 'reference', string[]> = {
   date: [
     'bokföringsdag', 'reskontradatum', 'transaktionsdag', 'transaktionsdatum', 'valutadag', 'datum', 'bokfört',
     'booking date', 'booking_date', 'transaction date', 'transaction_date',
@@ -152,20 +185,20 @@ const HEADER_DICTIONARY = {
 // Understreck och bindestreck blir mellanslag: "booking_date",
 // "booking-date" och "Booking Date" är samma kolumn för alla praktiska
 // syften, och ordlistan ovan ska inte behöva lista varje skrivsätt.
-function normalizeHeader(h) {
+function normalizeHeader(h: unknown): string {
   return (h ?? '').toString().trim().toLowerCase().replace(/[.:]/g, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
 }
 
-export function fingerprintHeaders(headers) {
+export function fingerprintHeaders(headers: unknown[] | null | undefined): string {
   return (headers || []).map(normalizeHeader).filter(Boolean).join('|');
 }
 
-export function guessColumnMapping(headers) {
+export function guessColumnMapping(headers: string[] | null | undefined): ColumnMapping {
   const norm = (headers || []).map(normalizeHeader);
-  const pick = (candidates) => {
+  const pick = (candidates: string[]): string => {
     for (const cand of candidates) {
       const idx = norm.findIndex(h => h === cand || h.includes(cand));
-      if (idx !== -1) return headers[idx];
+      if (idx !== -1) return headers![idx];
     }
     return '';
   };
@@ -191,7 +224,7 @@ export function guessColumnMapping(headers) {
 }
 
 // ── Belopp- och datumnormalisering ───────────────────────────────────────
-export function parseAmount(raw) {
+export function parseAmount(raw: unknown): number {
   if (raw === null || raw === undefined || raw === '') return 0;
   if (typeof raw === 'number') return raw;
   let s = String(raw).trim().replace(/\s/g, '').replace(/kr$/i, '');
@@ -209,12 +242,12 @@ export function parseAmount(raw) {
   return Number.isNaN(n) ? 0 : n;
 }
 
-export function parseFlexibleDate(raw) {
+export function parseFlexibleDate(raw: unknown): string {
   if (!raw) return '';
   // Lokal tid, inte toISOString: en Excel-dag kl. 00:00 svensk tid är
   // dagen innan i UTC och hade annars hamnat ett dygn fel.
   if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
-    const p = (n) => String(n).padStart(2, '0');
+    const p = (n: number) => String(n).padStart(2, '0');
     return `${raw.getFullYear()}-${p(raw.getMonth() + 1)}-${p(raw.getDate())}`;
   }
   const s = String(raw).trim();
@@ -231,13 +264,13 @@ export function parseFlexibleDate(raw) {
 }
 
 // ── Normalisering: rå tolkade rader → bankTransactions-formade rader ────
-export function normalizeRows(rawRows, mapping) {
-  const rows = [];
-  const errors = [];
+export function normalizeRows(rawRows: RawRow[] | null | undefined, mapping: ColumnMapping): { rows: NormalizedRow[]; errors: RowError[] } {
+  const rows: NormalizedRow[] = [];
+  const errors: RowError[] = [];
   (rawRows || []).forEach((row, i) => {
     const date = parseFlexibleDate(row[mapping.date]);
     const description = (row[mapping.description] ?? '').toString().trim();
-    let amount;
+    let amount: number;
     if (mapping.amountMode === 'split') {
       const debit = parseAmount(row[mapping.debitColumn]);
       const credit = parseAmount(row[mapping.creditColumn]);
@@ -287,15 +320,15 @@ export function normalizeRows(rawRows, mapping) {
 // normalt: en kund som betalar samma summa till både företagskontot och en
 // separat sparbuffert samma dag) tolkas som en dubblett och tyst hoppas
 // över på det andra kontot.
-function rowKey(r, accountId) { return `${accountId || 'default'}|${r.date}|${r.amount}|${r.description}`; }
+function rowKey(r: { date?: string; amount?: number; description?: string }, accountId: string | null | undefined): string { return `${accountId || 'default'}|${r.date}|${r.amount}|${r.description}`; }
 
-export function dedupeAgainstExisting(newRows, existingBankTransactions, accountId) {
+export function dedupeAgainstExisting<R extends { date?: string; amount?: number; description?: string }>(newRows: R[] | null | undefined, existingBankTransactions: Array<{ accountId?: string | null; date?: string; amount?: number; description?: string }> | null | undefined, accountId: string | null | undefined): { toImport: R[]; alreadyImported: R[] } {
   // Jämför bara mot transaktioner på SAMMA konto — en transaktion på ett
   // annat konto ska aldrig kunna blockera en riktig import här.
   const relevant = (existingBankTransactions || []).filter(t => (t.accountId || 'default') === (accountId || 'default'));
   const seen = new Set(relevant.map(t => rowKey(t, t.accountId)));
-  const toImport = [];
-  const alreadyImported = [];
+  const toImport: R[] = [];
+  const alreadyImported: R[] = [];
   (newRows || []).forEach(r => {
     const key = rowKey(r, accountId);
     if (seen.has(key)) { alreadyImported.push(r); return; }
@@ -305,7 +338,7 @@ export function dedupeAgainstExisting(newRows, existingBankTransactions, account
   return { toImport, alreadyImported };
 }
 
-export function buildBankTransactionRecords(rows, importBatchId, accountId) {
+export function buildBankTransactionRecords(rows: NormalizedRow[] | null | undefined, importBatchId: string, accountId?: string | null): BankTransactionRecord[] {
   const createdAt = new Date().toISOString();
   return (rows || []).map((r, i) => ({
     id: `btx_${Date.now()}_${i}`,
@@ -321,7 +354,7 @@ export function buildBankTransactionRecords(rows, importBatchId, accountId) {
     balance: r.balance,
     reference: r.reference,
     rawRow: r.rawRow,
-    status: 'unmatched',
+    status: 'unmatched' as const,
     createdAt,
   }));
 }
@@ -334,19 +367,19 @@ const AMOUNT_TOLERANCE = 1; // kr, avrundningsmarginal
 // Det kunden har kvar att betala: med radrabatt och minus ROT/RUT-avdraget
 // (som Skatteverket betalar). Samma funktion som Bank.jsx:s kandidatlista,
 // så att förslaget och listan aldrig räknar olika.
-export function invoiceRemaining(inv) {
+export function invoiceRemaining(inv: unknown): number {
   return invoiceCustomerRemaining(inv);
 }
 
-function daysBetween(a, b) {
+function daysBetween(a: string | undefined, b: string | undefined): number {
   if (!a || !b) return 30;
-  return Math.abs((new Date(a) - new Date(b)) / 86400000);
+  return Math.abs((new Date(a).getTime() - new Date(b).getTime()) / 86400000);
 }
 
 // Kundfakturor saknar ett dedikerat OCR-/betalningsreferensfält (bara
 // fritextfält som ourRef/theirRef) — matchningen här är därför svagare
 // (belopp + datumnärhet + kundnamn-i-text) än för leverantörsfakturor.
-export function suggestInvoiceMatch(bankRow, invoices, contacts) {
+export function suggestInvoiceMatch<I extends MatchableInvoice>(bankRow: MatchBankRow | null | undefined, invoices: I[] | null | undefined, contacts: Array<{ id?: string; name?: string }> | null | undefined): I | null {
   if (!bankRow || bankRow.amount <= 0) return null;
   let best = null;
   let bestScore = -Infinity;
@@ -370,7 +403,7 @@ export function suggestInvoiceMatch(bankRow, invoices, contacts) {
 // (ocrNumber) — starkaste matchningssignalen när den finns i bankradens
 // referens/text. `paidByOwnerPrivately`-fakturor utesluts (ingen riktig
 // utgående banktransaktion att matcha mot — skulden ligger redan mot 2018).
-export function suggestSupplierInvoiceMatch(bankRow, expenses) {
+export function suggestSupplierInvoiceMatch<E extends MatchableExpense>(bankRow: MatchBankRow | null | undefined, expenses: E[] | null | undefined): E | null {
   if (!bankRow || bankRow.amount >= 0) return null;
   const outAmount = Math.abs(bankRow.amount);
   let best = null;
