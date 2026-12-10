@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { hasAgiData } from './agiExport.js';
+import { hasAgiData } from './agiExport';
 
 describe('hasAgiData (vem som visas i arbetsgivardeklarationen)', () => {
   it('lön eller skatt: med', () => {

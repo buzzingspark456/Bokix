@@ -1,4 +1,5 @@
 import jsPDF from 'jspdf';
+import type { ComputedPayroll, ComputedRow, PayrollCompany, PayrollTotals } from './payrollTypes';
 
 // Ingen automatisk inlämning mot Skatteverkets AGI-API byggs här: den
 // verkliga inlämningen kräver arbetsgivarens egen BankID-signering. Den här
@@ -8,7 +9,7 @@ import jsPDF from 'jspdf';
 // hand. Filen som laddas upp i e-tjänsten ("Deklarera via fil") byggs i
 // agiXml.js, efter Skatteverkets tekniska beskrivning och XSD-schema.
 
-const fmtKr = (v) => `${Math.round(v || 0).toLocaleString('sv-SE')} kr`;
+const fmtKr = (v: number | null | undefined): string => `${Math.round(v || 0).toLocaleString('sv-SE')} kr`;
 
 /**
  * `computedRows`: [{ row, computed }] från PayrollRunDetail — samma data
@@ -20,13 +21,20 @@ const fmtKr = (v) => `${Math.round(v || 0).toLocaleString('sv-SE')} kr`;
  * AGI-filen (agiXml.js): lön, förmån eller avdragen skatt. Den som står på
  * 0 kr visas inte i arbetsgivardeklarationen (kundrapport Hembiet 2026-11-27).
  */
-export function hasAgiData(computed) {
+export function hasAgiData(computed: ComputedPayroll | null | undefined): boolean {
   if (!computed) return false;
   const benefits = (computed.payLines || []).some(l => l.kind === 'benefit' && (Number(l.amount) || 0) !== 0);
   return ['gross', 'tax'].some(k => Math.round(Number(computed[k]) || 0) !== 0) || benefits || Math.round(Number(computed.benefits) || 0) !== 0;
 }
 
-export function generateAgiPdf({ company, period, computedRows, totals }) {
+export interface AgiPdfArgs {
+  company: PayrollCompany | null | undefined;
+  period: string;
+  computedRows: ComputedRow[];
+  totals: Pick<PayrollTotals, 'employerFee' | 'tax'>;
+}
+
+export function generateAgiPdf({ company, period, computedRows, totals }: AgiPdfArgs): jsPDF {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const marginX = 48;
   let y = 56;
@@ -52,7 +60,7 @@ export function generateAgiPdf({ company, period, computedRows, totals }) {
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(11);
-  const huvuduppgift = [
+  const huvuduppgift: Array<[string, number]> = [
     ['Summa arbetsgivaravgifter', totals.employerFee],
     ['Summa avdragen skatt', totals.tax],
   ];
@@ -84,7 +92,8 @@ export function generateAgiPdf({ company, period, computedRows, totals }) {
   // F-skatt redovisas inte i arbetsgivardeklarationen.
   computedRows.filter(({ computed }) => !computed.fTax && hasAgiData(computed)).forEach(({ row, computed }) => {
     if (y > 760) { doc.addPage(); y = 56; }
-    const emp = row.employeeSnapshot;
+    // Raden har alltid en ögonblicksbild av den anställda (samma som tidigare: ingen kontroll här).
+    const emp = row.employeeSnapshot as NonNullable<ComputedRow['row']['employeeSnapshot']>;
     doc.text(`${emp.firstName || ''} ${emp.lastName || ''}`.trim() || '—', marginX, y);
     doc.text(emp.ssn || '—', marginX + 170, y);
     doc.text(fmtKr(computed.gross), 420, y, { align: 'right' });
@@ -103,7 +112,7 @@ export function generateAgiPdf({ company, period, computedRows, totals }) {
   return doc;
 }
 
-export function downloadAgiPdf(args, filename) {
+export function downloadAgiPdf(args: AgiPdfArgs, filename: string): void {
   const doc = generateAgiPdf(args);
   doc.save(filename);
 }

@@ -1,4 +1,5 @@
 import { validatePersonnummer } from './personnummer';
+import type { ComputedPayroll, ComputedRow, PayrollCompany } from './payrollTypes';
 
 /**
  * AGI-fil (arbetsgivardeklaration på individnivå) som XML för Skatteverkets
@@ -28,13 +29,13 @@ const NS_COMPONENT = 'http://xmls.skatteverket.se/se/skatteverket/da/komponent/s
 const SCHEMA_LOCATION = 'http://xmls.skatteverket.se/se/skatteverket/da/arbetsgivardeklaration/arbetsgivardeklaration_1.1.xsd';
 
 const EMAIL_RE = /^\w+([-+.'_]\w+)*@\w+([-.]\w+)*\.\w+([-.]\w+)*$/;
-const round = (v) => Math.round(Number(v) || 0);
-const digits = (v) => String(v ?? '').replace(/\D/g, '');
+const round = (v: unknown): number => Math.round(Number(v) || 0);
+const digits = (v: unknown): string => String(v ?? '').replace(/\D/g, '');
 
-const esc = (s) => String(s)
+const esc = (s: unknown): string => String(s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
-const text = (s, max) => esc(String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max));
+const text = (s: unknown, max: number): string => esc(String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max));
 
 /**
  * Arbetsgivarens 12-siffriga id för filen. Juridiska personer får 16 före
@@ -42,7 +43,7 @@ const text = (s, max) => esc(String(s ?? '').replace(/\s+/g, ' ').trim().slice(0
  * sekelsiffror (ett tiosiffrigt personnummer får 19 eller 20 utifrån att
  * personen ska vara minst 15 år).
  */
-export function employerIdentity(orgNr, now = new Date()) {
+export function employerIdentity(orgNr: string | null | undefined, now: Date = new Date()): string | null {
   const d = digits(orgNr);
   if (d.length === 12) return d;
   if (d.length !== 10) return null;
@@ -53,14 +54,14 @@ export function employerIdentity(orgNr, now = new Date()) {
   return `${century}${d}`;
 }
 
-const isOrgIdentity = (id) => /^16(1[0-9]|2[0-9]|3[0-9]|5[0-9]|6[0-4]|66|68|7[0-9]|8[0-9]|9[0-9])[2-9]\d{7}$/.test(id);
-const isValidEmployerIdentity = (id) => Boolean(id) && (isOrgIdentity(id) || validatePersonnummer(id).valid);
+const isOrgIdentity = (id: string): boolean => /^16(1[0-9]|2[0-9]|3[0-9]|5[0-9]|6[0-4]|66|68|7[0-9]|8[0-9]|9[0-9])[2-9]\d{7}$/.test(id);
+const isValidEmployerIdentity = (id: string | null): id is string => Boolean(id) && (isOrgIdentity(id as string) || validatePersonnummer(id).valid);
 
-const pad = (n) => String(n).padStart(2, '0');
-const timestamp = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const pad = (n: number): string => String(n).padStart(2, '0');
+const timestamp = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 
 /** Förmånerna på en anställd delat på bilförmån (013) och övrigt (012). */
-function splitBenefits(computed) {
+function splitBenefits(computed: ComputedPayroll): { car: number; other: number } {
   const benefits = Math.max(0, round(computed.taxableIncome) - round(computed.gross));
   const car = Math.min(benefits, round((computed.payLines || [])
     .filter(l => l.kind === 'benefit' && l.payTypeId === 'car_benefit')
@@ -73,9 +74,43 @@ function splitBenefits(computed) {
  * använder: `[{ row, computed }]`. Returnerar `{ xml, errors, warnings,
  * summary }`; `xml` är null så länge `errors` inte är tom.
  */
-export function buildAgiXml({ company, period, computedRows, now = new Date() }) {
-  const errors = [];
-  const warnings = [];
+export interface AgiXmlArgs {
+  company: PayrollCompany | null | undefined;
+  /** ÅÅÅÅ-MM. */
+  period: string;
+  computedRows: ComputedRow[] | null | undefined;
+  now?: Date;
+}
+
+export interface AgiSummary {
+  employees: number;
+  gross: number;
+  tax: number;
+  employerFee: number;
+}
+
+export interface AgiXmlResult {
+  xml: string | null;
+  errors: string[];
+  warnings: string[];
+  summary: AgiSummary;
+}
+
+interface AgiRow {
+  id: string;
+  name: string;
+  gross: number;
+  car: number;
+  other: number;
+  tax: number;
+  mileage: boolean;
+  perDiem: boolean;
+  employerFee: number;
+}
+
+export function buildAgiXml({ company, period, computedRows, now = new Date() }: AgiXmlArgs): AgiXmlResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
 
   const periodDigits = digits(period);
   if (!/^20(1[89]|[2-9]\d)(0[1-9]|1[0-2])$/.test(periodDigits) || periodDigits < '201807') {
@@ -94,7 +129,7 @@ export function buildAgiXml({ company, period, computedRows, now = new Date() })
   if (!phone) errors.push('Telefonnummer saknas under Inställningar. Skatteverket kräver en kontaktperson med telefon.');
   if (!EMAIL_RE.test(email)) errors.push('E-postadress saknas eller är ogiltig under Inställningar. Skatteverket kräver en kontaktperson med e-post.');
 
-  const rows = [];
+  const rows: AgiRow[] = [];
   (computedRows || []).forEach(({ row, computed }) => {
     const emp = row?.employeeSnapshot || {};
     const name = `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || 'Okänd anställd';
@@ -127,10 +162,10 @@ export function buildAgiXml({ company, period, computedRows, now = new Date() })
   if (rows.length === 0 && errors.length === 0) {
     errors.push('Ingen anställd har lön eller skatt den här perioden, så det finns inget att deklarera i en fil.');
   }
-  const seen = new Set();
+  const seen = new Set<string>();
   rows.forEach(r => { if (seen.has(r.id)) errors.push(`${r.name}: samma personnummer finns på flera rader i körningen.`); seen.add(r.id); });
 
-  const summary = {
+  const summary: AgiSummary = {
     employees: rows.length,
     gross: rows.reduce((s, r) => s + r.gross, 0),
     tax: rows.reduce((s, r) => s + r.tax, 0),
@@ -139,7 +174,7 @@ export function buildAgiXml({ company, period, computedRows, now = new Date() })
   if (errors.length > 0) return { xml: null, errors, warnings, summary };
 
   const p = periodDigits;
-  const o = [];
+  const o: string[] = [];
   o.push('<?xml version="1.0" encoding="UTF-8" standalone="no"?>');
   o.push(`<Skatteverket omrade="Arbetsgivardeklaration" xmlns="${NS_INSTANCE}" xmlns:agd="${NS_COMPONENT}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="${NS_INSTANCE} ${SCHEMA_LOCATION}">`);
   o.push('  <agd:Avsandare>');
@@ -216,7 +251,7 @@ export function buildAgiXml({ company, period, computedRows, now = new Date() })
 }
 
 /** Sparar filen i webbläsaren. */
-export function downloadAgiXml(args, filename) {
+export function downloadAgiXml(args: AgiXmlArgs, filename: string): AgiXmlResult {
   const result = buildAgiXml(args);
   if (!result.xml) return result;
   const blob = new Blob([result.xml], { type: 'application/xml;charset=utf-8' });

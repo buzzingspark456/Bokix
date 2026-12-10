@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildSalaryPaymentFile } from './salaryPaymentFile.js';
+import { buildSalaryPaymentFile } from './salaryPaymentFile';
 
 const company = { name: 'Test AB', iban: 'SE4550000000058398257466', bic: 'ESSESESS' };
 const run = { period: '2026-11', payDate: '2026-11-25' };

@@ -9,7 +9,7 @@
 //   filen, så de betalas hellre i banken än att filen gissar.
 // - OCR blir en strukturerad referens (SCOR), annars fakturanumret som text.
 // - Varje faktura betalas på förfallodagen, eller i dag om den passerat.
-import { isValidIban } from './salaryPaymentFile.js';
+import { isValidIban } from './salaryPaymentFile';
 
 const escapeXml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 const digits = (s) => String(s || '').replace(/\D/g, '');

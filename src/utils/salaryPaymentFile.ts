@@ -16,13 +16,16 @@
 //   Handelsbanken, Swedbank och Nordea har egna implementationsguider) —
 //   se varningen i PayrollRunDetail.
 
-const pad2 = (n) => String(n).padStart(2, '0');
+import type { ComputedRow, PayrollCompany } from './payrollTypes';
 
-const isoTimestamp = (d = new Date()) =>
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+const isoTimestamp = (d: Date = new Date()): string =>
   `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 
-const escapeXml = (str) =>
-  String(str ?? '').replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
+const XML_ENTITIES: Record<string, string> = { '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' };
+const escapeXml = (str: unknown): string =>
+  String(str ?? '').replace(/[<>&'"]/g, (c) => XML_ENTITIES[c]);
 
 /**
  * Mod-97-kontroll enligt ISO 13616 (samma algoritm som IBAN:s egna
@@ -30,7 +33,7 @@ const escapeXml = (str) =>
  * (kastade/felskrivna siffror, fel längd) INNAN filen byggs — men
  * bekräftar bara att kontrollsiffrorna stämmer, inte att kontot existerar.
  */
-export function isValidIban(iban) {
+export function isValidIban(iban: unknown): boolean {
   const v = String(iban || '').replace(/\s+/g, '').toUpperCase();
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(v)) return false;
   const rearranged = v.slice(4) + v.slice(0, 4);
@@ -47,7 +50,26 @@ export function isValidIban(iban) {
  * Bygger själva XML-strukturen. Ren funktion (inget DOM-beroende) så den
  * går att testa/återanvända oberoende av nedladdningen.
  */
-export function buildSalaryPaymentFile({ company, run, computedRows }) {
+export interface SalaryPaymentRun {
+  period: string;
+  payDate?: string;
+}
+
+export interface SalaryPaymentArgs {
+  company: PayrollCompany | null | undefined;
+  run: SalaryPaymentRun;
+  computedRows: ComputedRow[];
+}
+
+export interface SalaryPaymentResult {
+  xml: string;
+  eligible: ComputedRow[];
+  excluded: ComputedRow[];
+  nbOfTxs: number;
+  ctrlSum: number;
+}
+
+export function buildSalaryPaymentFile({ company, run, computedRows }: SalaryPaymentArgs): SalaryPaymentResult {
   const eligible = computedRows.filter(({ computed }) => computed.iban && computed.bic && isValidIban(computed.iban));
   const excluded = computedRows.filter(({ computed }) => !(computed.iban && computed.bic && isValidIban(computed.iban)));
 
@@ -70,7 +92,7 @@ export function buildSalaryPaymentFile({ company, run, computedRows }) {
           <FinInstnId><BICFI>${escapeXml(computed.bic)}</BICFI></FinInstnId>
         </CdtrAgt>
         <Cdtr>
-          <Nm>${escapeXml(`${row.employeeSnapshot.firstName} ${row.employeeSnapshot.lastName}`)}</Nm>
+          <Nm>${escapeXml(`${row.employeeSnapshot!.firstName} ${row.employeeSnapshot!.lastName}`)}</Nm>
         </Cdtr>
         <CdtrAcct>
           <Id><IBAN>${escapeXml(computed.iban)}</IBAN></Id>
@@ -115,7 +137,7 @@ export function buildSalaryPaymentFile({ company, run, computedRows }) {
  * företaget blir filen ogiltig oavsett hur många anställda som är redo,
  * så det kollas separat och tidigt (innan man ens tittar på anställda).
  */
-export function getDebtorAccountError(company) {
+export function getDebtorAccountError(company: PayrollCompany | null | undefined): string | null {
   if (!company?.iban || !isValidIban(company.iban)) return 'Företagets IBAN saknas eller är ogiltig (Inställningar → Betalning).';
   if (!company?.bic) return 'Företagets BIC/SWIFT saknas (Inställningar → Betalning).';
   return null;
@@ -123,7 +145,7 @@ export function getDebtorAccountError(company) {
 
 /** Bygger filen och triggar en vanlig webbläsarnedladdning. Skickar aldrig
  * något automatiskt till banken — det gör användaren själv. */
-export function downloadSalaryPaymentFile({ company, run, computedRows }) {
+export function downloadSalaryPaymentFile({ company, run, computedRows }: SalaryPaymentArgs): SalaryPaymentResult {
   const debtorError = getDebtorAccountError(company);
   if (debtorError) throw new Error(debtorError);
 
