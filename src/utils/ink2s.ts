@@ -1,5 +1,6 @@
 import { getDebet, getKredit } from './verificationAmounts';
 import { isBooked, isClosingEntry } from './reportCalculations';
+import type { Verification } from './ledgerTypes';
 /**
  * INK2S — Skattemässiga justeringar (rad 4.1–4.16) av Skatteverkets
  * Inkomstdeklaration 2. Till skillnad från INK2R (ink2r.js/
@@ -61,7 +62,7 @@ export const INK2S_ROWS = [
  * @param arsResultat  Årets bokförda resultat (vinst positivt, förlust
  *                     negativt) — från `computeInk2rResultat(...).total`.
  */
-export function computeInk2s(values, arsResultat) {
+export function computeInk2s(values: Record<string, unknown> | null | undefined, arsResultat: number) {
   const rows = INK2S_ROWS.map(def => {
     const raw = Number(values?.[def.key]) || 0;
     const contribution = def.sign === '+' ? raw : def.sign === '-' ? -raw : raw;
@@ -85,7 +86,7 @@ export function computeInk2s(values, arsResultat) {
 // 2025P4). "±"-rader har en kod för plus och en för minus; beloppet skrivs
 // alltid positivt på koden som tecknet pekar ut. 4.15/4.16 förs över till
 // huvudblanketten som 7104 (1.1 överskott) och 7114 (1.2 underskott).
-export const INK2S_SRU = {
+export const INK2S_SRU: Record<string, string | { plus: string; minus: string }> = {
   '4.1': '7650', '4.2': '7750',
   '4.3a': '7651', '4.3b': '7652', '4.3c': '7653',
   '4.4a': '7751', '4.4b': '7764',
@@ -112,19 +113,22 @@ export const INK2S_INFO_ROWS = [
 
 /** Raderna som [fältkod, belopp] för SRU-filen: årets resultat, varje
  * ifylld justering och över- eller underskottet. Hela kronor. */
-export function ink2sSruRows(ink2s, { info = {}, answers = {} } = {}) {
-  const out = [];
-  const push = (code, amount) => { const v = Math.round(Math.abs(amount)); if (v) out.push([code, v]); };
-  if (ink2s.arsResultatVinst) push(INK2S_SRU['4.1'], ink2s.arsResultatVinst);
-  if (ink2s.arsResultatForlust) push(INK2S_SRU['4.2'], ink2s.arsResultatForlust);
+export function ink2sSruRows(ink2s: ReturnType<typeof computeInk2s>, { info = {}, answers = {} }: {
+  info?: Record<string, unknown>;
+  answers?: { consultant?: boolean | null; audited?: boolean | null };
+} = {}): Array<[string, number | string]> {
+  const out: Array<[string, number | string]> = [];
+  const push = (code: string, amount: number) => { const v = Math.round(Math.abs(amount)); if (v) out.push([code, v]); };
+  if (ink2s.arsResultatVinst) push(INK2S_SRU['4.1'] as string, ink2s.arsResultatVinst);
+  if (ink2s.arsResultatForlust) push(INK2S_SRU['4.2'] as string, ink2s.arsResultatForlust);
   for (const r of ink2s.rows) {
     if (!r.value) continue;
     const code = INK2S_SRU[r.key];
     if (typeof code === 'object') push(r.value >= 0 ? code.plus : code.minus, r.value);
     else push(code, r.value);
   }
-  if (ink2s.overskott) push(INK2S_SRU['4.15'], ink2s.overskott);
-  if (ink2s.underskott) push(INK2S_SRU['4.16'], ink2s.underskott);
+  if (ink2s.overskott) push(INK2S_SRU['4.15'] as string, ink2s.overskott);
+  if (ink2s.underskott) push(INK2S_SRU['4.16'] as string, ink2s.underskott);
   for (const def of INK2S_INFO_ROWS) push(def.fieldCode, Number(info[def.key]) || 0);
   if (answers.consultant === true) out.push(['8040', 'X']); else if (answers.consultant === false) out.push(['8041', 'X']);
   if (answers.audited === true) out.push(['8044', 'X']); else if (answers.audited === false) out.push(['8045', 'X']);
@@ -146,14 +150,19 @@ const PERIODISERINGSFOND = /^21[1-4]\d$/;
 
 // Statslåneräntan 30 november året före beskattningsåret, i procent
 // (Riksgälden). Nyckel = året beskattningsåret börjar.
-export const STATSLANERANTA = { 2024: 2.62, 2025: 1.96, 2026: 2.55, 2027: 2.88 };
+export const STATSLANERANTA: Record<number, number> = { 2024: 2.62, 2025: 1.96, 2026: 2.55, 2027: 2.88 };
 
 // `adjustments` är justeringar som inte syns på kontona, t.ex. återbäring i
 // ekonomisk förening (patronageRefund.js: refundInk2sAdjustments), { '4.4b': kr }.
-export function suggestInk2s({ verifications, fy, previousUnderskott = 0, adjustments = {} }) {
+export function suggestInk2s({ verifications, fy, previousUnderskott = 0, adjustments = {} }: {
+  verifications: Verification[] | null | undefined;
+  fy: { start: string; end: string };
+  previousUnderskott?: number;
+  adjustments?: Record<string, number>;
+}) {
   let tax = 0; let nonDeductible = 0; let taxFree = 0; let fundsAtStart = 0;
-  const accounts = new Map();
-  const add = (key, account, amount) => {
+  const accounts = new Map<string, Map<string, number>>();
+  const add = (key: string, account: string, amount: number) => {
     const list = accounts.get(key) || new Map();
     list.set(account, (list.get(account) || 0) + amount);
     accounts.set(key, list);
@@ -177,8 +186,8 @@ export function suggestInk2s({ verifications, fy, previousUnderskott = 0, adjust
     }
   }
   const rate = STATSLANERANTA[Number(String(fy.start).slice(0, 4))];
-  const suggestions = {};
-  const round = (n) => Math.round(n);
+  const suggestions: Record<string, number> = {};
+  const round = (n: number): number => Math.round(n);
   if (round(tax) > 0) suggestions['4.3a'] = round(tax);
   if (round(nonDeductible) > 0) suggestions['4.3c'] = round(nonDeductible);
   if (round(taxFree) > 0) suggestions['4.5c'] = round(taxFree);
@@ -197,8 +206,8 @@ export function suggestInk2s({ verifications, fy, previousUnderskott = 0, adjust
 }
 
 /** Värdet som gäller för en rad: det användaren skrivit, annars förslaget. */
-export function resolveInk2sValues(saved = {}, suggestions = {}) {
-  const out = {};
+export function resolveInk2sValues(saved: Record<string, unknown> | null | undefined = {}, suggestions: Record<string, number> = {}): Record<string, number> {
+  const out: Record<string, number> = {};
   for (const def of INK2S_ROWS) {
     const s = saved?.[def.key];
     out[def.key] = s !== undefined && s !== null && s !== '' ? Number(s) || 0 : (suggestions[def.key] || 0);

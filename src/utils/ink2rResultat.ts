@@ -1,6 +1,19 @@
 import { getDebet, getKredit } from './verificationAmounts';
 import { isBooked, isClosingEntry } from './reportCalculations';
 import { inPeriod } from './fiscalYear';
+import type { Period, Verification } from './ledgerTypes';
+
+/** [från konto, till konto (inklusive), rad]. */
+type AccountRange = [number, number, string];
+
+export interface Ink2rResultRowDef {
+  row: string;
+  label: string;
+  polarity: 'revenue' | 'cost';
+  fieldCode?: string;
+  fieldCodePlus?: string;
+  fieldCodeMinus?: string;
+}
 
 /**
  * INK2R — Resultaträkningen (rad 3.1–3.27), den andra sidan av samma
@@ -29,7 +42,7 @@ import { inPeriod } from './fiscalYear';
  * bara de smala underintervall som ENDAST nämns under 3.5 (4910-4920)
  * respektive ENDAST under 3.6 (496x, 498x) styrs dit specifikt.
  */
-export const INK2R_RESULT_ROWS = [
+export const INK2R_RESULT_ROWS: Ink2rResultRowDef[] = [
   { row: '3.1', label: 'Nettoomsättning', polarity: 'revenue', fieldCode: '7410' },
   { row: '3.2', label: 'Förändring av lager av produkter i arbete, färdiga varor och pågående arbete för annans räkning', polarity: 'revenue', fieldCodePlus: '7411', fieldCodeMinus: '7510' },
   { row: '3.3', label: 'Aktiverat arbete för egen räkning', polarity: 'revenue', fieldCode: '7412' },
@@ -63,7 +76,7 @@ export const INK2R_RESULT_ROWS = [
 // (2024-11-19). `to` inklusive. Rader med `fieldCodePlus`/`fieldCodeMinus`
 // (se ovan) har SAMMA kontointervall oavsett tecken — nettots riktning
 // avgör bara vilken fältkod som skrivs i SRU-filen, inte vilken rad.
-const SPECIFIC_RANGES = [
+const SPECIFIC_RANGES: AccountRange[] = [
   [3000, 3799, '3.1'],
   [4900, 4909, '3.2'], [4930, 4959, '3.2'], [4970, 4979, '3.2'], [4990, 4999, '3.2'],
   [3800, 3899, '3.3'],
@@ -104,7 +117,7 @@ const SIGN_SPLIT_RANGES = [
 // samt 8500-8809 och 8812-8818 (odokumenterat intervall mellan koncern-
 // bidrag och periodiseringsfond) — "Övriga bokslutsdispositioner" är den
 // rimligaste hemvisten för dessa.
-const FALLBACK_RANGES = [
+const FALLBACK_RANGES: AccountRange[] = [
   [4000, 4999, '3.6'],
   [8500, 8809, '3.24'],
   [8812, 8818, '3.24'],
@@ -115,16 +128,17 @@ const FALLBACK_RANGES = [
 // isClosingEntry, men ett bokslut som bokförts för hand eller kommit med en
 // SIE-import från ett annat program har inte den märkningen. Räknades
 // kontot som en bokslutsdisposition blev årets resultat noll.
-const RESULT_TRANSFER = (n) => n >= 8990 && n <= 8999;
+const RESULT_TRANSFER = (n: number): boolean => n >= 8990 && n <= 8999;
 
-function findRow(code, ranges) {
+function findRow(code: unknown, ranges: AccountRange[]): string | null {
   const n = Number(code);
   if (!Number.isFinite(n)) return null;
   const hit = ranges.find(([from, to]) => n >= from && n <= to);
   return hit ? hit[2] : null;
 }
 
-const rowDef = (rowId) => INK2R_RESULT_ROWS.find(r => r.row === rowId);
+// Raderna kommer alltid ur tabellerna ovan, så uppslaget hittar alltid sin rad.
+const rowDef = (rowId: string): Ink2rResultRowDef => INK2R_RESULT_ROWS.find(r => r.row === rowId) as Ink2rResultRowDef;
 
 /**
  * Räknar fram resultaträkningens rader (3.1–3.27) för ett kalenderår ur
@@ -135,8 +149,14 @@ const rowDef = (rowId) => INK2R_RESULT_ROWS.find(r => r.row === rowId);
  * Varje utdatarad får ett upplöst `fieldCode` (rätt av plus/minus-koden
  * vid behov) så att sruExport.js kan hantera INK2R:s båda sidor likadant.
  */
-export function computeInk2rResultat(verifications, year) {
-  const rawByAccount = new Map();
+export interface Ink2rResultat {
+  rows: Array<Ink2rResultRowDef & { amount: number; fieldCode: string | undefined }>;
+  total: number;
+  unmatched: Array<{ code: unknown; amount: number }>;
+}
+
+export function computeInk2rResultat(verifications: Verification[], year: Period): Ink2rResultat {
+  const rawByAccount = new Map<unknown, number>();
   for (const ver of verifications) {
     if (!isBooked(ver) || isClosingEntry(ver) || !inPeriod(ver.date, year)) continue;
     for (const r of ver.rows || []) {
@@ -146,8 +166,8 @@ export function computeInk2rResultat(verifications, year) {
     }
   }
 
-  const sums = new Map();
-  const unmatched = [];
+  const sums = new Map<string, number>();
+  const unmatched: Ink2rResultat['unmatched'] = [];
   for (const [code, rawNet] of rawByAccount.entries()) {
     if (Math.abs(rawNet) < 0.5) continue;
     const n = Number(code);

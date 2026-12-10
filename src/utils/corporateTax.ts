@@ -78,7 +78,7 @@ export function previousUnderskottFor(company: TaxCompany, verifications: Verifi
   const prev = previousFiscalYear(fy, company);
   const hasPrev = (verifications || []).some(v => (v.date as string) >= prev.start && (v.date as string) <= prev.end);
   if (!hasPrev) return 0;
-  const prevResult = computeInk2rResultat(verifications, { start: prev.start, end: prev.end }).total;
+  const prevResult = computeInk2rResultat(verifications as Verification[], { start: prev.start, end: prev.end }).total;
   const prevSuggest = suggestInk2s({ verifications, fy: prev, adjustments: ink2sAdjustmentsFor(company, verifications, prev) }).suggestions;
   return computeInk2s(resolveInk2sValues(company?.ink2s?.[prev.key], prevSuggest), prevResult).underskott;
 }
@@ -88,7 +88,7 @@ export function ink2sFor(company: TaxCompany, verifications: Verification[] | nu
   const previousUnderskott = previousUnderskottFor(company, verifications, fy);
   const suggestion = suggestInk2s({ verifications, fy, previousUnderskott, adjustments: ink2sAdjustmentsFor(company, verifications, fy) });
   const values = resolveInk2sValues(company?.ink2s?.[fy.key], suggestion.suggestions);
-  const result = computeInk2rResultat(verifications, { start: fy.start, end: fy.end }).total;
+  const result = computeInk2rResultat(verifications as Verification[], { start: fy.start, end: fy.end }).total;
   return { suggestion, values, result, ink2s: computeInk2s(values, result), previousUnderskott };
 }
 

@@ -2,6 +2,12 @@ import { computeBalanceSheet, unclosedResult } from './reportCalculations';
 
 export { unclosedResult };
 
+/** [från konto, till konto (inklusive), rad]. */
+type AccountRange = [number, number, string];
+type BalanceArgs = Parameters<typeof computeBalanceSheet>;
+/** Ett konto med saldo ur computeBalanceSheet (reportCalculations.js). */
+export interface BalanceAccount { code: string; name?: string; amount: number; computed?: boolean; [key: string]: unknown }
+
 /**
  * INK2R — Räkenskapsschema, balansräkningsdelen (rad 2.1–2.50) av
  * Skatteverkets Inkomstdeklaration 2. Gäller aktiebolag, ekonomiska
@@ -80,7 +86,7 @@ export const INK2R_ROWS = [
 // (2024-11-19). `to` inklusive. Sorterat i radordning; ingen inbördes
 // överlappning finns i källan så ordningen spelar ingen roll för
 // korrekthet, bara för läsbarhet.
-const SPECIFIC_RANGES = [
+const SPECIFIC_RANGES: AccountRange[] = [
   [1000, 1087, '2.1'], [1089, 1099, '2.1'],
   [1088, 1088, '2.2'],
   [1100, 1119, '2.3'], [1130, 1179, '2.3'], [1190, 1199, '2.3'],
@@ -137,7 +143,7 @@ const SPECIFIC_RANGES = [
 // (t.ex. 2000–2079: eget kapital-konton före aktiekapitalet 2081, som
 // enskild firma/handelsbolag använder men som sällan förekommer i ett
 // aktiebolags kontoplan) — garanterar att gruppsumman ändå stämmer.
-const FALLBACK_RANGES = [
+const FALLBACK_RANGES: AccountRange[] = [
   [1300, 1309, '2.12'],
   [1390, 1409, '2.12'],
   [1430, 1439, '2.13'],
@@ -154,7 +160,7 @@ const FALLBACK_RANGES = [
   [2860, 2873, '2.47'],
 ];
 
-function findRow(code, ranges) {
+function findRow(code: unknown, ranges: AccountRange[]): string | null {
   const n = Number(code);
   if (!Number.isFinite(n)) return null;
   const hit = ranges.find(([from, to]) => n >= from && n <= to);
@@ -163,7 +169,7 @@ function findRow(code, ranges) {
 
 /** Vilken INK2R-rad ett BAS-konto hör till, eller null om det inte är ett
  * balansräkningskonto (klass 1–2). */
-export function ink2rRowForAccount(code) {
+export function ink2rRowForAccount(code: unknown): string | null {
   return findRow(code, SPECIFIC_RANGES) || findRow(code, FALLBACK_RANGES);
 }
 
@@ -172,30 +178,30 @@ export function ink2rRowForAccount(code) {
  * `computeBalanceSheet` (samma källa som Rapporter-sidans balansräkning)
  * så saldona per definition alltid stämmer överens med resten av appen.
  */
-export function computeInk2r(verifications, accounts, asOfDate) {
+export function computeInk2r(verifications: BalanceArgs[0], accounts: BalanceArgs[1], asOfDate: BalanceArgs[2]) {
   const { assets, equityAndLiabilities: bookedEquityAndLiabilities, totalAssets, totalEquityAndLiabilities: bookedTotal } = computeBalanceSheet(verifications, accounts, asOfDate);
   // På blanketten ingår årets resultat i fritt eget kapital (2.28), oavsett
   // om bokslutet är bokfört. Läggs till som en egen post så den syns när
   // raden fälls ut, i stället för att tyst ändra ett kontos saldo.
   const result = unclosedResult(verifications, asOfDate);
-  const resultEntry = Math.abs(result) > 0.5 ? [{ code: '2099', name: 'Årets resultat (inte bokfört i bokslut än)', amount: result, computed: true }] : [];
-  const equityAndLiabilities = [...bookedEquityAndLiabilities, ...resultEntry];
+  const resultEntry: BalanceAccount[] = Math.abs(result) > 0.5 ? [{ code: '2099', name: 'Årets resultat (inte bokfört i bokslut än)', amount: result, computed: true }] : [];
+  const equityAndLiabilities: BalanceAccount[] = [...bookedEquityAndLiabilities, ...resultEntry];
   const totalEquityAndLiabilities = bookedTotal + (resultEntry[0]?.amount || 0);
-  const sums = new Map();
+  const sums = new Map<string, number>();
   // Vilka KONTON som byggde upp varje rad. Kundfeedback om den här sidan:
   // "man vet inte riktigt vad man ska göra, visa vad som ligger bakom" — en
   // rad som bara säger "2.19 Kundfordringar 116 500 kr" går inte att
   // kontrollera mot något, och att kontrollera är hela poängen med sidan
   // innan man lämnar in den till Skatteverket. Samlas här i stället för i
   // komponenten, så både UI och tester kan läsa samma uppdelning.
-  const byRow = new Map();
-  const unmatched = [];
-  for (const acc of [...assets, ...equityAndLiabilities]) {
+  const byRow = new Map<string, Array<{ code: string; name?: string; amount: number }>>();
+  const unmatched: BalanceAccount[] = [];
+  for (const acc of [...assets, ...equityAndLiabilities] as BalanceAccount[]) {
     const rowId = ink2rRowForAccount(acc.code);
     if (!rowId) { unmatched.push(acc); continue; }
     sums.set(rowId, (sums.get(rowId) || 0) + acc.amount);
     if (!byRow.has(rowId)) byRow.set(rowId, []);
-    byRow.get(rowId).push({ code: acc.code, name: acc.name, amount: acc.amount });
+    byRow.get(rowId)!.push({ code: acc.code, name: acc.name, amount: acc.amount });
   }
   const rows = INK2R_ROWS
     .map(def => ({

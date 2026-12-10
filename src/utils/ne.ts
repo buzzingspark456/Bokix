@@ -1,6 +1,13 @@
 import { computeBalanceSheet, isBooked, isClosingEntry } from './reportCalculations';
 import { getDebet, getKredit } from './verificationAmounts';
 import { inPeriod } from './fiscalYear';
+import type { Period, Verification } from './ledgerTypes';
+import type { BalanceAccount } from './ink2r';
+
+/** [från konto, till konto (inklusive), fältnyckel]. */
+type AccountRange = [number, number, string];
+type BalanceArgs = Parameters<typeof computeBalanceSheet>;
+type NeValues = Record<string, unknown> | null | undefined;
 
 /**
  * NE-bilaga — Skatteverkets blankett "Inkomst av näringsverksamhet,
@@ -85,7 +92,7 @@ export const NE_RESULT_ROWS = [
 /** @param values Objekt {radnyckel: belopp} med av användaren inmatade,
  *  alltid positiva belopp för B1–B9/B11–B16 (samtliga är rena
  *  tillgångs-/skuldbelopp, blanketten har inga ±-fält på balanssidan). */
-export function computeNeBalance(values) {
+export function computeNeBalance(values: NeValues) {
   const rows = NE_BALANCE_ROWS.map(def => ({ ...def, amount: Number(values?.[def.key]) || 0 }));
   const totalAssets = rows.filter(r => r.side === 'assets').reduce((s, r) => s + r.amount, 0);
   const totalLiabilities = rows.filter(r => r.side === 'liabilities').reduce((s, r) => s + r.amount, 0);
@@ -100,7 +107,7 @@ export function computeNeBalance(values) {
 
 /** @param values Objekt {radnyckel: belopp} — alltid positiva belopp,
  *  `sign` avgör hur respektive rad påverkar R11. */
-export function computeNeResult(values) {
+export function computeNeResult(values: NeValues) {
   const rows = NE_RESULT_ROWS.map(def => {
     const raw = Number(values?.[def.key]) || 0;
     return { ...def, amount: raw, contribution: def.sign === '+' ? raw : -raw };
@@ -118,7 +125,7 @@ export function computeNeResult(values) {
 // ═══════════════════════════════════════════════════════════════════════
 
 // Balansräkningen — kontointervall → NE-fältnyckel. `to` inklusive.
-const NE_BALANCE_RANGES = [
+const NE_BALANCE_RANGES: AccountRange[] = [
   [1000, 1099, 'b1'],
   [1100, 1129, 'b2'], [1150, 1179, 'b2'], [1190, 1199, 'b2'],
   [1130, 1149, 'b3'], [1180, 1189, 'b3'], [1291, 1291, 'b3'],
@@ -140,7 +147,7 @@ const NE_BALANCE_RANGES = [
 // källtabellen själv listar med "(+ vid intäkt)/(- vid kostnad)" (R4 mot
 // R8) — identiskt principiellt problem som ink2rResultat.js:s konto 8810,
 // löst likadant här.
-const NE_RESULT_RANGES = [
+const NE_RESULT_RANGES: AccountRange[] = [
   // R1/R2 delar samma intervall i källan (ingen kontobaserad uppdelning
   // momspliktigt/momsfritt) — allt till R1, se filkommentaren.
   [3000, 3799, 'r1'], [3900, 3999, 'r1'],
@@ -174,7 +181,7 @@ const NE_SIGN_SPLIT_RANGES = [
   [8880, 8889], [8890, 8899],
 ].map(([from, to]) => ({ from, to, positive: 'r4', negative: 'r8' }));
 
-function findRange(code, ranges) {
+function findRange(code: unknown, ranges: AccountRange[]): string | null {
   const n = Number(code);
   if (!Number.isFinite(n)) return null;
   const hit = ranges.find(([from, to]) => n >= from && n <= to);
@@ -189,12 +196,12 @@ function findRange(code, ranges) {
  * listar kontona bakom varje förslag (för klicka-och-kontrollera, som
  * INK2R), `unmatched` är konton med saldo som inte täcks av någon rad
  * (bör vara mycket sällsynt/tomt för en enskild firmas kontoplan). */
-export function computeNeBalanceSuggestions(verifications, accounts, asOfDate) {
+export function computeNeBalanceSuggestions(verifications: BalanceArgs[0], accounts: BalanceArgs[1], asOfDate: BalanceArgs[2]) {
   const { assets, equityAndLiabilities } = computeBalanceSheet(verifications, accounts, asOfDate);
-  const values = {};
-  const byKey = {};
-  const unmatched = [];
-  for (const acc of [...assets, ...equityAndLiabilities]) {
+  const values: Record<string, number> = {};
+  const byKey: Record<string, BalanceAccount[]> = {};
+  const unmatched: BalanceAccount[] = [];
+  for (const acc of [...assets, ...equityAndLiabilities] as BalanceAccount[]) {
     const key = findRange(acc.code, NE_BALANCE_RANGES);
     if (!key) { unmatched.push(acc); continue; }
     values[key] = (values[key] || 0) + acc.amount;
@@ -211,8 +218,8 @@ export function computeNeBalanceSuggestions(verifications, accounts, asOfDate) {
 /** Resultaträkningens ifyllnadsförslag för ett kalenderår — samma
  * "summera debet−kredit per konto, slå upp rad, flippa tecken för
  * intäktsrader"-recept som computeInk2rResultat (ink2rResultat.js). */
-export function computeNeResultSuggestions(verifications, year) {
-  const rawByAccount = new Map();
+export function computeNeResultSuggestions(verifications: Verification[], year: Period) {
+  const rawByAccount = new Map<unknown, number>();
   for (const ver of verifications) {
     if (!isBooked(ver) || isClosingEntry(ver) || !inPeriod(ver.date, year)) continue;
     for (const r of ver.rows || []) {
@@ -222,9 +229,9 @@ export function computeNeResultSuggestions(verifications, year) {
     }
   }
   const revenueKeys = new Set(['r1', 'r2', 'r3', 'r4']);
-  const values = {};
-  const byKey = {};
-  const unmatched = [];
+  const values: Record<string, number> = {};
+  const byKey: Record<string, Array<{ code: unknown; name: undefined; amount: number }>> = {};
+  const unmatched: Array<{ code: unknown; amount: number }> = [];
   for (const [code, rawNet] of rawByAccount.entries()) {
     if (Math.abs(rawNet) < 0.5) continue;
     const n = Number(code);
