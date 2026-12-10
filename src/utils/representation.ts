@@ -17,6 +17,10 @@
 //  dras på högst 180 kr exklusive moms per person (7631), annars 7632.
 //
 // Moms som inte får dras av blir en del av kostnaden.
+export type RepresentationKind = 'meal' | 'simple' | 'extras';
+export type RepresentationScope = 'internal' | 'external';
+export interface RepresentationBooking { account: string; cost: number; deductibleVat: number; vatCap: number; persons: number; deductible: boolean }
+
 export const REPRESENTATION = {
   vatBasePerPerson: 300,
   mixedVatPerPerson: 46,
@@ -25,15 +29,15 @@ export const REPRESENTATION = {
 };
 const EXTERNAL = { deductible: '6071', nonDeductible: '6072' };
 const INTERNAL = { deductible: '7631', nonDeductible: '7632' };
-export const REPRESENTATION_ACCOUNTS = new Set([EXTERNAL.deductible, EXTERNAL.nonDeductible, INTERNAL.deductible, INTERNAL.nonDeductible]);
+export const REPRESENTATION_ACCOUNTS = new Set<string>([EXTERNAL.deductible, EXTERNAL.nonDeductible, INTERNAL.deductible, INTERNAL.nonDeductible]);
 
 /** 'internal' för personalrepresentation (7631/7632), annars 'external'. */
-export const representationScope = (account) => (String(account).startsWith('763') ? 'internal' : 'external');
+export const representationScope = (account: unknown): RepresentationScope => (String(account).startsWith('763') ? 'internal' : 'external');
 
 /** De typer användaren väljer mellan för kontot. */
-export const representationKinds = (account) => (representationScope(account) === 'internal' ? ['meal', 'extras'] : ['meal', 'simple']);
+export const representationKinds = (account: unknown): RepresentationKind[] => (representationScope(account) === 'internal' ? ['meal', 'extras'] : ['meal', 'simple']);
 
-const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const round2 = (v: unknown): number => Math.round((Number(v) || 0) * 100) / 100;
 
 /**
  * Hur ett representationskvitto ska bokföras.
@@ -42,7 +46,14 @@ const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
  * exklusive moms och momsen (positiva). `account`: valt konto, avgör om
  * det är extern eller intern representation.
  */
-export function representationBooking({ kind, persons, net, vat, vatRate, account = '6071' }) {
+export function representationBooking({ kind, persons, net, vat, vatRate, account = '6071' }: {
+  kind?: RepresentationKind | string;
+  persons?: unknown;
+  net: number;
+  vat: number;
+  vatRate?: number | string | null;
+  account?: string;
+}): RepresentationBooking {
   const n = Math.max(1, Math.floor(Number(persons) || 0));
   const rate = Number(vatRate) || 0;
   const internal = representationScope(account) === 'internal';
