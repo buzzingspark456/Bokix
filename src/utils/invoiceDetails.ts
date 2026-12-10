@@ -5,10 +5,26 @@
 // numret avläst, annars ska användaren kontrollera det (*Guessed).
 import { isRealDate, pairLabelColumns, splitBankDetails } from './ocrReceipt';
 
-const digitsOf = (s) => String(s || '').replace(/\D/g, '');
+export interface OwnNumbers { orgNr?: string | null; vatNr?: string | null }
+export interface InvoiceDetails {
+  ownOnly: boolean;
+  orgNr: string | null;
+  orgNrGuessed: boolean;
+  vatNr: string | null;
+  iban: string | null;
+  dueDate: string | null;
+  ocrNumber: string | null;
+  ocrNumberGuessed: boolean;
+  bankgiro: string | null;
+  bankgiroGuessed: boolean;
+  plusgiro: string | null;
+  plusgiroGuessed: boolean;
+}
+
+const digitsOf = (s: unknown): string => String(s || '').replace(/\D/g, '');
 
 /** Mod 10 (Luhn), som bankgiro, plusgiro, OCR och org.nr använder. */
-export function luhnOk(value) {
+export function luhnOk(value: unknown): boolean {
   const digits = digitsOf(value);
   if (!digits) return false;
   let sum = 0;
@@ -24,8 +40,8 @@ const DUE_LABEL_RE = /f[öo]rfallo?(?:\s*-?\s*datum|dag)?|f[öo]rf\.?\s*datum|si
 const ISSUE_LABEL_RE = /faktura\s*-?\s*datum|invoice\s+date/i;
 const DATE_RE = /\b(20\d{2})[-./]?(\d{2})[-./]?(\d{2})\b|\b(\d{1,2})[-./](\d{1,2})[-./](20\d{2})\b/g;
 
-function datesIn(line) {
-  const out = [];
+function datesIn(line: string): string[] {
+  const out: string[] = [];
   for (const m of String(line).matchAll(DATE_RE)) {
     const iso = m[1]
       ? `${m[1]}-${m[2]}-${m[3]}`
@@ -35,11 +51,11 @@ function datesIn(line) {
   return out;
 }
 
-function findDueDate(lines, invoiceDate) {
+function findDueDate(lines: string[], invoiceDate: string | null): string | null {
   for (let i = 0; i < lines.length; i++) {
     const match = DUE_LABEL_RE.exec(lines[i]);
     if (!match) continue;
-    let found = datesIn(lines[i].slice(match.index))[0];
+    let found: string | undefined = datesIn(lines[i].slice(match.index))[0];
     if (!found) {
       // Rubriker på en rad och värden under: "Fakturadatum  Förfallodatum".
       const issueFirst = ISSUE_LABEL_RE.test(lines[i].slice(0, match.index));
@@ -58,7 +74,7 @@ const OCR_SAME_LINE_RE = new RegExp(`\\b${OCR_LABEL}\\b\\.?[\\s:#.-]*(\\d[\\d ]{
 const OCR_LABEL_ONLY_RE = new RegExp(`\\b${OCR_LABEL}\\b\\.?\\s*:?\\s*$`, 'i');
 const ONLY_DIGITS_RE = /^\s*(\d[\d ]{2,29}\d)\s*$/;
 
-function findOcrNumber(lines) {
+function findOcrNumber(lines: string[]): string | null {
   for (let i = 0; i < lines.length; i++) {
     const same = OCR_SAME_LINE_RE.exec(lines[i]);
     if (same) return digitsOf(same[1]);
@@ -77,7 +93,7 @@ const PLUSGIRO_RE = /(?:plus\s?giro(?:nummer|nr|t)?|post\s?giro|\bPG\b)\.?[\s:#.
 const PLUSGIRO_LABEL_RE = /(?:plus\s?giro(?:nummer|nr|t)?|post\s?giro|\bPG\b)\.?\s*:?\s*$/i;
 const PLUSGIRO_ALONE_RE = /^\s*(\d{1,7}-\d)\s*$/;
 
-function findLabelled(lines, sameLine, labelOnly, alone) {
+function findLabelled(lines: string[], sameLine: RegExp, labelOnly: RegExp, alone: RegExp): string | null {
   for (let i = 0; i < lines.length; i++) {
     const same = sameLine.exec(lines[i]);
     if (same) return same[1];
@@ -89,8 +105,8 @@ function findLabelled(lines, sameLine, labelOnly, alone) {
   return null;
 }
 
-const formatBankgiro = (raw) => { const d = digitsOf(raw); return `${d.slice(0, -4)}-${d.slice(-4)}`; };
-const formatPlusgiro = (raw) => { const d = digitsOf(raw); return `${d.slice(0, -1)}-${d.slice(-1)}`; };
+const formatBankgiro = (raw: string): string => { const d = digitsOf(raw); return `${d.slice(0, -4)}-${d.slice(-4)}`; };
+const formatPlusgiro = (raw: string): string => { const d = digitsOf(raw); return `${d.slice(0, -1)}-${d.slice(-1)}`; };
 
 const ORG_NUMBER_RE = /(?:org(?:anisations)?\.?\s*-?\s*n(?:umme)?r\.?|orgnr\.?|org\.?\s*no\.?|reg\.?\s*no\.?)\s*:?\s*((?:19|20)?\d{6}[-\s]?\d{4})(?!\d)/i;
 const SE_VAT_RE = /\bSE\s?(\d{10})\s?01\b/i;
@@ -101,16 +117,16 @@ const SELLER_MARK_RE = /f-?skatt|momsreg|vat\s*(?:no|nr|reg)|\bs[äa]te\b|bankgi
 const BUYER_BLOCK_LINES = 8;
 
 // Tolv siffror är ett personnummer med sekel (enskild firma): skrivs som tio.
-const tenDigits = (s) => digitsOf(s).slice(-10);
+const tenDigits = (s: unknown): string => digitsOf(s).slice(-10);
 
 /**
  * Säljarens org.nr. Köparens nummer står oftast också på fakturan, så en
  * rad i köparens block räknas bort och en rad med F-skatt eller momsregnummer
  * går först. Hellre inget nummer än köparens.
  */
-function findSellerOrgNr(lines, own) {
+function findSellerOrgNr(lines: string[], own: OwnNumbers | null | undefined): string | null {
   const ownDigits = [tenDigits(own?.orgNr), tenDigits(String(own?.vatNr || '').replace(/01$/, ''))].filter(d => d.length === 10);
-  const candidates = [];
+  const candidates: Array<{ digits: string; score: number }> = [];
   lines.forEach((line, i) => {
     const raw = ORG_NUMBER_RE.exec(line)?.[1] || SE_VAT_RE.exec(line)?.[1];
     if (!raw) return;
@@ -148,7 +164,7 @@ function findSellerOrgNr(lines, own) {
 // IBAN: landskod, två kontrollsiffror och kontonumret, med eller utan
 // mellanrum. Bara ett som klarar kontrollen (mod 97) räknas.
 const IBAN_RE = /\b([A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?)\b/;
-function ibanOk(raw) {
+function ibanOk(raw: string): boolean {
   const s = raw.replace(/\s/g, '').toUpperCase();
   if (s.length < 15 || s.length > 34) return false;
   const moved = (s.slice(4) + s.slice(0, 4)).replace(/[A-Z]/g, c => String(c.charCodeAt(0) - 55));
@@ -156,7 +172,7 @@ function ibanOk(raw) {
   for (const d of moved) rest = (rest * 10 + Number(d)) % 97;
   return rest === 1;
 }
-function findIban(lines) {
+function findIban(lines: string[]): string | null {
   for (const line of lines) {
     const m = IBAN_RE.exec(line.toUpperCase());
     if (m && ibanOk(m[1])) return m[1].replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim();
@@ -165,7 +181,7 @@ function findIban(lines) {
 }
 // Säljarens momsregistreringsnummer (SE + tio siffror + 01). Företagets
 // eget räknas bort, samma som org.nr.
-function findSellerVatNr(lines, own, orgNr) {
+function findSellerVatNr(lines: string[], own: OwnNumbers | null | undefined, orgNr: string | null): string | null {
   const ownDigits = [String(own?.orgNr || '').replace(/\D/g, '').slice(-10), String(own?.vatNr || '').replace(/\D/g, '').slice(0, 10)].filter(d => d.length === 10);
   for (const line of lines) {
     const m = SE_VAT_RE.exec(line);
@@ -180,7 +196,7 @@ function findSellerVatNr(lines, own, orgNr) {
 // Sidfoten är ofta en tabell: "Adress  Telefon  Bankgiro  Organisationsnr"
 // på en rad och värdena på raderna under. Då står bankgirot (NNN-NNNN eller
 // NNNN-NNNN, med giltig kontrollsiffra) på någon av de tre raderna efter.
-function bankgiroBelowHeader(lines) {
+function bankgiroBelowHeader(lines: string[]): string | null {
   const i = lines.findIndex(l => /bank\s?giro/i.test(l));
   if (i === -1) return null;
   for (const line of lines.slice(i + 1, i + 4)) {
@@ -191,15 +207,15 @@ function bankgiroBelowHeader(lines) {
   return null;
 }
 
-function mentionsOwnNumber(lines, own) {
+function mentionsOwnNumber(lines: string[], own: OwnNumbers | null | undefined): boolean {
   const ownDigits = [tenDigits(own?.orgNr), tenDigits(String(own?.vatNr || '').replace(/01$/, ''))].filter(d => d.length === 10);
   if (!ownDigits.length) return false;
   const flat = lines.join(' ').replace(/(\d)[-\s](?=\d)/g, '$1');
   return ownDigits.some(d => flat.includes(d));
 }
 
-export function readInvoiceDetails(text, { own = {}, invoiceDate = null } = {}) {
-  const lines = pairLabelColumns(splitBankDetails(String(text || '').split('\n').map(l => l.trim()).filter(Boolean)));
+export function readInvoiceDetails(text: unknown, { own = {}, invoiceDate = null }: { own?: OwnNumbers | null; invoiceDate?: string | null } = {}): InvoiceDetails | null {
+  const lines: string[] = pairLabelColumns(splitBankDetails(String(text || '').split('\n').map(l => l.trim()).filter(Boolean)));
   const orgNr = findSellerOrgNr(lines, own);
   const dueDate = findDueDate(lines, invoiceDate);
   const bankgiroRaw = findLabelled(lines, BANKGIRO_RE, BANKGIRO_LABEL_RE, BANKGIRO_ALONE_RE) || bankgiroBelowHeader(lines);
