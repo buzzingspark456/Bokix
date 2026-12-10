@@ -63,8 +63,7 @@ export const pensionCostsFor = (verifications: Verification[] | null | undefined
 /** Avdrag för en ekonomisk förening som inte syns på kontona: återbäring och
  * utdelning på insatser som föreslås i årsredovisningen (IL 39 kap. 23 §). */
 export function ink2sAdjustmentsFor(company: TaxCompany, verifications: Verification[] | null | undefined, year: FiscalYearRef): Record<string, number> {
-  // `as never[]`: JS-filen har [] som standardvärde, så TS tror att listan alltid är tom.
-  const out: Record<string, number> = { ...refundInk2sAdjustments({ refunds: company?.patronageRefunds, verifications: verifications as never[], fy: year }) };
+  const out: Record<string, number> = { ...refundInk2sAdjustments({ refunds: company?.patronageRefunds, verifications, fy: year }) };
   if (detectOrgType(company?.orgNr) === 'Ekonomisk förening') {
     const div = coopDividendDeduction({ dividend: company?.annualReports?.[year.key]?.dividend, ...(company?.coopDividend?.[year.key] || {}) });
     if (div.deductible > 0) out['4.4b'] = (out['4.4b'] || 0) + div.deductible;

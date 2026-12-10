@@ -18,11 +18,12 @@ import { getDebet, getKredit } from './verificationAmounts';
 import { periodLabel } from './fiscalYear';
 import { t } from '../i18n';
 import { proposedRefundFor } from './patronageRefund';
+import type { PatronageRefund } from './patronageRefund';
 import type { Verification, FiscalYearRef } from './ledgerTypes';
 
 type Fy = { start: string; end: string; label?: string };
 type BalanceArgs = Parameters<typeof computeInk2r>;
-export type ArCompany = { firstFiscalYear?: { start?: string; end?: string } | null; patronageRefunds?: unknown[]; [key: string]: unknown } | null | undefined;
+export type ArCompany = { firstFiscalYear?: { start?: string; end?: string } | null; patronageRefunds?: PatronageRefund[]; [key: string]: unknown } | null | undefined;
 /** Det användaren fyller i för årsredovisningen (verksamhet, styrelse, utdelning m.m.). */
 export interface ArDetails {
   dividend?: unknown; employeesAverage?: unknown; employeesAveragePrevious?: number | string | null;

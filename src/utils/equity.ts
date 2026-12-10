@@ -1,6 +1,10 @@
 import { getDebet, getKredit } from './verificationAmounts';
 import { classifyAccount, isBooked } from './reportCalculations';
 import { round2 } from './fixedAssets';
+import type { ReportAccount } from './reportCalculations';
+import type { Verification } from './ledgerTypes';
+
+export interface EquityRow { code: string; name: string; opening: number; movement: number; closing: number; synthetic?: boolean; isResult?: boolean }
 
 /**
  * Förändring av eget kapital — hur det egna kapitalet gick från ingående till
@@ -15,12 +19,12 @@ import { round2 } from './fixedAssets';
  * ihop med balansräkningen.
  */
 
-export const isEquityAccount = (code) => /^20[0-9]{2}$/.test(String(code || ''));
+export const isEquityAccount = (code: unknown): boolean => /^20[0-9]{2}$/.test(String(code || ''));
 
-export function computeEquityStatement(verifications, accounts, start, end) {
-  const byCode = new Map((accounts || []).map(a => [a.code, a]));
-  const opening = new Map();
-  const movement = new Map();
+export function computeEquityStatement(verifications: Verification[] | null | undefined, accounts: ReportAccount[] | null | undefined, start: string, end: string) {
+  const byCode = new Map<unknown, ReportAccount>((accounts || []).map(a => [a.code, a]));
+  const opening = new Map<string, number>();
+  const movement = new Map<string, number>();
   let yearResult = 0;
   let priorResult = 0;
 
@@ -34,7 +38,7 @@ export function computeEquityStatement(verifications, accounts, start, end) {
       const net = getKredit(r) - getDebet(r); // kreditsida positiv
       if (isEquityAccount(r.account)) {
         const target = inYear ? movement : opening;
-        target.set(r.account, (target.get(r.account) || 0) + net);
+        target.set(r.account as string, (target.get(r.account as string) || 0) + net);
         return;
       }
       const type = classifyAccount(byCode.get(r.account) || { code: r.account });
@@ -45,7 +49,7 @@ export function computeEquityStatement(verifications, accounts, start, end) {
   });
 
   const codes = [...new Set([...opening.keys(), ...movement.keys()])].sort();
-  const rows = codes
+  const rows: EquityRow[] = codes
     .map(code => {
       const o = round2(opening.get(code) || 0);
       const m = round2(movement.get(code) || 0);
@@ -60,7 +64,7 @@ export function computeEquityStatement(verifications, accounts, start, end) {
   }
   rows.push({ code: '', name: 'Årets resultat', opening: 0, movement: yearAmount, closing: yearAmount, synthetic: true, isResult: true });
 
-  const total = (pick) => round2(rows.reduce((s, r) => s + r[pick], 0));
+  const total = (pick: 'opening' | 'movement' | 'closing') => round2(rows.reduce((s, r) => s + r[pick], 0));
   return {
     rows,
     yearResult: yearAmount,

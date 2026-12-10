@@ -1,5 +1,25 @@
 import { invoiceLineNet } from './invoiceBooking';
 import { STATSLANERANTA } from './ink2s';
+import type { Verification, NewVerification } from './ledgerTypes';
+
+export interface RefundMember { contactId?: unknown; name?: string; turnover?: unknown; [key: string]: unknown }
+/** Ett återbäringsbeslut i en ekonomisk förening. */
+export interface PatronageRefund {
+  id?: string | number;
+  fyEnd?: string;
+  fyLabel?: string;
+  decisionDate?: string;
+  mode?: string;
+  percent?: unknown;
+  amount?: unknown;
+  basis?: string;
+  privateMembers?: boolean;
+  members?: RefundMember[];
+  [key: string]: unknown;
+}
+interface TurnoverInvoice { customerId?: unknown; status?: string; date?: string; fxRate?: unknown; rows?: unknown[]; [key: string]: unknown }
+interface TurnoverExpense { type?: string; supplierId?: unknown; date?: string; netAmount?: unknown; fxRate?: unknown; [key: string]: unknown }
+type Fy = { start: string; end: string };
 
 /**
  * Återbäring (gottgörelse) i ekonomisk förening: en del av överskottet
@@ -25,7 +45,7 @@ import { STATSLANERANTA } from './ink2s';
 export const REFUND_COST_ACCOUNT = '8840';
 export const REFUND_LIABILITY_ACCOUNT = '2890';
 
-const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const round2 = (n: unknown): number => Math.round((Number(n) || 0) * 100) / 100;
 
 /**
  * Medlemmarnas omsättning med föreningen under året, ur fakturorna:
@@ -33,9 +53,9 @@ const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
  * krediteringar drar av), 'sales' = medlemmarna säljer till föreningen
  * (leverantörsfakturor exkl. moms). Ett förslag, användaren kan ändra.
  */
-export function memberTurnover({ basis = 'purchases', invoices = [], expenses = [], contacts = [], period }) {
-  const inYear = (d) => d && d >= period.start && d <= period.end;
-  const sums = new Map();
+export function memberTurnover({ basis = 'purchases', invoices = [], expenses = [], contacts = [], period }: { basis?: string; invoices?: TurnoverInvoice[]; expenses?: TurnoverExpense[]; contacts?: Array<{ id?: unknown; name?: string }>; period: Fy }) {
+  const inYear = (d: string | undefined) => d && d >= period.start && d <= period.end;
+  const sums = new Map<unknown, number>();
   if (basis === 'sales') {
     for (const e of expenses) {
       if (e.type !== 'supplier_invoice' || !e.supplierId || !inYear(e.date)) continue;
@@ -44,7 +64,7 @@ export function memberTurnover({ basis = 'purchases', invoices = [], expenses = 
   } else {
     for (const inv of invoices) {
       if (!inv.customerId || inv.status === 'draft' || !inYear(inv.date)) continue;
-      const net = (inv.rows || []).reduce((s, r) => s + invoiceLineNet(r), 0) * (Number(inv.fxRate) || 1);
+      const net = (inv.rows || []).reduce((s: number, r) => s + invoiceLineNet(r), 0) * (Number(inv.fxRate) || 1);
       sums.set(inv.customerId, (sums.get(inv.customerId) || 0) + net);
     }
   }
@@ -59,10 +79,10 @@ export function memberTurnover({ basis = 'purchases', invoices = [], expenses = 
  * mode 'amount': beloppet fördelas efter omsättning i hela kronor, så att
  * summan blir exakt beloppet (största resten får de kronor som blir över).
  */
-export function computeRefund(refund) {
+export function computeRefund(refund: PatronageRefund | null | undefined) {
   const members = (refund?.members || []).map(m => ({ ...m, turnover: Math.max(0, Number(m.turnover) || 0) }));
   const totalTurnover = members.reduce((s, m) => s + m.turnover, 0);
-  let shares;
+  let shares: number[];
   if (refund?.mode === 'percent') {
     const pct = Math.max(0, Number(refund.percent) || 0);
     shares = members.map(m => Math.round(m.turnover * pct / 100));
@@ -74,16 +94,16 @@ export function computeRefund(refund) {
       shares = exact.map(Math.floor);
       let left = amount - shares.reduce((s, x) => s + x, 0);
       const order = exact.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]);
-      for (let k = 0; left > 0 && k < order.length; k++, left--) shares[order[k][1]] += 1;
+      for (let k = 0; left > 0 && k < order.length; k++, left--) shares[order[k]![1]!] += 1;
     }
   }
-  const perMember = members.map((m, i) => ({ ...m, refund: shares[i] }));
+  const perMember = members.map((m, i) => ({ ...m, refund: shares[i]! }));
   const total = perMember.reduce((s, m) => s + m.refund, 0);
   return { perMember, total, totalTurnover };
 }
 
 /** Avdragstaket enligt 39 kap. 22 § andra stycket, eller null när inget tak gäller. */
-export function refundDeductionCap(refund, totalTurnover) {
+export function refundDeductionCap(refund: PatronageRefund | null | undefined, totalTurnover: number): { cap: number | null; rate: number | null; unknownRate?: boolean } {
   if (!refund?.privateMembers) return { cap: null, rate: null };
   const year = Number(String(refund.fyEnd || '').slice(0, 4));
   const rate = STATSLANERANTA[year];
@@ -92,19 +112,19 @@ export function refundDeductionCap(refund, totalTurnover) {
 }
 
 /** Bokas beslutet samma räkenskapsår som återbäringen avser? */
-export const decidedWithinYear = (refund) => Boolean(refund?.decisionDate && refund.fyEnd && refund.decisionDate <= refund.fyEnd);
+export const decidedWithinYear = (refund: PatronageRefund | null | undefined): boolean => Boolean(refund?.decisionDate && refund.fyEnd && refund.decisionDate <= refund.fyEnd);
 
-export function refundSummary(refund) {
+export function refundSummary(refund: PatronageRefund | null | undefined) {
   const c = computeRefund(refund);
   const capInfo = refundDeductionCap(refund, c.totalTurnover);
   const deductible = capInfo.cap == null ? c.total : Math.min(c.total, capInfo.cap);
   return { ...c, ...capInfo, deductible, nonDeductible: c.total - deductible, withinYear: decidedWithinYear(refund) };
 }
 
-export function buildRefundDecision(refund, total) {
+export function buildRefundDecision(refund: PatronageRefund, total: unknown): NewVerification {
   const amount = round2(total);
   return {
-    date: refund.decisionDate,
+    date: refund.decisionDate as string,
     description: `Återbäring till medlemmarna, räkenskapsår ${refund.fyLabel}`,
     source: 'patronage_refund',
     sourceId: `refund_${refund.id}`,
@@ -115,7 +135,7 @@ export function buildRefundDecision(refund, total) {
   };
 }
 
-export function buildRefundPayment(refund, total, { date, bankAccount = '1930' }) {
+export function buildRefundPayment(refund: PatronageRefund, total: unknown, { date, bankAccount = '1930' }: { date: string; bankAccount?: string }): NewVerification {
   const amount = round2(total);
   return {
     date,
@@ -129,7 +149,7 @@ export function buildRefundPayment(refund, total, { date, bankAccount = '1930' }
   };
 }
 
-export function refundStatus(refund, verifications) {
+export function refundStatus(refund: PatronageRefund, verifications: Verification[] | null | undefined): { decided: boolean; paid: boolean } {
   const ids = new Set((verifications || [])
     .filter(v => v.source === 'patronage_refund' && (v.status || 'booked') !== 'draft')
     .map(v => v.sourceId));
@@ -145,10 +165,10 @@ export function refundStatus(refund, verifications) {
  *  - Återbäring som avser och bokförts under året: delen över taket läggs
  *    tillbaka i 4.3c.
  */
-export function refundInk2sAdjustments({ refunds = [], verifications = [], fy }) {
+export function refundInk2sAdjustments({ refunds = [], verifications = [], fy }: { refunds?: PatronageRefund[]; verifications?: Verification[] | null; fy: Fy }): Record<string, number> {
   let deduct = 0;
   let addBack = 0;
-  const inFy = (d) => d && d >= fy.start && d <= fy.end;
+  const inFy = (d: string | undefined) => d && d >= fy.start && d <= fy.end;
   for (const r of refunds) {
     const s = refundSummary(r);
     if (!s.total) continue;
@@ -162,14 +182,14 @@ export function refundInk2sAdjustments({ refunds = [], verifications = [], fy })
       addBack += s.total;
     }
   }
-  const out = {};
+  const out: Record<string, number> = {};
   if (Math.round(deduct) > 0) out['4.4b'] = Math.round(deduct);
   if (Math.round(addBack) > 0) out['4.3c'] = Math.round(addBack);
   return out;
 }
 
 /** Föreslagen återbäring som stämman ska besluta om efter årets slut, för årsredovisningen. */
-export function proposedRefundFor(refunds = [], fy) {
+export function proposedRefundFor(refunds: PatronageRefund[] = [], fy: Pick<Fy, 'end'>): { total: number; basis: string } {
   const list = refunds.filter(r => r.fyEnd === fy.end && !decidedWithinYear(r));
   const total = list.reduce((s, r) => s + computeRefund(r).total, 0);
   return { total, basis: list[0]?.basis || 'purchases' };
@@ -185,7 +205,7 @@ export function proposedRefundFor(refunds = [], fy) {
  * föreningar och kooperativa hyresrättsföreningar har särskilda regler och
  * ska svara nej på `cooperative`.
  */
-export function coopDividendDeduction({ dividend = 0, cooperative, toCompanies = 0 } = {}) {
+export function coopDividendDeduction({ dividend = 0, cooperative, toCompanies = 0 }: { dividend?: unknown; cooperative?: unknown; toCompanies?: unknown } = {}): { dividend: number; deductible: number; nonTaxed: number; smallShare: boolean } {
   const total = Math.max(0, Math.round(Number(dividend) || 0));
   if (!total || cooperative !== true) return { dividend: total, deductible: 0, nonTaxed: 0, smallShare: false };
   const nonTaxed = Math.min(total, Math.max(0, Math.round(Number(toCompanies) || 0)));

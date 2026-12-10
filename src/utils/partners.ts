@@ -1,5 +1,10 @@
 import { getDebet, getKredit } from './verificationAmounts';
 import { round2 } from './fixedAssets';
+import type { Verification, NewRow, NewVerification } from './ledgerTypes';
+
+/** En delägare i ett handelsbolag. Andelen kan vara en sträng från formuläret. */
+export interface Partner { id?: unknown; name?: unknown; sharePct?: unknown; [key: string]: unknown }
+export type PartnerAccounts = { equity: string; varuuttag: string; avrakning: string; uttag: string; tillskott: string; insattning: string; resultat: string };
 
 /**
  * Delägare i handels- och kommanditbolag.
@@ -22,15 +27,15 @@ import { round2 } from './fixedAssets';
 
 export const MAX_PARTNERS = 4;
 
-export function partnerAccounts(index) {
+export function partnerAccounts(index: number): PartnerAccounts {
   const base = 2010 + index * 10;
-  const s = (n) => String(base + n);
+  const s = (n: number) => String(base + n);
   return { equity: s(0), varuuttag: s(1), avrakning: s(2), uttag: s(3), tillskott: s(7), insattning: s(8), resultat: s(9) };
 }
 
 /** Kontroll av delägarlistan. Returnerar en lista fel; tom lista = ok. */
-export function validatePartners(partners) {
-  const errors = [];
+export function validatePartners(partners: Partner[] | null | undefined): string[] {
+  const errors: string[] = [];
   const list = partners || [];
   if (list.length === 0) errors.push('Lägg till minst en delägare.');
   if (list.length > MAX_PARTNERS) errors.push(`Högst ${MAX_PARTNERS} delägare stöds.`);
@@ -42,7 +47,7 @@ export function validatePartners(partners) {
 
 /** Fördelar ett belopp på delägarna efter andel, till hela ören. Den sista
  * delägaren får resten, så summan alltid blir exakt beloppet. */
-export function allocateResult(result, partners) {
+export function allocateResult(result: number, partners: Partner[] | null | undefined): Array<{ partnerId: unknown; amount: number }> {
   const list = partners || [];
   let assigned = 0;
   return list.map((p, i) => {
@@ -55,9 +60,9 @@ export function allocateResult(result, partners) {
 }
 
 /** Bokslutets resultat (2099) fördelas på delägarnas resultatkonton. */
-export function buildAllocationVerification(year, result, partners, date = `${year}-12-31`) {
+export function buildAllocationVerification(year: string | number, result: number, partners: Partner[] | null | undefined, date = `${year}-12-31`): NewVerification {
   const shares = allocateResult(result, partners);
-  const rows = [];
+  const rows: NewRow[] = [];
   if (result >= 0) rows.push({ account: '2099', debet: round2(result), kredit: 0 });
   else rows.push({ account: '2099', debet: 0, kredit: round2(-result) });
   shares.forEach((s, i) => {
@@ -75,7 +80,7 @@ export function buildAllocationVerification(year, result, partners, date = `${ye
   };
 }
 
-export function isAllocationBooked(verifications, year) {
+export function isAllocationBooked(verifications: Verification[] | null | undefined, year: string | number): boolean {
   return (verifications || []).some(v => v.sourceId === `partner_allocation_${year}` && (v.status || 'booked') !== 'draft');
 }
 
@@ -84,7 +89,7 @@ export function isAllocationBooked(verifications, year) {
  * insättningar och uttag under året (bokförda på delägarens egna konton).
  * Bokslutsverifikationen räknas inte — resultatet kommer från `yearResult`.
  */
-export function computePartnerStatement(verifications, partners, start, end, yearResult) {
+export function computePartnerStatement(verifications: Verification[] | null | undefined, partners: Partner[] | null | undefined, start: string, end: string, yearResult: number) {
   const shares = allocateResult(yearResult, partners);
   return (partners || []).map((partner, i) => {
     const acc = partnerAccounts(i);
@@ -103,7 +108,7 @@ export function computePartnerStatement(verifications, partners, start, end, yea
     return {
       partner,
       accounts: acc,
-      share: shares[i].amount,
+      share: shares[i]!.amount,
       insattningar: round2(insattningar),
       uttag: round2(uttag),
     };
