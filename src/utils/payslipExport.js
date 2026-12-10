@@ -1,4 +1,6 @@
-import jsPDF from 'jspdf';
+import * as jspdfModule from 'jspdf';
+// I Node ger standardimporten CJS-modulobjektet, inte klassen; ta klassen direkt.
+const jsPDF = jspdfModule.jsPDF || jspdfModule.default;
 import { activeTaxAdjustment, hasProcessedPayroll } from './payrollCalculation.js';
 import { numberFormat } from './intlCache.js';
 
@@ -8,10 +10,8 @@ const fmtKr = (v) => `${numberFormat('sv-SE', { minimumFractionDigits: 2, maximu
 
 const X = 44;
 const RIGHT = 551;
-const GREY = [246, 247, 246];
 const LINE = [222, 226, 224];
 const MUTED = 105;
-const NET_BG = [246, 247, 246];
 
 /** Kontonummer med bara de fyra sista siffrorna synliga. */
 export function maskedAccount(employee = {}) {
@@ -94,24 +94,23 @@ function drawPayslip(doc, { employee = {}, computed, period, company = {}, payDa
   const n = Math.max(block(X, 'Arbetsgivare', employerLines), block(col2, 'Anställd', employeeLines));
   y += 15 + n * 13.5 + 12;
 
-  // ── Fakta i en grå rad ──
-  const facts = [['Period', period], ['Utbetalning', payDate || '–'], ['Skatt', taxNoteFor(employee, period)], ['Konto', maskedAccount(employee) || '–']];
-  doc.setFillColor(...GREY); doc.roundedRect(X, y, RIGHT - X, 40, 6, 6, 'F');
+  // ── Utbetalning, skatt och konto på en rad ──
+  const facts = [['Utbetalning', payDate || '–'], ['Skatt', taxNoteFor(employee, period)], ['Konto', maskedAccount(employee) || '–']];
   const cw = (RIGHT - X) / facts.length;
   facts.forEach(([label, value], i) => {
-    text(label.toUpperCase(), X + 12 + i * cw, y + 15, { bold: true, size: 7.5, color: MUTED });
-    text(value, X + 12 + i * cw, y + 30, { bold: true, size: 9.5 });
+    text(label, X + i * cw, y, { size: 8.5, color: MUTED });
+    text(value, X + i * cw, y + 14, { size: 10 });
   });
-  y += 58;
+  y += 40;
 
   // ── Tabellen ──
-  const cols = { name: X + 10, qty: 345, unit: 355, rate: 470, amount: RIGHT - 10 };
-  doc.setFillColor(...GREY); doc.rect(X, y - 12, RIGHT - X, 20, 'F');
-  text('Löneart', cols.name, y + 1, { bold: true, size: 8.5, color: MUTED });
-  text('Antal', cols.qty, y + 1, { bold: true, size: 8.5, color: MUTED, align: 'right' });
-  text('Enhet', cols.unit, y + 1, { bold: true, size: 8.5, color: MUTED });
-  text('À-pris', cols.rate, y + 1, { bold: true, size: 8.5, color: MUTED, align: 'right' });
-  text('Belopp', cols.amount, y + 1, { bold: true, size: 8.5, color: MUTED, align: 'right' });
+  const cols = { name: X, qty: 335, unit: 345, rate: 460, amount: RIGHT };
+  text('Löneart', cols.name, y, { bold: true, size: 8.5, color: MUTED });
+  text('Antal', cols.qty, y, { bold: true, size: 8.5, color: MUTED, align: 'right' });
+  text('Enhet', cols.unit, y, { bold: true, size: 8.5, color: MUTED });
+  text('À-pris', cols.rate, y, { bold: true, size: 8.5, color: MUTED, align: 'right' });
+  text('Belopp', cols.amount, y, { bold: true, size: 8.5, color: MUTED, align: 'right' });
+  doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.line(X, y + 6, RIGHT, y + 6);
   y += 24;
   const row = (name, qty, unit, rate, amount, { bold = false, color = 0, note } = {}) => {
     ensure(note ? 30 : 18);
@@ -142,14 +141,13 @@ function drawPayslip(doc, { employee = {}, computed, period, company = {}, payDa
   lines.filter(l => l.kind === 'netDeduction').forEach(l => row(`${l.name}, nettoavdrag`, '', '', '', -l.amount));
   y += 4;
 
-  // ── Att betala ut ──
-  ensure(60);
-  doc.setFillColor(...NET_BG); doc.setDrawColor(...LINE); doc.setLineWidth(0.8); doc.roundedRect(X, y, RIGHT - X, 46, 8, 8, 'FD');
-  text('Att betala ut', X + 14, y + 20, { bold: true, size: 12 });
-  const acct = maskedAccount(employee);
-  text([payDate ? `Utbetalas ${payDate}` : '', acct ? `till konto ${acct}` : ''].filter(Boolean).join(' '), X + 14, y + 35, { size: 9, color: MUTED });
-  text(fmtKr(computed.net), RIGHT - 14, y + 29, { bold: true, size: 17, align: 'right' });
-  y += 66;
+  // ── Att betala ut, mellan två linjer ──
+  ensure(50);
+  doc.setDrawColor(0); doc.setLineWidth(0.8); doc.line(X, y - 4, RIGHT, y - 4);
+  text('Att betala ut', X, y + 16, { bold: true, size: 12 });
+  text(fmtKr(computed.net), RIGHT, y + 16, { bold: true, size: 13, align: 'right' });
+  doc.line(X, y + 28, RIGHT, y + 28);
+  y += 56;
 
   // ── Semester och hittills i år, sida vid sida ──
   const boxes = [];
@@ -176,33 +174,33 @@ function drawPayslip(doc, { employee = {}, computed, period, company = {}, payDa
     });
   }
   if (boxes.length) {
-    const h = 28 + Math.max(...boxes.map(b => b.rows.length)) * 15 + 8;
+    // Två enkla tabeller sida vid sida: rubrik, linje, rader.
+    const h = 22 + Math.max(...boxes.map(b => b.rows.length)) * 15;
     ensure(h + 10);
-    const gap = 12;
-    const w = boxes.length === 1 ? RIGHT - X : (RIGHT - X - gap) / 2;
+    const gap = 36;
+    const w = (RIGHT - X - gap) / 2;
     boxes.forEach((b, i) => {
       const bx = X + i * (w + gap);
-      doc.setDrawColor(...LINE); doc.setLineWidth(0.8); doc.roundedRect(bx, y, w, h, 8, 8, 'S');
-      text(b.title, bx + 12, y + 18, { bold: true, size: 10 });
+      text(b.title, bx, y, { bold: true, size: 9.5 });
+      doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.line(bx, y + 6, bx + w, y + 6);
       b.rows.forEach(([label, value, strong], j) => {
-        const ry = y + 36 + j * 15;
-        text(label, bx + 12, ry, { size: 9, color: strong ? 0 : MUTED });
-        text(value, bx + w - 12, ry, { size: 9, bold: !!strong, align: 'right' });
+        const ry = y + 22 + j * 15;
+        text(label, bx, ry, { size: 9, color: strong ? 0 : MUTED });
+        text(value, bx + w, ry, { size: 9, bold: !!strong, align: 'right' });
       });
     });
-    y += h + 16;
+    y += h + 18;
   }
 
   // ── Meddelande från arbetsgivaren ──
   if (message && String(message).trim()) {
     doc.setFontSize(9.5);
-    const wrapped = doc.splitTextToSize(String(message).trim(), RIGHT - X - 24);
-    const h = 26 + wrapped.length * 12;
+    const wrapped = doc.splitTextToSize(String(message).trim(), RIGHT - X);
+    const h = 16 + wrapped.length * 12;
     ensure(h + 10);
-    doc.setFillColor(...GREY); doc.roundedRect(X, y, RIGHT - X, h, 8, 8, 'F');
-    text('Meddelande', X + 12, y + 17, { bold: true, size: 9 });
+    text('Meddelande', X, y, { bold: true, size: 9.5 });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(0);
-    doc.text(wrapped, X + 12, y + 31);
+    doc.text(wrapped, X, y + 15);
     y += h + 14;
   }
 
@@ -212,7 +210,6 @@ function drawPayslip(doc, { employee = {}, computed, period, company = {}, payDa
   const footer = [company.name, [company.address, [company.postalCode, company.city].filter(Boolean).join(' ')].filter(Boolean).join(', '), company.orgNr ? `Org.nr ${company.orgNr}` : '', company.email, company.phone].filter(Boolean).join('  ·  ');
   doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.line(X, 798, RIGHT, 798);
   if (footer) text(footer, X, 813, { size: 7.5, color: MUTED });
-  text('Bokix', RIGHT, 813, { size: 7.5, color: 160, align: 'right' });
 }
 
 /** Ett lönebesked som egen PDF. Med `password` krävs lösenordet för att öppna den. */
