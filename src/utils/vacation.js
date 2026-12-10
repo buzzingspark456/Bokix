@@ -24,8 +24,8 @@
 //     den visas som en varning i stället för att dagar tas bort automatiskt.
 // ─────────────────────────────────────────────────────────────────────────
 
-import { computeEmployeePayroll } from './payrollCalculation';
-import { defaultVacationRule, WORKDAYS_PER_MONTH } from './payrollConfig';
+import { computeEmployeePayroll } from './payrollCalculation.js';
+import { defaultVacationRule, WORKDAYS_PER_MONTH } from './payrollConfig.js';
 
 /** Semesterårets längd i dagar, som semesterlagen räknar (§7). Skottår
  * ignoreras med flit: lagen skriver 365, inte "årets längd". */

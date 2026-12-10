@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
-import { activeTaxAdjustment, hasProcessedPayroll } from './payrollCalculation';
-import { numberFormat } from './intlCache';
+import { activeTaxAdjustment, hasProcessedPayroll } from './payrollCalculation.js';
+import { numberFormat } from './intlCache.js';
 
 // jsPDF:s standardtypsnitt saknar Unicodes minustecken (U+2212), som sv-SE ger.
 const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(v) || 0).replace(/−/g, '-').replace(/ | /g, ' ');

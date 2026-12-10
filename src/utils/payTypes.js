@@ -40,7 +40,7 @@
  *  taxFree      Skattefri ersättning. Betalas ut men beskattas inte och ger
  *               inga avgifter. (Milersättning, traktamente inom schablon.)
  */
-import { defaultVacationRule } from './payrollConfig';
+import { defaultVacationRule } from './payrollConfig.js';
 
 export const PAY_LINE_KINDS = {
   addition: { id: 'addition', label: 'Tillägg', sign: 1, taxable: true, employerFee: true, vacationBase: true, paidOut: true },

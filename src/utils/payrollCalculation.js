@@ -1,13 +1,13 @@
-import { defaultVacationRule, WORKDAYS_PER_MONTH, SAMMALON_SUPPLEMENT_RATE } from './payrollConfig';
-import { lookupSkatteavdrag } from './skattetabell';
-import { oneTimeTaxRate } from './oneTimeTax';
-import { EMPLOYER_FEE_CATEGORIES, VACATION_RULES, SECONDARY_INCOME_TAX_RATE, employerFeeFor, employerFeeAmount } from './payrollConfig';
+import { defaultVacationRule, WORKDAYS_PER_MONTH, SAMMALON_SUPPLEMENT_RATE } from './payrollConfig.js';
+import { lookupSkatteavdrag } from './skattetabell.js';
+import { oneTimeTaxRate } from './oneTimeTax.js';
+import { EMPLOYER_FEE_CATEGORIES, VACATION_RULES, SECONDARY_INCOME_TAX_RATE, employerFeeFor, employerFeeAmount } from './payrollConfig.js';
 
 // Lönekörningar som skapats med åldersanpassad arbetsgivaravgift har
 // row.feeRules = FEE_RULES_VERSION. Äldre körningar räknas som förut (fast
 // 31,42 %), så att de fortsätter stämma mot det som redan bokförts.
 export const FEE_RULES_VERSION = 2;
-import { summarizePayLines } from './payTypes';
+import { summarizePayLines } from './payTypes.js';
 
 const round = (v) => Math.round(v || 0);
 
