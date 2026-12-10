@@ -13,21 +13,37 @@
 //
 // Stripes kortavgifter är momsfria finansiella tjänster, ingen omvänd moms.
 
+export interface StripeItem {
+  id?: string;
+  type?: string;
+  currency?: string;
+  amount?: unknown;
+  fee?: unknown;
+  description?: string | null;
+  matched_invoice_id?: string | null;
+  platform_fee_amount?: unknown;
+  created_at_stripe?: string | null;
+}
+export type StripeCategory = 'platform_fee' | 'invoice_fee' | 'invoice_paid' | 'sale' | 'refund' | 'payout' | 'dispute' | 'fee' | 'manual';
+export interface StripeChoice { feeAccount?: string; bankAccount?: string; lossAccount?: string; account?: string; vatRate?: unknown; vatAccount?: string }
+export interface StripeRow { account: string; debet: number; kredit: number }
+export interface StripeVerification { date: string; source: 'stripe_ledger'; sourceId?: string; description: string; rows: StripeRow[] }
+
 export const STRIPE_BALANCE_ACCOUNT = '1686';
 export const STRIPE_FEE_ACCOUNT = '6570';
 export const BANK_ACCOUNT = '1930';
 export const STRIPE_DISPUTE_ACCOUNT = '6351'; // Konstaterade förluster på kundfordringar
 
 /** Stripe bokför en tvist som en justering med texten "Chargeback ..." eller "dispute". */
-const isDisputeAdjustment = (item) => item?.type === 'adjustment' && /chargeback|dispute/i.test(String(item.description || ''));
+const isDisputeAdjustment = (item: StripeItem | null | undefined): boolean => item?.type === 'adjustment' && /chargeback|dispute/i.test(String(item.description || ''));
 
-const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const round2 = (v: unknown): number => Math.round((Number(v) || 0) * 100) / 100;
 
 /**
  * Vilket kortläge en rad visas som. 'safe' betyder att allt i konteringen
  * kommer direkt från Stripe och kan bokföras utan att användaren väljer något.
  */
-export function categorizeStripeItem(item) {
+export function categorizeStripeItem(item: StripeItem | null | undefined): StripeCategory {
   if (!item || item.currency !== 'sek') return 'manual';
   const amount = Number(item.amount) || 0;
   const fee = Number(item.fee) || 0;
@@ -48,13 +64,13 @@ export function categorizeStripeItem(item) {
 // de kan ha moms med omvänd skattskyldighet, så användaren kontrollerar mot
 // Stripes faktura. Själva kortavgiften (invoice_fee, och avgiften på en
 // försäljning) är momsfri.
-export const SAFE_STRIPE_CATEGORIES = new Set(['platform_fee', 'invoice_fee', 'invoice_paid', 'payout']);
+export const SAFE_STRIPE_CATEGORIES = new Set<StripeCategory>(['platform_fee', 'invoice_fee', 'invoice_paid', 'payout']);
 
-export function isSafeStripeItem(item) {
+export function isSafeStripeItem(item: StripeItem | null | undefined): boolean {
   return SAFE_STRIPE_CATEGORIES.has(categorizeStripeItem(item));
 }
 
-function splitVat(gross, vatRate) {
+function splitVat(gross: number, vatRate: number): { net: number; vat: number } {
   const net = vatRate > 0 ? round2(gross / (1 + vatRate / 100)) : gross;
   return { net, vat: round2(gross - net) };
 }
@@ -65,16 +81,16 @@ function splitVat(gross, vatRate) {
  * `choice` = { account, vatRate, vatAccount } för försäljning/återbetalning,
  * och { feeAccount, bankAccount } om användaren bytt avgifts- eller bankkonto.
  */
-export function buildStripeVerification(item, choice = {}) {
+export function buildStripeVerification(item: StripeItem, choice: StripeChoice = {}): StripeVerification | null {
   const category = categorizeStripeItem(item);
   const date = String(item.created_at_stripe || '').split('T')[0];
-  const base = { date, source: 'stripe_ledger', sourceId: item.id };
+  const base = { date, source: 'stripe_ledger' as const, sourceId: item.id };
   const fee = round2(item.fee);
   const amount = round2(item.amount);
   const feeAccount = choice.feeAccount || STRIPE_FEE_ACCOUNT;
   const bankAccount = choice.bankAccount || BANK_ACCOUNT;
   // En negativ avgift är en avgift Stripe betalat tillbaka.
-  const feeRows = fee > 0
+  const feeRows: StripeRow[] = fee > 0
     ? [{ account: feeAccount, debet: fee, kredit: 0 }, { account: STRIPE_BALANCE_ACCOUNT, debet: 0, kredit: fee }]
     : fee < 0
       ? [{ account: STRIPE_BALANCE_ACCOUNT, debet: -fee, kredit: 0 }, { account: feeAccount, debet: 0, kredit: -fee }]
@@ -112,7 +128,7 @@ export function buildStripeVerification(item, choice = {}) {
       // direkt. Vinner företaget kommer en positiv justering som tar tillbaka den.
       const lossAccount = choice.lossAccount || STRIPE_DISPUTE_ACCOUNT;
       const out = Math.abs(amount);
-      const rows = amount < 0
+      const rows: StripeRow[] = amount < 0
         ? [{ account: lossAccount, debet: out, kredit: 0 }, { account: STRIPE_BALANCE_ACCOUNT, debet: 0, kredit: out }]
         : [{ account: STRIPE_BALANCE_ACCOUNT, debet: out, kredit: 0 }, { account: lossAccount, debet: 0, kredit: out }];
       return {
@@ -128,9 +144,9 @@ export function buildStripeVerification(item, choice = {}) {
       const vatRate = Number(choice.vatRate) || 0;
       const { net, vat } = splitVat(gross, vatRate);
       const isSale = category === 'sale';
-      const rows = isSale
-        ? [{ account: STRIPE_BALANCE_ACCOUNT, debet: gross, kredit: 0 }, { account: choice.account, debet: 0, kredit: net }]
-        : [{ account: choice.account, debet: net, kredit: 0 }, { account: STRIPE_BALANCE_ACCOUNT, debet: 0, kredit: gross }];
+      const rows: StripeRow[] = isSale
+        ? [{ account: STRIPE_BALANCE_ACCOUNT, debet: gross, kredit: 0 }, { account: choice.account as string, debet: 0, kredit: net }]
+        : [{ account: choice.account as string, debet: net, kredit: 0 }, { account: STRIPE_BALANCE_ACCOUNT, debet: 0, kredit: gross }];
       if (vat > 0 && choice.vatAccount) rows.push(isSale ? { account: choice.vatAccount, debet: 0, kredit: vat } : { account: choice.vatAccount, debet: vat, kredit: 0 });
       return {
         ...base,
