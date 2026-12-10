@@ -31,7 +31,7 @@ const FX_BASE_URL = 'https://api.frankfurter.dev/v1';
  *   anroparen ska då INTE gissa ett belopp, bara be användaren fylla i det
  *   omräknade beloppet själv.
  */
-export async function convertToSek(amount, currency, dateStr) {
+export async function convertToSek(amount: number | null | undefined, currency: string | null | undefined, dateStr?: string | null): Promise<{ sek: number; rate: number; date: string | null } | null> {
   if (!amount || amount <= 0 || !currency || currency === 'SEK') return null;
   const datePart = /^\d{4}-\d{2}-\d{2}$/.test(dateStr || '') ? dateStr : 'latest';
   try {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { convertToSek } from './currencyConversion.js';
+import { convertToSek } from './currencyConversion';
 
 function mockFetchOnce(status, body) {
   global.fetch = vi.fn().mockResolvedValue({

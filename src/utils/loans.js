@@ -5,7 +5,7 @@
 // Räntan räknas på kvarvarande skuld × årsränta / 12. Bankens verkliga ränta
 // kan skilja några kronor; verifikationen går att ändra innan den bokförs.
 // När lånet tas emot bokförs debet 1930, kredit 2350.
-import { lockedPeriodFor } from './fiscalYear.js';
+import { lockedPeriodFor } from './fiscalYear';
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const pad = (n) => String(n).padStart(2, '0');

@@ -6,4 +6,4 @@ const GROUP_CODES = new Set(DEFAULT_ACCOUNTS
   .filter(a => /\(gruppkonto\)/i.test(a.name) && !a.system)
   .map(a => a.code));
 
-export const isGroupAccount = (code) => GROUP_CODES.has(String(code || ''));
+export const isGroupAccount = (code: unknown): boolean => GROUP_CODES.has(String(code || ''));

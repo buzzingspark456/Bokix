@@ -16,11 +16,14 @@
 // s + getDebet(r), 0)` strängar istället för tal ("0" + "500.00" blir
 // "0500.00", inte 500), vilket rakt av gav "NaN kr" i summeringar så fort en
 // verifikation hade fler än en rad på samma sida.
-export function getDebet(row) {
+/** En verifikationsrad så som den kan vara sparad (belopp som tal eller strängar, äldre fältnamn). */
+export interface AmountRow { debet?: unknown; kredit?: unknown; debit?: unknown; credit?: unknown }
+
+export function getDebet(row: AmountRow | null | undefined): number {
   return Number(row?.debet ?? row?.debit ?? 0) || 0;
 }
 
-export function getKredit(row) {
+export function getKredit(row: AmountRow | null | undefined): number {
   return Number(row?.kredit ?? row?.credit ?? 0) || 0;
 }
 
@@ -38,7 +41,7 @@ const MAX_AUTO_ROUNDING = 1.5;
  *
  * Returnerar samma rader oförändrade när de redan balanserar.
  */
-export function withRoundingBalance(rows) {
+export function withRoundingBalance<T extends AmountRow>(rows: T[] | null | undefined): Array<T | { account: string; debet: number; kredit: number }> {
   const list = rows || [];
   const debit = list.reduce((s, r) => s + getDebet(r), 0);
   const credit = list.reduce((s, r) => s + getKredit(r), 0);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calcPerDiem } from './perDiem.js';
+import { calcPerDiem } from './perDiem';
 
 describe('skattefritt traktamente inrikes 2026', () => {
   it('avresa före 12 och hemkomst efter 19: två hela dagar', () => {
