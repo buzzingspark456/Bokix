@@ -48,3 +48,7 @@ dist-ssr
 *.traineddata
 public/tessdata/
 .ocrtest/
+
+# Lokala inställningar för Claude Code (MCP-koppling och skills)
+.mcp.json
+.claude/skills/
