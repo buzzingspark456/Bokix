@@ -1,4 +1,5 @@
 import { computeBalanceSheet, unclosedResult } from './reportCalculations';
+import type { BalanceLine } from './reportCalculations';
 
 export { unclosedResult };
 
@@ -6,7 +7,8 @@ export { unclosedResult };
 type AccountRange = [number, number, string];
 type BalanceArgs = Parameters<typeof computeBalanceSheet>;
 /** Ett konto med saldo ur computeBalanceSheet (reportCalculations.js). */
-export interface BalanceAccount { code: string; name?: string; amount: number; computed?: boolean; [key: string]: unknown }
+/** Ett konto med saldo i balansräkningen (samma som BalanceLine i reportCalculations). */
+export type BalanceAccount = BalanceLine;
 
 /**
  * INK2R — Räkenskapsschema, balansräkningsdelen (rad 2.1–2.50) av

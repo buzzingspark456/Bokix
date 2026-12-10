@@ -1,6 +1,26 @@
 import { getDebet, getKredit } from './verificationAmounts';
 import { t, dateLocale } from '../i18n';
 import { dateTimeFormat } from './intlCache';
+import type { Verification, LedgerRow } from './ledgerTypes';
+
+type Ver = Verification;
+type AccountKey = LedgerRow['account'];
+/** Ett konto i kontoplanen. `type` saknas på konton som användaren lagt till utan typ. */
+export interface ReportAccount { code: string; name?: string; type?: string | null; [key: string]: unknown }
+/** En rad i balansräkningen. `computed` = årets beräknade resultat (inte ett konto). */
+export interface BalanceLine { code: string; name?: string; amount: number; computed?: boolean }
+export interface StatementRow { code: string; name?: string; sign?: number; amount: number; prev: number; computed?: boolean }
+export interface StatementGroup { type: 'group'; key: string; label: string; from?: number; to?: number; rows: StatementRow[]; amount: number; prev: number }
+export interface StatementTotal { type: 'total'; key: string; label: string; amount: number; prev: number }
+export type StatementItem = StatementGroup | StatementTotal;
+export interface DateRange { start: Date; end: Date; prevStart: Date; prevEnd: Date }
+/** En kundfaktura så som fakturarapporten läser den. */
+export interface ReportInvoice {
+  type?: string; status?: string; date?: string; creditFor?: unknown; invoiceNumber?: unknown;
+  customerId?: unknown; customerName?: string; paidVia?: string; paidAmount?: unknown; amount?: unknown;
+  rows?: Array<{ qty?: unknown; unitPrice?: unknown; discount?: unknown; vatRate?: unknown }>;
+  [key: string]: unknown;
+}
 
 /**
  * Rapport och analys (Sida 14) ska ALDRIG visa påhittad eller hårdkodad
@@ -11,7 +31,7 @@ import { dateTimeFormat } from './intlCache';
  * Utkast (`status === 'draft'`) räknas aldrig med — samma princip som
  * kontosaldona i App.jsx (getAccountBalances) och Dashboard.
  */
-export function isBooked(ver) {
+export function isBooked(ver: { status?: string } | null | undefined): boolean {
   return (ver?.status || 'booked') !== 'draft';
 }
 
@@ -21,7 +41,7 @@ export function isBooked(ver) {
  * balansräkning, men får aldrig räknas med i resultat-, kostnads- och
  * marginalsummor — då blev ett låst år helt tomt i rapporterna, INK2R och
  * NE-förslaget. */
-export function isClosingEntry(ver) {
+export function isClosingEntry(ver: { source?: string } | null | undefined): boolean {
   return ver?.source === 'year_end_close';
 }
 
@@ -30,7 +50,7 @@ export function isClosingEntry(ver) {
  * välja typ). Klass 1 = tillgång, 2 = eget kapital/skuld, 3 = intäkt,
  * 4–8 = kostnad. Klass 9 (bokslutskonton) räknas som kostnad/intäkt
  * beroende på tecken och hanteras inte särskilt här. */
-export function classifyAccount(account) {
+export function classifyAccount(account: { code?: unknown; type?: string | null } | null | undefined): string | null {
   if (!account) return null;
   if (account.type) return account.type;
   const first = String(account.code || '')[0];
@@ -42,12 +62,12 @@ export function classifyAccount(account) {
 }
 
 /** Bank- och kassakonton enligt spec: 1900–1999. */
-export function isCashAccount(account) {
+export function isCashAccount(account: { code?: unknown } | null | undefined): boolean {
   const code = Number(account?.code);
   return Number.isFinite(code) && code >= 1900 && code <= 1999;
 }
 
-function toDate(d) {
+function toDate(d: unknown): Date {
   if (d instanceof Date) return d;
   return new Date(`${d}T00:00:00`);
 }
@@ -57,8 +77,8 @@ function toDate(d) {
 // i diagrammet, och ett nytt Date för varje rad varje gång var den största
 // kostnaden vid start hos ett företag med några tusen verifikationer.
 // Datumen här läses bara, de ändras aldrig.
-const parsedDates = new Map();
-function verDate(s) {
+const parsedDates = new Map<string, Date>();
+function verDate(s: string): Date {
   let d = parsedDates.get(s);
   if (!d) {
     if (parsedDates.size > 20000) parsedDates.clear();
@@ -74,25 +94,25 @@ function verDate(s) {
 // likviditetsgrafens datumetiketter visade fel dag för varje svensk
 // användare innan den här fixen. getFullYear/getMonth/getDate läser lokal
 // tid, ingen UTC-konvertering inblandad.
-function fmtISO(d) {
+function fmtISO(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
-function addYears(d, n) {
+function addYears(d: Date, n: number): Date {
   const copy = new Date(d);
   copy.setFullYear(copy.getFullYear() + n);
   return copy;
 }
-function startOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
-function endOfMonth(d) { return new Date(d.getFullYear(), d.getMonth() + 1, 0); }
-function startOfQuarter(d) { const q = Math.floor(d.getMonth() / 3); return new Date(d.getFullYear(), q * 3, 1); }
-function endOfQuarter(d) { const q = Math.floor(d.getMonth() / 3); return new Date(d.getFullYear(), q * 3 + 3, 0); }
+function startOfMonth(d: Date): Date { return new Date(d.getFullYear(), d.getMonth(), 1); }
+function endOfMonth(d: Date): Date { return new Date(d.getFullYear(), d.getMonth() + 1, 0); }
+function startOfQuarter(d: Date): Date { const q = Math.floor(d.getMonth() / 3); return new Date(d.getFullYear(), q * 3, 1); }
+function endOfQuarter(d: Date): Date { const q = Math.floor(d.getMonth() / 3); return new Date(d.getFullYear(), q * 3 + 3, 0); }
 
 /** Företagets räkenskapsårsinställning för fiscalYearBounds och
  * periodfunktionerna nedan, inklusive ett avvikande första år. */
-export function companyFiscalYearSetting(company) {
+export function companyFiscalYearSetting(company: { fiscalYear?: unknown; firstFiscalYear?: unknown } | null | undefined): unknown {
   if (!company) return undefined;
   return company.firstFiscalYear ? { fiscalYear: company.fiscalYear, firstFiscalYear: company.firstFiscalYear } : company.fiscalYear;
 }
@@ -100,14 +120,15 @@ export function companyFiscalYearSetting(company) {
 /** Räkenskapsårets start baseras på företagets faktiska inställning
  * (company.fiscalYear lagrar räkenskapsårets startdatum — bara
  * månad/dag används här för att hitta INNEVARANDE räkenskapsår). */
-export function fiscalYearBounds(setting, referenceDate) {
+export function fiscalYearBounds(setting: unknown, referenceDate: Date): { start: Date; end: Date } {
   // `setting` är antingen company.fiscalYear (en datumsträng, som förut) eller
   // companyFiscalYearSetting(company). Med det senare gäller ett förlängt
   // eller förkortat första räkenskapsår (company.firstFiscalYear) för datum
   // inom det; därefter följer åren company.fiscalYear som vanligt.
   let fiscalYearStr = setting;
   if (setting && typeof setting === 'object') {
-    const first = setting.firstFiscalYear;
+    const s = setting as { firstFiscalYear?: { start?: string; end?: string } | null; fiscalYear?: unknown };
+    const first = s.firstFiscalYear;
     if (first?.start && first?.end) {
       const fs = toDate(first.start);
       const fe = toDate(first.end);
@@ -115,7 +136,7 @@ export function fiscalYearBounds(setting, referenceDate) {
         return { start: fs, end: fe };
       }
     }
-    fiscalYearStr = setting.fiscalYear;
+    fiscalYearStr = s.fiscalYear;
   }
   const configured = fiscalYearStr ? toDate(fiscalYearStr) : new Date(referenceDate.getFullYear(), 0, 1);
   const month = configured.getMonth();
@@ -134,9 +155,9 @@ export function fiscalYearBounds(setting, referenceDate) {
  * pågående månad/kvartal/år jämförs mot samma antal dagar förra året
  * istället för att jämföra en hel period mot en pågående.
  */
-export function getPeriodBounds(periodId, { referenceDate = new Date(), fiscalYearStart, customStart, customEnd } = {}) {
+export function getPeriodBounds(periodId: string, { referenceDate = new Date(), fiscalYearStart, customStart, customEnd }: { referenceDate?: Date; fiscalYearStart?: unknown; customStart?: string; customEnd?: string } = {}): DateRange & { label: string; isFiscalYear: boolean } {
   const today = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
-  let start, naturalEnd, label;
+  let start: Date, naturalEnd: Date, label: string;
 
   if (periodId === 'month') {
     start = startOfMonth(today); naturalEnd = endOfMonth(today); label = 'Denna månad';
@@ -165,8 +186,8 @@ export function getPeriodBounds(periodId, { referenceDate = new Date(), fiscalYe
  * helt nytt konto) — anroparen faller då tillbaka på dagens datum, vilket
  * ger en tom (men inte trasig) period, samma princip som resten av
  * rapportportalen använder för "inget bokfört ännu". */
-function earliestBookedDate(verifications) {
-  let min = null;
+function earliestBookedDate(verifications: Ver[] | null | undefined): Date | null {
+  let min: Date | null = null;
   for (const ver of (verifications || [])) {
     if (!isBooked(ver) || !ver.date) continue;
     const d = verDate(ver.date);
@@ -199,7 +220,7 @@ function earliestBookedDate(verifications) {
  * bucketa per dag eller per kalendermånad — en enda kalendermånad har för
  * få naturliga buckets (bara start+slut) för en läsbar stapel-/linjegraf
  * om den inte delas upp per dag. */
-export function overviewPeriodBounds(periodId, { fiscalYearStart, referenceDate = new Date(), verifications } = {}) {
+export function overviewPeriodBounds(periodId: string, { fiscalYearStart, referenceDate = new Date(), verifications }: { fiscalYearStart?: unknown; referenceDate?: Date; verifications?: Ver[] } = {}): DateRange & { granularity: 'day' | 'month'; label: string; hasComparison: boolean } {
   const now = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
 
   if (periodId === 'month') {
@@ -216,7 +237,7 @@ export function overviewPeriodBounds(periodId, { fiscalYearStart, referenceDate 
     return {
       start, end,
       prevStart: addYears(start, -1), prevEnd: addYears(end, -1),
-      granularity: 'day', label: t('ui.denna_manad'), hasComparison: true,
+      granularity: 'day' as const, label: t('ui.denna_manad'), hasComparison: true,
     };
   }
   if (periodId === 'q3') {
@@ -270,8 +291,8 @@ export function overviewPeriodBounds(periodId, { fiscalYearStart, referenceDate 
 /** Summerar ett kontoflöde (intäkt eller kostnad) för perioden. Intäkter är
  * kreditnormerade (kredit − debet), kostnader debetnormerade (debet − kredit) —
  * så resultatet blir ett positivt tal för "normal" bokföring i båda fallen. */
-export function sumFlowByType(verifications, accounts, type, start, end) {
-  const byCode = new Map(accounts.map(a => [a.code, a]));
+export function sumFlowByType(verifications: Ver[], accounts: ReportAccount[], type: string, start: Date, end: Date): number {
+  const byCode = new Map<unknown, ReportAccount>(accounts.map(a => [a.code, a]));
   let total = 0;
   for (const ver of verifications) {
     if (!isBooked(ver) || isClosingEntry(ver) || !ver.date) continue;
@@ -288,9 +309,9 @@ export function sumFlowByType(verifications, accounts, type, start, end) {
 
 /** Kostnadsfördelning per konto för perioden, störst först — svarar på
  * "vart tar mina pengar vägen?". */
-export function groupCostsByAccount(verifications, accounts, start, end) {
-  const byCode = new Map(accounts.map(a => [a.code, a]));
-  const sums = new Map();
+export function groupCostsByAccount(verifications: Ver[], accounts: ReportAccount[], start: Date, end: Date) {
+  const byCode = new Map<unknown, ReportAccount>(accounts.map(a => [a.code, a]));
+  const sums = new Map<AccountKey, number>();
   for (const ver of verifications) {
     if (!isBooked(ver) || isClosingEntry(ver) || !ver.date) continue;
     const d = verDate(ver.date);
@@ -327,7 +348,7 @@ export function groupCostsByAccount(verifications, accounts, start, end) {
 // Nu täcks alla kostnadsklasser (4–8) enligt BAS egen indelning.
 const COST_CATEGORIES = ['Personal', 'Lokal', 'Marknadsföring', 'Varor och material', 'Övriga externa kostnader', 'Övrigt'];
 
-function categoryForAccount(code) {
+function categoryForAccount(code: unknown): string {
   const n = Number(code);
   if (!Number.isFinite(n)) return t('ui.ovrigt');
   if (n >= 4000 && n < 5000) return t('ui.varor_och_material');
@@ -341,9 +362,9 @@ function categoryForAccount(code) {
 /** Kostnadsfördelning i fyra kategorier (för ringdiagrammet) istället för
  * per konto — samma underliggande radsummering som groupCostsByAccount,
  * bara buckets:ad annorlunda. */
-export function groupCostsByCategory(verifications, accounts, start, end) {
+export function groupCostsByCategory(verifications: Ver[], accounts: ReportAccount[], start: Date, end: Date) {
   const { rows } = groupCostsByAccount(verifications, accounts, start, end);
-  const sums = new Map();
+  const sums = new Map<string, number>();
   for (const r of rows) {
     const cat = categoryForAccount(r.code);
     sums.set(cat, (sums.get(cat) || 0) + r.amount);
@@ -363,8 +384,8 @@ export function groupCostsByCategory(verifications, accounts, start, end) {
 /** Faktiskt bank-/kassasaldo vid en given tidpunkt, ackumulerat
  * kronologiskt från samtliga bokförda verifikationer fram till och med
  * det datumet — inte ett separat, potentiellt inaktuellt sparat fält. */
-export function computeCashBalanceAt(verifications, accounts, uptoDate) {
-  const byCode = new Map(accounts.map(a => [a.code, a]));
+export function computeCashBalanceAt(verifications: Ver[], accounts: ReportAccount[], uptoDate: Date): number {
+  const byCode = new Map<unknown, ReportAccount>(accounts.map(a => [a.code, a]));
   let total = 0;
   for (const ver of verifications) {
     if (!isBooked(ver) || !ver.date) continue;
@@ -387,8 +408,8 @@ export function computeCashBalanceAt(verifications, accounts, uptoDate) {
  * naturliga punkter (bara periodens start+slut) för att bli en läsbar graf,
  * till skillnad från kvartals-/årsvyn där en punkt per månad räcker.
  * Standardvärdet 'month' bevarar exakt tidigare beteende/signatur. */
-export function buildCashflowSeries(verifications, accounts, start, end, granularity = 'month') {
-  const dates = [];
+export function buildCashflowSeries(verifications: Ver[], accounts: ReportAccount[], start: Date, end: Date, granularity = 'month'): Array<{ date: string; balance: number }> {
+  const dates: Date[] = [];
   if (granularity === 'day') {
     let cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
     while (cursor <= end) {
@@ -409,9 +430,9 @@ export function buildCashflowSeries(verifications, accounts, start, end, granula
 
 // Samma som computeCashBalanceAt för flera datum, med en genomgång av
 // verifikationerna i stället för en per datum (en per dag i månadsvyn).
-function cashBalancesAt(verifications, accounts, dates) {
-  const byCode = new Map(accounts.map(a => [a.code, a]));
-  const deltas = [];
+function cashBalancesAt(verifications: Ver[], accounts: ReportAccount[], dates: Date[]): number[] {
+  const byCode = new Map<unknown, ReportAccount>(accounts.map(a => [a.code, a]));
+  const deltas: Array<[number, number]> = [];
   for (const ver of verifications) {
     if (!isBooked(ver) || !ver.date) continue;
     let sum = 0;
@@ -424,8 +445,8 @@ function cashBalancesAt(verifications, accounts, dates) {
     if (any) deltas.push([verDate(ver.date).getTime(), sum]);
   }
   deltas.sort((a, b) => a[0] - b[0]);
-  const order = dates.map((d, i) => [d.getTime(), i]).sort((a, b) => a[0] - b[0]);
-  const out = new Array(dates.length);
+  const order = dates.map((d, i): [number, number] => [d.getTime(), i]).sort((a, b) => a[0] - b[0]);
+  const out: number[] = new Array(dates.length);
   let j = 0;
   let total = 0;
   for (const [t, i] of order) {
@@ -441,9 +462,11 @@ function cashBalancesAt(verifications, accounts, dates) {
  * `granularity: 'day'` — se buildCashflowSeries ovan för samma resonemang:
  * Företagsöversiktens månadsvy vill se dag för dag, inte en enda stapel för
  * hela månaden. Standardvärdet 'month' bevarar exakt tidigare beteende. */
-export function buildResultSeries(verifications, accounts, start, end, granularity = 'month') {
+type Bucket = { label: string; title: string; range: [Date, Date] };
+
+export function buildResultSeries(verifications: Ver[], accounts: ReportAccount[], start: Date, end: Date, granularity = 'month'): Array<{ label: string; title: string; intakt: number; kostnad: number }> {
   if (granularity === 'day') {
-    const days = [];
+    const days: Bucket[] = [];
     let cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
     while (cursor <= end) {
       days.push({
@@ -455,7 +478,7 @@ export function buildResultSeries(verifications, accounts, start, end, granulari
     }
     return withFlows(days, verifications, accounts);
   }
-  const months = [];
+  const months: Bucket[] = [];
   let cursor = startOfMonth(start);
   while (cursor <= end) {
     const monthStart = cursor < start ? start : cursor;
@@ -474,8 +497,8 @@ export function buildResultSeries(verifications, accounts, start, end, granulari
 // Intäkter och kostnader per hink (samma regler som sumFlowByType) med en
 // genomgång av verifikationerna, i stället för två per månad eller dag.
 // Hinkarna ligger i datumordning och överlappar inte.
-function withFlows(buckets, verifications, accounts) {
-  const byCode = new Map(accounts.map(a => [a.code, a]));
+function withFlows(buckets: Bucket[], verifications: Ver[], accounts: ReportAccount[]) {
+  const byCode = new Map<unknown, ReportAccount>(accounts.map(a => [a.code, a]));
   const sums = buckets.map(() => ({ intakt: 0, kostnad: 0 }));
   const first = buckets[0]?.range[0];
   const last = buckets[buckets.length - 1]?.range[1];
@@ -483,7 +506,7 @@ function withFlows(buckets, verifications, accounts) {
     for (const ver of verifications) {
       if (!isBooked(ver) || isClosingEntry(ver) || !ver.date) continue;
       const d = verDate(ver.date);
-      if (d < first || d > last) continue;
+      if (d < first || d > last!) continue;
       let lo = 0;
       let hi = buckets.length - 1;
       while (lo < hi) {
@@ -499,6 +522,7 @@ function withFlows(buckets, verifications, accounts) {
       }
     }
   }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- range ska inte med i utdatan
   return buckets.map(({ range, ...b }, i) => ({ ...b, ...sums[i] }));
 }
 
@@ -506,11 +530,11 @@ function withFlows(buckets, verifications, accounts) {
  * Rapportsidans huvuddiagram: linjen svarar på "hur går året?" utan att man
  * behöver summera staplar i huvudet. Kortare perioder delas per dag, annars
  * blir ett kvartal bara tre punkter. */
-export function buildResultPace(verifications, accounts, { start, end, prevStart, prevEnd }) {
-  const granularity = (end - start) / 86400000 <= 92 ? 'day' : 'month';
+export function buildResultPace(verifications: Ver[], accounts: ReportAccount[], { start, end, prevStart, prevEnd }: DateRange) {
+  const granularity = (end.getTime() - start.getTime()) / 86400000 <= 92 ? 'day' : 'month';
   const current = buildResultSeries(verifications, accounts, start, end, granularity);
   const previous = buildResultSeries(verifications, accounts, prevStart, prevEnd, granularity);
-  const net = (p) => p.intakt - p.kostnad;
+  const net = (p: { intakt: number; kostnad: number }) => p.intakt - p.kostnad;
   const hasComparison = previous.some(p => p.intakt !== 0 || p.kostnad !== 0);
   const dayLabel = dateTimeFormat(dateLocale(), { day: 'numeric', month: 'short' });
   let sum = 0;
@@ -561,15 +585,15 @@ export function buildResultPace(verifications, accounts, { start, end, prevStart
  * `null` (inte 0) för en period helt utan intäkter — 0/0 är odefinierat,
  * och en nolla här hade ritats som ett verkligt ras ner till nollinjen.
  */
-export function buildMarginSeries(verifications, accounts, start, end, granularity = 'month') {
-  const byCode = new Map(accounts.map(a => [a.code, a]));
-  const keyFor = (d) => (granularity === 'day' ? fmtISO(d) : `${d.getFullYear()}-${d.getMonth()}`);
+export function buildMarginSeries(verifications: Ver[], accounts: ReportAccount[], start: Date, end: Date, granularity = 'month') {
+  const byCode = new Map<unknown, ReportAccount>(accounts.map(a => [a.code, a]));
+  const keyFor = (d: Date) => (granularity === 'day' ? fmtISO(d) : `${d.getFullYear()}-${d.getMonth()}`);
 
   // Hinkarna byggs först (samma etiketter/ordning som buildResultSeries), så
   // en period utan en enda verifikation ändå får en punkt i serien.
-  const buckets = [];
-  const indexByKey = new Map();
-  const pushBucket = (date, label) => {
+  const buckets: Array<{ label: string; intakt: number; varor: number; ovrigaExterna: number; personal: number; finansiellt: number }> = [];
+  const indexByKey = new Map<string, number>();
+  const pushBucket = (date: Date, label: string) => {
     indexByKey.set(keyFor(date), buckets.length);
     buckets.push({ label, intakt: 0, varor: 0, ovrigaExterna: 0, personal: 0, finansiellt: 0 });
   };
@@ -619,7 +643,7 @@ export function buildMarginSeries(verifications, accounts, start, end, granulari
   }
 
   return buckets.map(b => {
-    const share = (kvar) => (b.intakt !== 0 ? (kvar / b.intakt) * 100 : null);
+    const share = (kvar: number) => (b.intakt !== 0 ? (kvar / b.intakt) * 100 : null);
     const rorelsekostnader = b.varor + b.ovrigaExterna + b.personal;
     return {
       label: b.label,
@@ -633,8 +657,8 @@ export function buildMarginSeries(verifications, accounts, start, end, granulari
 /** Balansräkning som ögonblicksbild vid periodens slutdatum — ackumulerat
  * saldo för samtliga tillgångs- och skuld/eget kapital-konton fram till
  * och med det datumet. */
-export function computeBalanceSheet(verifications, accounts, asOfDate) {
-  const balances = new Map();
+export function computeBalanceSheet(verifications: Ver[], accounts: ReportAccount[], asOfDate: Date): { assets: BalanceLine[]; equityAndLiabilities: BalanceLine[]; totalAssets: number; totalEquityAndLiabilities: number } {
+  const balances = new Map<unknown, number>();
   for (const ver of verifications) {
     if (!isBooked(ver) || !ver.date) continue;
     if (verDate(ver.date) > asOfDate) continue;
@@ -642,7 +666,7 @@ export function computeBalanceSheet(verifications, accounts, asOfDate) {
       balances.set(row.account, (balances.get(row.account) || 0) + getDebet(row) - getKredit(row));
     }
   }
-  const rowsFor = (type) => accounts
+  const rowsFor = (type: string): BalanceLine[] => accounts
     .filter(a => classifyAccount(a) === type)
     .map(a => ({ code: a.code, name: a.name, amount: type === 'skuld_kapital' ? -(balances.get(a.code) || 0) : (balances.get(a.code) || 0) }))
     .filter(r => Math.abs(r.amount) > 0.5);
@@ -662,7 +686,7 @@ export function computeBalanceSheet(verifications, accounts, asOfDate) {
  * beloppet i eget kapital, och balansräkningen går inte ihop — trots att
  * bokföringen är rätt. Positivt = vinst.
  */
-export function unclosedResult(verifications, asOfDate) {
+export function unclosedResult(verifications: Ver[], asOfDate: Date): number {
   let sum = 0;
   for (const ver of verifications) {
     if (!isBooked(ver) || !ver.date || new Date(`${ver.date}T00:00:00`) > asOfDate) continue;
@@ -677,7 +701,7 @@ export function unclosedResult(verifications, asOfDate) {
 /** Balansräkningen som den ska visas för läsaren: årets resultat står som en
  * egen rad i eget kapital även före bokslutet. Blanketterna läser
  * computeBalanceSheet och lägger själva in raden på sitt eget sätt. */
-export function computeBalanceReport(verifications, accounts, asOfDate) {
+export function computeBalanceReport(verifications: Ver[], accounts: ReportAccount[], asOfDate: Date): ReturnType<typeof computeBalanceSheet> {
   const balance = computeBalanceSheet(verifications, accounts, asOfDate);
   const result = unclosedResult(verifications, asOfDate);
   if (Math.abs(result) <= 0.5) return balance;
@@ -690,8 +714,8 @@ export function computeBalanceReport(verifications, accounts, asOfDate) {
 
 // Saldot (debet minus kredit) per konto under perioden. Bokslutsverifikationen
 // räknas inte, samma regel som resten av resultatsiffrorna.
-function netByAccount(verifications, start, end) {
-  const out = new Map();
+function netByAccount(verifications: Ver[], start: Date, end: Date): Map<AccountKey, number> {
+  const out = new Map<AccountKey, number>();
   for (const ver of verifications) {
     if (!isBooked(ver) || isClosingEntry(ver) || !ver.date) continue;
     const d = verDate(ver.date);
@@ -701,18 +725,18 @@ function netByAccount(verifications, start, end) {
   return out;
 }
 
-const statementGroup = (key, label, from, to) => ({ type: 'group', key, label, from, to, rows: [], amount: 0, prev: 0 });
-const addToGroup = (group, row) => {
+const statementGroup = (key: string, label: string, from?: number, to?: number): StatementGroup => ({ type: 'group', key, label, from, to, rows: [], amount: 0, prev: 0 });
+const addToGroup = (group: StatementGroup, row: StatementRow) => {
   group.amount += row.amount;
   group.prev += row.prev;
   if (Math.abs(row.amount) > 0.5 || Math.abs(row.prev) > 0.5) group.rows.push(row);
 };
-const statementItems = (groups) => groups.filter(g => g.rows.length > 0);
+const statementItems = (groups: StatementGroup[]) => groups.filter(g => g.rows.length > 0);
 
 /** Resultaträkningen uppställd i BAS-kontoplanens grupper, med fjolårets
  * belopp bredvid. Summorna följer sumFlowByType, så uppställningen och
  * rapportens nyckeltal visar alltid samma tal. */
-export function computeResultStatement(verifications, accounts, { start, end, prevStart, prevEnd }) {
+export function computeResultStatement(verifications: Ver[], accounts: ReportAccount[], { start, end, prevStart, prevEnd }: DateRange) {
   const current = netByAccount(verifications, start, end);
   const previous = netByAccount(verifications, prevStart, prevEnd);
   const income = statementGroup('income', t('ui.intakter'));
@@ -731,7 +755,7 @@ export function computeResultStatement(verifications, accounts, { start, end, pr
     const sign = type === 'intakt' ? -1 : 1;
     const row = { code: account.code, name: account.name, sign, amount: sign * (current.get(account.code) || 0), prev: sign * (previous.get(account.code) || 0) };
     const code = Number(account.code);
-    addToGroup(type === 'intakt' ? income : (costs.find(g => code >= g.from && code <= g.to) || costs[1]), row);
+    addToGroup(type === 'intakt' ? income : (costs.find(g => code >= g.from! && code <= g.to!) || costs[1]), row);
   }
   const omsattning = income.amount;
   const prevOmsattning = income.prev;
@@ -740,7 +764,7 @@ export function computeResultStatement(verifications, accounts, { start, end, pr
   return {
     items: [
       ...statementItems([income, ...costs]),
-      { type: 'total', key: 'result', label: t('ui.resultat'), amount: omsattning - kostnader, prev: prevOmsattning - prevKostnader },
+      { type: 'total' as const, key: 'result', label: t('ui.resultat'), amount: omsattning - kostnader, prev: prevOmsattning - prevKostnader },
     ],
     omsattning, kostnader, resultat: omsattning - kostnader,
     prevOmsattning, prevKostnader, prevResultat: prevOmsattning - prevKostnader,
@@ -764,8 +788,8 @@ export function computeResultStatement(verifications, accounts, { start, end, pr
  * Bokslutsverifikationen räknas inte (den flyttar bara resultatet till eget
  * kapital). Beloppen är kassapåverkan: en ökad kundfordran är negativ.
  */
-const isAccumulatedDepreciation = (code) => code >= 1000 && code < 1400 && /[89]$/.test(String(code));
-function cashflowPart(code) {
+const isAccumulatedDepreciation = (code: number) => code >= 1000 && code < 1400 && /[89]$/.test(String(code));
+function cashflowPart(code: number): 'operating' | 'investing' | 'financing' | null {
   if (code >= 1900 && code <= 1999) return null;
   if (code >= 1000 && code < 1400) return isAccumulatedDepreciation(code) ? 'operating' : 'investing';
   if (code >= 1400 && code < 1900) return 'operating';
@@ -777,11 +801,11 @@ function cashflowPart(code) {
   return null;
 }
 
-export function computeCashflowStatement(verifications, accounts, { start, end, prevStart, prevEnd }) {
+export function computeCashflowStatement(verifications: Ver[], accounts: ReportAccount[], { start, end, prevStart, prevEnd }: { start: Date; end: Date; prevStart?: Date | null; prevEnd?: Date | null }) {
   const current = netByAccount(verifications, start, end);
-  const previous = prevStart && prevEnd ? netByAccount(verifications, prevStart, prevEnd) : new Map();
-  const byCode = new Map(accounts.map(a => [a.code, a]));
-  const resultOf = (net) => {
+  const previous = prevStart && prevEnd ? netByAccount(verifications, prevStart, prevEnd) : new Map<AccountKey, number>();
+  const byCode = new Map<unknown, ReportAccount>(accounts.map(a => [a.code, a]));
+  const resultOf = (net: Map<AccountKey, number>) => {
     let r = 0;
     for (const [code, n] of net) {
       const type = classifyAccount(byCode.get(code) || { code });
@@ -805,11 +829,11 @@ export function computeCashflowStatement(verifications, accounts, { start, end, 
     if (!part) continue;
     const account = byCode.get(code);
     addToGroup(groups[part], {
-      code, name: account?.name || code, sign: -1,
+      code: code as string, name: account?.name || (code as string), sign: -1,
       amount: -(current.get(code) || 0), prev: -(previous.get(code) || 0),
     });
   }
-  const cashAt = (date) => (date ? computeCashBalanceAt(verifications, accounts, new Date(date.getTime() - 1)) : 0);
+  const cashAt = (date: Date | null | undefined) => (date ? computeCashBalanceAt(verifications, accounts, new Date(date.getTime() - 1)) : 0);
   const openingCash = cashAt(start);
   const closingCash = computeCashBalanceAt(verifications, accounts, end);
   const prevOpening = prevStart ? cashAt(prevStart) : 0;
@@ -820,9 +844,9 @@ export function computeCashflowStatement(verifications, accounts, { start, end, 
     items: [
       operating,
       ...[investing, financing].filter(g => g.rows.length > 0),
-      { type: 'total', key: 'flow', label: t('ui.kf_periodens_kassaflode'), amount: flow, prev: prevFlow },
-      { type: 'total', key: 'opening', label: t('ui.kf_likvida_medel_borjan'), amount: openingCash, prev: prevOpening },
-      { type: 'total', key: 'closing', label: t('ui.kf_likvida_medel_slut'), amount: closingCash, prev: prevClosing },
+      { type: 'total' as const, key: 'flow', label: t('ui.kf_periodens_kassaflode'), amount: flow, prev: prevFlow },
+      { type: 'total' as const, key: 'opening', label: t('ui.kf_likvida_medel_borjan'), amount: openingCash, prev: prevOpening },
+      { type: 'total' as const, key: 'closing', label: t('ui.kf_likvida_medel_slut'), amount: closingCash, prev: prevClosing },
     ],
     operating: operating.amount, investing: investing.amount, financing: financing.amount,
     flow, openingCash, closingCash,
@@ -835,7 +859,7 @@ export function computeCashflowStatement(verifications, accounts, { start, end, 
 /** Vattenfallet ur resultaträkningens uppställning: intäkterna, varje
  * kostnadsgrupp som ett steg nedåt, och resultatet. `range` är stapelns start
  * och slut. */
-export function buildResultWaterfall(items) {
+export function buildResultWaterfall(items: StatementItem[]): Array<{ key: string; label: string; amount: number; range: [number, number]; kind: 'result' | 'income' | 'cost' }> {
   let running = 0;
   return items.map((item) => {
     if (item.type === 'total') return { key: item.key, label: item.label, amount: item.amount, range: [Math.min(0, item.amount), Math.max(0, item.amount)], kind: 'result' };
@@ -852,7 +876,7 @@ export function buildResultWaterfall(items) {
 /** Avviker den senaste hela månaden mer än 30 % från snittet av de tolv
  * månaderna före? Innevarande månad räknas inte: den är inte slut och hade
  * larmat varje månadsskifte. Null när inget sticker ut. */
-export function computeMonthDeviation(verifications, accounts, referenceDate = new Date()) {
+export function computeMonthDeviation(verifications: Ver[], accounts: ReportAccount[], referenceDate: Date = new Date()): { label: string } | null {
   const start = new Date(referenceDate.getFullYear(), referenceDate.getMonth() - 13, 1);
   const end = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), 0);
   const months = buildResultSeries(verifications, accounts, start, end).map(m => ({ ...m, resultat: m.intakt - m.kostnad }));
@@ -863,8 +887,8 @@ export function computeMonthDeviation(verifications, accounts, referenceDate = n
   if (active.length < 3) return null;
   // Bara månader med bokföring: ett nytt företags tomma månader hade dragit
   // ner snittet och larmat varje månad.
-  const average = (key) => active.reduce((s, m) => s + m[key], 0) / active.length;
-  const off = (key) => {
+  const average = (key: 'intakt' | 'resultat') => active.reduce((s, m) => s + m[key], 0) / active.length;
+  const off = (key: 'intakt' | 'resultat') => {
     const avg = average(key);
     return avg !== 0 && Math.abs((latest[key] - avg) / avg) * 100 >= 30;
   };
@@ -874,7 +898,7 @@ export function computeMonthDeviation(verifications, accounts, referenceDate = n
 /** Balansräkningen uppställd i grupper per datum, med samma datum ett år
  * tidigare bredvid. Bygger på computeBalanceReport, så årets beräknade
  * resultat ingår i eget kapital. */
-export function computeBalanceStatement(verifications, accounts, asOfDate, prevAsOfDate) {
+export function computeBalanceStatement(verifications: Ver[], accounts: ReportAccount[], asOfDate: Date, prevAsOfDate: Date) {
   const current = computeBalanceReport(verifications, accounts, asOfDate);
   const previous = computeBalanceReport(verifications, accounts, prevAsOfDate);
   const fixedAssets = statementGroup('fixed', t('ui.rapp_anlaggningstillgangar'), 1000, 1399);
@@ -883,9 +907,9 @@ export function computeBalanceStatement(verifications, accounts, asOfDate, prevA
   const reserves = statementGroup('reserves', t('ui.rapp_reserver_och_avsattningar'), 2100, 2299);
   const debts = statementGroup('debts', t('ui.skulder'), 2300, 2999);
 
-  const merge = (cur, prev) => {
-    const rows = new Map();
-    const keyOf = (r) => `${r.code}${r.computed ? '-beraknat' : ''}`;
+  const merge = (cur: BalanceLine[], prev: BalanceLine[]) => {
+    const rows = new Map<string, BalanceLine & { prev: number }>();
+    const keyOf = (r: BalanceLine) => `${r.code}${r.computed ? '-beraknat' : ''}`;
     for (const r of cur) rows.set(keyOf(r), { ...r, prev: 0 });
     for (const r of prev) {
       const row = rows.get(keyOf(r));
@@ -894,10 +918,10 @@ export function computeBalanceStatement(verifications, accounts, asOfDate, prevA
     }
     return [...rows.values()].sort((a, b) => Number(a.code) - Number(b.code) || Number(Boolean(a.computed)) - Number(Boolean(b.computed)));
   };
-  const place = (groups, fallback, rows) => {
+  const place = (groups: StatementGroup[], fallback: StatementGroup, rows: Array<BalanceLine & { prev: number; sign?: number }>) => {
     for (const row of rows) {
       const code = Number(row.code);
-      addToGroup(groups.find(g => code >= g.from && code <= g.to) || fallback, row);
+      addToGroup(groups.find(g => code >= g.from! && code <= g.to!) || fallback, row);
     }
   };
   place([fixedAssets, currentAssets], currentAssets, merge(current.assets, previous.assets));
@@ -906,9 +930,9 @@ export function computeBalanceStatement(verifications, accounts, asOfDate, prevA
   return {
     items: [
       ...statementItems([fixedAssets, currentAssets]),
-      { type: 'total', key: 'assets', label: t('ui.rapp_summa_tillgangar'), amount: current.totalAssets, prev: previous.totalAssets },
+      { type: 'total' as const, key: 'assets', label: t('ui.rapp_summa_tillgangar'), amount: current.totalAssets, prev: previous.totalAssets },
       ...statementItems([equity, reserves, debts]),
-      { type: 'total', key: 'equityAndLiabilities', label: t('ui.rapp_summa_eget_kapital_och_skulder'), amount: current.totalEquityAndLiabilities, prev: previous.totalEquityAndLiabilities },
+      { type: 'total' as const, key: 'equityAndLiabilities', label: t('ui.rapp_summa_eget_kapital_och_skulder'), amount: current.totalEquityAndLiabilities, prev: previous.totalEquityAndLiabilities },
     ],
     totalAssets: current.totalAssets,
     prevTotalAssets: previous.totalAssets,
@@ -924,8 +948,8 @@ export function computeBalanceStatement(verifications, accounts, asOfDate, prevA
 
 /** Eget kapital och skulder vid varje månads slut. Staplade blir de lika höga
  * som tillgångarna, så att balansen syns i diagrammet. */
-export function computeBalanceTrend(verifications, accounts, start, end) {
-  const points = [];
+export function computeBalanceTrend(verifications: Ver[], accounts: ReportAccount[], start: Date, end: Date) {
+  const points: Array<{ label: string; title: string; equity: number; debts: number }> = [];
   let cursor = startOfMonth(start);
   while (cursor <= end) {
     const monthEnd = endOfMonth(cursor) > end ? end : endOfMonth(cursor);
@@ -947,7 +971,7 @@ export function computeBalanceTrend(verifications, accounts, start, end) {
 /** Finns det överhuvudtaget bokförd historik i företaget? Styr det
  * övergripande tomt-läget (helt nytt företag) skilt från "inget hände
  * just i den här perioden". */
-export function hasAnyBookedData(verifications) {
+export function hasAnyBookedData(verifications: Ver[] | null | undefined): boolean {
   return (verifications || []).some(isBooked);
 }
 
@@ -966,17 +990,19 @@ export function hasAnyBookedData(verifications) {
  * huvudbok. Bara konton med aktivitet ELLER ett ingångssaldo skilt från
  * noll tas med — annars skulle en huvudbok med 50+ oanvända BAS-konton
  * drunkna de faktiskt intressanta i tomma rader. */
-export function computeLedger(verifications, accounts, start, end) {
-  const byCode = new Map(accounts.map(a => [a.code, a]));
-  const opening = new Map();
-  const entriesByAccount = new Map();
+type LedgerEntry = { date: string; description: string; debet: number; kredit: number; verificationId: unknown; verificationNumber: unknown };
+
+export function computeLedger(verifications: Ver[], accounts: ReportAccount[], start: Date, end: Date) {
+  const byCode = new Map<unknown, ReportAccount>(accounts.map(a => [a.code, a]));
+  const opening = new Map<AccountKey, number>();
+  const entriesByAccount = new Map<AccountKey, LedgerEntry[]>();
 
   const sorted = [...verifications]
     .filter(v => isBooked(v) && v.date)
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    .sort((a, b) => (a.date! < b.date! ? -1 : a.date! > b.date! ? 1 : 0));
 
   for (const ver of sorted) {
-    const d = verDate(ver.date);
+    const d = verDate(ver.date!);
     for (const row of ver.rows || []) {
       const debet = getDebet(row) || 0;
       const kredit = getKredit(row) || 0;
@@ -987,8 +1013,8 @@ export function computeLedger(verifications, accounts, start, end) {
       }
       if (d > end) continue;
       if (!entriesByAccount.has(row.account)) entriesByAccount.set(row.account, []);
-      entriesByAccount.get(row.account).push({
-        date: ver.date, description: ver.description || '', debet, kredit,
+      entriesByAccount.get(row.account)!.push({
+        date: ver.date!, description: ver.description || '', debet, kredit,
         verificationId: ver.id, verificationNumber: ver.number,
       });
     }
@@ -1022,12 +1048,12 @@ export function computeLedger(verifications, accounts, start, end) {
  * trots en kommentar här som redan påstod att den var delad). Bara
  * riktiga kundfakturor räknas (type !== 'quote'), utkast exkluderas — en
  * osparad/obekräftad fakturarad är inte "fakturerat" än. */
-export function grossInvoiceAmount(inv) {
+export function grossInvoiceAmount(inv: ReportInvoice): number {
   // Radrabatten (`discount`, procent) räknas med, som på fakturan kunden ser.
-  return (inv.rows || []).reduce((sum, r) => sum + (Number(r.qty) || 0) * (Number(r.unitPrice) || 0) * (1 - (Number(r.discount) || 0) / 100) * (1 + (Number(r.vatRate) || 0) / 100), 0) || inv.amount || 0;
+  return (inv.rows || []).reduce((sum, r) => sum + (Number(r.qty) || 0) * (Number(r.unitPrice) || 0) * (1 - (Number(r.discount) || 0) / 100) * (1 + (Number(r.vatRate) || 0) / 100), 0) || (inv.amount as number) || 0;
 }
 
-export function computeInvoiceReport(invoices, contacts, start, end) {
+export function computeInvoiceReport(invoices: ReportInvoice[] | null | undefined, contacts: Array<{ id?: unknown; name?: string; [key: string]: unknown }> | null | undefined, start: Date, end: Date) {
   const byId = new Map((contacts || []).map(c => [c.id, c]));
   const inRange = (invoices || []).filter(inv => {
     if ((inv.type || 'invoice') === 'quote') return false;
@@ -1041,7 +1067,7 @@ export function computeInvoiceReport(invoices, contacts, start, end) {
   // när den saknar kund själv (äldre kreditfakturor).
   const originals = new Map((invoices || []).filter(inv => !inv.creditFor && inv.type !== 'quote').map(inv => [String(inv.invoiceNumber), inv]));
 
-  const byCustomer = new Map();
+  const byCustomer = new Map<unknown, { customerId: unknown; name: string; invoiced: number; paid: number; invoiceCount: number }>();
   for (const inv of inRange) {
     const original = inv.creditFor ? originals.get(String(inv.creditFor)) : null;
     const customerId = inv.customerId || original?.customerId;
@@ -1059,7 +1085,7 @@ export function computeInvoiceReport(invoices, contacts, start, end) {
         invoiced: 0, paid: 0, invoiceCount: 0,
       });
     }
-    const row = byCustomer.get(key);
+    const row = byCustomer.get(key)!;
     row.invoiced += gross;
     row.paid += paid;
     row.invoiceCount += 1;
@@ -1087,7 +1113,7 @@ export function computeInvoiceReport(invoices, contacts, start, end) {
  * uppdelning i lång-/kortfristigt — flaggas därför explicit som "ungefärlig"
  * i UI:t (ReportDetail.jsx) istället för att presenteras som en exakt siffra.
  */
-export function computeKeyFigures(verifications, accounts, start, end) {
+export function computeKeyFigures(verifications: Ver[], accounts: ReportAccount[], start: Date, end: Date) {
   const omsattning = sumFlowByType(verifications, accounts, 'intakt', start, end);
   const kostnader = sumFlowByType(verifications, accounts, 'kostnad', start, end);
   const resultat = omsattning - kostnader;
