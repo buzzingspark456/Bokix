@@ -7,10 +7,28 @@
 //   rows: [{ key, articleId, description, qty, unitCost, unit, received }],
 //   matchedExpenseId, cancelled }
 
-const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
-const num = (v) => Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')) || 0;
+export interface PoRow { key?: string; articleId?: string; qty?: unknown; received?: unknown; unitCost?: unknown; [key: string]: unknown }
+export interface PurchaseOrder {
+  id?: string;
+  number?: string;
+  supplier?: string;
+  date?: string;
+  expectedDate?: string;
+  cancelled?: boolean;
+  sentAt?: string | null;
+  ordered?: boolean;
+  matchedExpenseId?: string | null;
+  rows?: PoRow[];
+  [key: string]: unknown;
+}
+export type PoStatus = 'draft' | 'cancelled' | 'received' | 'partial' | 'ordered';
+export interface PoStockMovement { id: string; articleId: string; type: 'in'; date: string; qty: number; unitCost: number; poId?: string; note: string }
+export interface PoMatch<P> { po: P; total: number; net: number; diff: number; diffPct: number; sure: boolean }
 
-export function nextPoNumber(list = []) {
+const round2 = (v: unknown): number => Math.round((Number(v) || 0) * 100) / 100;
+const num = (v: unknown): number => Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')) || 0;
+
+export function nextPoNumber(list: Array<{ number?: unknown }> = []): string {
   const max = list.reduce((m, po) => {
     const n = Number(String(po.number || '').replace(/^\D+/, ''));
     return Number.isFinite(n) && n > m ? n : m;
@@ -18,11 +36,11 @@ export function nextPoNumber(list = []) {
   return `IO-${max + 1}`;
 }
 
-export const poTotal = (po) => round2((po?.rows || []).reduce((s, r) => s + num(r.qty) * num(r.unitCost), 0));
-export const rowRemaining = (r) => Math.max(0, round2(num(r.qty) - num(r.received)));
+export const poTotal = (po: PurchaseOrder | null | undefined): number => round2((po?.rows || []).reduce((s, r) => s + num(r.qty) * num(r.unitCost), 0));
+export const rowRemaining = (r: { qty?: unknown; received?: unknown }): number => Math.max(0, round2(num(r.qty) - num(r.received)));
 
 /** 'draft' | 'ordered' | 'partial' | 'received' | 'cancelled' */
-export function poStatus(po) {
+export function poStatus(po: PurchaseOrder | null | undefined): PoStatus {
   if (!po) return 'draft';
   if (po.cancelled) return 'cancelled';
   const rows = po.rows || [];
@@ -36,8 +54,8 @@ export function poStatus(po) {
 }
 
 /** Beställt men inte levererat, per vara: Map(articleId → { qty, expectedDate }). */
-export function onOrderByArticle(pos = []) {
-  const out = new Map();
+export function onOrderByArticle(pos: PurchaseOrder[] = []): Map<string, { qty: number; expectedDate: string }> {
+  const out = new Map<string, { qty: number; expectedDate: string }>();
   for (const po of pos) {
     const st = poStatus(po);
     if (st !== 'ordered' && st !== 'partial') continue;
@@ -58,23 +76,23 @@ export function onOrderByArticle(pos = []) {
  * tas resten emot). Returnerar { po, movements } där movements är nya
  * inleveranser med orderns pris och ett poId att följa.
  */
-export function receivePo(po, { date, amounts = null, newId }) {
-  const movements = [];
+export function receivePo<P extends PurchaseOrder>(po: P, { date, amounts = null, newId }: { date: string; amounts?: Record<string, unknown> | null; newId: () => string }): { po: P & { rows: PoRow[] }; movements: PoStockMovement[] } {
+  const movements: PoStockMovement[] = [];
   const rows = (po.rows || []).map(r => {
     const left = rowRemaining(r);
-    const take = amounts ? Math.min(left, Math.max(0, num(amounts[r.key]))) : left;
+    const take = amounts ? Math.min(left, Math.max(0, num(amounts[r.key as string]))) : left;
     if (!(take > 0) || !r.articleId) return r;
-    movements.push({ id: newId(), articleId: r.articleId, type: 'in', date, qty: take, unitCost: num(r.unitCost), poId: po.id, note: [po.number, po.supplier].filter(Boolean).join(' ') });
+    movements.push({ id: newId(), articleId: r.articleId, type: 'in' as const, date, qty: take, unitCost: num(r.unitCost), poId: po.id, note: [po.number, po.supplier].filter(Boolean).join(' ') });
     return { ...r, received: round2(num(r.received) + take) };
   });
   return { po: { ...po, rows }, movements };
 }
 
-const normName = (s) => String(s || '').toLowerCase()
+const normName = (s: unknown): string => String(s || '').toLowerCase()
   .replace(/\b(aktiebolag|ab|hb|kb|ek\.?\s*för\.?|inc|ltd|oy|as|aps)\b/g, '')
   .replace(/[^a-z0-9åäöéü]+/g, ' ').trim();
 
-export function sameSupplier(a, b) {
+export function sameSupplier(a: unknown, b: unknown): boolean {
   const x = normName(a); const y = normName(b);
   if (!x || !y) return false;
   return x === y || x.includes(y) || y.includes(x) || x.split(' ')[0] === y.split(' ')[0];
@@ -86,12 +104,12 @@ export function sameSupplier(a, b) {
  * veckor före ordern. Bäst belopp vinner. Returnerar { po, diff, diffPct } eller null.
  * Säker träff (`sure`) när beloppet skiljer högst 2 % och 50 kr.
  */
-export function matchPurchaseOrder(pos = [], expense) {
+export function matchPurchaseOrder<P extends PurchaseOrder>(pos: P[] = [], expense: { supplier?: string; netAmount?: unknown; amount?: unknown; vatAmount?: unknown; date?: string } | null | undefined): PoMatch<P> | null {
   if (!expense?.supplier) return null;
   const net = num(expense.netAmount) || (num(expense.amount) - num(expense.vatAmount));
   const cands = pos.filter(po => !po.cancelled && !po.matchedExpenseId && poStatus(po) !== 'draft'
     && sameSupplier(po.supplier, expense.supplier)
-    && (!expense.date || !po.date || String(expense.date) >= addDays(po.date, -21)));
+    && (!expense.date || !po.date || String(expense.date) >= addDays(po.date as string, -21)));
   if (!cands.length) return null;
   const scored = cands.map(po => {
     const total = poTotal(po);
@@ -102,7 +120,7 @@ export function matchPurchaseOrder(pos = [], expense) {
   return { ...best, sure: best.diffPct <= 0.02 && Math.abs(best.diff) <= 50 };
 }
 
-function addDays(iso, d) {
+function addDays(iso: string, d: number): string {
   const [y, m, day] = String(iso).split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, day + d));
   return dt.toISOString().slice(0, 10);

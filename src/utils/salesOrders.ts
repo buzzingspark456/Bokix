@@ -13,10 +13,49 @@
 // stockMovements. Fakturan som skapas från ordern har orderId och drar därför
 // inte lagret en gång till (se deriveInvoiceMovements i inventory.js).
 
-const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
-export const num = (v) => Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')) || 0;
+export interface OrderRow {
+  key: string;
+  articleId?: string;
+  articleNumber?: string;
+  description?: string;
+  qty?: unknown;
+  unit?: string;
+  unitPrice?: unknown;
+  vatRate?: unknown;
+  discount?: unknown;
+  account?: string;
+  delivered?: unknown;
+  invoiced?: unknown;
+  [key: string]: unknown;
+}
+export interface Delivery { id: string; date: string; lines: Array<{ key: string; qty: number }> }
+export interface SalesOrder {
+  id?: string;
+  number?: string;
+  cancelled?: boolean;
+  deliveryDate?: string;
+  customerName?: string;
+  rows?: OrderRow[];
+  deliveries?: Delivery[];
+  invoiceIds?: string[];
+  invoiceLines?: Record<string, Array<{ key: string; qty: unknown }>>;
+  [key: string]: unknown;
+}
+export type OrderStatus = 'open' | 'cancelled' | 'invoiced' | 'delivered' | 'partial';
+export type OrderTone = 'cancelled' | 'invoiced' | 'late' | 'toInvoice' | 'open';
+export interface OrderStockMovement { id: string; articleId: string; type: 'out'; reason: 'sale'; date: string; qty: number; orderId?: string; note: string }
+export interface OrderInvoiceRow { description: string; qty: number; unit: string; unitPrice: number; vatRate: number; discount: number; account: string; articleNumber: string }
+export interface QuoteArticle { id?: string; articleNumber?: string; description?: string; unit?: string; account?: string }
+export interface QuoteLike {
+  id?: string; customerId?: string; customerName?: string; customerEmail?: string; customerAddress?: string; customerOrgNr?: string;
+  ourRef?: string; customerContactPerson?: string; invoiceNumber?: string;
+  rows?: Array<{ description?: string; qty?: unknown; articleId?: string; articleNumber?: string; unit?: string; unitPrice?: unknown; vatRate?: unknown; discount?: unknown; account?: string }>;
+}
 
-export function nextOrderNumber(list = []) {
+const round2 = (v: unknown): number => Math.round((Number(v) || 0) * 100) / 100;
+export const num = (v: unknown): number => Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')) || 0;
+
+export function nextOrderNumber(list: Array<{ number?: unknown }> = []): string {
   const max = list.reduce((m, o) => {
     const n = Number(String(o.number || '').replace(/^\D+/, ''));
     return Number.isFinite(n) && n > m ? n : m;
@@ -24,12 +63,12 @@ export function nextOrderNumber(list = []) {
   return String(max + 1);
 }
 
-export const rowLeftToDeliver = (r) => Math.max(0, round2(num(r.qty) - num(r.delivered)));
-export const rowLeftToInvoice = (r) => Math.max(0, round2(num(r.delivered) - num(r.invoiced)));
-const realRows = (o) => (o?.rows || []).filter(r => num(r.qty) > 0);
+export const rowLeftToDeliver = (r: { qty?: unknown; delivered?: unknown }): number => Math.max(0, round2(num(r.qty) - num(r.delivered)));
+export const rowLeftToInvoice = (r: { delivered?: unknown; invoiced?: unknown }): number => Math.max(0, round2(num(r.delivered) - num(r.invoiced)));
+const realRows = (o: SalesOrder | null | undefined): OrderRow[] => (o?.rows || []).filter(r => num(r.qty) > 0);
 
 /** 'open' | 'partial' | 'delivered' | 'invoiced' | 'cancelled' */
-export function orderStatus(o) {
+export function orderStatus(o: SalesOrder | null | undefined): OrderStatus {
   if (!o) return 'open';
   if (o.cancelled) return 'cancelled';
   const rows = realRows(o);
@@ -43,7 +82,7 @@ export function orderStatus(o) {
 /** Orderns färg i listan (2026-11-26): försenad (leveransdagen passerad och
  * inte levererad), att fakturera (levererad, inte fakturerad), fakturerad,
  * makulerad eller öppen (ofärgad). */
-export function orderTone(o, today = new Date().toISOString().slice(0, 10)) {
+export function orderTone(o: SalesOrder, today: string = new Date().toISOString().slice(0, 10)): OrderTone {
   const st = orderStatus(o);
   if (st === 'cancelled') return 'cancelled';
   if (st === 'invoiced') return 'invoiced';
@@ -53,10 +92,10 @@ export function orderTone(o, today = new Date().toISOString().slice(0, 10)) {
 }
 
 /** Ordern kan ändras fritt tills något levererats eller fakturerats. */
-export const orderEditable = (o) => !o?.cancelled && realRows(o).every(r => num(r.delivered) === 0 && num(r.invoiced) === 0);
+export const orderEditable = (o: SalesOrder | null | undefined): boolean => !o?.cancelled && realRows(o).every(r => num(r.delivered) === 0 && num(r.invoiced) === 0);
 
-export const rowNet = (r) => round2(num(r.qty) * num(r.unitPrice) * (1 - num(r.discount) / 100));
-export function orderTotals(o) {
+export const rowNet = (r: { qty?: unknown; unitPrice?: unknown; discount?: unknown }): number => round2(num(r.qty) * num(r.unitPrice) * (1 - num(r.discount) / 100));
+export function orderTotals(o: SalesOrder | null | undefined): { net: number; vat: number; total: number } {
   const rows = realRows(o);
   const net = round2(rows.reduce((s, r) => s + rowNet(r), 0));
   const vat = round2(rows.reduce((s, r) => s + rowNet(r) * (num(r.vatRate) / 100), 0));
@@ -64,8 +103,8 @@ export function orderTotals(o) {
 }
 
 /** Reserverat per vara i öppna order: Map(articleId → antal). `exceptId` räknas inte. */
-export function reservedByArticle(orders = [], exceptId = null) {
-  const out = new Map();
+export function reservedByArticle(orders: SalesOrder[] = [], exceptId: string | null = null): Map<string, number> {
+  const out = new Map<string, number>();
   for (const o of orders) {
     if (o.id === exceptId) continue;
     const st = orderStatus(o);
@@ -84,16 +123,16 @@ export function reservedByArticle(orders = [], exceptId = null) {
  * levereras resten). `isStocked(articleId)` säger vilka rader som är
  * lagervaror och ska bli uttag. Returnerar { order, movements, delivered }.
  */
-export function deliverOrder(order, { date, amounts = null, newId, isStocked = () => true }) {
-  const movements = [];
-  const lines = [];
+export function deliverOrder<O extends SalesOrder>(order: O, { date, amounts = null, newId, isStocked = () => true }: { date: string; amounts?: Record<string, unknown> | null; newId: () => string; isStocked?: (articleId: string) => boolean }): { order: O & { rows: OrderRow[]; deliveries: Delivery[] }; movements: OrderStockMovement[]; delivered: number } {
+  const movements: OrderStockMovement[] = [];
+  const lines: Array<{ key: string; qty: number }> = [];
   const rows = (order.rows || []).map(r => {
     const left = rowLeftToDeliver(r);
     const take = amounts ? Math.min(left, Math.max(0, num(amounts[r.key]))) : left;
     if (!(take > 0)) return r;
     lines.push({ key: r.key, qty: take });
     if (r.articleId && isStocked(r.articleId)) {
-      movements.push({ id: newId(), articleId: r.articleId, type: 'out', reason: 'sale', date, qty: take, orderId: order.id, note: `Order ${order.number}${order.customerName ? ` ${order.customerName}` : ''}` });
+      movements.push({ id: newId(), articleId: r.articleId, type: 'out' as const, reason: 'sale' as const, date, qty: take, orderId: order.id, note: `Order ${order.number}${order.customerName ? ` ${order.customerName}` : ''}` });
     }
     return { ...r, delivered: round2(num(r.delivered) + take) };
   });
@@ -106,9 +145,9 @@ export function deliverOrder(order, { date, amounts = null, newId, isStocked = (
  * med raderna märkta som fakturerade. Returnerar { rows, order } (rows tom
  * om inget finns att fakturera).
  */
-export function invoiceFromOrder(order, invoiceId) {
-  const rows = [];
-  const lines = [];
+export function invoiceFromOrder<O extends SalesOrder>(order: O, invoiceId: string): { rows: OrderInvoiceRow[]; order: O } {
+  const rows: OrderInvoiceRow[] = [];
+  const lines: Array<{ key: string; qty: number }> = [];
   const next = (order.rows || []).map(r => {
     const left = rowLeftToInvoice(r);
     if (!(left > 0)) return r;
@@ -132,11 +171,11 @@ export function invoiceFromOrder(order, invoiceId) {
 // räknas fakturans faktiska antal (rad i ↔ fakturarad `${id}_r${i}`), så att
 // ett ändrat antal i fakturautkastet syns på ordern (2026-11-25). Saknas raden
 // (borttagen i utkastet) räknas den som ofakturerad.
-export function applyInvoiceExistence(order, existing) {
+export function applyInvoiceExistence<O extends SalesOrder>(order: O, existing: Map<string, { rows?: Array<{ id?: string; qty?: unknown }> } | null | undefined> | Set<string>): O {
   if (!order?.invoiceLines) return order;
-  const has = (id) => (existing instanceof Map ? existing.has(id) : existing.has(id));
-  const sum = new Map();
-  const kept = [];
+  const has = (id: string) => (existing instanceof Map ? existing.has(id) : existing.has(id));
+  const sum = new Map<string, number>();
+  const kept: string[] = [];
   for (const [invId, lines] of Object.entries(order.invoiceLines)) {
     if (!has(invId)) continue;
     kept.push(invId);
@@ -152,15 +191,15 @@ export function applyInvoiceExistence(order, existing) {
   }
   const rows = (order.rows || []).map(r => ({ ...r, invoiced: sum.get(r.key) || 0 }));
   const invoiceIds = (order.invoiceIds || []).filter(id => kept.includes(id));
-  const same = rows.every((r, i) => num(r.invoiced) === num(order.rows[i].invoiced)) && invoiceIds.length === (order.invoiceIds || []).length;
+  const same = rows.every((r, i) => num(r.invoiced) === num(order.rows![i].invoiced)) && invoiceIds.length === (order.invoiceIds || []).length;
   return same ? order : { ...order, rows, invoiceIds };
 }
 
 /** En ny order från en offert. */
-export function orderFromQuote(quote, { id, number, rowKey, articles = [] }) {
+export function orderFromQuote(quote: QuoteLike, { id, number, rowKey, articles = [] }: { id: string; number: string; rowKey: () => string; articles?: QuoteArticle[] }) {
   const byNumber = new Map(articles.filter(a => a.articleNumber).map(a => [String(a.articleNumber).trim().toLowerCase(), a]));
   // På namn bara när namnet är unikt; två artiklar med samma namn gissas inte.
-  const nameCount = articles.reduce((m, a) => { const k = String(a.description || '').trim().toLowerCase(); m.set(k, (m.get(k) || 0) + 1); return m; }, new Map());
+  const nameCount = articles.reduce((m: Map<string, number>, a) => { const k = String(a.description || '').trim().toLowerCase(); m.set(k, (m.get(k) || 0) + 1); return m; }, new Map());
   const byName = new Map(articles.filter(a => nameCount.get(String(a.description || '').trim().toLowerCase()) === 1).map(a => [String(a.description || '').trim().toLowerCase(), a]));
   const today = new Date().toISOString().slice(0, 10);
   return {
