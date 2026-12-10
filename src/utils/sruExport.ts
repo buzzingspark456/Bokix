@@ -28,6 +28,8 @@ import { ink4sSruRows, ink4duSruRows, sruPersonId } from './ink4';
 import { ink3rSruRows, ink3sSruRows, ink3sufSruRows, ink3susSruRows } from './ink3';
 import type { computeInk2s } from './ink2s';
 import type { NeTaxResult } from './neTax';
+import type { Ink4sResult } from './ink4';
+import type { Ink3sResult, Ink3Suf, Ink3Sus } from './ink3';
 
 /** Företagsuppgifterna som SRU-filerna läser. */
 export interface SruCompany { orgNr?: string | null; name?: string | null; address?: string | null; postalCode?: string | null; city?: string | null; [key: string]: unknown }
@@ -168,9 +170,9 @@ export function generateInk4Sru(company: SruCompany | null | undefined, { ink4r,
   blankettSru += block('INK4R', [...period7011, ...schemaRows([...(ink4r?.rows || []), ...(ink4rResultat?.rows || [])])]);
   // 8022 (4.16 Pensionskostnader) finns först i blankettutgåvan för 2026P4.
   const sruP = sruPeriod(typeof period === 'string' ? period : period?.end);
-  const ink4sRows = (ink4sSruRows(ink4s, info, answers) as SruUppgift[]).filter(([code]) => code !== '8022' || sruP >= '2026P4');
+  const ink4sRows = ink4sSruRows(ink4s, info, answers).filter(([code]) => code !== '8022' || sruP >= '2026P4');
   blankettSru += block('INK4S', [...period7011, ...ink4sRows]);
-  for (const du of delagare) blankettSru += block('INK4DU', [...period7011, ...(ink4duSruRows(du) as SruUppgift[])]);
+  for (const du of delagare) blankettSru += block('INK4DU', [...period7011, ...ink4duSruRows(du)]);
   blankettSru += `#FIL_SLUT${L}`;
   return { infoSru, blankettSru };
 }
@@ -186,19 +188,18 @@ export function generateInk3Sru(company: SruCompany | null | undefined, { forms,
   const sruP = sruPeriod(typeof period === 'string' ? period : period?.end);
   let blankettSru = '';
   if (forms?.rs) {
-    blankettSru += block('INK3R', [...period7011, ...(ink3rSruRows(ink3r, ink3rResultat, taxable) as SruUppgift[])]);
-    blankettSru += block('INK3S', [...period7011, ...(ink3sSruRows(ink3s, info, answers, sruP) as SruUppgift[])]);
+    blankettSru += block('INK3R', [...period7011, ...ink3rSruRows(ink3r, ink3rResultat, taxable)]);
+    blankettSru += block('INK3S', [...period7011, ...ink3sSruRows(ink3s, info, answers, sruP)]);
   }
-  if (forms?.suf) blankettSru += block('INK3SUF', [...period7011, ...(ink3sufSruRows(suf) as SruUppgift[])]);
-  if (forms?.sus) blankettSru += block('INK3SUS', [...period7011, ...(ink3susSruRows(sus, suf.purposes, suf.otherPurpose) as SruUppgift[])]);
+  if (forms?.suf) blankettSru += block('INK3SUF', [...period7011, ...ink3sufSruRows(suf)]);
+  if (forms?.sus) blankettSru += block('INK3SUS', [...period7011, ...ink3susSruRows(sus, suf.purposes, suf.otherPurpose)]);
   blankettSru += `#FIL_SLUT${L}`;
   return { infoSru, blankettSru };
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- ink3.js och ink4.js är ännu inte TypeScript */
-export interface Ink4SruData { ink4r?: { rows?: SchemaRow[] } | null; ink4rResultat?: { rows?: SchemaRow[] } | null; ink4s?: any; info?: Record<string, unknown>; answers?: Record<string, unknown>; delagare?: any[] }
-export interface Ink3SruData { forms?: { rs?: boolean; suf?: boolean; sus?: boolean } | null; ink3r?: any; ink3rResultat?: any; taxable?: any; ink3s?: any; info?: Record<string, unknown>; answers?: Record<string, unknown>; suf?: Record<string, any>; sus?: Record<string, any> }
-/* eslint-enable @typescript-eslint/no-explicit-any */
+type SruAnswers = { consultant?: boolean | null; audited?: boolean | null };
+export interface Ink4SruData { ink4r?: { rows?: SchemaRow[] } | null; ink4rResultat?: { rows?: SchemaRow[] } | null; ink4s: Ink4sResult; info?: Record<string, unknown>; answers?: SruAnswers; delagare?: Array<Parameters<typeof ink4duSruRows>[0]> }
+export interface Ink3SruData { forms?: { rs?: boolean; suf?: boolean; sus?: boolean } | null; ink3r?: Parameters<typeof ink3rSruRows>[0]; ink3rResultat?: Parameters<typeof ink3rSruRows>[1]; taxable?: Parameters<typeof ink3rSruRows>[2]; ink3s: Ink3sResult; info?: Record<string, unknown>; answers?: SruAnswers; suf?: Ink3Suf; sus?: Ink3Sus }
 /** NE-flikens rader (ne.ts och neTax.ts). */
 export interface NeSruData { balanceRows?: Array<{ row: string; amount: unknown }>; equity?: unknown; resultRows?: Array<{ row: string; amount: unknown }>; result?: unknown; tax?: Pick<NeTaxResult, 'rows' | 'r47' | 'r48'> | null }
 

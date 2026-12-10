@@ -3,6 +3,17 @@ import { getDebet, getKredit } from './verificationAmounts';
 import { inPeriod } from './fiscalYear';
 import { unclosedResult } from './ink2r';
 import { allocateResult, computePartnerStatement } from './partners';
+import type { BalanceAccount } from './ink2r';
+import type { Verification, Period } from './ledgerTypes';
+
+type AccountRange = [number, number, string];
+type BalanceArgs = Parameters<typeof computeBalanceSheet>;
+export interface Ink4rRowDef { row: string; label: string; fieldCode: string; side: 'asset' | 'equity' | 'liability' }
+export interface Ink4rResultRowDef { row: string; label: string; polarity: 'revenue' | 'cost'; fieldCode?: string; fieldCodePlus?: string; fieldCodeMinus?: string }
+export interface Ink4sRowDef { key: string; label: string; group: string; sign: '+' | '-' | '±'; fieldCode?: string; fieldCodePlus?: string; fieldCodeMinus?: string }
+export type Ink4sValues = Record<string, unknown>;
+export interface Ink4sResult { arsResultat: number; values: Ink4sValues; total: number; overskott: number; underskott: number }
+export interface Ink4du { partner: Record<string, unknown>; personnummer: string; overskott: number; underskott: number; tillskott: number; uttag: number }
 
 /**
  * Inkomstdeklaration 4 för handels- och kommanditbolag: bilagorna INK4R
@@ -24,7 +35,7 @@ import { allocateResult, computePartnerStatement } from './partners';
  */
 
 // ── INK4R, balansräkningen (rad 2.1–2.36) ────────────────────────────────
-export const INK4R_BALANCE_ROWS = [
+export const INK4R_BALANCE_ROWS: Ink4rRowDef[] = [
   { row: '2.1', label: 'Koncessioner, patent, licenser, varumärken, hyresrätter, goodwill och liknande rättigheter', fieldCode: '7201', side: 'asset' },
   { row: '2.2', label: 'Förskott avseende immateriella anläggningstillgångar', fieldCode: '7202', side: 'asset' },
   { row: '2.3', label: 'Byggnader och mark', fieldCode: '7214', side: 'asset' },
@@ -65,7 +76,7 @@ export const INK4R_BALANCE_ROWS = [
 
 // Kontonummer → rad, ur "INK4_P1_Intervall-241119". `to` inklusive.
 // Eget kapital (2.19–2.23) räknas för sig, se computeInk4r.
-const BALANCE_RANGES = [
+const BALANCE_RANGES: AccountRange[] = [
   [1000, 1087, '2.1'], [1089, 1099, '2.1'],
   [1088, 1088, '2.2'],
   [1100, 1119, '2.3'], [1130, 1179, '2.3'], [1190, 1199, '2.3'],
@@ -99,7 +110,7 @@ const BALANCE_RANGES = [
   [2900, 2999, '2.36'],
 ];
 // Konton tabellen inte nämner, på närmaste rimliga rad så att summan stämmer.
-const BALANCE_FALLBACK = [
+const BALANCE_FALLBACK: AccountRange[] = [
   [1300, 1309, '2.10'], [1390, 1399, '2.10'],
   [2200, 2209, '2.28'],
   [2400, 2409, '2.35'],
@@ -107,7 +118,7 @@ const BALANCE_FALLBACK = [
 
 // Eget kapital per delägarserie: sista siffran avgör raden.
 // 0 och 6 = ingående kapital, 1–3 och 7–8 = uttag/tillskott, 9 = årets resultat.
-function equityRow(code) {
+function equityRow(code: unknown): string | null {
   const n = Number(code);
   if (!(n >= 2000 && n <= 2099)) return null;
   if (n >= 2010 && n <= 2049) {
@@ -122,14 +133,14 @@ function equityRow(code) {
   return '2.19';
 }
 
-const findRow = (code, ranges) => {
+const findRow = (code: unknown, ranges: AccountRange[]): string | null => {
   const n = Number(code);
   const hit = ranges.find(([from, to]) => n >= from && n <= to);
   return hit ? hit[2] : null;
 };
 
 /** Vilken INK4R-balansrad ett konto hör till (eget kapital: '2.19', '2.20' eller 'result'). */
-export function ink4rRowForAccount(code) {
+export function ink4rRowForAccount(code: unknown): string | null {
   return equityRow(code) || findRow(code, BALANCE_RANGES) || findRow(code, BALANCE_FALLBACK);
 }
 
@@ -138,18 +149,18 @@ export function ink4rRowForAccount(code) {
  * är det bokförda resultatet, oavsett om bokslutet och resultatfördelningen
  * är bokförda. Utgående kapital (2.23) är summan av 2.19–2.22.
  */
-export function computeInk4r(verifications, accounts, asOfDate) {
+export function computeInk4r(verifications: BalanceArgs[0], accounts: BalanceArgs[1], asOfDate: BalanceArgs[2]) {
   const { assets, equityAndLiabilities, totalAssets } = computeBalanceSheet(verifications, accounts, asOfDate);
-  const sums = new Map();
-  const byRow = new Map();
-  const unmatched = [];
+  const sums = new Map<string, number>();
+  const byRow = new Map<string, Array<{ code: string; name?: string; amount: number }>>();
+  const unmatched: BalanceAccount[] = [];
   let result = unclosedResult(verifications, asOfDate);
-  const add = (row, acc) => {
+  const add = (row: string, acc: BalanceAccount) => {
     sums.set(row, (sums.get(row) || 0) + acc.amount);
     if (!byRow.has(row)) byRow.set(row, []);
-    byRow.get(row).push({ code: acc.code, name: acc.name, amount: acc.amount });
+    byRow.get(row)!.push({ code: acc.code, name: acc.name, amount: acc.amount });
   };
-  for (const acc of [...assets, ...equityAndLiabilities]) {
+  for (const acc of [...assets, ...equityAndLiabilities] as BalanceAccount[]) {
     const row = ink4rRowForAccount(acc.code);
     if (!row) { unmatched.push(acc); continue; }
     if (row === 'result') { result += acc.amount; continue; }
@@ -170,7 +181,7 @@ export function computeInk4r(verifications, accounts, asOfDate) {
 }
 
 // ── INK4R, resultaträkningen (rad 3.1–3.19) ──────────────────────────────
-export const INK4R_RESULT_ROWS = [
+export const INK4R_RESULT_ROWS: Ink4rResultRowDef[] = [
   { row: '3.1', label: 'Nettoomsättning', polarity: 'revenue', fieldCode: '7410' },
   { row: '3.2', label: 'Förändring av lager av produkter i arbete, färdiga varor och pågående arbete för annans räkning', polarity: 'revenue', fieldCodePlus: '7411', fieldCodeMinus: '7510' },
   { row: '3.3', label: 'Aktiverat arbete för egen räkning', polarity: 'revenue', fieldCode: '7412' },
@@ -194,7 +205,7 @@ export const INK4R_RESULT_ROWS = [
 
 // 40xx–47xx står under både 3.5 och 3.6 i tabellen; som i INK2 går det
 // delade intervallet till 3.6 och bara 4910–4920 till 3.5.
-const RESULT_RANGES = [
+const RESULT_RANGES: AccountRange[] = [
   [3000, 3799, '3.1'],
   [4900, 4909, '3.2'], [4930, 4959, '3.2'], [4970, 4979, '3.2'], [4990, 4999, '3.2'],
   [3800, 3899, '3.3'],
@@ -213,16 +224,17 @@ const RESULT_RANGES = [
   [8400, 8499, '3.16'],
   [8800, 8899, '3.17'],
 ];
-const RESULT_FALLBACK = [
+const RESULT_FALLBACK: AccountRange[] = [
   [4000, 4999, '3.6'],
   [8500, 8799, '3.17'],
   [8900, 8999, '3.17'],
 ];
-const resultDef = (row) => INK4R_RESULT_ROWS.find(r => r.row === row);
+// Raderna kommer ur RESULT_RANGES, så definitionen finns alltid.
+const resultDef = (row: string): Ink4rResultRowDef => INK4R_RESULT_ROWS.find(r => r.row === row)!;
 
 /** INK4R:s resultaträkning för räkenskapsåret, ur bokförda verifikationer. */
-export function computeInk4rResultat(verifications, period) {
-  const raw = new Map();
+export function computeInk4rResultat(verifications: Verification[] | null | undefined, period: Period) {
+  const raw = new Map<unknown, number>();
   for (const v of verifications || []) {
     if (!isBooked(v) || isClosingEntry(v) || !inPeriod(v.date, period)) continue;
     for (const r of v.rows || []) {
@@ -231,8 +243,8 @@ export function computeInk4rResultat(verifications, period) {
       raw.set(r.account, (raw.get(r.account) || 0) + getDebet(r) - getKredit(r));
     }
   }
-  const sums = new Map();
-  const unmatched = [];
+  const sums = new Map<string, number>();
+  const unmatched: Array<{ code: unknown; amount: number }> = [];
   for (const [code, net] of raw.entries()) {
     if (Math.abs(net) < 0.5) continue;
     const row = findRow(code, RESULT_RANGES) || findRow(code, RESULT_FALLBACK);
@@ -254,7 +266,7 @@ export function computeInk4rResultat(verifications, period) {
 // ── INK4S, skattemässiga justeringar (rad 4.1–4.16) ─────────────────────
 // Beloppen matas in positiva; `sign` avgör om de ökar (+) eller minskar (−)
 // överskottet. 4.9 kan gå åt båda hållen (två fältkoder).
-export const INK4S_ROWS = [
+export const INK4S_ROWS: Ink4sRowDef[] = [
   { key: '4.3a', label: 'Nedskrivning av finansiella tillgångar', group: 'Bokförda kostnader som inte ska dras av', sign: '+', fieldCode: '7652' },
   { key: '4.3b', label: 'Andra bokförda kostnader', group: 'Bokförda kostnader som inte ska dras av', sign: '+', fieldCode: '7653' },
   { key: '4.4a', label: 'Skogs- och substansminskningsavdrag', group: 'Kostnader som ska dras av men inte ingår i resultatet', sign: '-', fieldCode: '7761' },
@@ -276,14 +288,14 @@ export const INK4S_ROWS = [
   { key: '4.11b', label: 'Bokförd förlust vid avyttring av värdepapper', group: 'Övriga justeringar', sign: '+', fieldCode: '7643' },
 ];
 // Upplysningar som inte påverkar över-/underskottet.
-export const INK4S_INFO_ROWS = [
+export const INK4S_INFO_ROWS: Array<{ key: string; label: string; fieldCode: string }> = [
   { key: '4.14', label: 'Ej återförda värdeminskningsavdrag avseende byggnader', fieldCode: '8020' },
   { key: '4.15', label: 'Ej återförda värdeminskningsavdrag avseende markanläggningar', fieldCode: '8021' },
   { key: '4.16', label: 'Pensionskostnader (som ingår i 3.8)', fieldCode: '8022' },
 ];
 
 /** Över- eller underskott ur årets resultat och justeringarna. */
-export function computeInk4s(values = {}, arsResultat = 0) {
+export function computeInk4s(values: Ink4sValues = {}, arsResultat = 0): Ink4sResult {
   let total = arsResultat;
   for (const def of INK4S_ROWS) {
     const v = Number(values[def.key]) || 0;
@@ -295,15 +307,15 @@ export function computeInk4s(values = {}, arsResultat = 0) {
 }
 
 /** SRU-rader för INK4S: [fältkod, värde]. */
-export function ink4sSruRows(ink4s, info = {}, answers = {}) {
-  const out = [];
+export function ink4sSruRows(ink4s: Ink4sResult, info: Record<string, unknown> = {}, answers: { consultant?: boolean | null; audited?: boolean | null } = {}): Array<[string, number | string]> {
+  const out: Array<[string, number | string]> = [];
   const res = Math.round(ink4s.arsResultat);
   if (res > 0) out.push(['7650', res]); else if (res < 0) out.push(['7750', -res]);
   for (const def of INK4S_ROWS) {
     const v = Math.round(Number(ink4s.values?.[def.key]) || 0);
     if (!v) continue;
-    if (def.sign === '±') out.push([v > 0 ? def.fieldCodePlus : def.fieldCodeMinus, Math.abs(v)]);
-    else out.push([def.fieldCode, Math.abs(v)]);
+    if (def.sign === '±') out.push([(v > 0 ? def.fieldCodePlus : def.fieldCodeMinus) as string, Math.abs(v)]);
+    else out.push([def.fieldCode as string, Math.abs(v)]);
   }
   if (ink4s.overskott) out.push(['7670', ink4s.overskott]);
   if (ink4s.underskott) out.push(['7770', ink4s.underskott]);
@@ -321,7 +333,7 @@ export function ink4sSruRows(ink4s, info = {}, answers = {}) {
  * Delägarens andel av över- eller underskottet (efter andel), tillskott och
  * uttag under året (delägarens egna konton, se partners.js).
  */
-export function computeInk4du(verifications, partners, period, ink4s) {
+export function computeInk4du(verifications: Parameters<typeof computePartnerStatement>[0], partners: Array<Record<string, unknown>> | null | undefined, period: { start: string; end: string }, ink4s: Pick<Ink4sResult, 'total'> | null | undefined): Ink4du[] {
   const list = partners || [];
   const surplus = ink4s ? ink4s.total : 0;
   const shares = allocateResult(surplus, list);
@@ -341,7 +353,7 @@ export function computeInk4du(verifications, partners, period, ink4s) {
 }
 
 /** Personnummer/orgnr i SRU-format: bara siffror, 12 för personnummer. */
-export function sruPersonId(value) {
+export function sruPersonId(value: unknown): string {
   const digits = String(value || '').replace(/\D/g, '');
   if (digits.length === 10) {
     // ÅÅMMDDNNNN → ÅÅÅÅMMDDNNNN (sekel efter ålder, som Skatteverket).
@@ -353,8 +365,8 @@ export function sruPersonId(value) {
 }
 
 /** SRU-rader för ett INK4DU-block. */
-export function ink4duSruRows(du) {
-  const out = [['8100', sruPersonId(du.personnummer)]];
+export function ink4duSruRows(du: Pick<Ink4du, 'personnummer' | 'overskott' | 'underskott' | 'tillskott' | 'uttag'>): Array<[string, number | string]> {
+  const out: Array<[string, number | string]> = [['8100', sruPersonId(du.personnummer)]];
   if (du.overskott) out.push(['8101', du.overskott]);
   if (du.underskott) out.push(['8102', du.underskott]);
   if (du.tillskott) out.push(['8103', du.tillskott]);

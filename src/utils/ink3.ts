@@ -2,6 +2,25 @@ import { computeBalanceSheet, isBooked, isClosingEntry } from './reportCalculati
 import { getDebet, getKredit } from './verificationAmounts';
 import { inPeriod } from './fiscalYear';
 import { unclosedResult } from './ink2r';
+import type { BalanceAccount } from './ink2r';
+import type { Verification, Period } from './ledgerTypes';
+
+type AccountRange = [number, number, string];
+type BalanceArgs = Parameters<typeof computeBalanceSheet>;
+export interface Ink3rRowDef { row: string; label: string; fieldCode: string; side: 'asset' | 'equity' | 'liability' }
+export interface Ink3rResultRowDef {
+  row: string; label: string; polarity: 'revenue' | 'cost' | 'signed'; income?: boolean;
+  booked?: string; taxable?: string; bookedPlus?: string; bookedMinus?: string; taxablePlus?: string; taxableMinus?: string;
+}
+export type Ink3rResultRow = Ink3rResultRowDef & { amount: number };
+export interface Ink3rResultat { rows: Ink3rResultRow[]; total: number; incomeAccounts: Array<{ code: string; name: string; amount: number; row: string; suggested: string | null }>; unmatched: Array<{ code: string; amount: number }> }
+export interface Ink3Taxable { values: Record<string, number>; total: number }
+export interface Ink3sRowDef { key: string; label: string; sign: '+' | '-' | '±'; fieldCode?: string; fieldCodePlus?: string; fieldCodeMinus?: string }
+export interface Ink3sResult { justerat: number; values: Record<string, unknown>; total: number; overskott: number; underskott: number }
+export interface Ink3Suf { purposes?: Record<string, unknown> | null; otherPurpose?: unknown; rentedPct?: unknown; rentedSqm?: unknown; values?: Record<string, unknown> | null }
+export interface Ink3Sus { kind?: string; values?: Record<string, unknown> | null; previousYearDividend?: unknown }
+type SruRow = [string, number | string];
+type AmountRow = { row: string; amount: number };
 
 /**
  * Inkomstdeklaration 3 för ideella föreningar (och stiftelser): bilagorna
@@ -27,7 +46,7 @@ import { unclosedResult } from './ink2r';
  */
 
 // ── INK3R, balansräkningen (5.1–5.21) ───────────────────────────────────
-export const INK3R_BALANCE_ROWS = [
+export const INK3R_BALANCE_ROWS: Ink3rRowDef[] = [
   { row: '5.1', label: 'Immateriella anläggningstillgångar', fieldCode: '8720', side: 'asset' },
   { row: '5.2', label: 'Byggnader och markanläggningar', fieldCode: '8721', side: 'asset' },
   { row: '5.3', label: 'Mark och andra tillgångar som inte får skrivas av', fieldCode: '8722', side: 'asset' },
@@ -51,7 +70,7 @@ export const INK3R_BALANCE_ROWS = [
   { row: '5.21', label: 'Upplupna kostnader och förutbetalda intäkter', fieldCode: '8744', side: 'liability' },
 ];
 
-const BALANCE_RANGES = [
+const BALANCE_RANGES: AccountRange[] = [
   [1000, 1099, '5.1'],
   [1100, 1129, '5.2'], [1150, 1199, '5.2'],
   [1130, 1149, '5.3'],
@@ -74,28 +93,28 @@ const BALANCE_RANGES = [
   [2900, 2999, '5.21'],
 ];
 
-const findRow = (code, ranges) => {
+const findRow = (code: unknown, ranges: AccountRange[]): string | null => {
   const n = Number(code);
   const hit = ranges.find(([from, to]) => n >= from && n <= to);
   return hit ? hit[2] : null;
 };
 
-export function ink3rRowForAccount(code) {
+export function ink3rRowForAccount(code: unknown): string | null {
   return findRow(code, BALANCE_RANGES);
 }
 
 /** INK3R:s balansräkning per räkenskapsårets slut. Årets resultat ingår i eget kapital (5.12). */
-export function computeInk3r(verifications, accounts, asOfDate) {
+export function computeInk3r(verifications: BalanceArgs[0], accounts: BalanceArgs[1], asOfDate: BalanceArgs[2]) {
   const { assets, equityAndLiabilities, totalAssets } = computeBalanceSheet(verifications, accounts, asOfDate);
-  const sums = new Map();
-  const byRow = new Map();
-  const unmatched = [];
-  for (const acc of [...assets, ...equityAndLiabilities]) {
+  const sums = new Map<string, number>();
+  const byRow = new Map<string, Array<{ code: string; name?: string; amount: number }>>();
+  const unmatched: BalanceAccount[] = [];
+  for (const acc of [...assets, ...equityAndLiabilities] as BalanceAccount[]) {
     const row = ink3rRowForAccount(acc.code);
     if (!row) { unmatched.push(acc); continue; }
     sums.set(row, (sums.get(row) || 0) + acc.amount);
     if (!byRow.has(row)) byRow.set(row, []);
-    byRow.get(row).push({ code: acc.code, name: acc.name, amount: acc.amount });
+    byRow.get(row)!.push({ code: acc.code, name: acc.name, amount: acc.amount });
   }
   const result = unclosedResult(verifications, asOfDate);
   sums.set('5.12', (sums.get('5.12') || 0) + result);
@@ -112,7 +131,7 @@ export function computeInk3r(verifications, accounts, asOfDate) {
 // Rader med två tecken (6.11, 6.12, 6.18) har plus- och minuskoder; 6.16
 // och 6.17 är samma kontogrupp delad på tecknet. 6.1 och 6.19 har ingen
 // skattepliktig kolumn.
-export const INK3R_RESULT_ROWS = [
+export const INK3R_RESULT_ROWS: Ink3rResultRowDef[] = [
   { row: '6.1', label: 'Medlemsavgifter', polarity: 'revenue', booked: '8650', income: true },
   { row: '6.2', label: 'Serviceavgifter', polarity: 'revenue', booked: '8651', taxable: '8671', income: true },
   { row: '6.3', label: 'Gåvor och bidrag', polarity: 'revenue', booked: '8652', taxable: '8672', income: true },
@@ -134,9 +153,10 @@ export const INK3R_RESULT_ROWS = [
   { row: '6.19', label: 'Skatt på årets resultat', polarity: 'cost', booked: '8762' },
 ];
 export const INK3_INCOME_ROWS = INK3R_RESULT_ROWS.filter(r => r.income).map(r => r.row);
-const resultDef = (row) => INK3R_RESULT_ROWS.find(r => r.row === row);
+// Raderna kommer ur RESULT_RANGES eller INK3_INCOME_ROWS, så definitionen finns alltid.
+const resultDef = (row: string): Ink3rResultRowDef => INK3R_RESULT_ROWS.find(r => r.row === row)!;
 
-const RESULT_RANGES = [
+const RESULT_RANGES: AccountRange[] = [
   [3000, 3799, '6.4'],
   [3800, 3999, '6.5'],
   [4000, 4999, '6.6'],
@@ -153,14 +173,14 @@ const RESULT_RANGES = [
   [8900, 8989, '6.19'],
 ];
 // Offentliga bidrag (3980–3989) och donationer och gåvor (3993).
-const GIFT_RANGES = [[3980, 3989], [3993, 3993]];
+const GIFT_RANGES: Array<[number, number]> = [[3980, 3989], [3993, 3993]];
 
 /**
  * Förvald rad för ett resultatkonto. Intäktskonton med "medlem" i namnet
  * är medlemsavgifter, bidrags- och gåvokontona är gåvor och bidrag;
  * användaren kan flytta varje intäktskonto (overrides).
  */
-export function ink3ResultRowForAccount(code, name = '', amount = 0) {
+export function ink3ResultRowForAccount(code: unknown, name = '', amount = 0): string | null {
   const n = Number(code);
   if (n >= 3000 && n <= 3999) {
     if (/medlem/i.test(name)) return '6.1';
@@ -177,9 +197,9 @@ export function ink3ResultRowForAccount(code, name = '', amount = 0) {
  * intäktskonton mellan 6.1–6.5. Beloppen är positiva i radens riktning;
  * 6.11/6.12/6.18 är med tecken (+ = intäkt).
  */
-export function computeInk3rResultat(verifications, period, accounts = [], overrides = {}) {
+export function computeInk3rResultat(verifications: Verification[] | null | undefined, period: Period, accounts: Array<{ code: unknown; name?: string | null }> | null = [], overrides: Record<string, string> = {}): Ink3rResultat {
   const names = new Map((accounts || []).map(a => [String(a.code), a.name || '']));
-  const raw = new Map();
+  const raw = new Map<string, number>();
   for (const v of verifications || []) {
     if (!isBooked(v) || isClosingEntry(v) || !inPeriod(v.date, period)) continue;
     for (const r of v.rows || []) {
@@ -188,9 +208,9 @@ export function computeInk3rResultat(verifications, period, accounts = [], overr
       raw.set(String(r.account), (raw.get(String(r.account)) || 0) + getDebet(r) - getKredit(r));
     }
   }
-  const sums = new Map();
-  const incomeAccounts = [];
-  const unmatched = [];
+  const sums = new Map<string, number>();
+  const incomeAccounts: Ink3rResultat['incomeAccounts'] = [];
+  const unmatched: Ink3rResultat['unmatched'] = [];
   for (const [code, net] of raw.entries()) {
     if (Math.abs(net) < 0.5) continue;
     const name = names.get(code) || '';
@@ -213,9 +233,9 @@ export function computeInk3rResultat(verifications, period, accounts = [], overr
 }
 
 /** Skattepliktig kolumn ur användarens värden: { [row]: belopp }. */
-export function computeInk3Taxable(resultRows, taxable = {}) {
+export function computeInk3Taxable(resultRows: unknown, taxable: Record<string, unknown> = {}): Ink3Taxable {
   let total = 0;
-  const values = {};
+  const values: Record<string, number> = {};
   for (const def of INK3R_RESULT_ROWS) {
     if (!def.taxable && !def.taxablePlus) continue;
     const v = Math.round(Number(taxable[def.row]) || 0);
@@ -232,8 +252,8 @@ export function computeInk3Taxable(resultRows, taxable = {}) {
  * skatten. För en förening som inte är allmännyttig; användaren justerar
  * sedan kostnader som hör till den ideella verksamheten.
  */
-export function fillTaxableFromBooked(resultRows) {
-  const out = {};
+export function fillTaxableFromBooked(resultRows: AmountRow[] | null | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
   for (const r of resultRows || []) {
     if (r.row === '6.1' || r.row === '6.3' || r.row === '6.19') continue;
     out[r.row] = Math.round(r.amount);
@@ -242,7 +262,7 @@ export function fillTaxableFromBooked(resultRows) {
 }
 
 // ── INK3S, skattemässiga justeringar (7.1–7.15) ──────────────────────────
-export const INK3S_ROWS = [
+export const INK3S_ROWS: Ink3sRowDef[] = [
   { key: '7.3a', label: 'Outnyttjat underskott från föregående år', sign: '-', fieldCode: '8787' },
   { key: '7.3b', label: 'Reduktion av underskott, t.ex. vid ackord', sign: '+', fieldCode: '8687' },
   { key: '7.4', label: 'Kostnader som ska dras av men inte ingår i resultatet', sign: '-', fieldCode: '8788' },
@@ -254,7 +274,7 @@ export const INK3S_ROWS = [
   { key: '7.7', label: 'Skogs- och substansminskningsavdrag (N8)', sign: '-', fieldCode: '8790' },
   { key: '7.8', label: 'Återföringar vid avyttring av fastighet', sign: '+', fieldCode: '8691' },
 ];
-export const INK3S_INFO_ROWS = [
+export const INK3S_INFO_ROWS: Array<{ key: string; label: string; fieldCode: string; from?: string }> = [
   { key: '7.11', label: 'Ej återförda värdeminskningsavdrag avseende byggnader', fieldCode: '8030' },
   { key: '7.12', label: 'Ej återförda värdeminskningsavdrag avseende markanläggningar', fieldCode: '8031' },
   { key: '7.13', label: 'Vid restvärdesavskrivning: återförda belopp', fieldCode: '8033' },
@@ -263,7 +283,7 @@ export const INK3S_INFO_ROWS = [
 ];
 
 /** Överskott (7.9) eller underskott (7.10) ur justerat resultat (6.21) och justeringarna. */
-export function computeInk3s(values = {}, justerat = 0) {
+export function computeInk3s(values: Record<string, unknown> = {}, justerat = 0): Ink3sResult {
   let total = justerat;
   for (const def of INK3S_ROWS) {
     const v = Number(values[def.key]) || 0;
@@ -277,7 +297,7 @@ export function computeInk3s(values = {}, justerat = 0) {
 // ── INK3SUF och INK3SUS, särskild uppgift ─────────────────────────────────
 // Samma ändamål för förening (fieldCode, INK3SUF) och stiftelse (susCode,
 // INK3SUS), med olika fältkoder.
-export const INK3SUF_PURPOSES = [
+export const INK3SUF_PURPOSES: Array<{ key: string; label: string; fieldCode: string; susCode: string }> = [
   { key: 'sport', label: 'Idrott', fieldCode: '8822', susCode: '8806' },
   { key: 'culture', label: 'Kultur', fieldCode: '8828', susCode: '8807' },
   { key: 'environment', label: 'Miljövård', fieldCode: '8832', susCode: '8808' },
@@ -291,7 +311,7 @@ export const INK3SUF_PURPOSES = [
   { key: 'research', label: 'Vetenskaplig forskning', fieldCode: '8830', susCode: '8803' },
   { key: 'other', label: 'Annan likvärdig verksamhet', fieldCode: '8619', susCode: '8839' },
 ];
-export const INK3SUF_ROWS = [
+export const INK3SUF_ROWS: Array<{ key: string; label: string; group: 'income' | 'cost'; fieldCode: string }> = [
   { key: '4.1', label: 'Medlemsavgifter', group: 'income', fieldCode: '8640' },
   { key: '4.2', label: 'Bidrag, gåvor', group: 'income', fieldCode: '8641' },
   { key: '4.3', label: 'Räntor, utdelningar', group: 'income', fieldCode: '8642' },
@@ -306,19 +326,19 @@ export const INK3SUF_ROWS = [
   { key: '4.12', label: 'Fastighetskostnader', group: 'cost', fieldCode: '8718' },
 ];
 // Lämnade bidrag (6710–6719) och lämnade bidrag och gåvor (6993).
-const GRANT_COST_RANGES = [[6710, 6719], [6993, 6993]];
+const GRANT_COST_RANGES: Array<[number, number]> = [[6710, 6719], [6993, 6993]];
 
 /**
  * Förslag till INK3SUF: den skattefria delen, alltså bokfört minus det som
  * tagits upp på INK3R. Fastigheter, vinster och förluster vid försäljning
  * och rörelsekostnader går inte att skilja ut ur kontona och föreslås inte.
  */
-export function suggestInk3suf(verifications, period, resultRows = [], taxable = {}) {
-  const booked = (row) => {
+export function suggestInk3suf(verifications: Verification[] | null | undefined, period: Period, resultRows: AmountRow[] = [], taxable: Record<string, unknown> = {}): Record<string, number> {
+  const booked = (row: string) => {
     const r = resultRows.find(x => x.row === row);
     return r ? r.amount : 0;
   };
-  const free = (row) => booked(row) - (Number(taxable[row]) || 0);
+  const free = (row: string) => booked(row) - (Number(taxable[row]) || 0);
   let grants = 0;
   for (const v of verifications || []) {
     if (!isBooked(v) || isClosingEntry(v) || !inPeriod(v.date, period)) continue;
@@ -329,7 +349,7 @@ export function suggestInk3suf(verifications, period, resultRows = [], taxable =
   }
   const operatingCosts = ['6.6', '6.7', '6.8', '6.9', '6.10'].reduce((s, row) => s + free(row), 0);
   const financialIncome = free('6.13') + Math.max(0, free('6.11')) + Math.max(0, free('6.12'));
-  const out = {
+  const out: Record<string, number> = {
     '4.1': booked('6.1'),
     '4.2': free('6.3'),
     '4.3': financialIncome,
@@ -344,8 +364,8 @@ export function suggestInk3suf(verifications, period, resultRows = [], taxable =
 
 // ── SRU-rader ───────────────────────────────────────────────────────────
 /** INK3R: balans, bokförd och skattepliktig kolumn, 6.20 och 6.21. */
-export function ink3rSruRows(ink3r, resultat, taxable) {
-  const out = [];
+export function ink3rSruRows(ink3r: { rows?: Array<{ fieldCode: string; amount: number }> } | null | undefined, resultat: Pick<Ink3rResultat, 'rows' | 'total'> | null | undefined, taxable: Partial<Ink3Taxable> | null | undefined): SruRow[] {
+  const out: SruRow[] = [];
   for (const r of ink3r?.rows || []) {
     const v = Math.round(r.amount);
     if (v) out.push([r.fieldCode, v]);
@@ -353,14 +373,14 @@ export function ink3rSruRows(ink3r, resultat, taxable) {
   for (const r of resultat?.rows || []) {
     const v = Math.round(r.amount);
     if (!v) continue;
-    if (r.polarity === 'signed') out.push([v > 0 ? r.bookedPlus : r.bookedMinus, Math.abs(v)]);
-    else out.push([r.booked, v]);
+    if (r.polarity === 'signed') out.push([(v > 0 ? r.bookedPlus : r.bookedMinus) as string, Math.abs(v)]);
+    else out.push([r.booked as string, v]);
   }
   for (const def of INK3R_RESULT_ROWS) {
     const v = taxable?.values?.[def.row];
     if (!v) continue;
-    if (def.polarity === 'signed') out.push([v > 0 ? def.taxablePlus : def.taxableMinus, Math.abs(v)]);
-    else out.push([def.taxable, v]);
+    if (def.polarity === 'signed') out.push([(v > 0 ? def.taxablePlus : def.taxableMinus) as string, Math.abs(v)]);
+    else out.push([def.taxable as string, v]);
   }
   const res = Math.round(resultat?.total || 0);
   if (res > 0) out.push(['8663', res]); else if (res < 0) out.push(['8763', -res]);
@@ -370,15 +390,15 @@ export function ink3rSruRows(ink3r, resultat, taxable) {
 }
 
 /** INK3S. `sruP` ('2026P4') filtrerar bort fält som inte finns det året. */
-export function ink3sSruRows(ink3s, info = {}, answers = {}, sruP = '2026P4') {
-  const out = [];
+export function ink3sSruRows(ink3s: Ink3sResult, info: Record<string, unknown> = {}, answers: { consultant?: boolean | null; audited?: boolean | null } = {}, sruP = '2026P4'): SruRow[] {
+  const out: SruRow[] = [];
   const adj = Math.round(ink3s.justerat);
   if (adj > 0) out.push(['8686', adj]); else if (adj < 0) out.push(['8786', -adj]);
   for (const def of INK3S_ROWS) {
     const v = Math.round(Number(ink3s.values?.[def.key]) || 0);
     if (!v) continue;
-    if (def.sign === '±') out.push([v > 0 ? def.fieldCodePlus : def.fieldCodeMinus, Math.abs(v)]);
-    else out.push([def.fieldCode, Math.abs(v)]);
+    if (def.sign === '±') out.push([(v > 0 ? def.fieldCodePlus : def.fieldCodeMinus) as string, Math.abs(v)]);
+    else out.push([def.fieldCode as string, Math.abs(v)]);
   }
   if (ink3s.overskott) out.push(['8695', ink3s.overskott]);
   if (ink3s.underskott) out.push(['8795', ink3s.underskott]);
@@ -393,8 +413,8 @@ export function ink3sSruRows(ink3s, info = {}, answers = {}, sruP = '2026P4') {
 }
 
 /** INK3SUF: ändamål, fastighet och den skattefria verksamhetens intäkter och kostnader. */
-export function ink3sufSruRows(suf = {}) {
-  const out = [];
+export function ink3sufSruRows(suf: Ink3Suf = {}): SruRow[] {
+  const out: SruRow[] = [];
   for (const p of INK3SUF_PURPOSES) if (suf.purposes?.[p.key]) out.push([p.fieldCode, 'X']);
   const other = String(suf.otherPurpose || '').replace(/\s+/g, ' ').trim().slice(0, 36).trim();
   if (suf.purposes?.other && other) out.push(['8620', other]);
@@ -412,7 +432,7 @@ export function ink3sufSruRows(suf = {}) {
 // INK3SUS för allmännyttig stiftelse, bara den skattefria delen.
 // Avkastningsstiftelser fyller i 3.1–3.7, insamlings- och
 // verksamhetsstiftelser 3.8–3.9 (blanketten SKV 2003, utgåva 33).
-export const INK3SUS_ROWS = [
+export const INK3SUS_ROWS: Array<{ key: string; label: string; kind: 'yield' | 'operating'; fieldCode: string }> = [
   { key: '3.1', label: 'Beslutad utdelning av bidrag och stipendier enligt ändamålet', kind: 'yield', fieldCode: '8850' },
   { key: '3.2', label: 'Bidrag och gåvor', kind: 'yield', fieldCode: '8857' },
   { key: '3.3', label: 'Kostnader för att få bidrag och gåvor (insamlingskostnader)', kind: 'yield', fieldCode: '8858' },
@@ -428,14 +448,14 @@ export const INK3SUS_ROWS = [
  * Insamlings- och kapitalförvaltningskostnader går inte att skilja ut ur
  * kontona och föreslås inte.
  */
-export function suggestInk3sus(verifications, period, resultRows = [], taxable = {}) {
-  const booked = (row) => resultRows.find(x => x.row === row)?.amount || 0;
-  const free = (row) => booked(row) - (Number(taxable[row]) || 0);
+export function suggestInk3sus(verifications: Verification[] | null | undefined, period: Period, resultRows: AmountRow[] = [], taxable: Record<string, unknown> = {}): Record<string, number> {
+  const booked = (row: string) => resultRows.find(x => x.row === row)?.amount || 0;
+  const free = (row: string) => booked(row) - (Number(taxable[row]) || 0);
   const suf = suggestInk3suf(verifications, period, resultRows, taxable);
   const revenue = ['6.1', '6.2', '6.3', '6.4', '6.5', '6.13'].reduce((sum, row) => sum + free(row), 0)
     + Math.max(0, free('6.11')) + Math.max(0, free('6.12'));
   const costs = ['6.6', '6.7', '6.8', '6.9', '6.10', '6.14', '6.15'].reduce((sum, row) => sum + free(row), 0);
-  const out = {
+  const out: Record<string, number> = {
     '3.1': suf['4.8'],
     '3.2': free('6.3'),
     '3.4': free('6.13'),
@@ -448,8 +468,8 @@ export function suggestInk3sus(verifications, period, resultRows = [], taxable =
 }
 
 /** INK3SUS: ändamål och, efter stiftelsens sort, rad 3.1–3.7 eller 3.8–3.9. */
-export function ink3susSruRows(sus = {}, purposes = {}, otherPurpose = '') {
-  const out = [];
+export function ink3susSruRows(sus: Ink3Sus = {}, purposes: Record<string, unknown> | null | undefined = {}, otherPurpose: unknown = ''): SruRow[] {
+  const out: SruRow[] = [];
   for (const p of INK3SUF_PURPOSES) if (purposes?.[p.key]) out.push([p.susCode, 'X']);
   const other = String(otherPurpose || '').replace(/\s+/g, ' ').trim().slice(0, 36).trim();
   if (purposes?.other && other) out.push(['8840', other]);
@@ -464,7 +484,7 @@ export function ink3susSruRows(sus = {}, purposes = {}, otherPurpose = '') {
 }
 
 /** Vilka bilagor som ska lämnas, ur svaren. */
-export function ink3Forms({ entity = 'association', publicBenefit, taxableActivity } = {}) {
+export function ink3Forms({ entity = 'association', publicBenefit, taxableActivity }: { entity?: string; publicBenefit?: boolean | null; taxableActivity?: boolean | null } = {}): { suf: boolean; sus: boolean; rs: boolean } {
   const suf = entity === 'association' && publicBenefit === true;
   const sus = entity === 'foundation' && publicBenefit === true;
   const rs = publicBenefit === false || taxableActivity === true;
