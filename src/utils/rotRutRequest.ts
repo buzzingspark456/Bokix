@@ -17,28 +17,68 @@
 import { ROT_RUT_RATES, ROT_CAP, ROT_RUT_COMBINED_CAP, calcRotRutDeduction, rowGross } from './rotRutConfig';
 import { validatePersonnummer, toTwelveDigits } from './personnummer';
 
+export type RotRutType = 'rot' | 'rut';
+export interface RotRutRow { rotRutLabor?: boolean; [key: string]: unknown }
+export interface RotRutInvoice {
+  id?: string;
+  status?: string;
+  currency?: string;
+  customerId?: string;
+  invoiceNumber?: unknown;
+  paidDate?: string;
+  rows?: RotRutRow[];
+  rotRutType?: string;
+  rotRutStatus?: string;
+  rotRutCap?: unknown;
+  rotRutHours?: unknown;
+  rotRutWorkType?: string;
+  rotRutProperty?: string;
+  rotRutBrfOrgNr?: string;
+  rotRutApartment?: string;
+  [key: string]: unknown;
+}
+export interface RotRutContact { id?: string; name?: string; orgNr?: string }
+export interface RotRutCase {
+  type?: string;
+  buyer: string;
+  buyerName?: string;
+  paidDate?: string;
+  labor: number;
+  material: number;
+  deduction: number;
+  hours?: unknown;
+  workType?: string;
+  ref?: unknown;
+  property?: string;
+  brfOrgNr?: string;
+  apartment?: string;
+}
+export interface RotRutError { key: string; vars?: Record<string, unknown> }
+export interface PriorClaim { buyer: string; year: number | null; type?: string; deduction: number }
+export interface RotRutBatch { year: number; type: string; buyerTotals?: Record<string, number> }
+
 // Arbetsområden i schemats ordning (xs:sequence, ordningen spelar roll).
-export const ROT_WORK_TYPES = ['Bygg', 'El', 'GlasPlatarbete', 'MarkDraneringarbete', 'Murning', 'MalningTapetsering', 'Vvs'];
-export const RUT_WORK_TYPES = [
+export const ROT_WORK_TYPES: string[] = ['Bygg', 'El', 'GlasPlatarbete', 'MarkDraneringarbete', 'Murning', 'MalningTapetsering', 'Vvs'];
+export const RUT_WORK_TYPES: string[] = [
   'Stadning', 'KladOchTextilvard', 'Snoskottning', 'Tradgardsarbete', 'Barnpassning', 'Personligomsorg',
   'Flyttjanster', 'ItTjanster', 'ReparationAvVitvaror', 'Moblering', 'TillsynAvBostad',
   'TransportTillForsaljning', 'TvattVidTvattinrattning',
 ];
 // Schablontjänster: bara "Utfort", inga timmar eller material.
-export const RUT_FLAT_RATE_TYPES = ['TransportTillForsaljning', 'TvattVidTvattinrattning'];
+export const RUT_FLAT_RATE_TYPES: string[] = ['TransportTillForsaljning', 'TvattVidTvattinrattning'];
 
 export const MAX_BUYERS_PER_FILE = 100;
 export const MAX_REQUEST_NAME = 16;
 
-export const workTypesFor = (type) => (type === 'rot' ? ROT_WORK_TYPES : RUT_WORK_TYPES);
+export const workTypesFor = (type: unknown): string[] => (type === 'rot' ? ROT_WORK_TYPES : RUT_WORK_TYPES);
 
-const digits = (s) => String(s || '').replace(/\D/g, '');
+const digits = (s: unknown): string => String(s || '').replace(/\D/g, '');
 
 /** Köparens personnummer som 12 siffror, eller '' om det inte går. */
-export const buyerId = toTwelveDigits;
+export const buyerId: (raw: unknown, refYear?: number) => string = toTwelveDigits;
 
 /** Beloppen för en faktura, i hela kronor som Skatteverket vill ha dem. */
-export function rotRutAmounts(inv) {
+export function rotRutAmounts(inv: RotRutInvoice | null | undefined): { labor: number; material: number; deduction: number; paid: number } {
   const rows = inv?.rows || [];
   const { deduction } = calcRotRutDeduction(inv?.rotRutType, rows, inv?.rotRutCap);
   const labor = Math.round(rows.filter(r => r.rotRutLabor).reduce((s, r) => s + rowGross(r), 0));
@@ -54,9 +94,9 @@ export function rotRutAmounts(inv) {
 //     deduction, hours, workType, ref, property, brfOrgNr, apartment }
 
 /** Kalenderår för betalningen (avgör vilket års tak den räknas mot). */
-const yearOf = (date) => Number(String(date || '').slice(0, 4)) || null;
+const yearOf = (date: unknown): number | null => Number(String(date || '').slice(0, 4)) || null;
 
-export function invoiceToCase(inv, customer) {
+export function invoiceToCase(inv: RotRutInvoice, customer: RotRutContact | null | undefined): RotRutCase {
   const a = rotRutAmounts(inv);
   return {
     type: inv.rotRutType, buyer: buyerId(customer?.orgNr, yearOf(inv.paidDate) || undefined), buyerName: customer?.name,
@@ -67,9 +107,9 @@ export function invoiceToCase(inv, customer) {
 }
 
 /** Fel som stoppar ett ärende, som { key, vars } under rotRut.err. */
-export function caseErrors(c, { company, today = new Date().toISOString().slice(0, 10) } = {}) {
-  const errs = [];
-  const add = (key, vars) => errs.push({ key, vars });
+export function caseErrors(c: RotRutCase, { company, today = new Date().toISOString().slice(0, 10) }: { company?: { orgNr?: string } | null; today?: string } = {}): RotRutError[] {
+  const errs: RotRutError[] = [];
+  const add = (key: string, vars?: Record<string, unknown>) => errs.push({ key, vars });
   if (!c.paidDate) add('notPaid');
   else {
     if (c.paidDate > today) add('futureDate');
@@ -109,12 +149,12 @@ export function caseErrors(c, { company, today = new Date().toISOString().slice(
  * type, deduction }]). Gränsen 100 per fil hanteras genom att dela upp i
  * flera filer (splitIntoFiles), inte som fel.
  */
-export function casesBatchErrors(cases, prior = [], nameOf = (b) => b) {
-  const errs = [];
+export function casesBatchErrors(cases: RotRutCase[], prior: PriorClaim[] = [], nameOf: (buyer: string) => unknown = (b) => b): RotRutError[] {
+  const errs: RotRutError[] = [];
   const years = new Set(cases.map(c => yearOf(c.paidDate)).filter(Boolean));
   if (years.size > 1) errs.push({ key: 'mixedYears' });
-  const totals = new Map(); // `${buyer}|${year}` → { rot, all }
-  const addTo = (buyer, year, type, d) => {
+  const totals = new Map<string, { rot: number; all: number; buyer: string; year: number }>(); // `${buyer}|${year}` → { rot, all }
+  const addTo = (buyer: string, year: number | null, type: string | undefined, d: number) => {
     if (!buyer || !year) return;
     const k = `${buyer}|${year}`;
     const t = totals.get(k) || { rot: 0, all: 0, buyer, year };
@@ -134,10 +174,10 @@ export function casesBatchErrors(cases, prior = [], nameOf = (b) => b) {
 }
 
 /** Tidigare begärda avdrag ur fakturor och importerade filer, för taket. */
-export function priorClaims(invoices = [], contacts = [], batches = [], excludeInvoiceIds = new Set()) {
-  const out = [];
+export function priorClaims(invoices: RotRutInvoice[] = [], contacts: RotRutContact[] = [], batches: RotRutBatch[] = [], excludeInvoiceIds: Set<string | undefined> = new Set()): PriorClaim[] {
+  const out: PriorClaim[] = [];
   invoices.forEach(i => {
-    if (excludeInvoiceIds.has(i.id) || !i.rotRutType || !['requested', 'paid'].includes(i.rotRutStatus)) return;
+    if (excludeInvoiceIds.has(i.id) || !i.rotRutType || !['requested', 'paid'].includes(i.rotRutStatus as string)) return;
     const c = invoiceToCase(i, contacts.find(x => x.id === i.customerId));
     out.push({ buyer: c.buyer, year: yearOf(c.paidDate), type: c.type, deduction: c.deduction });
   });
@@ -148,42 +188,42 @@ export function priorClaims(invoices = [], contacts = [], batches = [], excludeI
 }
 
 /** Delar upp ärenden i filer om högst 100. */
-export function splitIntoFiles(cases, size = MAX_BUYERS_PER_FILE) {
-  const out = [];
+export function splitIntoFiles<T>(cases: T[], size: number = MAX_BUYERS_PER_FILE): T[][] {
+  const out: T[][] = [];
   for (let i = 0; i < cases.length; i += size) out.push(cases.slice(i, i + size));
   return out;
 }
 
 // ── Fakturor (ROT/RUT-fönstret i Kundfakturor) ──────────────────────────────
 
-export function rotRutInvoiceErrors(inv, customer, opts = {}) {
-  const errs = [];
+export function rotRutInvoiceErrors(inv: RotRutInvoice, customer: RotRutContact | null | undefined, opts: Parameters<typeof caseErrors>[1] = {}): RotRutError[] {
+  const errs: RotRutError[] = [];
   if ((inv.currency || 'SEK') !== 'SEK') errs.push({ key: 'currency' });
   if (inv.status !== 'paid' || !inv.paidDate) errs.push({ key: 'notPaid' });
   return [...errs, ...caseErrors(invoiceToCase(inv, customer), opts).filter(e => !(e.key === 'notPaid' && errs.some(x => x.key === 'notPaid')))];
 }
 
-export function rotRutBatchErrors(selected, allInvoices, contacts, batches = []) {
-  const errs = [];
+export function rotRutBatchErrors(selected: RotRutInvoice[], allInvoices: RotRutInvoice[], contacts: RotRutContact[], batches: RotRutBatch[] = []): RotRutError[] {
+  const errs: RotRutError[] = [];
   if (selected.length > MAX_BUYERS_PER_FILE) errs.push({ key: 'tooMany', vars: { n: MAX_BUYERS_PER_FILE } });
   const cases = selected.map(i => invoiceToCase(i, contacts.find(c => c.id === i.customerId)));
   const prior = priorClaims(allInvoices, contacts, batches, new Set(selected.map(i => i.id)));
-  const nameOf = (b) => contacts.find(c => digits(c.orgNr) === b || buyerId(c.orgNr) === b)?.name || b;
+  const nameOf = (b: string) => contacts.find(c => digits(c.orgNr) === b || buyerId(c.orgNr) === b)?.name || b;
   return [...errs, ...casesBatchErrors(cases, prior, nameOf)];
 }
 
 // ── Filen ───────────────────────────────────────────────────────────────────
 
-const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const esc = (s: unknown): string => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** Själva filen. `type` är 'rot' eller 'rut', `name` högst 16 tecken.
  * Tar antingen `cases` eller `invoices` + `contacts`. */
-export function buildRotRutXml({ type, name, cases, invoices, contacts = [] }) {
-  const list = cases || invoices.map(inv => invoiceToCase(inv, contacts.find(c => c.id === inv.customerId)));
-  const el = (tag, value) => `<ns2:${tag}>${esc(value)}</ns2:${tag}>`;
+export function buildRotRutXml({ type, name, cases, invoices, contacts = [] }: { type: string; name?: string; cases?: RotRutCase[]; invoices?: RotRutInvoice[]; contacts?: RotRutContact[] }): string {
+  const list = cases || invoices!.map(inv => invoiceToCase(inv, contacts.find(c => c.id === inv.customerId)));
+  const el = (tag: string, value: unknown) => `<ns2:${tag}>${esc(value)}</ns2:${tag}>`;
   const xmlCases = list.map(c => {
     const work = c.workType;
-    const workXml = RUT_FLAT_RATE_TYPES.includes(work)
+    const workXml = RUT_FLAT_RATE_TYPES.includes(work as string)
       ? `<ns2:${work}>${el('Utfort', 'true')}</ns2:${work}>`
       : `<ns2:${work}>${el('AntalTimmar', Math.round(Number(c.hours) || 0))}${el('Materialkostnad', c.material)}</ns2:${work}>`;
     const parts = [
@@ -222,7 +262,7 @@ export function buildRotRutXml({ type, name, cases, invoices, contacts = [] }) {
 export { ROT_RUT_RATES };
 
 /** Sparar en text som fil i webbläsaren. */
-export function downloadText(text, filename, type = 'application/xml;charset=utf-8') {
+export function downloadText(text: string, filename: string, type = 'application/xml;charset=utf-8'): void {
   const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -234,6 +274,6 @@ export function downloadText(text, filename, type = 'application/xml;charset=utf
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function downloadRotRutXml(args, filename) {
+export function downloadRotRutXml(args: Parameters<typeof buildRotRutXml>[0], filename: string): void {
   downloadText(buildRotRutXml(args), filename);
 }
