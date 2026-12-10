@@ -26,20 +26,33 @@ import { createZip } from './zipStore';
 import { ink2sSruRows, INK2_MAIN_SRU } from './ink2s';
 import { ink4sSruRows, ink4duSruRows, sruPersonId } from './ink4';
 import { ink3rSruRows, ink3sSruRows, ink3sufSruRows, ink3susSruRows } from './ink3';
+import type { computeInk2s } from './ink2s';
+import type { NeTaxResult } from './neTax';
 
-const pad = (n, len = 2) => String(n).padStart(len, '0');
-const ymd = (iso) => String(iso || '').replace(/-/g, '');
+/** Företagsuppgifterna som SRU-filerna läser. */
+export interface SruCompany { orgNr?: string | null; name?: string | null; address?: string | null; postalCode?: string | null; city?: string | null; [key: string]: unknown }
+/** Räkenskapsåret, eller bara slutdatumet 'ÅÅÅÅ-MM-DD'. */
+export type SruPeriod = string | { start?: string | null; end: string } | null | undefined;
+/** En rad i räkenskapsschemat (INK2R, INK4R m.fl.). */
+export interface SchemaRow { fieldCode?: string | null; fieldCodePlus?: string | null; fieldCodeMinus?: string | null; amount: number; [key: string]: unknown }
+export type SruUppgift = [string, number | string];
+export interface SruFiles { infoSru: string; blankettSru: string }
+type Ink2s = ReturnType<typeof computeInk2s>;
+type Ink2sExtra = Parameters<typeof import('./ink2s').ink2sSruRows>[1] & { slpBase?: unknown };
+
+const pad = (n: number, len = 2) => String(n).padStart(len, '0');
+const ymd = (iso: string | null | undefined) => String(iso || '').replace(/-/g, '');
 
 /** Beskattningsperiod enligt räkenskapsårets slutmånad: P1 jan–apr,
  * P2 maj–jun, P3 jul–aug, P4 sep–dec. "2026-12-31" → "2026P4". */
-export function sruPeriod(endISO) {
+export function sruPeriod(endISO: string | null | undefined): string {
   const [y, m] = String(endISO).split('-').map(Number);
   const p = m <= 4 ? 1 : m <= 6 ? 2 : m <= 8 ? 3 : 4;
   return `${y}P${p}`;
 }
 
 /** Organisationsnummer som tolv siffror, "16" före för juridiska personer. */
-export function sruOrgId(orgNr) {
+export function sruOrgId(orgNr: unknown): string {
   const digits = String(orgNr || '').replace(/\D/g, '');
   if (digits.length === 12) return digits;
   if (digits.length === 10) return `16${digits}`;
@@ -47,8 +60,8 @@ export function sruOrgId(orgNr) {
 }
 
 /** Uppgifter som saknas i företagsinställningarna för att filen ska tas emot. */
-export function sruMissingFields(company) {
-  const missing = [];
+export function sruMissingFields(company: SruCompany | null | undefined): string[] {
+  const missing: string[] = [];
   if (!sruOrgId(company?.orgNr)) missing.push('organisationsnummer');
   if (!String(company?.name || '').trim()) missing.push('företagsnamn');
   if (String(company?.postalCode || '').replace(/\D/g, '').length !== 5) missing.push('postnummer');
@@ -57,7 +70,7 @@ export function sruMissingFields(company) {
 }
 
 // SRU-filer är radorienterade; en radbrytning i ett namn skulle bryta posten.
-const clean = (s) => String(s || '').replace(/[\r\n]+/g, ' ').trim();
+const clean = (s: unknown) => String(s || '').replace(/[\r\n]+/g, ' ').trim();
 
 /**
  * @param company  { orgNr, name, address, postalCode, city }
@@ -68,11 +81,11 @@ const clean = (s) => String(s || '').replace(/[\r\n]+/g, ' ').trim();
  */
 // Gemensamt för INK2 och INK4: räkenskapsårets början, tidsstämpel,
 // INFO.SRU och blankettblocken.
-function sruContext(company, period, now, idOverride = null) {
-  const end = typeof period === 'string' ? period : period?.end;
+function sruContext(company: SruCompany | null | undefined, period: SruPeriod, now: Date, idOverride: string | null = null) {
+  const end = (typeof period === 'string' ? period : period?.end) as string;
   const start = typeof period === 'string' || !period?.start
     ? (() => { const d = new Date(`${end}T12:00:00`); d.setFullYear(d.getFullYear() - 1); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; })()
-    : period.start;
+    : period.start as string;
   const orgId = idOverride || sruOrgId(company?.orgNr);
   const name = clean(company?.name) || 'Okänt företag';
   const date = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
@@ -90,12 +103,12 @@ function sruContext(company, period, now, idOverride = null) {
   infoSru += `#MEDIELEV_START${L}`;
   infoSru += `#ORGNR ${orgId}${L}`;
   infoSru += `#NAMN ${name}${L}`;
-  if (clean(company?.address)) infoSru += `#ADRESS ${clean(company.address)}${L}`;
+  if (clean(company?.address)) infoSru += `#ADRESS ${clean(company!.address)}${L}`;
   infoSru += `#POSTNR ${String(company?.postalCode || '').replace(/\D/g, '')}${L}`;
   infoSru += `#POSTORT ${clean(company?.city)}${L}`;
   infoSru += `#MEDIELEV_SLUT${L}`;
 
-  const block = (form, uppgifter) => {
+  const block = (form: string, uppgifter: SruUppgift[]) => {
     let b = `#BLANKETT ${form}-${sruP}${L}`;
     b += `#IDENTITET ${orgId} ${date} ${time}${L}`;
     b += `#NAMN ${name}${L}`;
@@ -103,14 +116,14 @@ function sruContext(company, period, now, idOverride = null) {
     b += `#BLANKETTSLUT${L}`;
     return b;
   };
-  return { start, end, L, infoSru, block, period7011: [['7011', ymd(start)], ['7012', ymd(end)]] };
+  return { start, end, L, infoSru, block, period7011: [['7011', ymd(start)], ['7012', ymd(end)]] as SruUppgift[] };
 }
 
 // Belopp för räkenskapsschemats rader: en rad med plus- och minuskod skrivs
 // alltid positiv på den kod tecknet pekar ut.
-const schemaRows = (rows) => (rows || [])
+const schemaRows = (rows: SchemaRow[] | null | undefined): SruUppgift[] => (rows || [])
   .filter(r => r.fieldCode && Math.round(r.amount) !== 0)
-  .map(r => [r.fieldCode, Math.round(r.fieldCodePlus || r.fieldCodeMinus ? Math.abs(r.amount) : r.amount)]);
+  .map((r): SruUppgift => [r.fieldCode as string, Math.round(r.fieldCodePlus || r.fieldCodeMinus ? Math.abs(r.amount) : r.amount)]);
 
 /**
  * @param company  { orgNr, name, address, postalCode, city }
@@ -119,16 +132,16 @@ const schemaRows = (rows) => (rows || [])
  * @param period   { start: 'ÅÅÅÅ-MM-DD', end: 'ÅÅÅÅ-MM-DD' } eller bara slutdatumet
  * @param now      framställningstidpunkt (för tester)
  */
-export function generateInk2rSru(company, ink2r, resultRows, period, now = new Date(), ink2s = null, extra = {}) {
+export function generateInk2rSru(company: SruCompany | null | undefined, ink2r: { rows?: SchemaRow[] } | null | undefined, resultRows: Array<SchemaRow & { row?: string }> | null | undefined, period: SruPeriod, now: Date = new Date(), ink2s: Ink2s | null = null, extra: Ink2sExtra = {}): SruFiles {
   const { L, infoSru, block, period7011 } = sruContext(company, period, now);
   const amountRows = schemaRows([...(ink2r?.rows || []), ...(resultRows || [])]);
 
   const result = (resultRows || []).find(r => r.row === '3.26' || r.row === '3.27');
-  const ink2sRows = ink2s
+  const ink2sRows: SruUppgift[] = ink2s
     ? ink2sSruRows(ink2s, extra)
     : (result ? [[result.row === '3.26' ? '7650' : '7750', Math.round(Math.abs(result.amount))]] : []);
-  const mainRows = ink2s
-    ? [...(ink2s.overskott ? [[INK2_MAIN_SRU.overskott, Math.round(ink2s.overskott)]] : []), ...(ink2s.underskott ? [[INK2_MAIN_SRU.underskott, Math.round(ink2s.underskott)]] : [])]
+  const mainRows: SruUppgift[] = ink2s
+    ? [...(ink2s.overskott ? [[INK2_MAIN_SRU.overskott, Math.round(ink2s.overskott)] as SruUppgift] : []), ...(ink2s.underskott ? [[INK2_MAIN_SRU.underskott, Math.round(ink2s.underskott)] as SruUppgift] : [])]
     : [];
   // 1.4 Underlag för särskild löneskatt på pensionskostnader.
   const slpBase = Math.round(Number(extra.slpBase) || 0);
@@ -149,15 +162,15 @@ export function generateInk2rSru(company, ink2r, resultRows, period, now = new D
  * INK4DU per delägare. Fältkoderna i ink4.js. Själva INK4 fylls i
  * Skatteverkets e-tjänst.
  */
-export function generateInk4Sru(company, { ink4r, ink4rResultat, ink4s, info = {}, answers = {}, delagare = [] }, period, now = new Date()) {
+export function generateInk4Sru(company: SruCompany | null | undefined, { ink4r, ink4rResultat, ink4s, info = {}, answers = {}, delagare = [] }: Ink4SruData, period: SruPeriod, now: Date = new Date()): SruFiles {
   const { L, infoSru, block, period7011 } = sruContext(company, period, now);
   let blankettSru = '';
   blankettSru += block('INK4R', [...period7011, ...schemaRows([...(ink4r?.rows || []), ...(ink4rResultat?.rows || [])])]);
   // 8022 (4.16 Pensionskostnader) finns först i blankettutgåvan för 2026P4.
   const sruP = sruPeriod(typeof period === 'string' ? period : period?.end);
-  const ink4sRows = ink4sSruRows(ink4s, info, answers).filter(([code]) => code !== '8022' || sruP >= '2026P4');
+  const ink4sRows = (ink4sSruRows(ink4s, info, answers) as SruUppgift[]).filter(([code]) => code !== '8022' || sruP >= '2026P4');
   blankettSru += block('INK4S', [...period7011, ...ink4sRows]);
-  for (const du of delagare) blankettSru += block('INK4DU', [...period7011, ...ink4duSruRows(du)]);
+  for (const du of delagare) blankettSru += block('INK4DU', [...period7011, ...(ink4duSruRows(du) as SruUppgift[])]);
   blankettSru += `#FIL_SLUT${L}`;
   return { infoSru, blankettSru };
 }
@@ -168,19 +181,26 @@ export function generateInk4Sru(company, { ink4r, ink4rResultat, ink4s, info = {
  * föreningen är allmännyttig och INK3SUS när stiftelsen är det (`forms`, se
  * ink3Forms). Fältkoderna i ink3.js.
  */
-export function generateInk3Sru(company, { forms, ink3r, ink3rResultat, taxable, ink3s, info = {}, answers = {}, suf = {}, sus = {} }, period, now = new Date()) {
+export function generateInk3Sru(company: SruCompany | null | undefined, { forms, ink3r, ink3rResultat, taxable, ink3s, info = {}, answers = {}, suf = {}, sus = {} }: Ink3SruData, period: SruPeriod, now: Date = new Date()): SruFiles {
   const { L, infoSru, block, period7011 } = sruContext(company, period, now);
   const sruP = sruPeriod(typeof period === 'string' ? period : period?.end);
   let blankettSru = '';
   if (forms?.rs) {
-    blankettSru += block('INK3R', [...period7011, ...ink3rSruRows(ink3r, ink3rResultat, taxable)]);
-    blankettSru += block('INK3S', [...period7011, ...ink3sSruRows(ink3s, info, answers, sruP)]);
+    blankettSru += block('INK3R', [...period7011, ...(ink3rSruRows(ink3r, ink3rResultat, taxable) as SruUppgift[])]);
+    blankettSru += block('INK3S', [...period7011, ...(ink3sSruRows(ink3s, info, answers, sruP) as SruUppgift[])]);
   }
-  if (forms?.suf) blankettSru += block('INK3SUF', [...period7011, ...ink3sufSruRows(suf)]);
-  if (forms?.sus) blankettSru += block('INK3SUS', [...period7011, ...ink3susSruRows(sus, suf.purposes, suf.otherPurpose)]);
+  if (forms?.suf) blankettSru += block('INK3SUF', [...period7011, ...(ink3sufSruRows(suf) as SruUppgift[])]);
+  if (forms?.sus) blankettSru += block('INK3SUS', [...period7011, ...(ink3susSruRows(sus, suf.purposes, suf.otherPurpose) as SruUppgift[])]);
   blankettSru += `#FIL_SLUT${L}`;
   return { infoSru, blankettSru };
 }
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- ink3.js och ink4.js är ännu inte TypeScript */
+export interface Ink4SruData { ink4r?: { rows?: SchemaRow[] } | null; ink4rResultat?: { rows?: SchemaRow[] } | null; ink4s?: any; info?: Record<string, unknown>; answers?: Record<string, unknown>; delagare?: any[] }
+export interface Ink3SruData { forms?: { rs?: boolean; suf?: boolean; sus?: boolean } | null; ink3r?: any; ink3rResultat?: any; taxable?: any; ink3s?: any; info?: Record<string, unknown>; answers?: Record<string, unknown>; suf?: Record<string, any>; sus?: Record<string, any> }
+/* eslint-enable @typescript-eslint/no-explicit-any */
+/** NE-flikens rader (ne.ts och neTax.ts). */
+export interface NeSruData { balanceRows?: Array<{ row: string; amount: unknown }>; equity?: unknown; resultRows?: Array<{ row: string; amount: unknown }>; result?: unknown; tax?: Pick<NeTaxResult, 'rows' | 'r47' | 'r48'> | null }
 
 // ── NE-bilagan (enskild firma) ──────────────────────────────────────────
 // Fältkoderna ur Skatteverkets NE_SKV2161-13-02-25-02.xls (2025P4) och
@@ -188,7 +208,7 @@ export function generateInk3Sru(company, { forms, ink3r, ink3rResultat, taxable,
 // B1–B16, R11 och R12 är Numeriskt_A (får vara negativa), resten
 // Numeriskt_B (bara positiva). Summaraderna R17, R29, R33, R35 och R42
 // finns inte i filen, Skatteverket räknar dem själv.
-export const NE_SRU_CODES = {
+export const NE_SRU_CODES: Record<string, string> = {
   B1: '7200', B2: '7210', B3: '7211', B4: '7212', B5: '7213', B6: '7240', B7: '7250', B8: '7260', B9: '7280',
   B10: '7300', B11: '7320', B12: '7330', B13: '7380', B14: '7381', B15: '7382', B16: '7383',
   R1: '7400', R2: '7401', R3: '7402', R4: '7403', R5: '7500', R6: '7501', R7: '7502', R8: '7503', R9: '7504', R10: '7505',
@@ -200,9 +220,9 @@ const NE_SIGNED = new Set(['7300', '7440', '7600', ...['7200', '7210', '7211', '
 
 /** Uppgiftsraderna för NE-blocket. `ne` = { balanceRows, equity, resultRows,
  * result, tax } som NE-fliken redan räknar fram (ne.js och neTax.js). */
-export function neSruRows({ balanceRows = [], equity = 0, resultRows = [], result = 0, tax = null }) {
-  const out = [];
-  const push = (row, amount) => {
+export function neSruRows({ balanceRows = [], equity = 0, resultRows = [], result = 0, tax = null }: NeSruData): SruUppgift[] {
+  const out: SruUppgift[] = [];
+  const push = (row: string, amount: unknown) => {
     const code = NE_SRU_CODES[row];
     const v = Math.round(Number(amount) || 0);
     if (!code || v === 0) return;
@@ -223,7 +243,7 @@ export function neSruRows({ balanceRows = [], equity = 0, resultRows = [], resul
 
 /** NE som SRU-filer, för "Importera NE-bilagan" i Skatteverkets e-tjänst.
  * Identiteten är ägarens personnummer med sekel (tolv siffror). */
-export function generateNeSru(company, ne, period, now = new Date()) {
+export function generateNeSru(company: SruCompany | null | undefined, ne: NeSruData, period: SruPeriod, now: Date = new Date()): SruFiles {
   const personId = sruPersonId(company?.orgNr);
   const { L, infoSru, block, period7011 } = sruContext(company, period, now, personId.length === 12 ? personId : null);
   const blankettSru = block('NE', [...period7011, ...neSruRows(ne)]) + `#FIL_SLUT${L}`;
@@ -231,7 +251,7 @@ export function generateNeSru(company, ne, period, now = new Date()) {
 }
 
 /** NE-bilagan som zip med INFO.SRU och BLANKETTER.SRU. */
-export function downloadNeSru(company, ne, period) {
+export function downloadNeSru(company: SruCompany | null | undefined, ne: NeSruData, period: SruPeriod): void {
   const { infoSru, blankettSru } = generateNeSru(company, ne, period, new Date());
   const end = typeof period === 'string' ? period : period?.end;
   const zip = createZip([
@@ -255,7 +275,7 @@ export function downloadNeSru(company, ne, period) {
 // läser SRU-filer som ISO 8859-1, som delar kodpunkter med windows-1252
 // för allt som kan stå i ett företagsnamn. Tecken utanför Latin-1 blir "?"
 // hellre än att tyst korrumpera resten av filen.
-export function encodeWindows1252(str) {
+export function encodeWindows1252(str: string): Uint8Array {
   const bytes = new Uint8Array(str.length);
   for (let i = 0; i < str.length; i++) {
     const code = str.charCodeAt(i);
@@ -267,7 +287,7 @@ export function encodeWindows1252(str) {
 /** Laddar ner INFO.SRU och BLANKETTER.SRU i EN zip-fil. Två nedladdningar i
  * rad stoppas ofta av webbläsaren; packa upp och ladda upp båda filerna
  * hos Skatteverket. */
-export function downloadInk2rSru(company, ink2r, resultRows, period, ink2s = null, extra = {}) {
+export function downloadInk2rSru(company: SruCompany | null | undefined, ink2r: Parameters<typeof generateInk2rSru>[1], resultRows: Parameters<typeof generateInk2rSru>[2], period: SruPeriod, ink2s: Ink2s | null = null, extra: Ink2sExtra = {}): void {
   const { infoSru, blankettSru } = generateInk2rSru(company, ink2r, resultRows, period, new Date(), ink2s, extra);
   const end = typeof period === 'string' ? period : period?.end;
   const zip = createZip([
@@ -286,7 +306,7 @@ export function downloadInk2rSru(company, ink2r, resultRows, period, ink2s = nul
 }
 
 /** INK4-bilagorna som zip med INFO.SRU och BLANKETTER.SRU. */
-export function downloadInk4Sru(company, data, period) {
+export function downloadInk4Sru(company: SruCompany | null | undefined, data: Ink4SruData, period: SruPeriod): void {
   const { infoSru, blankettSru } = generateInk4Sru(company, data, period, new Date());
   const end = typeof period === 'string' ? period : period?.end;
   const zip = createZip([
@@ -305,7 +325,7 @@ export function downloadInk4Sru(company, data, period) {
 }
 
 /** INK3-bilagorna som zip med INFO.SRU och BLANKETTER.SRU. */
-export function downloadInk3Sru(company, data, period) {
+export function downloadInk3Sru(company: SruCompany | null | undefined, data: Ink3SruData, period: SruPeriod): void {
   const { infoSru, blankettSru } = generateInk3Sru(company, data, period, new Date());
   const end = typeof period === 'string' ? period : period?.end;
   const zip = createZip([

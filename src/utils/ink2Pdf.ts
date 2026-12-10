@@ -1,13 +1,23 @@
 import jsPDF from 'jspdf';
+import type { computeInk2s } from './ink2s';
+
+interface Ink2PdfRow { row: string; label: string; amount: number }
+export interface Ink2PdfArgs {
+  company?: { name?: string | null; orgNr?: string | null } | null;
+  fyLabel: string;
+  ink2r?: { rows?: Ink2PdfRow[] } | null;
+  resultRows?: Ink2PdfRow[] | null;
+  ink2s?: ReturnType<typeof computeInk2s> | null;
+}
 
 // Underlag för Inkomstdeklaration 2: räkenskapsschemat (INK2R) och de
 // skattemässiga justeringarna (INK2S) som de står i Bokix. Det är inte
 // Skatteverkets blankett, och det står på PDF:en. Själva deklarationen
 // lämnas med SRU-filerna i Skatteverkets e-tjänst.
 
-const fmtKr = (v) => `${Math.round(v || 0).toLocaleString('sv-SE').replace(/ /g, ' ')} kr`;
+const fmtKr = (v: number | null | undefined) => `${Math.round(v || 0).toLocaleString('sv-SE').replace(/ /g, ' ')} kr`;
 
-export function generateInk2Pdf({ company, fyLabel, ink2r, resultRows, ink2s }) {
+export function generateInk2Pdf({ company, fyLabel, ink2r, resultRows, ink2s }: Ink2PdfArgs): jsPDF {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const x = 48;
   const right = 548;
@@ -25,7 +35,7 @@ export function generateInk2Pdf({ company, fyLabel, ink2r, resultRows, ink2s }) 
   doc.text(`Räkenskapsår: ${fyLabel}`, x, y);
   y += 26;
 
-  const heading = (title) => {
+  const heading = (title: string) => {
     ensure(40);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(13);
@@ -34,7 +44,7 @@ export function generateInk2Pdf({ company, fyLabel, ink2r, resultRows, ink2s }) 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10.5);
   };
-  const line = (row, label, amount, bold = false) => {
+  const line = (row: string, label: string, amount: number, bold = false) => {
     ensure();
     doc.setFont('helvetica', bold ? 'bold' : 'normal');
     doc.text(`${row}  ${label}`, x, y, { maxWidth: 400 });
@@ -69,7 +79,7 @@ export function generateInk2Pdf({ company, fyLabel, ink2r, resultRows, ink2s }) 
 }
 
 /** Öppnar PDF:en i en ny flik för förhandsvisning. */
-export function previewInk2Pdf(args) {
+export function previewInk2Pdf(args: Ink2PdfArgs): void {
   const doc = generateInk2Pdf(args);
   const url = doc.output('bloburl');
   const win = window.open(url, '_blank');

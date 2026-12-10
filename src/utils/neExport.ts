@@ -1,4 +1,16 @@
 import jsPDF from 'jspdf';
+import type { NeTaxResult } from './neTax';
+
+export interface NePdfRow { row: string; label: string; amount: number }
+export interface NePdfArgs {
+  company?: { name?: string | null; orgNr?: string | null } | null;
+  year: string | number;
+  balanceRows: NePdfRow[];
+  resultRows: NePdfRow[];
+  equity: number;
+  result: number;
+  tax?: Pick<NeTaxResult, 'rows' | 'r47' | 'r48'> | null;
+}
 
 // Samma försiktighetsprincip som agiExport.js/kuExport.js: NE-bilagans
 // belopp matas in manuellt (se ne.js:s filkommentar för varför — ingen
@@ -6,14 +18,14 @@ import jsPDF from 'jspdf';
 // användaren redan fyllt i, inte en ifylld kopia av Skatteverkets
 // officiella blankett och inte en automatisk inlämning.
 
-const fmtKr = (v) => `${Math.round(v || 0).toLocaleString('sv-SE')} kr`;
+const fmtKr = (v: number | null | undefined) => `${Math.round(v || 0).toLocaleString('sv-SE')} kr`;
 
 /**
  * `balanceRows`/`resultRows`: samma radlistor som NeFormColumn redan
  * renderar (row/label/amount), så PDF:en aldrig kan visa andra siffror
  * än vad som redan syns på skärmen.
  */
-export function generateNePdf({ company, year, balanceRows, resultRows, equity, result, tax = null }) {
+export function generateNePdf({ company, year, balanceRows, resultRows, equity, result, tax = null }: NePdfArgs): jsPDF {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const marginX = 48;
   let y = 56;
@@ -31,7 +43,7 @@ export function generateNePdf({ company, year, balanceRows, resultRows, equity, 
   doc.text(`Inkomstår: ${year}`, marginX, y);
   y += 28;
 
-  const table = (title, rows) => {
+  const table = (title: string, rows: NePdfRow[]) => {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(13);
     doc.text(title, marginX, y);
@@ -91,7 +103,7 @@ export function generateNePdf({ company, year, balanceRows, resultRows, equity, 
   return doc;
 }
 
-export function downloadNePdf(args, filename) {
+export function downloadNePdf(args: NePdfArgs, filename: string): void {
   const doc = generateNePdf(args);
   doc.save(filename);
 }
