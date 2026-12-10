@@ -98,7 +98,7 @@ export function employeeTemplateCsv(): string {
  * Bara rader utan fel ska importeras.
  */
 export function csvToEmployees(text: string, { currentYear = new Date().getFullYear() }: { currentYear?: number } = {}): EmployeeImportRow[] {
-  const objs: Array<Record<string, string>> = rowsToObjects(parseCsv(text, detectDelimiter(text) as string), EMPLOYEE_COLUMNS as unknown as Parameters<typeof rowsToObjects>[1]);
+  const objs: Array<Record<string, string>> = rowsToObjects(parseCsv(text, detectDelimiter(text)), EMPLOYEE_COLUMNS);
   const kommunByLower = new Map<string, string>(SWEDISH_MUNICIPALITIES.map((k: string) => [k.toLowerCase(), k] as [string, string]));
   return objs.map((o, i) => {
     const errors: string[] = [];

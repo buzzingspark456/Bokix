@@ -34,7 +34,7 @@ export interface PayrollHoursResult {
  * errors: [{ line, text }], missingColumns }.
  */
 export function parsePayrollHours(text: string, runRows: PayrollRunRow[]): PayrollHoursResult {
-  const table: string[][] = parseCsv(text, detectDelimiter(text) as string); // detectDelimiter ger alltid ; , eller tab
+  const table: string[][] = parseCsv(text, detectDelimiter(text)); // detectDelimiter ger alltid ; , eller tab
   const [header = [], ...data] = table;
   const iSsn = header.findIndex(h => SSN.includes(norm(h)));
   const iHours = header.findIndex(h => HOURS.includes(norm(h)));

@@ -6,7 +6,10 @@
 const DELIM = ';';
 const BOM = '﻿';
 
-function escapeField(val) {
+/** Fältnyckel, rubrik och ev. andra rubriker som andra program använder. */
+export type CsvColumn = readonly [string, string] | readonly [string, string, readonly string[]];
+
+function escapeField(val: unknown): string {
   const s = val === null || val === undefined ? '' : String(val);
   if (s.includes(DELIM) || s.includes('"') || s.includes('\n') || s.includes('\r')) {
     return `"${s.replace(/"/g, '""')}"`;
@@ -14,7 +17,7 @@ function escapeField(val) {
   return s;
 }
 
-export function rowsToCsv(headers, rows) {
+export function rowsToCsv(headers: readonly unknown[], rows: readonly (readonly unknown[])[]): string {
   const lines = [headers.map(escapeField).join(DELIM)];
   rows.forEach(row => lines.push(row.map(escapeField).join(DELIM)));
   return BOM + lines.join('\r\n');
@@ -23,10 +26,10 @@ export function rowsToCsv(headers, rows) {
 // Enkel men korrekt CSV-tolkning (citattecken, inbäddad avgränsare/radbrytning
 // i ett fält) — inte bara `line.split(';')`, som går sönder på t.ex. en
 // adress skriven som "Storgatan 1; 2 tr".
-export function parseCsv(text, delim = DELIM) {
+export function parseCsv(text: string, delim: string = DELIM): string[][] {
   const clean = text.replace(/^﻿/, '');
-  const rows = [];
-  let row = [];
+  const rows: string[][] = [];
+  let row: string[] = [];
   let field = '';
   let inQuotes = false;
   for (let i = 0; i < clean.length; i++) {
@@ -54,13 +57,13 @@ export function parseCsv(text, delim = DELIM) {
 /** Semikolon, komma eller tabb, efter vad rubrikraden använder mest. Exporter
  * från andra system (bokningsappar, tidrapporter, engelsk Excel) är ofta
  * kommaseparerade. */
-export function detectDelimiter(text) {
+export function detectDelimiter(text: unknown): string {
   const first = String(text || '').replace(/^\ufeff/, '').split(/\r?\n/)[0] || '';
-  const counts = [';', ',', '\t'].map(d => [d, first.split(d).length - 1]).sort((x, y) => y[1] - x[1]);
+  const counts = [';', ',', '\t'].map(d => [d, first.split(d).length - 1] as const).sort((x, y) => y[1] - x[1]);
   return counts[0][1] > 0 ? counts[0][0] : ';';
 }
 
-export function downloadCsv(filename, csv) {
+export function downloadCsv(filename: string, csv: string): void {
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -73,13 +76,13 @@ export function downloadCsv(filename, csv) {
 }
 
 // ── Kolumndefinitioner (fältnyckel → svensk rubrik) ─────────────────────────
-const CUSTOMER_COLUMNS = [
+const CUSTOMER_COLUMNS: CsvColumn[] = [
   ['customerNumber', 'Kundnummer'], ['name', 'Namn'], ['orgNr', 'Org-/personnummer'],
   ['vatNumber', 'VAT-nummer'], ['contactPerson', 'Kontaktperson'], ['email', 'E-post'],
   ['phone', 'Telefon'], ['address', 'Adress'], ['postalCode', 'Postnummer'], ['city', 'Ort'],
   ['country', 'Land'], ['paymentTerms', 'Betalningsvillkor (dagar)'], ['notes', 'Anteckningar'],
 ];
-const SUPPLIER_COLUMNS = [
+const SUPPLIER_COLUMNS: CsvColumn[] = [
   ['name', 'Namn'], ['orgNr', 'Org-/personnummer'], ['vatNumber', 'VAT-nummer'],
   ['contactPerson', 'Kontaktperson'], ['email', 'E-post'], ['phone', 'Telefon'],
   ['address', 'Adress'], ['postalCode', 'Postnummer'], ['city', 'Ort'], ['country', 'Land'],
@@ -93,7 +96,7 @@ const SUPPLIER_COLUMNS = [
 // kolumnerna) fortfarande går att importera rakt av.
 // Tredje elementet: rubriker i andra programs export (Fortnox artikelregister,
 // 2026-11-23). Bara exakta rubriker matchas, så "Försäljning EU ..." krockar inte.
-const ARTICLE_COLUMNS = [
+const ARTICLE_COLUMNS: CsvColumn[] = [
   ['description', 'Benämning'], ['articleNumber', 'Artikelnr', ['Artikelnummer']],
   ['unitPrice', 'Pris', ['A-pris (Förvald prislista)', 'Prislista A', 'A-pris', 'Försäljningspris']],
   ['vatRate', 'Moms', ['Momssats']], ['account', 'Konto', ['Försäljning', 'Försäljningskonto']],
@@ -104,18 +107,18 @@ const ARTICLE_COLUMNS = [
   ['supplier', 'Leverantörsnamn'], ['location', 'Lagerplats'],
 ];
 // Bara vid import (exporteras inte): Fortnox kolumner för aktiv och husarbete.
-const ARTICLE_IMPORT_EXTRA = [['active', 'Aktiv'], ['houseWork', 'Husarbete'], ['houseWorkType', 'Typ av husarbete'], ['manufacturer', 'Tillverkare']];
+const ARTICLE_IMPORT_EXTRA: CsvColumn[] = [['active', 'Aktiv'], ['houseWork', 'Husarbete'], ['houseWorkType', 'Typ av husarbete'], ['manufacturer', 'Tillverkare']];
 
-const contactColumns = (type) => (type === 'customer' ? CUSTOMER_COLUMNS : SUPPLIER_COLUMNS);
+const contactColumns = (type: string): CsvColumn[] => (type === 'customer' ? CUSTOMER_COLUMNS : SUPPLIER_COLUMNS);
 
-export function contactsToCsv(type, list) {
+export function contactsToCsv(type: string, list: ReadonlyArray<Record<string, unknown>>): string {
   const columns = contactColumns(type);
   return rowsToCsv(columns.map(([, h]) => h), list.map(item => columns.map(([key]) => item[key])));
 }
 
 // legacy: kundernas export som förut, utan leverantör och lagerplats (de nya
 // kolumnerna bara för admin än, 2026-11-23).
-export function articlesToCsv(list, { legacy = false } = {}) {
+export function articlesToCsv(list: ReadonlyArray<Record<string, unknown>>, { legacy = false }: { legacy?: boolean } = {}): string {
   const cols = legacy ? LEGACY_ARTICLE_COLUMNS : ARTICLE_COLUMNS;
   return rowsToCsv(cols.map(([, h]) => h), list.map(a => cols.map(([key]) => a[key])));
 }
@@ -123,13 +126,13 @@ export function articlesToCsv(list, { legacy = false } = {}) {
 // Matchar CSV-rubriker mot fältnycklar oavsett kolumnordning (saknad rubrik
 // → fältet blir tomt) — en export som öppnats och sparats om i Excel
 // (kolumner kan ha flyttats om) går fortfarande att importera igen.
-export function rowsToObjects(rows, columns) {
+export function rowsToObjects(rows: readonly (readonly string[])[], columns: readonly CsvColumn[]): Array<Record<string, string>> {
   if (rows.length === 0) return [];
-  const [headerRow, ...dataRows] = rows;
-  const indexByKey = {};
+  const [headerRow, ...dataRows] = rows as [readonly string[], ...(readonly string[])[]];
+  const indexByKey: Record<string, number> = {};
   // En kolumn kan ha andra namn (tredje elementet) som andra system använder,
   // t.ex. "Anställningsdatum" i stället för "Anställd från".
-  columns.forEach(([key, header, aliases = []]) => {
+  columns.forEach(([key, header, aliases = []]: readonly [string, string, (readonly string[])?]) => {
     const names = [header, ...aliases].map(n => n.toLowerCase());
     const idx = headerRow.findIndex(h => names.includes(h.trim().toLowerCase()));
     if (idx !== -1) indexByKey[key] = idx;
@@ -137,7 +140,7 @@ export function rowsToObjects(rows, columns) {
   return dataRows
     .filter(r => r.some(v => (v || '').trim() !== ''))
     .map(r => {
-      const obj = {};
+      const obj: Record<string, string> = {};
       columns.forEach(([key]) => {
         const idx = indexByKey[key];
         obj[key] = idx !== undefined ? (r[idx] ?? '').trim() : '';
@@ -146,7 +149,7 @@ export function rowsToObjects(rows, columns) {
     });
 }
 
-export function csvToContacts(type, text) {
+export function csvToContacts(type: string, text: string) {
   const objs = rowsToObjects(parseCsv(text), contactColumns(type));
   return objs
     .filter(o => o.name)
@@ -162,26 +165,26 @@ export function csvToContacts(type, text) {
 
 // Momssats från försäljningskontot när filen saknar moms (Fortnox): BAS 3001
 // 25 %, 3002 12 %, 3003 6 %, 3004 momsfri, 3105-3108 export/EU utan svensk moms.
-const VAT_BY_ACCOUNT = { 3001: 25, 3002: 12, 3003: 6, 3004: 0, 3041: 25, 3042: 12, 3043: 6, 3044: 0, 3105: 0, 3106: 0, 3108: 0 };
+const VAT_BY_ACCOUNT: Record<string, number | undefined> = { 3001: 25, 3002: 12, 3003: 6, 3004: 0, 3041: 25, 3042: 12, 3043: 6, 3044: 0, 3105: 0, 3106: 0, 3108: 0 };
 const ROT_TYPES = /bygg|^el|glas|plåt|mark|mur|måln|tapet|vvs/i;
 /** "1 234,50" och "1234.5" blir tal. Tomt blir NaN. */
-const toNumber = (v) => { const s = String(v ?? '').replace(/[\s\u00a0]/g, '').replace(',', '.'); return s === '' ? NaN : Number(s); };
+const toNumber = (v: unknown): number => { const s = String(v ?? '').replace(/[\s\u00a0]/g, '').replace(',', '.'); return s === '' ? NaN : Number(s); };
 
-export function csvToArticles(text) {
+export function csvToArticles(text: string) {
   return parseArticleImport(text).articles;
 }
 
 // Kundernas import som den var före 2026-11-23 (semikolon, Bokix egna
 // rubriker). Fortnox-läsningen ovan är bara för admin än.
-const LEGACY_ARTICLE_COLUMNS = ARTICLE_COLUMNS.slice(0, 12).map(([key, header]) => [key, header]);
-export function legacyCsvToArticles(text) {
+const LEGACY_ARTICLE_COLUMNS: CsvColumn[] = ARTICLE_COLUMNS.slice(0, 12).map(([key, header]) => [key, header] as const);
+export function legacyCsvToArticles(text: string) {
   const objs = rowsToObjects(parseCsv(text), LEGACY_ARTICLE_COLUMNS);
   return objs
     .filter(o => o.description)
     .map(o => {
       const vatRate = o.vatRate !== '' && [0, 6, 12, 25].includes(Number(o.vatRate)) ? Number(o.vatRate) : 25;
       const type = o.type === 'vara' ? 'vara' : 'tjanst';
-      const rotRut = ['rot', 'rut'].includes(o.rotRut) ? o.rotRut : 'none';
+      const rotRut = ['rot', 'rut'].includes(o.rotRut as string) ? o.rotRut as string : 'none';
       return {
         ...o, unitPrice: Number(o.unitPrice) || 0, vatRate, account: o.account || '3001',
         type, unit: o.unit || 'st', rotRut,
@@ -191,19 +194,19 @@ export function legacyCsvToArticles(text) {
 }
 
 /** Som csvToArticles, och hur många inaktiva rader som hoppades över (förhandsvisningen). */
-export function parseArticleImport(text) {
+export function parseArticleImport(text: string) {
   const objs = rowsToObjects(parseCsv(text, detectDelimiter(text)), [...ARTICLE_COLUMNS, ...ARTICLE_IMPORT_EXTRA]);
-  const skippedInactive = objs.filter(o => o.description && /^nej$/i.test(o.active)).length;
+  const skippedInactive = objs.filter(o => o.description && /^nej$/i.test(o.active as string)).length;
   const articles = objs
     // Benämning är den riktiga identiteten (Articles.jsx) — Artikelnr är
     // valfritt numera, så kravet flyttades hit från articleNumber.
     .filter(o => o.description)
     // Inaktiva artiklar i Fortnox följer inte med.
-    .filter(o => !/^nej$/i.test(o.active))
-    .map(({ active, houseWork, houseWorkType, manufacturer, supplier: _s, location, ...o }) => {
+    .filter(o => !/^nej$/i.test(o.active as string))
+    .map(({ active: _active, houseWork, houseWorkType, manufacturer, supplier: _s, location, ...o }) => {
       // Fortnox: leverantörsnamnet saknas ofta, då står namnet under Tillverkare.
       const supplier = _s || (/^\d{6}-?\d{4}$/.test(manufacturer || '') ? '' : manufacturer) || '';
-      const account = /^\d{4}$/.test(o.account) ? o.account : '3001';
+      const account = /^\d{4}$/.test(o.account as string) ? o.account as string : '3001';
       // Tom moms: från kontot, annars 25 %. Inte Number('') === 0.
       const given = toNumber(o.vatRate);
       const vatRate = [0, 6, 12, 25].includes(given) ? given : (VAT_BY_ACCOUNT[account] ?? 25);
