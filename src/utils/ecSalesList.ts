@@ -17,14 +17,20 @@ import { invoiceLineNet } from './invoiceBooking';
 import { t, dateLocale } from '../i18n';
 import { dateTimeFormat } from './intlCache';
 
+export interface EcPeriod { start: string; end: string; code: string; label: string; kind: 'quarter' | 'month' }
+export interface EcRow { vatNumber: string; name: string; goods: number; services: number }
+export interface EcSalesList { rows: EcRow[]; totalGoods: number; totalServices: number; warnings: string[] }
+interface EcInvoice { id?: unknown; type?: string; status?: string; date?: string; customerId?: unknown; invoiceNumber?: unknown; currency?: string; fxRate?: unknown; rows?: Array<{ account?: unknown; vatRate?: unknown; [key: string]: unknown }>; [key: string]: unknown }
+interface EcContact { id?: unknown; name?: string; vatNumber?: unknown; [key: string]: unknown }
+
 export const EC_GOODS_ACCOUNT = '3108';
 export const EC_SERVICES_ACCOUNT = '3308';
 export const GOODS_QUARTER_LIMIT = 500000;
 
-const pad = (n) => String(n).padStart(2, '0');
+const pad = (n: number): string => String(n).padStart(2, '0');
 
 /** { start, end, code, label } för en månad (2026, 9) eller ett kvartal (2026, 'Q3'). */
-export function ecPeriod(year, part) {
+export function ecPeriod(year: number, part: string | number): EcPeriod {
   const yy = String(year).slice(2);
   if (typeof part === 'string' && part.startsWith('Q')) {
     const q = Number(part.slice(1));
@@ -39,23 +45,23 @@ export function ecPeriod(year, part) {
 }
 
 /** Sista dag att lämna den elektroniskt: den 25:e månaden efter perioden. */
-export function ecDeadline(period) {
+export function ecDeadline(period: Pick<EcPeriod, 'end'>): string {
   const end = new Date(`${period.end}T12:00:00`);
   const d = new Date(end.getFullYear(), end.getMonth() + 1, 25);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-const normalizeVat = (v) => String(v || '').replace(/[\s.-]/g, '').toUpperCase();
-const isBookedInvoice = (inv) => (inv.type || 'invoice') === 'invoice' && inv.status !== 'draft';
-const fxOf = (inv) => (inv.currency && inv.currency !== 'SEK' && Number(inv.fxRate) > 0 ? Number(inv.fxRate) : 1);
+const normalizeVat = (v: unknown): string => String(v || '').replace(/[\s.-]/g, '').toUpperCase();
+const isBookedInvoice = (inv: EcInvoice): boolean => (inv.type || 'invoice') === 'invoice' && inv.status !== 'draft';
+const fxOf = (inv: EcInvoice): number => (inv.currency && inv.currency !== 'SEK' && Number(inv.fxRate) > 0 ? Number(inv.fxRate) : 1);
 
 /**
  * Raderna i sammanställningen för perioden: en rad per köpare
  * ({ vatNumber, name, goods, services }) i hela kronor, plus varningar.
  */
-export function computeEcSalesList({ invoices = [], contacts = [], period }) {
-  const byVat = new Map();
-  const warnings = [];
+export function computeEcSalesList({ invoices = [], contacts = [], period }: { invoices?: EcInvoice[]; contacts?: EcContact[]; period: Pick<EcPeriod, 'start' | 'end' | 'kind'> }): EcSalesList {
+  const byVat = new Map<string, EcRow>();
+  const warnings: string[] = [];
   const contactById = new Map(contacts.map(c => [c.id, c]));
   for (const inv of invoices) {
     if (!isBookedInvoice(inv) || !inv.date || inv.date < period.start || inv.date > period.end) continue;
@@ -92,7 +98,7 @@ export function computeEcSalesList({ invoices = [], contacts = [], period }) {
 }
 
 /** Säljarens momsregistreringsnummer med 12 siffror, ur momsnumret eller org.numret. */
-export function sellerVatNumber(company) {
+export function sellerVatNumber(company: { vatNr?: unknown; orgNr?: unknown } | null | undefined): string | null {
   const fromVat = String(company?.vatNr || '').replace(/\D/g, '');
   if (fromVat.length === 12) return fromVat;
   const org = String(company?.orgNr || '').replace(/\D/g, '');
@@ -104,10 +110,10 @@ export function sellerVatNumber(company) {
  * SKV574008, andra raden uppgiftslämnaren, sedan en rad per köpare med
  * varor, trepartshandel (tom) och tjänster i hela kronor.
  */
-export function generateEcSalesListFile({ company, period, list, contact = {} }) {
+export function generateEcSalesListFile({ company, period, list, contact = {} }: { company: { vatNr?: unknown; orgNr?: unknown } | null | undefined; period: Pick<EcPeriod, 'code'>; list: Pick<EcSalesList, 'rows'>; contact?: { name?: string; phone?: string; email?: string } }): string {
   const vat = sellerVatNumber(company);
   if (!vat) throw new Error(t('ui.foretaget_saknar_momsregistreringsnummer_eller_o'));
-  const clean = (s, max) => String(s || '').replace(/[;\r\n]/g, ' ').trim().slice(0, max);
+  const clean = (s: unknown, max: number): string => String(s || '').replace(/[;\r\n]/g, ' ').trim().slice(0, max);
   const phone = String(contact.phone || '').replace(/[^\d+-]/g, '').slice(0, 17);
   const lines = [
     'SKV574008;',
