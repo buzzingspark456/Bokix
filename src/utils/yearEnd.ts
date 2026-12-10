@@ -2,6 +2,10 @@ import { getDebet, getKredit } from './verificationAmounts';
 import { round2 } from './fixedAssets';
 import { allocateResult, partnerAccounts, validatePartners } from './partners';
 import { inPeriod, periodEnd, periodLabel } from './fiscalYear';
+import type { NewRow, NewVerification, Period, Verification } from './ledgerTypes';
+
+/** Delägarna i ett handels- eller kommanditbolag (partners.js). */
+type Partners = Parameters<typeof allocateResult>[1];
 
 /**
  * Bokslutstransaktionen: årets resultat flyttas från resultatkontona (klass
@@ -20,19 +24,19 @@ import { inPeriod, periodEnd, periodLabel } from './fiscalYear';
 
 const RESULT_CLASSES = ['3', '4', '5', '6', '7', '8'];
 
-export const isTradingPartnershipType = (orgType) => orgType === 'Handelsbolag / Kommanditbolag';
+export const isTradingPartnershipType = (orgType: string | null | undefined): boolean => orgType === 'Handelsbolag / Kommanditbolag';
 
 /** Eget kapital-kontot som årets resultat bokas på (för handels- och
  * kommanditbolag används i stället delägarnas konton, se
  * {@link buildYearEndClosing}). */
-export function resultAccountFor(orgType) {
+export function resultAccountFor(orgType: string | null | undefined): string {
   return orgType === 'Enskild firma' ? '2019' : '2099';
 }
 
 /** Nettot (debet − kredit) per resultatkonto för ett kalenderår. Utkast och
  * en tidigare bokslutsverifikation räknas inte. */
-export function resultAccountNets(verifications, year) {
-  const nets = {};
+export function resultAccountNets(verifications: Verification[] | null | undefined, year: Period): Record<string, number> {
+  const nets: Record<string, number> = {};
   (verifications || []).forEach(v => {
     if ((v.status || 'booked') === 'draft' || v.source === 'year_end_close') return;
     if (!inPeriod(v.date, year)) return;
@@ -46,7 +50,7 @@ export function resultAccountNets(verifications, year) {
 }
 
 /** Årets resultat: intäkter minus kostnader, klass 3–8. Positivt = vinst. */
-export function computeYearResult(verifications, year) {
+export function computeYearResult(verifications: Verification[] | null | undefined, year: Period): number {
   const nets = resultAccountNets(verifications, year);
   return round2(-Object.values(nets).reduce((s, n) => s + n, 0));
 }
@@ -56,9 +60,21 @@ export function computeYearResult(verifications, year) {
  * resultatkontona summerar exakt till resultatet, och eget kapital-raderna
  * bokas med samma belopp. `destination` är eget kapital-kontot, eller
  * 'partners' när resultatet fördelats direkt på delägarna. */
-export function buildYearEndClosing({ verifications, year, orgType, partners }) {
+export interface YearEndClosing {
+  verification: NewVerification | null;
+  result: number;
+  /** Eget kapital-kontot, eller 'partners' när resultatet fördelats på delägarna. */
+  destination: string;
+}
+
+export function buildYearEndClosing({ verifications, year, orgType, partners }: {
+  verifications: Verification[] | null | undefined;
+  year: Period;
+  orgType: string | null | undefined;
+  partners?: Partners;
+}): YearEndClosing {
   const nets = resultAccountNets(verifications, year);
-  const rows = [];
+  const rows: NewRow[] = [];
   Object.entries(nets).forEach(([account, net]) => {
     if (!net) return;
     if (net > 0) rows.push({ account, debet: 0, kredit: net });
@@ -66,8 +82,8 @@ export function buildYearEndClosing({ verifications, year, orgType, partners }) 
   });
   const result = round2(-Object.values(nets).reduce((s, n) => s + n, 0));
 
-  const equityRows = [];
-  const pushEquity = (account, amount) => {
+  const equityRows: NewRow[] = [];
+  const pushEquity = (account: string, amount: number) => {
     if (!amount) return;
     if (amount > 0) equityRows.push({ account, debet: 0, kredit: amount });
     else equityRows.push({ account, debet: -amount, kredit: 0 });
@@ -75,7 +91,7 @@ export function buildYearEndClosing({ verifications, year, orgType, partners }) 
   let destination = resultAccountFor(orgType);
   if (isTradingPartnershipType(orgType) && validatePartners(partners).length === 0) {
     destination = 'partners';
-    allocateResult(result, partners).forEach((share, i) => pushEquity(partnerAccounts(i).resultat, share.amount));
+    allocateResult(result, partners).forEach((share: { amount: number }, i: number) => pushEquity(partnerAccounts(i).resultat, share.amount));
   } else {
     pushEquity(destination, result);
   }
@@ -95,7 +111,7 @@ export function buildYearEndClosing({ verifications, year, orgType, partners }) 
 }
 
 /** Dagen efter ett datum (ÅÅÅÅ-MM-DD). */
-function dayAfter(date) {
+function dayAfter(date: string): string {
   const d = new Date(`${date}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
@@ -106,14 +122,14 @@ function dayAfter(date) {
  * förlust från föregående år. Enskild firma: 2011–2019 (uttag, insättningar,
  * resultat) → 2010 Eget kapital. HB/KB med delägare: samma sak i varje
  * delägares serie, 20N1–20N9 → 20N0. */
-function openingTransferPlan(orgType, partners) {
+function openingTransferPlan(orgType: string | null | undefined, partners: Partners): { result: string[]; moves: Array<[string, string]> } {
   if (orgType === 'Enskild firma') {
-    return { result: ['2019'], moves: Array.from({ length: 9 }, (_, i) => [String(2011 + i), '2010']) };
+    return { result: ['2019'], moves: Array.from({ length: 9 }, (_, i): [string, string] => [String(2011 + i), '2010']) };
   }
   if (isTradingPartnershipType(orgType) && validatePartners(partners).length === 0) {
-    const moves = [];
-    const result = [];
-    partners.forEach((_, i) => {
+    const moves: Array<[string, string]> = [];
+    const result: string[] = [];
+    (partners as unknown[]).forEach((_, i) => {
       const a = partnerAccounts(i);
       result.push(a.resultat);
       for (let n = 1; n <= 9; n++) moves.push([String(Number(a.equity) + n), a.equity]);
@@ -133,16 +149,22 @@ function openingTransferPlan(orgType, partners) {
  * när resultatkontot redan rörts efter årets slut (omföringen är redan gjord
  * för hand, t.ex. i ett tidigare program).
  */
-export function buildOpeningTransfer({ verifications, year, orgType, partners, closing = null }) {
+export function buildOpeningTransfer({ verifications, year, orgType, partners, closing = null }: {
+  verifications: Verification[] | null | undefined;
+  year: Period;
+  orgType: string | null | undefined;
+  partners?: Partners;
+  closing?: Verification | NewVerification | null;
+}): NewVerification | null {
   const end = periodEnd(year);
   const label = periodLabel(year);
   const plan = openingTransferPlan(orgType, partners);
-  const all = [...(verifications || []), ...(closing ? [closing] : [])]
-    .filter(v => (v.status || 'booked') !== 'draft' && v.date);
+  const all = [...(verifications || []), ...(closing ? [closing as Verification] : [])]
+    .filter((v): v is Verification & { date: string } => Boolean((v.status || 'booked') !== 'draft' && v.date));
   if (all.some(v => v.date > end && v.source !== 'year_end_close' && (v.rows || []).some(r => plan.result.includes(String(r.account))))) return null;
   if (all.some(v => v.sourceId === `yearopen_${label}`)) return null;
 
-  const balance = new Map(); // kreditsida positiv
+  const balance = new Map<string, number>(); // kreditsida positiv
   all.forEach(v => {
     if (v.date > end) return;
     (v.rows || []).forEach(r => {
@@ -152,8 +174,8 @@ export function buildOpeningTransfer({ verifications, year, orgType, partners, c
     });
   });
 
-  const rows = [];
-  const toTotals = new Map();
+  const rows: NewRow[] = [];
+  const toTotals = new Map<string, number>();
   plan.moves.forEach(([from, to]) => {
     const b = balance.get(from) || 0;
     if (!b) return;
@@ -184,7 +206,13 @@ export function buildOpeningTransfer({ verifications, year, orgType, partners, c
  * två eget kapital-kontona med en ny verifikation. Returnerar null om
  * resultatet är noll.
  */
-export function buildResultReclassification({ year, result, date, from = '2099', to = '2019' }) {
+export function buildResultReclassification({ year, result, date, from = '2099', to = '2019' }: {
+  year: string | number;
+  result: number;
+  date: string;
+  from?: string;
+  to?: string;
+}): NewVerification | null {
   const amount = round2(result);
   if (!amount) return null;
   const abs = Math.abs(amount);
@@ -200,9 +228,9 @@ export function buildResultReclassification({ year, result, date, from = '2099',
 }
 
 /** Lås som gjordes före rättelsen: har inget `resultAccount` sparat. */
-export function legacyLockedYears(lockedFiscalYears) {
+export function legacyLockedYears(lockedFiscalYears: Record<string, { resultAccount?: string; result?: unknown } | null | undefined> | null | undefined): Array<{ year: string; result: number }> {
   return Object.entries(lockedFiscalYears || {})
     .filter(([, v]) => v && !v.resultAccount && Number(v.result))
-    .map(([year, v]) => ({ year, result: Number(v.result) }))
+    .map(([year, v]) => ({ year, result: Number(v!.result) }))
     .sort((a, b) => a.year.localeCompare(b.year));
 }

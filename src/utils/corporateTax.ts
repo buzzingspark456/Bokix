@@ -23,12 +23,16 @@ import { refundInk2sAdjustments, coopDividendDeduction } from './patronageRefund
 import { detectOrgType } from './orgType';
 import { isBooked, isClosingEntry } from './reportCalculations';
 import { getDebet, getKredit } from './verificationAmounts';
+import type { FiscalYearRef, NewRow, NewVerification, Verification } from './ledgerTypes';
+
+/** Företagsuppgifterna bolagsskatten läser. */
+type TaxCompany = Record<string, any> | null | undefined;
 
 export { CORPORATE_TAX_RATE };
 export const TAX_EXPENSE_ACCOUNT = '8910';
 export const TAX_LIABILITY_ACCOUNT = '2512';
 
-const round = (n) => Math.round(n);
+const round = (n: number): number => Math.round(n);
 
 // Särskild löneskatt på pensionskostnader, 24,26 % (lagen 1991:687).
 // Underlaget är årets pensionsförsäkringspremier (7410–7419); det redovisas
@@ -40,11 +44,11 @@ export const SLP_LIABILITY_ACCOUNT = '2514';
 // (IL 30 kap. 5 §), bokförs 8811 mot 212X där X är beskattningsårets sista siffra.
 export const FUND_RATE = 0.25;
 export const FUND_EXPENSE_ACCOUNT = '8811';
-export const fundAccountFor = (fy) => `212${String(fy.end).slice(3, 4)}`;
+export const fundAccountFor = (fy: Pick<FiscalYearRef, 'end'>): string => `212${String(fy.end).slice(3, 4)}`;
 
 /** Nettot (debet − kredit) under året på konton som `match` släpper igenom.
  * Bokslutstransaktionen nollställer resultatkontona och räknas inte. */
-function netInYear(verifications, fy, match) {
+function netInYear(verifications: Verification[] | null | undefined, fy: Pick<FiscalYearRef, 'start' | 'end'>, match: (account: string) => boolean): number {
   let sum = 0;
   for (const v of verifications || []) {
     if (!isBooked(v) || isClosingEntry(v) || !v.date || v.date < fy.start || v.date > fy.end) continue;
@@ -54,12 +58,13 @@ function netInYear(verifications, fy, match) {
 }
 
 /** Årets pensionsförsäkringspremier (7410–7419), underlag för särskild löneskatt. */
-export const pensionCostsFor = (verifications, fy) => round(netInYear(verifications, fy, a => /^741\d$/.test(a)));
+export const pensionCostsFor = (verifications: Verification[] | null | undefined, fy: Pick<FiscalYearRef, 'start' | 'end'>): number => round(netInYear(verifications, fy, a => /^741\d$/.test(a)));
 
 /** Avdrag för en ekonomisk förening som inte syns på kontona: återbäring och
  * utdelning på insatser som föreslås i årsredovisningen (IL 39 kap. 23 §). */
-export function ink2sAdjustmentsFor(company, verifications, year) {
-  const out = { ...refundInk2sAdjustments({ refunds: company?.patronageRefunds, verifications, fy: year }) };
+export function ink2sAdjustmentsFor(company: TaxCompany, verifications: Verification[] | null | undefined, year: FiscalYearRef): Record<string, number> {
+  // `as never[]`: JS-filen har [] som standardvärde, så TS tror att listan alltid är tom.
+  const out: Record<string, number> = { ...refundInk2sAdjustments({ refunds: company?.patronageRefunds, verifications: verifications as never[], fy: year }) };
   if (detectOrgType(company?.orgNr) === 'Ekonomisk förening') {
     const div = coopDividendDeduction({ dividend: company?.annualReports?.[year.key]?.dividend, ...(company?.coopDividend?.[year.key] || {}) });
     if (div.deductible > 0) out['4.4b'] = (out['4.4b'] || 0) + div.deductible;
@@ -69,9 +74,9 @@ export function ink2sAdjustmentsFor(company, verifications, year) {
 
 /** Förra årets underskott (4.16), som blir årets 4.14a, om förra året
  * deklarerades i Bokix. */
-export function previousUnderskottFor(company, verifications, fy) {
+export function previousUnderskottFor(company: TaxCompany, verifications: Verification[] | null | undefined, fy: FiscalYearRef): number {
   const prev = previousFiscalYear(fy, company);
-  const hasPrev = (verifications || []).some(v => v.date >= prev.start && v.date <= prev.end);
+  const hasPrev = (verifications || []).some(v => (v.date as string) >= prev.start && (v.date as string) <= prev.end);
   if (!hasPrev) return 0;
   const prevResult = computeInk2rResultat(verifications, { start: prev.start, end: prev.end }).total;
   const prevSuggest = suggestInk2s({ verifications, fy: prev, adjustments: ink2sAdjustmentsFor(company, verifications, prev) }).suggestions;
@@ -79,7 +84,7 @@ export function previousUnderskottFor(company, verifications, fy) {
 }
 
 /** INK2S för året: förslagen ur bokföringen och det användaren ändrat. */
-export function ink2sFor(company, verifications, fy) {
+export function ink2sFor(company: TaxCompany, verifications: Verification[] | null | undefined, fy: FiscalYearRef) {
   const previousUnderskott = previousUnderskottFor(company, verifications, fy);
   const suggestion = suggestInk2s({ verifications, fy, previousUnderskott, adjustments: ink2sAdjustmentsFor(company, verifications, fy) });
   const values = resolveInk2sValues(company?.ink2s?.[fy.key], suggestion.suggestions);
@@ -89,13 +94,13 @@ export function ink2sFor(company, verifications, fy) {
 
 /** Bokförd skatt på årets resultat (8910–8980) under året. Bokslutet
  * nollställer kontona och räknas därför inte. */
-export function bookedTaxFor(verifications, fy) {
+export function bookedTaxFor(verifications: Verification[] | null | undefined, fy: Pick<FiscalYearRef, 'start' | 'end'>): number {
   return netInYear(verifications, fy, a => /^89[1-8]\d$/.test(a));
 }
 
 /** Skatten på ett skattepliktigt överskott: avrundat nedåt till hela
  * hundratal kronor, gånger skattesatsen, i hela kronor. */
-export function taxOnSurplus(surplus) {
+export function taxOnSurplus(surplus: number): { base: number; tax: number } {
   if (!(surplus > 0)) return { base: 0, tax: 0 };
   const base = Math.floor(surplus / 100) * 100;
   return { base, tax: round(base * CORPORATE_TAX_RATE) };
@@ -105,7 +110,7 @@ export function taxOnSurplus(surplus) {
  * Hela uträkningen för året. `toBook` är det som ska bokföras för att den
  * bokförda skatten ska stämma (negativt = för mycket bokfört, återförs).
  */
-export function computeCorporateTax({ company, verifications = [], fy }) {
+export function computeCorporateTax({ company, verifications = [], fy }: { company: TaxCompany; verifications?: Verification[]; fy: FiscalYearRef }) {
   const { values, result, ink2s, suggestion } = ink2sFor(company, verifications, fy);
   const bookedTax = bookedTaxFor(verifications, fy);
   // Särskild löneskatt som inte är bokförd än dras av före skatten, så att
@@ -116,7 +121,7 @@ export function computeCorporateTax({ company, verifications = [], fy }) {
   const slp = { base: slpBase, rate: SLP_RATE, tax: slpTax, booked: slpBooked, toBook: slpTax - slpBooked };
   const resultBeforeTax = result + bookedTax - slp.toBook;
   // Skatten själv (4.3a) räknas inte: den är det som ska räknas ut.
-  const adjustments = ink2s.adjustments - (Number(values['4.3a']) || 0);
+  const adjustments = ink2s.adjustments - (Number((values as Record<string, unknown>)['4.3a']) || 0);
   const surplus = round(resultBeforeTax + adjustments);
   const { base, tax } = taxOnSurplus(surplus);
   // Periodiseringsfond: det som redan satts av i år (8811) och hur mycket
@@ -126,8 +131,8 @@ export function computeCorporateTax({ company, verifications = [], fy }) {
   const fund = { booked: fundBooked, max: fundMax, available: Math.max(0, fundMax - fundBooked), account: fundAccountFor(fy) };
   // Varje justering som påverkar, för att visa hur skatten räknats.
   const lines = ink2s.rows
-    .filter(r => r.key !== '4.3a' && Math.abs(r.contribution) >= 0.5)
-    .map(r => ({ key: r.key, row: r.row, label: r.label, amount: round(r.contribution) }));
+    .filter((r: { key: string; contribution: number }) => r.key !== '4.3a' && Math.abs(r.contribution) >= 0.5)
+    .map((r: { key: string; row: string; label: string; contribution: number }) => ({ key: r.key, row: r.row, label: r.label, amount: round(r.contribution) }));
   // Deklarationens 4.3a ska vara den bokförda skatten. Har användaren
   // skrivit in något annat stämmer inte deklarationen med bokföringen.
   const saved4_3a = company?.ink2s?.[fy.key]?.['4.3a'];
@@ -151,11 +156,16 @@ export function computeCorporateTax({ company, verifications = [], fy }) {
 }
 
 /** Verifikationen som bokför skillnaden mellan uträknad och bokförd skatt. */
-export function buildCorporateTaxVerification({ fy, amount, slpAmount = 0, date }) {
+export function buildCorporateTaxVerification({ fy, amount, slpAmount = 0, date }: {
+  fy: Pick<FiscalYearRef, 'key' | 'label' | 'end'>;
+  amount: number;
+  slpAmount?: number;
+  date?: string | null;
+}): NewVerification | null {
   const a = round(amount);
   const s = round(slpAmount);
   if (!a && !s) return null;
-  const pair = (expense, liability, value) => (value > 0
+  const pair = (expense: string, liability: string, value: number): NewRow[] => (value > 0
     ? [{ account: expense, debet: value, kredit: 0 }, { account: liability, debet: 0, kredit: value }]
     : value < 0 ? [{ account: expense, debet: 0, kredit: -value }, { account: liability, debet: -value, kredit: 0 }] : []);
   return {
@@ -168,7 +178,11 @@ export function buildCorporateTaxVerification({ fy, amount, slpAmount = 0, date 
 }
 
 /** Avsättning till periodiseringsfond (8811 mot 212X). */
-export function buildFundVerification({ fy, amount, date }) {
+export function buildFundVerification({ fy, amount, date }: {
+  fy: Pick<FiscalYearRef, 'key' | 'label' | 'end'>;
+  amount: number;
+  date?: string | null;
+}): NewVerification | null {
   const a = round(amount);
   if (!(a > 0)) return null;
   return {
@@ -184,6 +198,6 @@ export function buildFundVerification({ fy, amount, date }) {
 }
 
 /** Bolagsformer som betalar bolagsskatt och får skattesteget i bokslutet. */
-export function paysCorporateTax(orgType) {
+export function paysCorporateTax(orgType: string | null | undefined): boolean {
   return orgType === 'Aktiebolag (AB)' || orgType === 'Ekonomisk förening';
 }

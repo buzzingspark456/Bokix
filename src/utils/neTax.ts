@@ -1,5 +1,6 @@
 import { isBooked } from './reportCalculations';
 import { getDebet, getKredit } from './verificationAmounts';
+import type { Verification } from './ledgerTypes';
 
 /**
  * NE-bilagans sida 2, skattemässiga justeringar (SKV 2161, rad R12–R48),
@@ -25,8 +26,22 @@ import { getDebet, getKredit } from './verificationAmounts';
  * dem direkt hos Skatteverket. R21 blir då samma som R17.
  */
 
+export type NeTaxKey =
+  | 'r12' | 'r13' | 'r14' | 'r15' | 'r16' | 'r17' | 'r22' | 'r23' | 'r24' | 'r29'
+  | 'r30' | 'r31' | 'r32' | 'r33' | 'r34' | 'r35' | 'r36' | 'r37' | 'r38' | 'r39'
+  | 'r40' | 'r41' | 'r42' | 'r43' | 'r44' | 'r45' | 'r46';
+
+export interface NeTaxRowDef {
+  key: NeTaxKey;
+  row: string;
+  label: string;
+  /** '+' läggs till, '-' dras av, '=' summa (räknas fram). */
+  sign: '+' | '-' | '=';
+  group: string;
+}
+
 // sign: '+' läggs till, '-' dras av, '=' summa (räknas fram).
-export const NE_TAX_ROWS = [
+export const NE_TAX_ROWS: NeTaxRowDef[] = [
   { key: 'r12', row: 'R12', label: 'Bokfört resultat (från R11)', sign: '=', group: 'Resultat' },
   { key: 'r13', row: 'R13', label: 'Bokförda kostnader som inte ska dras av', sign: '+', group: 'Skattemässiga justeringar' },
   { key: 'r14', row: 'R14', label: 'Bokförda intäkter som inte ska tas upp', sign: '-', group: 'Skattemässiga justeringar' },
@@ -56,7 +71,7 @@ export const NE_TAX_ROWS = [
   { key: 'r46', row: 'R46', label: 'Underskott som utnyttjas i kapital, vinst vid avyttring av näringsfastighet m.m.', sign: '+', group: 'Slutligt resultat' },
 ];
 
-export const NE_TAX_INPUT_KEYS = NE_TAX_ROWS.filter(r => r.sign !== '=').map(r => r.key);
+export const NE_TAX_INPUT_KEYS: NeTaxKey[] = NE_TAX_ROWS.filter(r => r.sign !== '=').map(r => r.key);
 
 export const PENSION_PAYROLL_TAX = 0.2426;
 const FUND_YEARS = 6; // en periodiseringsfond återförs senast det sjätte året efter avsättningen
@@ -65,14 +80,19 @@ const FUND_YEARS = 6; // en periodiseringsfond återförs senast det sjätte år
 const NON_DEDUCTIBLE = new Set(['6072', '6982', '6992', '7623', '7632', '8423']);
 const TAX_FREE_INCOME = new Set(['8314']);
 
-const num = (v) => {
+/** Det användaren skrivit på sida 2 (strängar eller tal). */
+export type NeTaxStored = Partial<Record<string, unknown>>;
+/** Förslag ur bokföringen och förra året. */
+export type NeTaxSuggested = Partial<Record<string, number | null | undefined>>;
+
+const num = (v: unknown): number => {
   const n = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.'));
   return Number.isFinite(n) ? n : 0;
 };
-const has = (stored, key) => stored && stored[key] !== undefined;
+const has = (stored: NeTaxStored | null | undefined, key: string): boolean | null | undefined => stored && stored[key] !== undefined;
 
 /** Ej avdragsgilla kostnader (R13) och skattefria intäkter (R14) för året. */
-export function bookedNeAdjustments(verifications, period) {
+export function bookedNeAdjustments(verifications: Verification[] | null | undefined, period: { start: string; end: string }): { r13: number; r14: number } {
   let nonDeductible = 0;
   let taxFree = 0;
   for (const v of verifications || []) {
@@ -90,7 +110,7 @@ export function bookedNeAdjustments(verifications, period) {
 
 /** Födelseåret ur ett personnummer (10 eller 12 siffror), eller null. Ett
  * 10-siffrigt nummer med "+" är 100 år eller äldre. */
-export function birthYearFromPersonnummer(pnr, now = new Date()) {
+export function birthYearFromPersonnummer(pnr: unknown, now: Date = new Date()): number | null {
   const raw = String(pnr || '');
   const digits = raw.replace(/\D/g, '');
   if (digits.length === 12) return Number(digits.slice(0, 4));
@@ -104,7 +124,7 @@ export function birthYearFromPersonnummer(pnr, now = new Date()) {
 }
 
 /** Schablonsatsen för R43. */
-export function egenavgiftSchablonRate(birthYear, taxYear) {
+export function egenavgiftSchablonRate(birthYear: number | null | undefined, taxYear: number | null | undefined): number {
   if (!birthYear || !taxYear) return 0.25;
   if (birthYear <= 1937) return 0;
   // Bara ålderspensionsavgift för den som fyllt 66 vid årets ingång, från
@@ -115,10 +135,15 @@ export function egenavgiftSchablonRate(birthYear, taxYear) {
   return 0.25;
 }
 
+export interface OpenFund {
+  year: number | string;
+  amount: number;
+}
+
 /** Periodiseringsfonder som finns kvar: avsättningar minus återföringar,
  * äldst först. `history` = [{ year, allocated, reversed }] i årsordning. */
-export function openFunds(history) {
-  const funds = [];
+export function openFunds(history: Array<{ year: number | string; allocated?: number; reversed?: number }> | null | undefined): OpenFund[] {
+  const funds: OpenFund[] = [];
   for (const h of history || []) {
     let toReverse = Math.max(0, Math.round(h.reversed || 0));
     for (const f of funds) {
@@ -133,6 +158,17 @@ export function openFunds(history) {
   return funds.filter(f => f.amount > 0);
 }
 
+export interface NeTaxResult {
+  values: Record<NeTaxKey, number>;
+  rows: Array<NeTaxRowDef & { amount: number; suggested: boolean }>;
+  r47: number;
+  r48: number;
+  maxR34: number;
+  maxR36: number;
+  schablonRate: number;
+  warnings: Array<{ key: NeTaxKey; text: string }>;
+}
+
 /**
  * Sida 2 för ett år. `stored` = det användaren skrivit (strängar), där ett
  * sparat fält, även '', alltid vinner över förslaget. `suggested` = förslag
@@ -140,10 +176,17 @@ export function openFunds(history) {
  * Returnerar raderna med belopp, vilka som är förslag, R47/R48 och
  * maxbeloppen för R34 och R36.
  */
-export function computeNeTax({ r12, stored = {}, suggested = {}, birthYear = null, taxYear = null }) {
-  const v = {};
-  const fromSuggestion = new Set();
-  const pick = (key, fallback) => {
+export function computeNeTax({ r12, stored = {}, suggested = {}, birthYear = null, taxYear = null }: {
+  r12: unknown;
+  stored?: NeTaxStored;
+  suggested?: NeTaxSuggested;
+  birthYear?: number | null;
+  taxYear?: number | null;
+}): NeTaxResult {
+  // Fylls i ordning nedan; varje nyckel sätts innan den läses.
+  const v = {} as Record<NeTaxKey, number>;
+  const fromSuggestion = new Set<string>();
+  const pick = (key: NeTaxKey, fallback?: number | null): number => {
     if (has(stored, key)) return num(stored[key]);
     if (fallback !== undefined && fallback !== null && Math.round(fallback) !== 0) {
       fromSuggestion.add(key);
@@ -152,28 +195,28 @@ export function computeNeTax({ r12, stored = {}, suggested = {}, birthYear = nul
     return 0;
   };
   v.r12 = Math.round(num(r12));
-  for (const k of ['r13', 'r14', 'r15', 'r16']) v[k] = pick(k, suggested[k]);
+  for (const k of ['r13', 'r14', 'r15', 'r16'] as const) v[k] = pick(k, suggested[k]);
   v.r17 = v.r12 + v.r13 - v.r14 + v.r15 - v.r16;
-  for (const k of ['r22', 'r23', 'r24']) v[k] = pick(k, suggested[k]);
+  for (const k of ['r22', 'r23', 'r24'] as const) v[k] = pick(k, suggested[k]);
   v.r29 = v.r17 - v.r22 + v.r23 - v.r24;
-  for (const k of ['r30', 'r31', 'r32']) v[k] = pick(k, suggested[k]);
+  for (const k of ['r30', 'r31', 'r32'] as const) v[k] = pick(k, suggested[k]);
   v.r33 = v.r29 - v.r30 + v.r31 + v.r32;
   const maxR34 = Math.max(0, Math.floor(v.r33 * 0.3));
   v.r34 = pick('r34');
   v.r35 = v.r33 - v.r34;
   const maxR36 = Math.max(0, v.r35);
-  for (const k of ['r36', 'r37', 'r38']) v[k] = pick(k, suggested[k]);
+  for (const k of ['r36', 'r37', 'r38'] as const) v[k] = pick(k, suggested[k]);
   v.r39 = pick('r39', v.r38 * PENSION_PAYROLL_TAX);
-  for (const k of ['r40', 'r41']) v[k] = pick(k, suggested[k]);
+  for (const k of ['r40', 'r41'] as const) v[k] = pick(k, suggested[k]);
   v.r42 = v.r35 - v.r36 + v.r37 - v.r38 - v.r39 + v.r40 - v.r41;
   const rate = egenavgiftSchablonRate(birthYear, taxYear);
   v.r43 = pick('r43', v.r42 > 0 ? v.r42 * rate : 0);
-  for (const k of ['r44', 'r45', 'r46']) v[k] = pick(k, suggested[k]);
+  for (const k of ['r44', 'r45', 'r46'] as const) v[k] = pick(k, suggested[k]);
   // R45 och R46 läggs tillbaka: underskottet används på annat håll (mot lön
   // eller i kapital) och ska inte också sparas till nästa år.
   const total = v.r42 - v.r43 + v.r44 + v.r45 + v.r46;
 
-  const warnings = [];
+  const warnings: NeTaxResult['warnings'] = [];
   if (v.r34 > maxR34) warnings.push({ key: 'r34', text: `Högst ${maxR34} kr (30 % av R33).` });
   if (v.r36 > maxR36) warnings.push({ key: 'r36', text: `Högst ${maxR36} kr (R35).` });
   if (v.r30 > 0 && v.r30 > Math.max(0, v.r29)) warnings.push({ key: 'r30', text: 'Positiv räntefördelning får inte vara större än överskottet i R29.' });
@@ -190,16 +233,30 @@ export function computeNeTax({ r12, stored = {}, suggested = {}, birthYear = nul
   };
 }
 
+export interface NeTaxYearInput {
+  key: string;
+  start: string;
+  end: string;
+  r12: unknown;
+}
+
+export type NeTaxChainResult = Record<string, NeTaxResult & { fundsAtStart: OpenFund[]; mustReverse: number; fundsAfter: OpenFund[] }>;
+
 /**
  * Hela kedjan av år, äldst först: förra årets R43 blir årets R40, förra
  * årets R48 blir årets R24, och periodiseringsfonderna följs år för år.
  * `years` = [{ key, start, end, r12 }] i ordning, `neByKey` = company.ne.
  * Returnerar { [key]: { ...computeNeTax-resultat, funds, mustReverse } }.
  */
-export function computeNeTaxChain({ years, neByKey = {}, verifications = [], birthYear = null }) {
-  const out = {};
-  const history = [];
-  let prev = null;
+export function computeNeTaxChain({ years, neByKey = {}, verifications = [], birthYear = null }: {
+  years: NeTaxYearInput[] | null | undefined;
+  neByKey?: Record<string, { tax?: NeTaxStored } | undefined> | null;
+  verifications?: Verification[];
+  birthYear?: number | null;
+}): NeTaxChainResult {
+  const out: NeTaxChainResult = {};
+  const history: Array<{ year: number; allocated: number; reversed: number }> = [];
+  let prev: NeTaxResult | null = null;
   for (const fy of years || []) {
     const stored = neByKey?.[fy.key]?.tax || {};
     const taxYear = Number(String(fy.end).slice(0, 4));
