@@ -23,6 +23,26 @@
  * varje rad får sitt eget element (t.ex. maskiner och inventarier var för sig).
  */
 import { assetMovements } from './annualReport';
+import type { AnnualReport, ArDetails } from './annualReport';
+import type { Verification } from './ledgerTypes';
+
+type Vals = Record<string, number>;
+type Line = [string, string];
+type RrSec =
+  | { result: [string, string]; title?: undefined; total?: undefined; items?: undefined }
+  | { result?: undefined; title: string; total?: [string, string]; items: Array<[string[], string, string]> };
+type BrAssetSec =
+  | { lines: Line[]; title?: undefined; total?: undefined; groups?: undefined }
+  | { lines?: undefined; title: string; total: [string, string]; groups: Array<{ title: string; total: string; lines: Line[] }> };
+export interface IxbrlIssue { text: string; blocking: boolean }
+export interface IxbrlArgs {
+  company?: { orgNr?: string | null; name?: string | null; [key: string]: unknown };
+  report: AnnualReport;
+  details?: ArDetails;
+  verifications?: Verification[];
+  today?: string;
+  software?: string;
+}
 
 export const IXBRL_ENTRY_POINT = 'http://xbrl.taxonomier.se/se/fr/gaap/k2-all/ab/risbs/2024-09-12/se-k2-ab-risbs-2024-09-12.xsd';
 export const IXBRL_CERTIFICATE_ENTRY_POINT = 'http://xbrl.taxonomier.se/se/fr/gaap/coa/rplc/2020-12-01/se-coa-rplc-2020-12-01.xsd';
@@ -65,7 +85,7 @@ Redovisningsmedel Rorelsekostnader SkattAretsResultat TecknatEjInbetaltKapital T
 // ── Resultaträkning ──────────────────────────────────────────────────────
 // INK2R-raderna (ink2rResultat.js) per element. Där två rader blir ett
 // element (periodiseringsfond: avsättning och återföring) summeras de.
-const RR = [
+const RR: RrSec[] = [
   { title: 'Rörelseintäkter, lagerförändringar m.m.', total: ['RorelseintakterLagerforandringarMm', 'Summa rörelseintäkter, lagerförändringar m.m.'], items: [
     [['3.1'], 'Nettoomsattning', 'Nettoomsättning'],
     [['3.2'], 'ForandringLagerProdukterIArbeteFardigaVarorPagaendeArbetenAnnansRakning', 'Förändring av lager av produkter i arbete, färdiga varor och pågående arbete för annans räkning'],
@@ -111,7 +131,7 @@ const RR = [
 // nämner läggs på närmaste rimliga element inom samma INK2R-grupp, så att
 // summorna alltid stämmer med INK2R och PDF:en. Eget kapital (2000–2099)
 // räknas för sig, se equityLeaves.
-const ACCOUNT_RANGES = [
+const ACCOUNT_RANGES: Array<[number, number, string]> = [
   [1000, 1019, 'OvrigaImmateriellaAnlaggningstillgangar'],
   [1020, 1059, 'KoncessionerPatentLicenserVarumarkenLiknandeRattigheter'],
   [1060, 1069, 'HyresratterLiknandeRattigheter'],
@@ -213,7 +233,7 @@ const ACCOUNT_RANGES = [
 ];
 
 /** Vilket balansräkningselement ett BAS-konto hör till (inte eget kapital). */
-export function ixbrlElementForAccount(code) {
+export function ixbrlElementForAccount(code: unknown): string | null {
   const n = Number(code);
   const hit = ACCOUNT_RANGES.find(([from, to]) => n >= from && n <= to);
   return hit ? hit[2] : null;
@@ -221,7 +241,7 @@ export function ixbrlElementForAccount(code) {
 
 // Uppställningen enligt taxonomins presentation (se-k2-ab-fbs): avsnitt,
 // grupper med summaelement och elementen i ordning.
-const BR_ASSETS = [
+const BR_ASSETS: BrAssetSec[] = [
   { lines: [['TecknatEjInbetaltKapital', 'Tecknat men ej inbetalt kapital']] },
   { title: 'Anläggningstillgångar', total: ['Anlaggningstillgangar', 'Summa anläggningstillgångar'], groups: [
     { title: 'Immateriella anläggningstillgångar', total: 'ImmateriellaAnlaggningstillgangar', lines: [
@@ -279,7 +299,7 @@ const BR_ASSETS = [
     ] },
   ] },
 ];
-const BR_LIABILITIES = [
+const BR_LIABILITIES: Array<{ title: string; total: [string, string]; lines: Line[] }> = [
   { title: 'Obeskattade reserver', total: ['ObeskattadeReserver', 'Summa obeskattade reserver'], lines: [
     ['Periodiseringsfonder', 'Periodiseringsfonder'],
     ['AckumuleradeOveravskrivningar', 'Ackumulerade överavskrivningar'],
@@ -319,7 +339,7 @@ const BR_LIABILITIES = [
 // Bundet eget kapital per konto (rbas): 2081 aktiekapital, 2082 ej
 // registrerat, 2085 uppskrivningsfond, 2086 reservfond, 2087 bunden
 // överkursfond. Fritt: 2097 fri överkursfond, resten balanserat resultat.
-const RESTRICTED_EQUITY = [
+const RESTRICTED_EQUITY: Array<[string, string, (c: number) => boolean]> = [
   ['Aktiekapital', 'Aktiekapital', c => c === 2081 || c === 2083 || c === 2084],
   ['EjRegistreratAktiekapital', 'Ej registrerat aktiekapital', c => c === 2082],
   ['OverkursfondBunden', 'Bunden överkursfond', c => c === 2087],
@@ -329,27 +349,27 @@ const RESTRICTED_EQUITY = [
 
 // Noter för materiella anläggningstillgångar: samma konton som elementet i
 // balansräkningen, så att redovisat värde i noten och balansräkningen stämmer.
-const ASSET_NOTES = [
+const ASSET_NOTES: Line[] = [
   ['ByggnaderMark', 'Byggnader och mark'],
   ['MaskinerAndraTekniskaAnlaggningar', 'Maskiner och andra tekniska anläggningar'],
   ['InventarierVerktygInstallationer', 'Inventarier, verktyg och installationer'],
 ];
 
 // ── Hjälpfunktioner ──────────────────────────────────────────────────────
-const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const r0 = (v) => Math.round(Number(v) || 0) + 0; // + 0 gör -0 till 0
-const group3 = (n) => String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-const isZero = (v) => Math.abs(v || 0) < 0.5;
+const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const r0 = (v: unknown) => Math.round(Number(v) || 0) + 0; // + 0 gör -0 till 0
+const group3 = (n: number) => String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const isZero = (v: number | null | undefined) => Math.abs(v || 0) < 0.5;
 
 /** Organisationsnummer som NNNNNN-NNNN (Bolagsverkets form). */
-export function formatOrgNr(orgNr) {
+export function formatOrgNr(orgNr: unknown): string {
   const d = String(orgNr || '').replace(/\D/g, '');
   const ten = d.length === 12 ? d.slice(2) : d;
   return ten.length === 10 ? `${ten.slice(0, 6)}-${ten.slice(6)}` : String(orgNr || '').trim();
 }
 
 /** "Anna Andersson, Verkställande direktör" → förnamn, efternamn och roll. */
-export function parseSignatory(line) {
+export function parseSignatory(line: unknown): { first: string; last: string; role: string; full: string } {
   const [namePart, ...roleParts] = String(line || '').split(',');
   const words = namePart.trim().split(/\s+/).filter(Boolean);
   const role = roleParts.join(',').trim() || 'Styrelseledamot';
@@ -357,16 +377,16 @@ export function parseSignatory(line) {
 }
 
 // Text till XHTML-stycken: tomma rader skiljer stycken, enkla radbrytningar blir <br/>.
-const paragraphs = (text) => String(text || '').trim().split(/\n\s*\n/).map(p => `<p>${esc(p.trim()).replace(/\n/g, '<br/>')}</p>`).join('');
+const paragraphs = (text: unknown) => String(text || '').trim().split(/\n\s*\n/).map(p => `<p>${esc(p.trim()).replace(/\n/g, '<br/>')}</p>`).join('');
 
 /**
  * Bygger iXBRL-filen. Returnerar { xhtml, issues, filename }. `issues` är det
  * som saknas eller bör kontrolleras innan filen kan lämnas in; `blocking`
  * betyder att filen inte bör skickas förrän det är rättat.
  */
-export function generateAnnualReportIxbrl({ company = {}, report, details = {}, verifications = [], today = new Date().toISOString().slice(0, 10), software = 'Bokix' }) {
-  const issues = [];
-  const issue = (text, blocking = true) => issues.push({ text, blocking });
+export function generateAnnualReportIxbrl({ company = {}, report, details = {}, verifications = [], today = new Date().toISOString().slice(0, 10), software = 'Bokix' }: IxbrlArgs): { xhtml: string; filename: string; issues: IxbrlIssue[] } {
+  const issues: IxbrlIssue[] = [];
+  const issue = (text: string, blocking = true) => issues.push({ text, blocking });
   const { fy, prevFy, hasPrevious } = report;
   const orgNr = formatOrgNr(company.orgNr);
   const name = String(company.name || '').trim();
@@ -384,16 +404,16 @@ export function generateAnnualReportIxbrl({ company = {}, report, details = {}, 
   const years = [{ start: fy.start, end: fy.end }];
   if (hasPrevious) years.push({ start: prevFy.start, end: prevFy.end });
   for (const o of report.overview.slice(years.length)) years.push({ start: o.start, end: o.end });
-  const dayBefore = (isoDate) => { const d = new Date(`${isoDate}T12:00:00`); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); };
-  const used = new Set();
-  const P = (i) => { used.add(`period${i}`); return `period${i}`; };
-  const B = (i) => { used.add(`balans${i}`); return `balans${i}`; };
+  const dayBefore = (isoDate: string) => { const d = new Date(`${isoDate}T12:00:00`); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); };
+  const used = new Set<string>();
+  const P = (i: number) => { used.add(`period${i}`); return `period${i}`; };
+  const B = (i: number) => { used.add(`balans${i}`); return `balans${i}`; };
   // Ingående balans för räkenskapsåret (= förra årets utgång), även när förra
   // året saknar bokföring (första året).
   const openingInstant = dayBefore(fy.start);
 
   // ── Faktamärkning ──
-  const num = (el, ctx, instanceValue, { display, scale = 0, unit = 'SEK', decimals = 'INF', format = 'ixt:numspacecomma', prefix = 'se-gen-base' } = {}) => {
+  const num = (el: string, ctx: string, instanceValue: unknown, { display, scale = 0, unit = 'SEK', decimals = 'INF', format = 'ixt:numspacecomma', prefix = 'se-gen-base' }: { display?: number; scale?: number; unit?: string; decimals?: string; format?: string; prefix?: string } = {}) => {
     const v = r0(instanceValue);
     const shown = display === undefined ? v : r0(display);
     const minus = shown < 0 ? '-' : '';
@@ -402,23 +422,23 @@ export function generateAnnualReportIxbrl({ company = {}, report, details = {}, 
   };
   // Belopp med elementets naturliga tecken: `display` är talet så som det står
   // i årsredovisningen (kostnader negativa i resultaträkningen).
-  const money = (el, ctx, display) => {
+  const money = (el: string, ctx: string, display: number) => {
     const instance = display; // tillgångar, skulder och intäkter: samma tecken
     return num(el, ctx, instance, { display });
   };
-  const rrMoney = (el, ctx, contribution) => num(el, ctx, DEBIT.has(el) ? -contribution : contribution, { display: contribution });
-  const text = (el, ctx, content, prefix = 'se-gen-base', extra = '') => `<ix:nonNumeric name="${prefix}:${el}" contextRef="${ctx}"${extra}>${content}</ix:nonNumeric>`;
+  const rrMoney = (el: string, ctx: string, contribution: number) => num(el, ctx, DEBIT.has(el) ? -contribution : contribution, { display: contribution });
+  const text = (el: string, ctx: string, content: string, prefix = 'se-gen-base', extra = '') => `<ix:nonNumeric name="${prefix}:${el}" contextRef="${ctx}"${extra}>${content}</ix:nonNumeric>`;
 
   // ── Resultaträkningen ──
-  const rowMap = (pick) => {
-    const m = new Map();
+  const rowMap = (pick: (l: AnnualReport['income']['lines'][number]) => number | undefined) => {
+    const m = new Map<string | undefined, number | undefined>();
     for (const l of report.income.lines) if (l.kind === 'row') m.set(l.row, pick(l));
     return m;
   };
   const rrCur = rowMap(l => l.current);
   const rrPrev = rowMap(l => l.previous);
-  const rrValues = (rows) => {
-    const vals = {};
+  const rrValues = (rows: Map<string | undefined, number | undefined>): Vals => {
+    const vals: Vals = {};
     let running = 0;
     for (const sec of RR) {
       if (sec.result) { vals[sec.result[0]] = running; continue; }
@@ -437,9 +457,9 @@ export function generateAnnualReportIxbrl({ company = {}, report, details = {}, 
   const rr1 = hasPrevious ? rrValues(rrPrev) : null;
 
   // ── Balansräkningen ──
-  const brLeaves = (ink2r, equity) => {
-    const vals = {};
-    const add = (el, v) => { vals[el] = (vals[el] || 0) + v; };
+  const brLeaves = (ink2r: { rows?: Array<{ row: string; accounts?: Array<{ code: string; amount: number }> }>; unmatched?: Array<{ code: string }> } | null | undefined, equity: { retained?: number } | null | undefined): Vals => {
+    const vals: Vals = {};
+    const add = (el: string, v: number) => { vals[el] = (vals[el] || 0) + v; };
     for (const row of ink2r?.rows || []) {
       if (row.row === '2.27' || row.row === '2.28') continue;
       for (const a of row.accounts || []) {
@@ -464,10 +484,11 @@ export function generateAnnualReportIxbrl({ company = {}, report, details = {}, 
   const br1 = hasPrevious ? brLeaves(report.ink2r?.previous, report.balance.prevEquity) : null;
   // Årets resultat i eget kapital är resultaträkningens (avrundade) belopp.
   br0.AretsResultatEgetKapital = rr0.AretsResultat;
-  if (br1) br1.AretsResultatEgetKapital = rr1.AretsResultat;
+  // br1 finns bara när hasPrevious, och då finns rr1 också.
+  if (br1) br1.AretsResultatEgetKapital = rr1!.AretsResultat;
 
-  const sumLines = (vals, lines) => lines.reduce((s, [el]) => s + (vals[el] || 0), 0);
-  const brTotals = (vals) => {
+  const sumLines = (vals: Vals, lines: Array<[string, ...unknown[]]>) => lines.reduce((s, [el]) => s + (vals[el] || 0), 0);
+  const brTotals = (vals: Vals | null): Vals | null => {
     if (!vals) return null;
     const t = { ...vals };
     for (const sec of BR_ASSETS) {
@@ -487,26 +508,26 @@ export function generateAnnualReportIxbrl({ company = {}, report, details = {}, 
   };
   const bt0 = brTotals(br0);
   const bt1 = brTotals(br1);
-  for (const [t, label] of [[bt0, fy.label], [bt1, prevFy.label]]) {
+  for (const [t, label] of [[bt0, fy.label], [bt1, prevFy.label]] as Array<[Vals | null, string]>) {
     if (t && t.Tillgangar !== t.EgetKapitalSkulder) issue(`Balansräkningen för ${label} går inte ihop: tillgångar ${group3(t.Tillgangar)} kr, eget kapital och skulder ${group3(t.EgetKapitalSkulder)} kr.`);
   }
 
   // ── Sidor ──
-  const pages = [];
+  const pages: string[] = [];
   const header = `<div class="ar-page-hdr"><span>${esc(name)}<br/>${esc(orgNr)}</span></div>`;
-  const yearCols = (withNote) => `<thead><tr><th scope="col"></th>${withNote ? '<th scope="col" class="note">Not</th>' : ''}<th scope="col" class="kr">${esc(fy.start)}<br/>–${esc(fy.end)}</th>${hasPrevious ? `<th scope="col" class="kr">${esc(prevFy.start)}<br/>–${esc(prevFy.end)}</th>` : ''}</tr></thead>`;
-  const instantCols = (withNote) => `<thead><tr><th scope="col"></th>${withNote ? '<th scope="col" class="note">Not</th>' : ''}<th scope="col" class="kr">${esc(fy.end)}</th>${hasPrevious ? `<th scope="col" class="kr">${esc(prevFy.end)}</th>` : ''}</tr></thead>`;
-  const row = (label, cells, { cls = '', note = '', withNote = true } = {}) => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td>${withNote ? `<td class="note">${note}</td>` : ''}${cells.map(c => `<td class="kr">${c}</td>`).join('')}</tr>`;
-  const heading = (label, cols, cls = 'sub') => `<tr class="${cls}"><th colspan="${cols}">${esc(label)}</th></tr>`;
+  const yearCols = (withNote: boolean) => `<thead><tr><th scope="col"></th>${withNote ? '<th scope="col" class="note">Not</th>' : ''}<th scope="col" class="kr">${esc(fy.start)}<br/>–${esc(fy.end)}</th>${hasPrevious ? `<th scope="col" class="kr">${esc(prevFy.start)}<br/>–${esc(prevFy.end)}</th>` : ''}</tr></thead>`;
+  const instantCols = (withNote: boolean) => `<thead><tr><th scope="col"></th>${withNote ? '<th scope="col" class="note">Not</th>' : ''}<th scope="col" class="kr">${esc(fy.end)}</th>${hasPrevious ? `<th scope="col" class="kr">${esc(prevFy.end)}</th>` : ''}</tr></thead>`;
+  const row = (label: string, cells: string[], { cls = '', note = '' as string | number, withNote = true }: { cls?: string; note?: string | number; withNote?: boolean } = {}) => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td>${withNote ? `<td class="note">${note}</td>` : ''}${cells.map(c => `<td class="kr">${c}</td>`).join('')}</tr>`;
+  const heading = (label: string, cols: number, cls = 'sub') => `<tr class="${cls}"><th colspan="${cols}">${esc(label)}</th></tr>`;
 
   // Notnummer: 1 redovisningsprinciper, 2 anställda, sedan anläggningstillgångar.
   let noteNo = 2;
   const assetNotes = ASSET_NOTES.map(([el, title]) => {
-    const n = assetMovements(verifications, fy, (code) => ixbrlElementForAccount(code) === el);
+    const n = assetMovements(verifications, fy, (code: string) => ixbrlElementForAccount(code) === el);
     if (!n) return null;
     return { el, title, no: ++noteNo, n };
-  }).filter(Boolean);
-  const noteFor = (el) => assetNotes.find(a => a.el === el)?.no || '';
+  }).filter((a): a is NonNullable<typeof a> => Boolean(a));
+  const noteFor = (el: string) => assetNotes.find(a => a.el === el)?.no || '';
 
   // Försättsblad med fastställelseintyget (Bolagsverkets exempel har det på första sidan).
   const signatories = String(details.boardMembers || '').split('\n').map(s => s.trim()).filter(Boolean).map(parseSignatory);
@@ -542,20 +563,20 @@ ${text('UnderskriftFastallelseintygDatum', B(0), esc(certDate), 'se-bol-base')}<
 
   // ── Förvaltningsberättelse ──
   const ov = report.overview;
-  const ovSolidity = (o, i) => (o.solidity == null ? '–' : num('Soliditet', B(i), Math.round(o.solidity), { scale: -2, unit: 'procent', format: 'ixt:numcomma' }));
+  const ovSolidity = (o: AnnualReport['overview'][number], i: number) => (o.solidity == null ? '–' : num('Soliditet', B(i), Math.round(o.solidity), { scale: -2, unit: 'procent', format: 'ixt:numcomma' }));
   const eqOpen = br1 ? { ...br1 } : null;
   // Eget kapital vid årets ingång: förra årets utgående balans. Finns ingen
   // bokföring förra året används saldona dagen före räkenskapsårets början.
-  const open = eqOpen || (() => {
+  const open: Vals = eqOpen || (() => {
     const cols = Object.fromEntries(report.balance.equity.columns.map(c => [c.key, r0(c.open)]));
     return { Aktiekapital: cols.shareCapital || 0, BalanseratResultat: cols.retained || 0, AretsResultatEgetKapital: cols.result || 0, Reservfond: cols.restricted || 0 };
   })();
-  const eqCols = [
-    ...RESTRICTED_EQUITY.map(([el, label]) => [el, label]),
+  const eqCols: Line[] = ([
+    ...RESTRICTED_EQUITY.map(([el, label]): Line => [el, label]),
     ['Overkursfond', 'Fri överkursfond'],
     ['BalanseratResultat', 'Balanserat resultat'],
     ['AretsResultatEgetKapital', 'Årets resultat'],
-  ].filter(([el]) => el === 'Aktiekapital' || el === 'BalanseratResultat' || el === 'AretsResultatEgetKapital' || !isZero(open[el]) || !isZero(br0[el]));
+  ] as Line[]).filter(([el]) => el === 'Aktiekapital' || el === 'BalanseratResultat' || el === 'AretsResultatEgetKapital' || !isZero(open[el]) || !isZero(br0[el]));
   const openTotal = eqCols.reduce((s, [el]) => s + (open[el] || 0), 0);
   const closeTotal = eqCols.reduce((s, [el]) => s + (br0[el] || 0), 0);
   // Förändringarna under året: förra årets resultat balanseras i ny räkning,
@@ -569,8 +590,8 @@ ${text('UnderskriftFastallelseintygDatum', B(0), esc(certDate), 'se-bol-base')}<
   if (otherChanges.length) issue(`Förändringen i ${otherChanges.map(([, l]) => l.toLowerCase()).join(', ')} är inte märkt i filen. Kontrollera förändringarna i eget kapital.`);
   if (retainedRest > 0) issue(`Balanserat resultat har ökat med ${group3(retainedRest)} kr utöver förra årets resultat. Det redovisas som erhållet aktieägartillskott – kontrollera att det stämmer.`, false);
   const eqHead = `<thead><tr><th scope="col"></th>${eqCols.map(([, l]) => `<th scope="col" class="kr">${esc(l)}</th>`).join('')}<th scope="col" class="kr">Totalt</th></tr></thead>`;
-  const eqRow = (label, cells, total, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td>${cells.map(c => `<td class="kr">${c}</td>`).join('')}<td class="kr">${total}</td></tr>`;
-  const changeRow = (label, byEl, totalEl, totalValue) => eqRow(label, eqCols.map(([el]) => byEl[el] || ''), totalEl ? num(totalEl, P(0), totalValue.instance, { display: totalValue.display }) : '');
+  const eqRow = (label: string, cells: string[], total: string, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td>${cells.map(c => `<td class="kr">${c}</td>`).join('')}<td class="kr">${total}</td></tr>`;
+  const changeRow = (label: string, byEl: Record<string, string>, totalEl: string, totalValue: { instance: number; display: number }) => eqRow(label, eqCols.map(([el]) => byEl[el] || ''), totalEl ? num(totalEl, P(0), totalValue.instance, { display: totalValue.display }) : '');
   const eqRows = [
     eqRow('Belopp vid årets ingång', eqCols.map(([el]) => num(el, B(1), open[el] || 0)), num('ForandringEgetKapitalTotalt', B(1), openTotal)),
   ];
@@ -590,7 +611,7 @@ ${text('UnderskriftFastallelseintygDatum', B(0), esc(certDate), 'se-bol-base')}<
   }
   const otherSum = otherChanges.reduce((s, [el]) => s + (br0[el] || 0) - (open[el] || 0), 0) + (newIssue < 0 ? newIssue : 0);
   if (!isZero(otherSum)) {
-    const cells = {};
+    const cells: Record<string, string> = {};
     for (const [el] of otherChanges) cells[el] = `${(br0[el] || 0) - (open[el] || 0) < 0 ? '-' : ''}${group3(r0((br0[el] || 0) - (open[el] || 0)))}`;
     if (newIssue < 0) cells.Aktiekapital = `-${group3(-newIssue)}`;
     eqRows.push(eqRow('Övriga förändringar', eqCols.map(([el]) => cells[el] || ''), `${otherSum < 0 ? '-' : ''}${group3(r0(otherSum))}`));
@@ -598,7 +619,8 @@ ${text('UnderskriftFastallelseintygDatum', B(0), esc(certDate), 'se-bol-base')}<
   eqRows.push(changeRow('Årets resultat', { AretsResultatEgetKapital: num('ForandringEgetKapitalAretsResultatAretsResultat', P(0), rr0.AretsResultat) }, 'ForandringEgetKapitalTotaltAretsResultat', { instance: rr0.AretsResultat, display: rr0.AretsResultat }));
   eqRows.push(eqRow('Belopp vid årets utgång', eqCols.map(([el]) => num(el, B(0), br0[el] || 0)), num('ForandringEgetKapitalTotalt', B(0), closeTotal), 'total'));
 
-  const free = bt0.FrittEgetKapital;
+  // bt0 finns alltid (br0 är aldrig null).
+  const free = bt0!.FrittEgetKapital;
   const carried = free - dividend;
   if (dividend > Math.max(0, free)) issue('Den föreslagna utdelningen är större än det fria egna kapitalet.');
 
@@ -641,7 +663,7 @@ ${dividend > 0 ? `<h3>Styrelsens yttrande över den föreslagna vinstutdelningen
 
   // ── Resultaträkning ──
   const ncols = hasPrevious ? 4 : 3;
-  const rrRows = [];
+  const rrRows: string[] = [];
   for (const sec of RR) {
     if (sec.result) {
       const [el, label] = sec.result;
@@ -665,8 +687,8 @@ ${dividend > 0 ? `<h3>Styrelsens yttrande över den föreslagna vinstutdelningen
 </div>`);
 
   // ── Balansräkning ──
-  const cellsFor = (el) => [money(el, B(0), bt0[el] || 0), ...(bt1 ? [money(el, B(1), bt1[el] || 0)] : [])];
-  const nonZero = (el) => !isZero(bt0[el]) || (bt1 && !isZero(bt1[el]));
+  const cellsFor = (el: string) => [money(el, B(0), bt0![el] || 0), ...(bt1 ? [money(el, B(1), bt1[el] || 0)] : [])];
+  const nonZero = (el: string) => !isZero(bt0![el]) || (bt1 && !isZero(bt1[el]));
   const assetRows = [heading('Tillgångar', ncols, 'section')];
   for (const sec of BR_ASSETS) {
     if (!sec.groups) {
@@ -720,22 +742,22 @@ ${dividend > 0 ? `<h3>Styrelsens yttrande över den föreslagna vinstutdelningen
   ].filter(Boolean);
   const employees = Number(report.employeesAverage) || 0;
   const employeesPrev = details.employeesAveragePrevious;
-  const empNum = (ctx, v) => num('MedelantaletAnstallda', ctx, v, { unit: 'antal-anstallda', format: undefined });
-  const noteRows = (rows) => rows.map(([label, cell, cls]) => row(label, [cell], { withNote: false, cls })).join('');
+  const empNum = (ctx: string, v: number) => num('MedelantaletAnstallda', ctx, v, { unit: 'antal-anstallda', format: undefined });
+  const noteRows = (rows: Array<[string, string, string?]>) => rows.map(([label, cell, cls]) => row(label, [cell], { withNote: false, cls })).join('');
   const assetNoteHtml = assetNotes.map(({ el, title, no, n }) => {
-    const pos = (v) => r0(v);
-    const lines = [
+    const pos = (v: number) => r0(v);
+    const lines: Array<[string, string, string?]> = [
       ['Ingående anskaffningsvärden', num(`${el}Anskaffningsvarden`, B(1), pos(n.costOpen))],
       ['Inköp', num(`${el}ForandringAnskaffningsvardenInkop`, P(0), pos(n.costIn))],
-      ...(isZero(n.costOut) ? [] : [['Försäljningar och utrangeringar', num(`${el}ForandringAnskaffningsvardenForsaljningarUtrangeringar`, P(0), -pos(n.costOut), { display: pos(n.costOut) })]]),
+      ...(isZero(n.costOut) ? [] : [['Försäljningar och utrangeringar' as string, num(`${el}ForandringAnskaffningsvardenForsaljningarUtrangeringar`, P(0), -pos(n.costOut), { display: pos(n.costOut) })] as [string, string]]),
       ['Utgående anskaffningsvärden', num(`${el}Anskaffningsvarden`, B(0), pos(n.costClose)), 'sum'],
       ['Ingående avskrivningar', num(`${el}Avskrivningar`, B(1), -pos(n.depOpen), { display: pos(n.depOpen) })],
-      ...(isZero(n.depOut) ? [] : [['Återförda avskrivningar på sålda och utrangerade tillgångar', num(`${el}ForandringAvskrivningarAterfordaAvskrivningarForsaljningarRespUtrangeringar`, P(0), pos(n.depOut))]]),
+      ...(isZero(n.depOut) ? [] : [['Återförda avskrivningar på sålda och utrangerade tillgångar' as string, num(`${el}ForandringAvskrivningarAterfordaAvskrivningarForsaljningarRespUtrangeringar`, P(0), pos(n.depOut))] as [string, string]]),
       ['Årets avskrivningar', num(`${el}ForandringAvskrivningarAretsAvskrivningar`, P(0), -pos(n.depYear), { display: pos(n.depYear) })],
       ['Utgående avskrivningar', num(`${el}Avskrivningar`, B(0), -pos(n.depClose), { display: pos(n.depClose) }), 'sum'],
       ['Redovisat värde', money(el, B(0), pos(n.costClose) + pos(n.depClose)), 'total'],
     ];
-    if (pos(n.costClose) + pos(n.depClose) !== (bt0[el] || 0)) issue(`Noten för ${title.toLowerCase()} stämmer inte med balansräkningen.`);
+    if (pos(n.costClose) + pos(n.depClose) !== (bt0![el] || 0)) issue(`Noten för ${title.toLowerCase()} stämmer inte med balansräkningen.`);
     if (pos(n.costOpen) + pos(n.depOpen) !== (bt1 ? bt1[el] || 0 : pos(n.costOpen) + pos(n.depOpen))) issue(`Ingående värden i noten för ${title.toLowerCase()} stämmer inte med förra årets balansräkning.`);
     return `<h3 id="not-${no}">Not ${no} ${esc(title)}</h3>
 <table class="ar-financial ar-note"><thead><tr><th scope="col"></th><th scope="col" class="kr">${esc(fy.end)}</th></tr></thead><tbody>${noteRows(lines)}</tbody></table>`;
@@ -778,8 +800,8 @@ ${signHtml}
     text('RakenskapsarForstaDag', P(0), esc(fy.start), 'se-cd-base'),
     text('RakenskapsarSistaDag', P(0), esc(fy.end), 'se-cd-base'),
   ].join('\n');
-  const contextXml = (id, period) => `<xbrli:context id="${id}"><xbrli:entity><xbrli:identifier scheme="http://www.bolagsverket.se">${esc(orgNr)}</xbrli:identifier></xbrli:entity><xbrli:period>${period}</xbrli:period></xbrli:context>`;
-  const contexts = [];
+  const contextXml = (id: string, period: string) => `<xbrli:context id="${id}"><xbrli:entity><xbrli:identifier scheme="http://www.bolagsverket.se">${esc(orgNr)}</xbrli:identifier></xbrli:entity><xbrli:period>${period}</xbrli:period></xbrli:context>`;
+  const contexts: string[] = [];
   years.forEach((y, i) => {
     if (used.has(`period${i}`)) contexts.push(contextXml(`period${i}`, `<xbrli:startDate>${y.start}</xbrli:startDate><xbrli:endDate>${y.end}</xbrli:endDate>`));
     if (used.has(`balans${i}`)) contexts.push(contextXml(`balans${i}`, `<xbrli:instant>${y.end}</xbrli:instant>`));
@@ -824,7 +846,7 @@ ${pages.join('\n')}
 `;
   const filename = `Arsredovisning-${orgNr || 'foretaget'}-${String(fy.key || fy.label).replace(/[^\w-]+/g, '-')}.xhtml`;
   // Samma fel kan komma från flera rader (t.ex. ett konto i båda åren).
-  const seen = new Set();
+  const seen = new Set<string>();
   return { xhtml, filename, issues: issues.filter(i => (seen.has(i.text) ? false : seen.add(i.text))) };
 }
 
@@ -856,7 +878,7 @@ tr.total td{font-weight:bold;border-top:1px solid #000;border-bottom:3px double 
 `;
 
 /** Laddar ner filen i webbläsaren. */
-export function downloadAnnualReportIxbrl(args) {
+export function downloadAnnualReportIxbrl(args: IxbrlArgs): ReturnType<typeof generateAnnualReportIxbrl> {
   const out = generateAnnualReportIxbrl(args);
   const blob = new Blob([out.xhtml], { type: 'application/xhtml+xml;charset=utf-8' });
   const url = URL.createObjectURL(blob);

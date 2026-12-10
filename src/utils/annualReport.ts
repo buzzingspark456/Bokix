@@ -18,18 +18,43 @@ import { getDebet, getKredit } from './verificationAmounts';
 import { periodLabel } from './fiscalYear';
 import { t } from '../i18n';
 import { proposedRefundFor } from './patronageRefund';
+import type { Verification, FiscalYearRef } from './ledgerTypes';
+
+type Fy = { start: string; end: string; label?: string };
+type BalanceArgs = Parameters<typeof computeInk2r>;
+export type ArCompany = { firstFiscalYear?: { start?: string; end?: string } | null; patronageRefunds?: unknown[]; [key: string]: unknown } | null | undefined;
+/** Det användaren fyller i för årsredovisningen (verksamhet, styrelse, utdelning m.m.). */
+export interface ArDetails {
+  dividend?: unknown; employeesAverage?: unknown; employeesAveragePrevious?: number | string | null;
+  business?: string | null; seat?: string | null; events?: string | null; eventsAfter?: string | null;
+  pledges?: string | null; contingent?: string | null; boardMembers?: string | null;
+  signPlace?: string | null; signDate?: string | null; agmDate?: string | null; certificateDate?: string | null;
+  [key: string]: unknown;
+}
+export interface IncomeLine { kind: 'heading' | 'row' | 'sum' | 'result'; label: string; row?: string; current?: number; previous?: number }
+export type KeyFigures = Record<string, { current: number; previous: number }>;
+export interface IncomeStatement { lines: IncomeLine[]; keyFigures: KeyFigures; netSales: { current: number; previous: number } }
+type RrSection = { title?: string; rows?: Array<[string, string, number]>; sum?: string; result?: string };
+type BrSpec = Array<{ title: string; groups: Array<[string | null, Array<[string, string]>]> }>;
+export interface BrLine { row: string; label: string; current: number; previous: number }
+export interface BrGroup { title: string | null; lines: BrLine[]; current: number; previous: number }
+export interface BrSection { title: string; groups: BrGroup[]; current: number; previous: number }
+export interface EquityColumn { key: string; label: string; open: number; close: number; yearResult: number; other: number }
+export interface Equity { columns: EquityColumn[]; restrictedTotal: number; freeTotal: number; retained: number; yearResult: number; total: number }
+export interface AssetMovements { costOpen: number; costIn: number; costOut: number; depOpen: number; depYear: number; depOut: number; costClose: number; depClose: number; bookValue: number }
+export type AnnualReportTerms = (typeof TERMS)['ab'];
 
 // Bolagsskatten, för justerat eget kapital i soliditeten (obeskattade
 // reserver räknas in med avdrag för uppskjuten skatt).
 export const CORPORATE_TAX_RATE = 0.206;
 
-const pad = (n) => String(n).padStart(2, '0');
-const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const endOfDay = (isoDate) => new Date(`${isoDate}T23:59:59`);
+const pad = (n: number) => String(n).padStart(2, '0');
+const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const endOfDay = (isoDate: string) => new Date(`${isoDate}T23:59:59`);
 
 /** Räkenskapsåret före `fy` ({ start, end }). Ett avvikande första år
  * (company.firstFiscalYear) används om det slutar dagen före. */
-export function previousFiscalYear(fy, company) {
+export function previousFiscalYear(fy: Fy, company: ArCompany): FiscalYearRef {
   const dayBefore = new Date(`${fy.start}T12:00:00`);
   dayBefore.setDate(dayBefore.getDate() - 1);
   const end = iso(dayBefore);
@@ -40,22 +65,22 @@ export function previousFiscalYear(fy, company) {
   return withLabel({ start: iso(start), end });
 }
 
-function withLabel({ start, end }) {
+function withLabel({ start, end }: { start: string; end: string }): FiscalYearRef {
   const label = periodLabel({ start, end });
   return { start, end, label, key: label, isCalendar: /^\d{4}$/.test(label) };
 }
 
 /** Sista dag att lämna in till Bolagsverket: sju månader efter räkenskapsårets slut. */
-export function annualReportDeadline(fyEnd) {
+export function annualReportDeadline(fyEnd: string): string {
   return monthsAfterYearEnd(fyEnd, 7);
 }
 
 /** Sista dag för årsstämman: sex månader efter räkenskapsårets slut (ABL 7 kap. 10 §). */
-export function agmDeadline(fyEnd) {
+export function agmDeadline(fyEnd: string): string {
   return monthsAfterYearEnd(fyEnd, 6);
 }
 
-function monthsAfterYearEnd(fyEnd, months) {
+function monthsAfterYearEnd(fyEnd: string, months: number): string {
   const d = new Date(`${fyEnd}T12:00:00`);
   const day = d.getDate();
   d.setDate(1);
@@ -68,13 +93,15 @@ function monthsAfterYearEnd(fyEnd, months) {
   return iso(d);
 }
 
-const hasBookings = (verifications, period) => verifications.some(v => isBooked(v) && v.date >= period.start && v.date <= period.end);
+// Utan datum blir jämförelsen false, som i JavaScript.
+const hasBookings = (verifications: Verification[], period: Fy) =>
+  verifications.some(v => isBooked(v) && (v.date as string) >= period.start && (v.date as string) <= period.end);
 
 // ── Resultaträkning ──────────────────────────────────────────────────────
 // Rubrikerna i K2:s kostnadsslagsindelade uppställning, med INK2R-raderna
 // som bygger upp dem. `sign` är 1 för intäkter och -1 för kostnader, så att
 // kostnader visas med minustecken som i en årsredovisning.
-const RR_SECTIONS = [
+const RR_SECTIONS: RrSection[] = [
   { title: 'Rörelseintäkter, lagerförändringar m.m.', rows: [
     ['3.1', 'Nettoomsättning', 1], ['3.2', 'Förändring av lager av produkter i arbete, färdiga varor och pågående arbete för annans räkning', 1],
     ['3.3', 'Aktiverat arbete för egen räkning', 1], ['3.4', 'Övriga rörelseintäkter', 1],
@@ -104,9 +131,9 @@ const RR_SECTIONS = [
 
 // ink2rResultat ger intäktsrader positiva och kostnadsrader som positiva
 // kostnader; här blir allt ett resultatbidrag med tecken.
-function resultContributions(verifications, period) {
+function resultContributions(verifications: Verification[], period: Fy): Map<string, number> {
   const { rows } = computeInk2rResultat(verifications, period);
-  const byRow = new Map();
+  const byRow = new Map<string, number>();
   for (const r of rows) {
     if (r.row === '3.26' || r.row === '3.27') continue;
     byRow.set(r.row, r.polarity === 'revenue' ? r.amount : -r.amount);
@@ -128,22 +155,22 @@ function resultContributions(verifications, period) {
   return byRow;
 }
 
-function buildIncomeStatement(current, previous) {
-  const lines = [];
+function buildIncomeStatement(current: Map<string, number>, previous: Map<string, number>): IncomeStatement {
+  const lines: IncomeLine[] = [];
   let runCur = 0;
   let runPrev = 0;
-  const keyFigures = {};
+  const keyFigures: KeyFigures = {};
   for (const sec of RR_SECTIONS) {
     if (sec.result) {
       lines.push({ kind: 'result', label: sec.result, current: runCur, previous: runPrev });
       keyFigures[sec.result] = { current: runCur, previous: runPrev };
       continue;
     }
-    const rows = sec.rows
-      .map(([row, label]) => ({ kind: 'row', row, label, current: current.get(row) || 0, previous: previous.get(row) || 0 }))
+    const rows = sec.rows!
+      .map(([row, label]) => ({ kind: 'row' as const, row, label, current: current.get(row) || 0, previous: previous.get(row) || 0 }))
       .filter(r => Math.abs(r.current) >= 0.5 || Math.abs(r.previous) >= 0.5);
     if (rows.length === 0) continue;
-    lines.push({ kind: 'heading', label: sec.title });
+    lines.push({ kind: 'heading', label: sec.title as string });
     lines.push(...rows);
     const sumCur = rows.reduce((s, r) => s + r.current, 0);
     const sumPrev = rows.reduce((s, r) => s + r.previous, 0);
@@ -155,7 +182,7 @@ function buildIncomeStatement(current, previous) {
 }
 
 // ── Balansräkning ────────────────────────────────────────────────────────
-const BR_ASSETS = [
+const BR_ASSETS: BrSpec = [
   { title: t('ui.anlaggningstillgangar'), groups: [
     ['Immateriella anläggningstillgångar', [['2.1', 'Koncessioner, patent, licenser, varumärken samt liknande rättigheter'], ['2.2', 'Förskott avseende immateriella anläggningstillgångar']]],
     ['Materiella anläggningstillgångar', [['2.3', 'Byggnader och mark'], ['2.4', 'Maskiner och inventarier'], ['2.5', 'Förbättringsutgifter på annans fastighet'], ['2.6', 'Pågående nyanläggningar och förskott avseende materiella anläggningstillgångar']]],
@@ -168,19 +195,19 @@ const BR_ASSETS = [
     ['Kassa och bank', [['2.26', 'Kassa och bank']]],
   ] },
 ];
-const BR_LIABILITIES = [
+const BR_LIABILITIES: BrSpec = [
   { title: 'Obeskattade reserver', groups: [[null, [['2.29', 'Periodiseringsfonder'], ['2.30', 'Ackumulerade överavskrivningar'], ['2.31', 'Övriga obeskattade reserver']]]] },
   { title: 'Avsättningar', groups: [[null, [['2.32', 'Avsättningar för pensioner och liknande förpliktelser enligt lagen (1967:531) om tryggande av pensionsutfästelse m.m.'], ['2.33', 'Övriga avsättningar för pensioner och liknande förpliktelser'], ['2.34', 'Övriga avsättningar']]]] },
   { title: 'Långfristiga skulder', groups: [[null, [['2.35', 'Obligationslån'], ['2.36', 'Checkräkningskredit'], ['2.37', 'Övriga skulder till kreditinstitut'], ['2.38', 'Skulder till koncern-, intresse- och gemensamt styrda företag'], ['2.39', 'Övriga skulder']]]] },
   { title: 'Kortfristiga skulder', groups: [[null, [['2.40', 'Checkräkningskredit'], ['2.41', 'Övriga skulder till kreditinstitut'], ['2.42', 'Förskott från kunder'], ['2.43', 'Pågående arbete för annans räkning'], ['2.44', 'Fakturerad men ej upparbetad intäkt'], ['2.45', 'Leverantörsskulder'], ['2.46', 'Växelskulder'], ['2.47', 'Skulder till koncern-, intresse- och gemensamt styrda företag'], ['2.48', 'Övriga skulder'], ['2.49', 'Skatteskulder'], ['2.50', 'Upplupna kostnader och förutbetalda intäkter']]]] },
 ];
 
-const rowAmounts = (ink2r) => new Map(ink2r.rows.map(r => [r.row, r.amount]));
+const rowAmounts = (ink2r: { rows: Array<{ row: string; amount: number }> }) => new Map(ink2r.rows.map(r => [r.row, r.amount]));
 
-function buildSections(spec, cur, prev) {
-  const out = [];
+function buildSections(spec: BrSpec, cur: Map<string, number>, prev: Map<string, number>): BrSection[] {
+  const out: BrSection[] = [];
   for (const sec of spec) {
-    const groups = [];
+    const groups: BrGroup[] = [];
     for (const [title, rows] of sec.groups) {
       const lines = rows
         .map(([row, label]) => ({ row, label, current: cur.get(row) || 0, previous: prev.get(row) || 0 }))
@@ -210,8 +237,8 @@ const TERMS = {
     meeting: 'föreningsstämma', Meeting: 'Föreningsstämman',
   },
 };
-export const isAssociation = (orgType) => orgType === 'Ekonomisk förening';
-export function annualReportTerms(orgType) {
+export const isAssociation = (orgType: unknown) => orgType === 'Ekonomisk förening';
+export function annualReportTerms(orgType: unknown): AnnualReportTerms {
   return isAssociation(orgType) ? TERMS.association : TERMS.ab;
 }
 
@@ -221,8 +248,8 @@ export function annualReportTerms(orgType) {
 // uppskrivningsfond, 2086 reservfond (bundet); 2091-2098 balanserat
 // resultat och 2097 överkursfond (fritt); 2099 årets resultat. För en
 // förening visas förlagsinsatserna (2084) som en egen rad.
-function equityAt(verifications, asOf) {
-  const bal = new Map();
+function equityAt(verifications: Verification[], asOf: string) {
+  const bal = new Map<string, number>();
   for (const v of verifications) {
     if (!isBooked(v) || !v.date || v.date > asOf) continue;
     for (const r of v.rows || []) {
@@ -231,7 +258,7 @@ function equityAt(verifications, asOf) {
       bal.set(code, (bal.get(code) || 0) + getKredit(r) - getDebet(r));
     }
   }
-  const sum = (pred) => [...bal.entries()].filter(([c]) => pred(Number(c))).reduce((s, [, v]) => s + v, 0);
+  const sum = (pred: (c: number) => boolean) => [...bal.entries()].filter(([c]) => pred(Number(c))).reduce((s, [, v]) => s + v, 0);
   return {
     shareCapital: sum(c => c >= 2081 && c <= 2084),
     contributions: sum(c => c === 2084),
@@ -241,7 +268,7 @@ function equityAt(verifications, asOf) {
   };
 }
 
-function buildEquity(verifications, fy, yearResult, terms = TERMS.ab) {
+function buildEquity(verifications: Verification[], fy: Fy, yearResult: number, terms: AnnualReportTerms = TERMS.ab): Equity {
   const dayBefore = new Date(`${fy.start}T12:00:00`);
   dayBefore.setDate(dayBefore.getDate() - 1);
   const open = equityAt(verifications, iso(dayBefore));
@@ -251,7 +278,7 @@ function buildEquity(verifications, fy, yearResult, terms = TERMS.ab) {
   // resultaträkningens belopp; resten räknas som balanserat. Då blir det
   // rätt både före och efter att bokslutet bokförts, och även om ett
   // tidigare års resultat aldrig flyttats från 2099.
-  const freeAt = (eq, date) => eq.retained + eq.resultAccount + unclosedResult(verifications, endOfDay(date));
+  const freeAt = (eq: ReturnType<typeof equityAt>, date: string) => eq.retained + eq.resultAccount + unclosedResult(verifications, endOfDay(date));
   const closeResult = yearResult;
   const closeRetained = freeAt(close, fy.end) - yearResult;
   // Vid årets ingång står förra årets resultat (2099 och det som inte
@@ -263,6 +290,7 @@ function buildEquity(verifications, fy, yearResult, terms = TERMS.ab) {
   const splitContrib = terms.kind === 'association' && (Math.abs(open.contributions) >= 0.5 || Math.abs(close.contributions) >= 0.5);
   const capOpen = open.shareCapital - (splitContrib ? open.contributions : 0);
   const capClose = close.shareCapital - (splitContrib ? close.contributions : 0);
+  // yearResult och other fylls i nedan.
   const columns = [
     { key: 'shareCapital', label: terms.capital, open: capOpen, close: capClose },
     ...(splitContrib ? [{ key: 'contributions', label: 'Förlagsinsatser', open: open.contributions, close: close.contributions }] : []),
@@ -270,7 +298,7 @@ function buildEquity(verifications, fy, yearResult, terms = TERMS.ab) {
       ? [{ key: 'restricted', label: terms.kind === 'association' ? 'Reservfond m.m.' : 'Övrigt bundet kapital', open: open.restricted, close: close.restricted }] : []),
     { key: 'retained', label: 'Balanserat resultat', open: openRetained, close: closeRetained },
     { key: 'result', label: t('ui.arets_resultat'), open: openResult, close: closeResult },
-  ];
+  ] as EquityColumn[];
   for (const c of columns) {
     c.yearResult = c.key === 'result' ? closeResult : 0;
     c.other = c.close - c.open - c.yearResult;
@@ -289,13 +317,13 @@ function buildEquity(verifications, fy, yearResult, terms = TERMS.ab) {
 // Materiella anläggningstillgångar per BAS-grupp: anskaffningsvärden på
 // kontona som inte slutar på 8 eller 9, ackumulerade avskrivningar på de
 // som slutar på 9 (t.ex. 1229) och nedskrivningar på 8.
-const ASSET_NOTE_GROUPS = [
+const ASSET_NOTE_GROUPS: Array<{ title: string; from: number; to: number }> = [
   { title: 'Byggnader och mark', from: 1100, to: 1199 },
   { title: 'Maskiner och inventarier', from: 1200, to: 1299 },
 ];
 
-function assetNote(verifications, fy, group) {
-  const n = assetMovements(verifications, fy, (code) => { const x = Number(code); return x >= group.from && x <= group.to; });
+function assetNote(verifications: Verification[], fy: Fy, group: { title: string; from: number; to: number }) {
+  const n = assetMovements(verifications, fy, (code: string) => { const x = Number(code); return x >= group.from && x <= group.to; });
   return n && { title: group.title, ...n };
 }
 
@@ -305,7 +333,7 @@ function assetNote(verifications, fy, group) {
  * räknas som ackumulerade av- och nedskrivningar. Null om gruppen är tom.
  * Används för noterna här och i iXBRL-filen (annualReportIxbrl.js).
  */
-export function assetMovements(verifications, fy, inGroup) {
+export function assetMovements(verifications: Verification[], fy: Fy, inGroup: (code: string) => boolean): AssetMovements | null {
   const dayBefore = new Date(`${fy.start}T12:00:00`);
   dayBefore.setDate(dayBefore.getDate() - 1);
   const openDate = iso(dayBefore);
@@ -336,7 +364,15 @@ export function assetMovements(verifications, fy, inGroup) {
  * Hela årsredovisningens innehåll för räkenskapsåret `fy` ({ start, end, label }).
  * `details` är det användaren fyller i (verksamhet, styrelse, utdelning m.m.).
  */
-export function computeAnnualReport({ verifications = [], accounts = [], company, fy, details = {}, employeesAverage, orgType }) {
+export function computeAnnualReport({ verifications = [], accounts = [], company, fy, details = {}, employeesAverage, orgType }: {
+  verifications?: Verification[];
+  accounts?: BalanceArgs[1];
+  company?: ArCompany;
+  fy: Fy & { label: string; key?: string; isCalendar?: boolean };
+  details?: ArDetails;
+  employeesAverage?: number | null;
+  orgType?: unknown;
+}) {
   const terms = annualReportTerms(orgType);
   const prevFy = previousFiscalYear(fy, company);
   const hasPrevious = hasBookings(verifications, prevFy);
@@ -361,7 +397,7 @@ export function computeAnnualReport({ verifications = [], accounts = [], company
   const totalEqLiabPrev = (prevEquity?.total || 0) + liabilities.reduce((s, x) => s + x.previous, 0);
 
   // Flerårsöversikt: räkenskapsåret och upp till tre föregående år med bokföring.
-  const years = [fy];
+  const years: Array<Fy & { label: string }> = [fy];
   let p = fy;
   for (let i = 0; i < 3; i++) {
     p = previousFiscalYear(p, company);
@@ -383,11 +419,11 @@ export function computeAnnualReport({ verifications = [], accounts = [], company
   const dividend = Math.max(0, Number(details.dividend) || 0);
   // Återbäring som stämman ska besluta om efter årets slut (Skatt och bokslut
   // → Återbäring). Den ingår inte i årets resultat och står som ett eget förslag.
-  const proposedRefund = terms.kind === 'association' ? proposedRefundFor(company?.patronageRefunds || [], fy) : { total: 0 };
+  const proposedRefund: { total: number; basis?: unknown } = terms.kind === 'association' ? proposedRefundFor(company?.patronageRefunds || [], fy) : { total: 0 };
   const available = equity.freeTotal;
-  const notes = ASSET_NOTE_GROUPS.map(g => assetNote(verifications, fy, g)).filter(Boolean);
+  const notes = ASSET_NOTE_GROUPS.map(g => assetNote(verifications, fy, g)).filter((n): n is NonNullable<typeof n> => Boolean(n));
 
-  const warnings = [];
+  const warnings: string[] = [];
   if (Math.abs(totalAssets - totalEqLiab) >= 1) warnings.push(t('ui.balansrakningen_gar_inte_ihop_tillgangarna_ar_kr', { v0: Math.round(totalAssets), v1: Math.round(totalEqLiab) }));
   if (curBr.unmatched?.length) warnings.push(t('ui.konto_i_balansrakningen_har_ingen_plats_i_uppsta', { length: curBr.unmatched.length, v1: curBr.unmatched.length === 1 ? '' : 'n', v2: curBr.unmatched.map(a => a.code).join(', ') }));
   if (dividend > available + 0.5) warnings.push(t('ui.foreslagen_utdelning_kr_ar_storre_an_det_fria_eg', { v0: Math.round(dividend), v1: Math.round(available) }));
@@ -420,13 +456,16 @@ export function computeAnnualReport({ verifications = [], accounts = [], company
   };
 }
 
+/** Hela årsredovisningen, som computeAnnualReport räknar fram den. */
+export type AnnualReport = ReturnType<typeof computeAnnualReport>;
+
 /**
  * Medelantalet anställda under räkenskapsåret, ur bokförda lönekörningar:
  * antal anställda med lön varje månad, summerat och delat med årets antal
  * månader, avrundat till hela personer. Förslag som användaren kan ändra.
  */
-export function averageEmployees(payrollRuns, fy) {
-  const byMonth = new Map();
+export function averageEmployees(payrollRuns: Array<{ period?: string; completedSteps?: string[]; rows?: Array<{ employeeId?: unknown; employeeSnapshot?: { id?: unknown } | null; name?: unknown }> }> | null | undefined, fy: Fy): number {
+  const byMonth = new Map<string, Set<unknown>>();
   for (const run of payrollRuns || []) {
     const month = String(run.period || '').slice(0, 7);
     if (!month || `${month}-01` < fy.start.slice(0, 7) + '-01' || `${month}-01` > fy.end) continue;

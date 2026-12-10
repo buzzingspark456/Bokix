@@ -1,4 +1,10 @@
 import jsPDF from 'jspdf';
+import type { AnnualReport, ArDetails } from './annualReport';
+export interface AnnualReportPdfArgs {
+  company?: { name?: string | null; orgNr?: string | null } | null;
+  report: AnnualReport;
+  details?: ArDetails;
+}
 
 // Årsredovisningen som PDF, att skriva ut, skriva under och skicka till
 // Bolagsverket tillsammans med fastställelseintyget (sista sidan). Siffrorna
@@ -12,15 +18,15 @@ const COL_PREV = 540;
 
 // Hela kronor med mellanslag som tusentalsavgränsare och vanligt minustecken
 // (PDF-typsnittet saknar U+2212, som sv-SE annars använder).
-export function formatKr(v) {
+export function formatKr(v: unknown): string {
   const n = Math.round(Number(v) || 0);
   const s = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   return n < 0 ? `-${s}` : s;
 }
 
-const fmtDate = (isoDate) => isoDate || '';
+const fmtDate = (isoDate: string | null | undefined) => isoDate || '';
 
-export function generateAnnualReportPdf({ company, report, details = {} }) {
+export function generateAnnualReportPdf({ company, report, details = {} }: AnnualReportPdfArgs): jsPDF {
   // Orden för aktiebolag eller ekonomisk förening (utils/annualReport.js).
   const T = report.terms || { kind: 'ab', org: 'bolaget', Org: 'Bolaget', orgGen: 'bolagets', capital: 'Aktiekapital', otherRestricted: 'Övrigt bundet eget kapital', dividendTo: 'Utdelas till aktieägarna', meeting: 'årsstämma', Meeting: 'Årsstämman' };
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
@@ -36,10 +42,10 @@ export function generateAnnualReportPdf({ company, report, details = {} }) {
     y = 70;
   };
   const newPage = () => { doc.addPage(); pageHeader(); };
-  const ensure = (h) => { if (y + h > PAGE_BOTTOM) newPage(); };
-  const h1 = (t) => { ensure(40); doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.text(t, MARGIN_X, y); y += 26; };
-  const h2 = (t) => { ensure(30); doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.text(t, MARGIN_X, y); y += 17; };
-  const para = (t, size = 10) => {
+  const ensure = (h: number) => { if (y + h > PAGE_BOTTOM) newPage(); };
+  const h1 = (t: string) => { ensure(40); doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.text(t, MARGIN_X, y); y += 26; };
+  const h2 = (t: string) => { ensure(30); doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.text(t, MARGIN_X, y); y += 17; };
+  const para = (t: unknown, size = 10) => {
     if (!t) return;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(size);
@@ -55,12 +61,12 @@ export function generateAnnualReportPdf({ company, report, details = {} }) {
     if (hasPrevious) doc.text(prevFy.label, COL_PREV, y, { align: 'right' });
     y += 14;
   };
-  const amountRow = (label, cur, prev, { bold = false, note = null, indent = 0 } = {}) => {
+  const amountRow = (label: string, cur: unknown, prev: unknown, { bold = false, note = null, indent = 0 }: { bold?: boolean; note?: number | null; indent?: number } = {}) => {
     doc.setFont('helvetica', bold ? 'bold' : 'normal');
     doc.setFontSize(9.5);
     const lines = doc.splitTextToSize(label, COL_NOTE - MARGIN_X - 12 - indent);
     ensure(lines.length * 12 + 2);
-    lines.forEach((l, i) => doc.text(l, MARGIN_X + indent, y + i * 12));
+    lines.forEach((l: string, i: number) => doc.text(l, MARGIN_X + indent, y + i * 12));
     const last = y + (lines.length - 1) * 12;
     if (note) doc.text(String(note), COL_NOTE, last);
     if (cur !== null && cur !== undefined) doc.text(formatKr(cur), COL_CUR, last, { align: 'right' });
@@ -112,7 +118,7 @@ export function generateAnnualReportPdf({ company, report, details = {} }) {
   doc.setFontSize(9);
   ov.forEach((o, i) => doc.text(o.label, ovCols[i], y, { align: 'right' }));
   y += 14;
-  const ovRow = (label, pick) => {
+  const ovRow = (label: string, pick: (o: AnnualReport['overview'][number]) => string) => {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9.5);
     ensure(14);
@@ -134,10 +140,10 @@ export function generateAnnualReportPdf({ company, report, details = {} }) {
   ensure(26);
   eqCols.forEach((c, i) => {
     const parts = doc.splitTextToSize(c.label, 76);
-    parts.forEach((p, j) => doc.text(p, eqX[i], y + j * 10, { align: 'right' }));
+    parts.forEach((p: string, j: number) => doc.text(p, eqX[i], y + j * 10, { align: 'right' }));
   });
   y += 24;
-  const eqRow = (label, pick, bold = false) => {
+  const eqRow = (label: string, pick: (c: AnnualReport['balance']['equity']['columns'][number]) => number, bold = false) => {
     doc.setFont('helvetica', bold ? 'bold' : 'normal');
     doc.setFontSize(9.5);
     ensure(14);
@@ -154,7 +160,7 @@ export function generateAnnualReportPdf({ company, report, details = {} }) {
   h2('Resultatdisposition');
   const d = report.disposition;
   para('Styrelsen föreslår att till förfogande stående vinstmedel:');
-  const dispRow = (label, v, bold = false) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(9.5); ensure(14); doc.text(label, MARGIN_X + 12, y); doc.text(formatKr(v), COL_CUR, y, { align: 'right' }); y += 13.5; };
+  const dispRow = (label: string, v: number, bold = false) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(9.5); ensure(14); doc.text(label, MARGIN_X + 12, y); doc.text(formatKr(v), COL_CUR, y, { align: 'right' }); y += 13.5; };
   dispRow('Balanserat resultat', d.retained);
   dispRow('Årets resultat', d.yearResult);
   dispRow('Summa', d.available, true);
@@ -185,14 +191,14 @@ export function generateAnnualReportPdf({ company, report, details = {} }) {
   h1('Balansräkning');
   amountHeader();
   const b = report.balance;
-  const assetNoteNo = new Map();
+  const assetNoteNo = new Map<string, number>();
   for (const n of report.notes) assetNoteNo.set(n.title, ++noteNo);
-  const noteFor = (label) => {
+  const noteFor = (label: string) => {
     if (/Maskiner och inventarier/.test(label)) return assetNoteNo.get('Maskiner och inventarier') || null;
     if (/Byggnader och mark/.test(label)) return assetNoteNo.get('Byggnader och mark') || null;
     return null;
   };
-  const sectionRows = (sections) => {
+  const sectionRows = (sections: AnnualReport['balance']['assets']) => {
     for (const sec of sections) {
       y += 4; doc.setFont('helvetica', 'bold'); doc.setFontSize(10); ensure(16); doc.text(sec.title, MARGIN_X, y); y += 14;
       for (const g of sec.groups) {
@@ -217,7 +223,8 @@ export function generateAnnualReportPdf({ company, report, details = {} }) {
   doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.text('Bundet eget kapital', MARGIN_X + 8, y); y += 13;
   const cap = eq.columns.find(c => c.key === 'shareCapital');
   const pcap = peq?.columns.find(c => c.key === 'shareCapital');
-  amountRow(T.capital, cap.close, pcap?.close ?? 0, { indent: 16 });
+  // Aktiekapitalet (medlemsinsatserna) finns alltid som kolumn, se buildEquity.
+  amountRow(T.capital, cap!.close, pcap?.close ?? 0, { indent: 16 });
   const contrib = eq.columns.find(c => c.key === 'contributions');
   if (contrib) amountRow('Förlagsinsatser', contrib.close, peq?.columns.find(c => c.key === 'contributions')?.close ?? 0, { indent: 16 });
   const restr = eq.columns.find(c => c.key === 'restricted');
@@ -309,6 +316,6 @@ export function generateAnnualReportPdf({ company, report, details = {} }) {
   return doc;
 }
 
-export function downloadAnnualReportPdf(args, filename) {
+export function downloadAnnualReportPdf(args: AnnualReportPdfArgs, filename: string): void {
   generateAnnualReportPdf(args).save(filename);
 }
