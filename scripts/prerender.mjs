@@ -66,8 +66,7 @@ function mockupScenesIn(html) {
 function addMockupImageSchema(html, routePath) {
   const scenes = mockupScenesIn(html);
   if (!scenes.length) return html;
-  const data = scenes.map(name => ({
-    '@context': 'https://schema.org',
+  const images = scenes.map(name => ({
     '@type': 'ImageObject',
     contentUrl: `${SITE_URL}${mockupImagePath(name)}`,
     name: mockupImageName(name),
@@ -78,7 +77,12 @@ function addMockupImageSchema(html, routePath) {
     representativeOfPage: false,
     isPartOf: { '@type': 'WebPage', url: `${SITE_URL}${routePath}` },
   }));
-  const tag = `<script type="application/ld+json">${JSON.stringify(data.length === 1 ? data[0] : data).replace(/</g, '\\u003c')}</script>`;
+  // Alltid ETT objekt med @context överst och bilderna i @graph, aldrig en
+  // lista. En lista är giltig JSON-LD, men webbläsartillägg som läser
+  // sidans schema räknar med ett objekt och kraschade på data['@context']
+  // (Safari, 2026-12-10). Google läser @graph på samma sätt.
+  const data = { '@context': 'https://schema.org', '@graph': images };
+  const tag = `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
   return html.replace('</head>', tag + '</head>');
 }
 
