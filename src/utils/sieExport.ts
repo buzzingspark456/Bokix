@@ -1,7 +1,10 @@
 import { seriesOfVerification } from './verificationNumbering.js';
 import { getDebet, getKredit } from './verificationAmounts';
 import { encodeCp437 } from './sieCharset';
-import { computeLedger, fiscalYearBounds, companyFiscalYearSetting } from './reportCalculations';
+import { computeLedger, fiscalYearBounds, companyFiscalYearSetting, type ReportAccount } from './reportCalculations';
+import type { Verification } from './ledgerTypes';
+
+export interface SieCompany { name?: string; orgNr?: string | null; fiscalYear?: unknown; firstFiscalYear?: unknown }
 
 // Bugkritiskt (kodgranskning, se git-historiken): den här filen var
 // tidigare aldrig faktiskt kopplad till en knapp någonstans i appen —
@@ -13,12 +16,12 @@ import { computeLedger, fiscalYearBounds, companyFiscalYearSetting } from './rep
 // INNEVARANDE kalenderår istället för företagets faktiska `fiscalYear`.
 // Landningssidans FAQ och prissidan påstår redan idag "SIE4-export — din
 // bokföring är alltid din" — ett påstående som inte varit sant förrän nu.
-const localMidnight = (iso) => { const [y, m, d] = String(iso).split('-').map(Number); return new Date(y, m - 1, d); };
+const localMidnight = (iso: string): Date => { const [y, m, d] = String(iso).split('-').map(Number); return new Date(y, m - 1, d); };
 // Citattecken i en text skrivs som \" (SIE 4, avsnitt 5.7). Utan det blev
 // filen trasig när en beskrivning eller ett kontonamn innehöll citattecken.
-const q = (s) => String(s ?? '').replace(/"/g, '\\"');
+const q = (s: unknown): string => String(s ?? '').replace(/"/g, '\\"');
 
-export function generateSIE4(company, accounts, verifications, { from = null, to = null } = {}) {
+export function generateSIE4(company: SieCompany | null | undefined, accounts: ReportAccount[], verifications: Verification[], { from = null, to = null }: { from?: string | null; to?: string | null } = {}): string {
   const currentDate = new Date().toISOString().split('T')[0].replace(/-/g, '');
   const orgNr = company?.orgNr ? company.orgNr.replace(/\D/g, '') : '';
   const cName = company?.name || 'Okänt Företag';
@@ -45,7 +48,7 @@ export function generateSIE4(company, accounts, verifications, { from = null, to
     ? { start: localMidnight(from), end: localMidnight(to) }
     : fiscalYearBounds(companyFiscalYearSetting(company), new Date());
   const { start: rarStart, end: rarEnd } = bounds;
-  const fmt = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const fmt = (d: Date) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
   sieString += `#RAR 0 ${fmt(rarStart)} ${fmt(rarEnd)}\r\n`;
 
   // Kontoplan
@@ -75,7 +78,7 @@ export function generateSIE4(company, accounts, verifications, { from = null, to
   verifications.forEach(ver => {
     if ((ver.status || 'booked') === 'draft') return; // utkast är inte bokförda och exporteras inte
     if (from && to && (String(ver.date).slice(0, 10) < from || String(ver.date).slice(0, 10) > to)) return;
-    const verDate = ver.date.replace(/-/g, '');
+    const verDate = ver.date!.replace(/-/g, '');
     // Numret ur t.ex. "A012". En verifikation utan nummer fick förut hela
     // exporten att krascha; den får nu ett löpnummer i filen.
     fallbackNumber += 1;
@@ -85,7 +88,7 @@ export function generateSIE4(company, accounts, verifications, { from = null, to
     sieString += `#VER ${series} ${vNum} ${verDate} "${q(ver.description)}"\r\n`;
     sieString += '{\r\n';
 
-    ver.rows.forEach(row => {
+    ver.rows!.forEach(row => {
       // #TRANS {konto} {} {belopp}
       // Belopp i SIE4: debet är positivt, kredit är negativt
       const amount = getDebet(row) - getKredit(row);
@@ -110,7 +113,7 @@ export function generateSIE4(company, accounts, verifications, { from = null, to
 // någonsin kopplades till en nedladdningsknapp). encodeCp437 (delad med
 // den nya SIE4-importern i sieImport.js/sieCharset.js) gör den faktiska
 // byte-kodningen.
-function triggerDownload(filename, content) {
+function triggerDownload(filename: string, content: string): void {
   const blob = new Blob([encodeCp437(content)], { type: 'text/plain;charset=x-user-defined' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -126,7 +129,7 @@ function triggerDownload(filename, content) {
  * `.se` (inte `.si`) eftersom det här är en fullständig engångsexport av
  * allt, i linje med SIE4E-konventionen — inte ett inkrementellt
  * import-underlag (`.si`). */
-export function downloadSie4(company, accounts, verifications) {
+export function downloadSie4(company: SieCompany | null | undefined, accounts: ReportAccount[], verifications: Verification[]): void {
   const sieString = generateSIE4(company, accounts, verifications);
   const filename = `${(company?.name || 'bokforing').replace(/[^a-zA-Z0-9åäöÅÄÖ_ -]/g, '')}.se`;
   triggerDownload(filename, sieString);

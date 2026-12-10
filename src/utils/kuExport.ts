@@ -1,6 +1,11 @@
 import jsPDF from 'jspdf';
 import { computeEmployeePayroll } from './payrollCalculation';
 
+export interface KuEmployeeSnapshot { firstName?: string; lastName?: string; ssn?: string; secondaryIncome?: boolean; taxTable?: { year?: unknown; tabellnr?: unknown } | null; [key: string]: unknown }
+export interface KuPayrollRow { employeeId: string; employeeSnapshot: KuEmployeeSnapshot; [key: string]: unknown }
+export interface KuPayrollRun { period?: string; completedSteps?: string[]; rows: KuPayrollRow[] }
+export interface EmployeeYearTotal { employeeId: string; firstName?: string; lastName?: string; ssn?: string; gross: number; tax: number; runCount: number }
+
 // Samma princip som agiExport.js/vatDeclarationExport.js: ingen automatisk
 // inlämning av kontrolluppgifter till Skatteverket — det kräver arbets-
 // givarens egen BankID-signatur och vi har inte verifierat XML-formatet
@@ -15,11 +20,11 @@ import { computeEmployeePayroll } from './payrollCalculation';
  * computeEmployeePayroll, och skatten blir 0 kr utan någon synlig varning.
  * Samma mönster som PayrollRunDetail.jsx redan använder, bara för alla
  * bokförda körningar under ett helt år istället för en enskild körning. */
-export function neededTaxTableKeysForYear(payrollRuns, year) {
+export function neededTaxTableKeysForYear(payrollRuns: KuPayrollRun[] | null | undefined, year: string | number): string[] {
   const runsThisYear = (payrollRuns || []).filter(
-    r => (r.period || '').startsWith(year) && r.completedSteps?.includes('booked')
+    r => (r.period || '').startsWith(year as string) && r.completedSteps?.includes('booked')
   );
-  const keys = new Set();
+  const keys = new Set<string>();
   runsThisYear.forEach(run => {
     run.rows.forEach(row => {
       const snap = row.employeeSnapshot;
@@ -42,12 +47,12 @@ export function neededTaxTableKeysForYear(payrollRuns, year) {
  * skatteavdrag tyst tillbaka till 0 kr istället för att kasta ett synligt
  * fel, se computeEmployeePayroll.
  */
-export function summarizeAnnualPayrollByEmployee(payrollRuns, year) {
+export function summarizeAnnualPayrollByEmployee(payrollRuns: KuPayrollRun[] | null | undefined, year: string | number): EmployeeYearTotal[] {
   const runsThisYear = (payrollRuns || []).filter(
-    r => (r.period || '').startsWith(year) && r.completedSteps?.includes('booked')
+    r => (r.period || '').startsWith(year as string) && r.completedSteps?.includes('booked')
   );
 
-  const byEmployee = {};
+  const byEmployee: Record<string, EmployeeYearTotal> = {};
   runsThisYear.forEach(run => {
     run.rows.forEach(row => {
       const computed = computeEmployeePayroll(row.employeeSnapshot, row);
@@ -77,7 +82,7 @@ export function summarizeAnnualPayrollByEmployee(payrollRuns, year) {
   return Object.values(byEmployee).sort((a, b) => (a.lastName || '').localeCompare(b.lastName || '', 'sv'));
 }
 
-export function generateKuPdf({ company, year, employeeTotals }) {
+export function generateKuPdf({ company, year, employeeTotals }: { company?: { name?: string; orgNr?: string | null } | null; year: string | number; employeeTotals: EmployeeYearTotal[] }): jsPDF {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const marginX = 48;
   let y = 56;
@@ -138,7 +143,7 @@ export function generateKuPdf({ company, year, employeeTotals }) {
   return doc;
 }
 
-export function downloadKuPdf(args, filename) {
+export function downloadKuPdf(args: Parameters<typeof generateKuPdf>[0], filename: string): void {
   const doc = generateKuPdf(args);
   doc.save(filename);
 }
