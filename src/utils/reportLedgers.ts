@@ -12,18 +12,80 @@
 import { getDebet, getKredit } from './verificationAmounts';
 import { invoiceCustomerDue } from './rotRutConfig';
 
-const round2 = (n) => Math.round(n * 100) / 100;
-const isBooked = (v) => (v?.status || 'booked') !== 'draft';
-const day = (s) => String(s || '').slice(0, 10);
+export interface LedgerRow { account?: string | number; accountName?: string; desc?: string; debet?: unknown; kredit?: unknown; debit?: unknown; credit?: unknown }
+export interface LedgerVerification {
+  id?: string;
+  status?: string;
+  date?: string;
+  number?: string | number | null;
+  description?: string;
+  source?: string;
+  rows?: LedgerRow[] | null;
+  attachmentUrl?: string;
+  attachments?: unknown[];
+  originalLocation?: string;
+}
+export interface LedgerAccount { code: string | number; name?: string }
+export interface JournalRow { account: string; name: string; debet: number; kredit: number; text: string }
+export interface JournalEntry { id?: string; number: string | number; date: string; description: string; rows: JournalRow[]; debet: number; kredit: number }
+export interface Journal {
+  entries: JournalEntry[];
+  totalDebet: number;
+  totalKredit: number;
+  unbalanced: Array<{ number: string | number; date: string; diff: number }>;
+  gaps: Array<{ series: string; missing: number[] }>;
+  missingUnderlag: Array<{ id?: string; number: string | number; date: string; description: string }>;
+  count: number;
+}
+export type AgeBucketKey = 'notDue' | 'd30' | 'd60' | 'd90' | 'd90plus';
+export interface OpenItem {
+  id?: string;
+  number: string;
+  date: string;
+  dueDate: string;
+  open: number;
+  daysOverdue: number;
+  bucket: AgeBucketKey;
+  currency?: string | null;
+  unbooked?: boolean;
+  partyKey: string;
+  partyName: string;
+}
+export type BucketTotals = Record<AgeBucketKey, number> & { total: number };
+export type PartyGroup = BucketTotals & { name: string; items: OpenItem[] };
+export interface OpenItemsReport {
+  parties: PartyGroup[];
+  totals: BucketTotals;
+  asOf: string;
+  ledgerAccount: string;
+  ledgerBalance: number;
+  difference: number;
+  count: number;
+  unbooked?: number;
+}
+export interface LedgerInvoice {
+  id?: string; type?: string; status?: string; creditFor?: unknown; date?: string; paidDate?: string; dueDate?: string;
+  currency?: string; fxRate?: unknown; creditedAmount?: unknown; paidAmount?: unknown; invoiceNumber?: unknown;
+  customerId?: string; customerName?: string; [key: string]: unknown;
+}
+export interface LedgerExpense {
+  id?: string; type?: string; status?: string; paidByOwnerPrivately?: boolean; date?: string; paidDate?: string; dueDate?: string;
+  amount?: unknown; rows?: unknown[]; costAccount?: unknown; invoiceNumber?: unknown; supplierId?: string; supplier?: string;
+}
+export interface LedgerContact { id?: string; name?: string }
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+const isBooked = (v: { status?: string } | null | undefined): boolean => (v?.status || 'booked') !== 'draft';
+const day = (s: unknown): string => String(s || '').slice(0, 10);
 
 /** Date eller ISO-sträng → "ÅÅÅÅ-MM-DD" i lokal tid. */
-export function isoDay(d) {
+export function isoDay(d: string | Date | null | undefined): string {
   if (!d) return '';
   if (typeof d === 'string') return day(d);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function splitNumber(number) {
+function splitNumber(number: unknown): { series: string; n: number } | null {
   const m = /^([A-Za-z]*)(\d+)$/.exec(String(number || '').trim());
   return m ? { series: m[1] || 'A', n: Number(m[2]) } : null;
 }
@@ -45,12 +107,12 @@ const SYSTEM_SOURCES = new Set([
  * underlaget finns (BFL 5 kap. 7 §), en rättelse av en annan verifikation,
  * eller en verifikation som Bokix skapat ur själva underlaget.
  */
-export function hasUnderlag(v) {
+export function hasUnderlag(v: LedgerVerification | null | undefined): boolean {
   if (!v) return false;
   if (v.attachmentUrl || (Array.isArray(v.attachments) && v.attachments.length)) return true;
   if (String(v.originalLocation || '').trim()) return true;
   if (/^Rätta:/.test(String(v.description || ''))) return true;
-  return SYSTEM_SOURCES.has(v.source);
+  return SYSTEM_SOURCES.has(v.source as string);
 }
 
 /**
@@ -60,7 +122,7 @@ export function hasUnderlag(v) {
  *  - gaps: saknade nummer inom varje serie (räknat över HELA bokföringen,
  *    så att en lucka syns även om den ligger mellan två perioder)
  */
-export function computeJournal(verifications, accounts, start, end) {
+export function computeJournal(verifications: LedgerVerification[] | null | undefined, accounts: LedgerAccount[] | null | undefined, start: string | Date, end: string | Date): Journal {
   const from = isoDay(start); const to = isoDay(end);
   const names = new Map((accounts || []).map(a => [String(a.code), a.name || '']));
   const booked = (verifications || []).filter(v => isBooked(v) && v.date);
@@ -69,8 +131,8 @@ export function computeJournal(verifications, accounts, start, end) {
     .sort((a, b) => day(a.date).localeCompare(day(b.date)) || String(a.number || '').localeCompare(String(b.number || ''), 'sv', { numeric: true }));
 
   let totalDebet = 0; let totalKredit = 0;
-  const unbalanced = [];
-  const entries = inPeriod.map(v => {
+  const unbalanced: Journal['unbalanced'] = [];
+  const entries: JournalEntry[] = inPeriod.map(v => {
     const rows = (v.rows || [])
       .filter(r => r.account || getDebet(r) || getKredit(r))
       .map(r => ({ account: String(r.account || ''), name: r.accountName || names.get(String(r.account)) || '', debet: round2(getDebet(r)), kredit: round2(getKredit(r)), text: r.desc || '' }));
@@ -83,24 +145,24 @@ export function computeJournal(verifications, accounts, start, end) {
 
   // Luckor per serie över hela bokföringen, men bara de som ligger inom
   // periodens nummerintervall rapporteras här.
-  const bySeries = new Map();
+  const bySeries = new Map<string, Set<number>>();
   for (const v of booked) {
     const p = splitNumber(v.number);
     if (!p) continue;
     if (!bySeries.has(p.series)) bySeries.set(p.series, new Set());
-    bySeries.get(p.series).add(p.n);
+    bySeries.get(p.series)!.add(p.n);
   }
-  const periodRange = new Map();
+  const periodRange = new Map<string, { min: number; max: number }>();
   for (const e of entries) {
     const p = splitNumber(e.number);
     if (!p) continue;
     const r = periodRange.get(p.series) || { min: p.n, max: p.n };
     periodRange.set(p.series, { min: Math.min(r.min, p.n), max: Math.max(r.max, p.n) });
   }
-  const gaps = [];
+  const gaps: Journal['gaps'] = [];
   for (const [series, { min, max }] of periodRange) {
-    const nums = bySeries.get(series);
-    const missing = [];
+    const nums = bySeries.get(series)!;
+    const missing: number[] = [];
     for (let n = min; n <= max; n++) if (!nums.has(n)) missing.push(n);
     if (missing.length) gaps.push({ series, missing });
   }
@@ -110,7 +172,7 @@ export function computeJournal(verifications, accounts, start, end) {
 }
 
 /** Saldo på ett konto (debet − kredit) till och med ett datum. */
-export function accountBalanceAt(verifications, account, date) {
+export function accountBalanceAt(verifications: LedgerVerification[] | null | undefined, account: string | number, date: string | Date | null | undefined): number {
   const to = isoDay(date);
   let s = 0;
   for (const v of verifications || []) {
@@ -120,7 +182,7 @@ export function accountBalanceAt(verifications, account, date) {
   return round2(s);
 }
 
-export const AGE_BUCKETS = [
+export const AGE_BUCKETS: Array<{ key: AgeBucketKey; max: number }> = [
   { key: 'notDue', max: 0 },
   { key: 'd30', max: 30 },
   { key: 'd60', max: 60 },
@@ -128,34 +190,34 @@ export const AGE_BUCKETS = [
   { key: 'd90plus', max: Infinity },
 ];
 
-function daysBetween(fromIso, toIso) {
+function daysBetween(fromIso: string, toIso: string): number {
   const [y1, m1, d1] = fromIso.split('-').map(Number);
   const [y2, m2, d2] = toIso.split('-').map(Number);
   return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
 }
 
-function bucketFor(daysOverdue) {
-  return AGE_BUCKETS.find(b => daysOverdue <= b.max).key;
+function bucketFor(daysOverdue: number): AgeBucketKey {
+  return AGE_BUCKETS.find(b => daysOverdue <= b.max)!.key;
 }
 
-function emptyBuckets() {
-  return Object.fromEntries(AGE_BUCKETS.map(b => [b.key, 0]));
+function emptyBuckets(): Record<AgeBucketKey, number> {
+  return Object.fromEntries(AGE_BUCKETS.map(b => [b.key, 0])) as Record<AgeBucketKey, number>;
 }
 
 /** Gruppera öppna poster per motpart med åldersfördelning. */
-function groupOpenItems(items) {
-  const byParty = new Map();
-  const totals = { ...emptyBuckets(), total: 0 };
+function groupOpenItems(items: OpenItem[]): { parties: PartyGroup[]; totals: BucketTotals } {
+  const byParty = new Map<string, PartyGroup>();
+  const totals: BucketTotals = { ...emptyBuckets(), total: 0 };
   for (const it of items) {
-    const p = byParty.get(it.partyKey) || { name: it.partyName, items: [], ...emptyBuckets(), total: 0 };
+    const p: PartyGroup = byParty.get(it.partyKey) || { name: it.partyName, items: [], ...emptyBuckets(), total: 0 };
     p.items.push(it); p[it.bucket] += it.open; p.total += it.open;
     byParty.set(it.partyKey, p);
     totals[it.bucket] += it.open; totals.total += it.open;
   }
   const parties = [...byParty.values()]
     .map(p => ({ ...p, total: round2(p.total), ...Object.fromEntries(AGE_BUCKETS.map(b => [b.key, round2(p[b.key])])), items: p.items.sort((a, b) => a.dueDate.localeCompare(b.dueDate)) }))
-    .sort((a, b) => b.total - a.total);
-  return { parties, totals: Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, round2(v)])) };
+    .sort((a, b) => b.total - a.total) as PartyGroup[];
+  return { parties, totals: Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, round2(v)])) as BucketTotals };
 }
 
 /**
@@ -167,10 +229,10 @@ function groupOpenItems(items) {
  * - Kreditfakturor står inte som egna poster (de dras av på originalet).
  * Delbetalningar har inget eget datum; de räknas som gjorda före dagen.
  */
-export function computeReceivables(invoices, contacts, asOf, verifications) {
+export function computeReceivables(invoices: LedgerInvoice[] | null | undefined, contacts: LedgerContact[] | null | undefined, asOf: string | Date, verifications: LedgerVerification[] | null | undefined): OpenItemsReport {
   const at = isoDay(asOf);
   const names = new Map((contacts || []).map(c => [c.id, c.name || '']));
-  const items = [];
+  const items: OpenItem[] = [];
   for (const inv of invoices || []) {
     if ((inv.type || 'invoice') === 'quote' || inv.status === 'draft' || inv.creditFor) continue;
     if (!inv.date || day(inv.date) > at) continue;
@@ -203,10 +265,10 @@ export function computeReceivables(invoices, contacts, asOf, verifications) {
  * Fakturor utan kontering är inte bokförda än och visas för sig, eftersom de
  * inte finns på 2440.
  */
-export function computePayables(expenses, contacts, asOf, verifications) {
+export function computePayables(expenses: LedgerExpense[] | null | undefined, contacts: LedgerContact[] | null | undefined, asOf: string | Date, verifications: LedgerVerification[] | null | undefined): OpenItemsReport {
   const at = isoDay(asOf);
   const names = new Map((contacts || []).map(c => [c.id, c.name || '']));
-  const items = [];
+  const items: OpenItem[] = [];
   let unbooked = 0;
   for (const e of expenses || []) {
     if (e.type !== 'supplier_invoice' || e.paidByOwnerPrivately) continue;

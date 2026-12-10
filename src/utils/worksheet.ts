@@ -2,6 +2,33 @@ import { getDebet, getKredit } from './verificationAmounts';
 import { classifyAccount, isBooked } from './reportCalculations';
 import { round2 } from './fixedAssets';
 
+export interface WsRow { account?: string; debet?: unknown; kredit?: unknown; debit?: unknown; credit?: unknown }
+export interface WsVerification { status?: string; date?: string; source?: string; isAdjustment?: boolean; rows?: WsRow[] | null }
+export interface WsAccount { code: string; name?: string; type?: string | null }
+export interface Sides { debet: number; kredit: number }
+export type WorksheetColumn = 'raw' | 'adjustments' | 'adjusted' | 'income' | 'balance';
+export interface WorksheetRow extends Record<WorksheetColumn, Sides> {
+  code: string;
+  name: string;
+  type: string | null;
+}
+export interface WorksheetGroup { key: string; rows: WorksheetRow[]; totals: Record<string, Sides> }
+export interface Worksheet {
+  rows: WorksheetRow[];
+  totals: Record<WorksheetColumn, Sides>;
+  yearResult: number;
+  priorResult: number;
+  incomeBalanced: Sides;
+  balanceWithResult: Sides;
+  rawWithPrior: Sides;
+  adjustedWithPrior: Sides;
+  adjustmentsTotal: number;
+  negativeReceivables: Array<{ code: string; name: string; amount: number }>;
+  hasAdjustments: boolean;
+  rawInBalance: boolean;
+  balanceInBalance: boolean;
+}
+
 /**
  * Arbetsblad (bokslutsblad) — den klassiska sex-kolumnsöversikten som binder
  * ihop råbalansen, bokslutsjusteringarna och de två slutrapporterna:
@@ -20,16 +47,16 @@ import { round2 } from './fixedAssets';
  * egna rader på balanssidan så att kolumnerna alltid summerar till noll.
  */
 
-export const ADJUSTMENT_SOURCES = ['depreciation', 'accrual', 'inventory'];
+export const ADJUSTMENT_SOURCES: string[] = ['depreciation', 'accrual', 'inventory'];
 
-export function isAdjustment(ver) {
-  return ver?.isAdjustment === true || ADJUSTMENT_SOURCES.includes(ver?.source);
+export function isAdjustment(ver: { isAdjustment?: boolean; source?: string } | null | undefined): boolean {
+  return ver?.isAdjustment === true || ADJUSTMENT_SOURCES.includes(ver?.source as string);
 }
 
-const isResultClass = (type) => type === 'intakt' || type === 'kostnad';
+const isResultClass = (type: string | null): boolean => type === 'intakt' || type === 'kostnad';
 
 /** Ett saldo i två kolumner: positivt netto = debet, negativt = kredit. */
-function sides(net) {
+function sides(net: number): Sides {
   const n = round2(net);
   return n >= 0 ? { debet: n, kredit: 0 } : { debet: 0, kredit: -n };
 }
@@ -42,9 +69,9 @@ const WORKSHEET_GROUPS = [
   { key: 'income', type: 'intakt' },
   { key: 'costs', type: 'kostnad' },
 ];
-const WORKSHEET_COLUMNS = ['raw', 'adjustments', 'adjusted', 'income', 'balance'];
+const WORKSHEET_COLUMNS: WorksheetColumn[] = ['raw', 'adjustments', 'adjusted', 'income', 'balance'];
 
-export function groupWorksheetRows(rows) {
+export function groupWorksheetRows(rows: WorksheetRow[]): WorksheetGroup[] {
   return WORKSHEET_GROUPS
     .map(({ key, type }) => {
       const groupRows = rows.filter(r => r.type === type);
@@ -57,16 +84,16 @@ export function groupWorksheetRows(rows) {
     .filter(g => g.rows.length > 0);
 }
 
-export function computeWorksheet(verifications, accounts, start, end) {
+export function computeWorksheet(verifications: WsVerification[] | null | undefined, accounts: WsAccount[] | null | undefined, start: string, end: string): Worksheet {
   const byCode = new Map((accounts || []).map(a => [a.code, a]));
   const startStr = start;
   const endStr = end;
-  const acc = new Map(); // code → { raw, adj }
+  const acc = new Map<string, { raw: number; adj: number }>(); // code → { raw, adj }
   let priorResult = 0;
 
-  const touch = (code) => {
+  const touch = (code: string) => {
     if (!acc.has(code)) acc.set(code, { raw: 0, adj: 0 });
-    return acc.get(code);
+    return acc.get(code)!;
   };
 
   (verifications || []).forEach(v => {
@@ -76,13 +103,13 @@ export function computeWorksheet(verifications, accounts, start, end) {
     const adj = isAdjustment(v);
     (v.rows || []).forEach(r => {
       const net = getDebet(r) - getKredit(r);
-      const type = classifyAccount(byCode.get(r.account) || { code: r.account });
+      const type = classifyAccount(byCode.get(r.account as string) || { code: r.account });
       if (isResultClass(type)) {
         if (!inYear) { priorResult += net; return; }
       } else if (type == null) {
         return;
       }
-      const slot = touch(r.account);
+      const slot = touch(r.account as string);
       if (adj && inYear) slot.adj += net;
       else slot.raw += net;
     });
@@ -93,7 +120,7 @@ export function computeWorksheet(verifications, accounts, start, end) {
       const account = byCode.get(code);
       const type = classifyAccount(account || { code });
       const adjusted = raw + adj;
-      const row = {
+      const row: WorksheetRow = {
         code,
         name: account?.name || 'Okänt konto',
         type,
@@ -110,14 +137,14 @@ export function computeWorksheet(verifications, accounts, start, end) {
     .filter(r => Math.abs(r.raw.debet) + Math.abs(r.raw.kredit) + Math.abs(r.adjustments.debet) + Math.abs(r.adjustments.kredit) > 0.004)
     .sort((a, b) => a.code.localeCompare(b.code));
 
-  const sum = (pick) => round2(rows.reduce((s, r) => s + pick(r), 0));
+  const sum = (pick: (r: WorksheetRow) => number) => round2(rows.reduce((s, r) => s + pick(r), 0));
   const incomeDebet = sum(r => r.income.debet);
   const incomeKredit = sum(r => r.income.kredit);
   // Årets resultat = intäkter (kredit) − kostnader (debet).
   const yearResult = round2(incomeKredit - incomeDebet);
   const priorResultAmount = round2(-priorResult);
 
-  const totals = {
+  const totals: Record<WorksheetColumn, Sides> = {
     raw: { debet: sum(r => r.raw.debet), kredit: sum(r => r.raw.kredit) },
     adjustments: { debet: sum(r => r.adjustments.debet), kredit: sum(r => r.adjustments.kredit) },
     adjusted: { debet: sum(r => r.adjusted.debet), kredit: sum(r => r.adjusted.kredit) },
