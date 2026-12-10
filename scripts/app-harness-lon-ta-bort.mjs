@@ -85,6 +85,8 @@ await heading();
 await shot('ta-bort-1-knapp');
 await click(/^Ta bort$/);
 await shot('ta-bort-2-angra');
+// Sparningen går iväg efter en kort stund (delta-sparning): vänta in den.
+for (let i = 0; i < 40 && (saved().payrollRuns || []).length; i++) await page.waitForTimeout(250);
 const draftGone = (saved().payrollRuns || []).length === 0;
 
 // 2. Bokförd körning: frågar först och skapar rättelser.
