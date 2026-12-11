@@ -4,6 +4,11 @@ import { Notice } from './SkattekontoImportModal';
 import { buildFosQuery, fosMissingFields, parseFosAnswer, fosChanges, latin1Bytes, FOS_MAX_PERSONS } from '../utils/fosRequest';
 import { BRAND } from '../utils/brandColors';
 import { t } from '../i18n';
+import type { FosAnswerFile, FosCompany, FosContact, FosEmployee, FosEmployeeChange, FosEmployeePatch } from '../utils/fosRequest';
+
+/** Företaget: det frågefilen behöver plus adressen som förifylls i kontaktuppgifterna. */
+type FosModalCompany = FosCompany & { address?: string; postalCode?: string; city?: string; phone?: string; email?: string };
+type ContactKey = keyof Required<FosContact>;
 
 // Skattetabell och jämkning direkt från Skatteverket (utils/fosRequest.js),
 // så att ingen behöver veta eller gissa vilken tabell en anställd har.
@@ -12,14 +17,14 @@ import { t } from '../i18n';
 //   2. Svaret kommer inom två till tre dagar. Läs in svarsfilen här, så
 //      uppdateras de anställda.
 
-const btn = { padding: '9px 16px', background: 'none', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: '6px' };
-const primaryBtn = (on) => ({ ...btn, background: on ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', fontWeight: 700, cursor: on ? 'pointer' : 'not-allowed' });
-const inp = { width: '100%', padding: '8px 10px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit', boxSizing: 'border-box' };
-const stepBox = { border: '1px solid var(--border-light)', borderRadius: '10px', padding: '14px 16px', marginBottom: '12px' };
+const btn: React.CSSProperties = { padding: '9px 16px', background: 'none', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: '6px' };
+const primaryBtn = (on: boolean): React.CSSProperties => ({ ...btn, background: on ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', fontWeight: 700, cursor: on ? 'pointer' : 'not-allowed' });
+const inp: React.CSSProperties = { width: '100%', padding: '8px 10px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit', boxSizing: 'border-box' };
+const stepBox: React.CSSProperties = { border: '1px solid var(--border-light)', borderRadius: '10px', padding: '14px 16px', marginBottom: '12px' };
 const CONTACT_KEY = 'bokix_fos_contact';
 
-function loadContact(company) {
-  let saved = {};
+function loadContact(company: FosModalCompany): Required<FosContact> {
+  let saved: FosContact = {};
   try { saved = JSON.parse(localStorage.getItem(CONTACT_KEY) || '{}'); } catch { /* privat läge */ }
   return {
     name: saved.name || '',
@@ -31,16 +36,21 @@ function loadContact(company) {
   };
 }
 
-export default function FosModal({ company = {}, employees = [], onApply, onClose }) {
-  const fileRef = useRef(null);
+export default function FosModal({ company = {}, employees = [], onApply, onClose }: {
+  company?: FosModalCompany;
+  employees?: (FosEmployee & { endDate?: string })[];
+  onApply: (updates: { id: string | null; patch: FosEmployeePatch | null }[]) => void;
+  onClose: () => void;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
   const now = new Date();
   const years = [now.getFullYear(), ...(now.getMonth() >= 10 ? [now.getFullYear() + 1] : [])];
   // I december frågar man oftast om nästa år.
   const [year, setYear] = useState(now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear());
   const [contact, setContact] = useState(() => loadContact(company));
-  const [answer, setAnswer] = useState(null);
+  const [answer, setAnswer] = useState<FosAnswerFile | null>(null);
   const [error, setError] = useState('');
-  const [applied, setApplied] = useState(null);
+  const [applied, setApplied] = useState<number | null>(null);
 
   const active = employees.filter(e => !e.endDate || e.endDate >= `${year}-01-01`);
   const missing = fosMissingFields({ company, contact });
@@ -49,7 +59,7 @@ export default function FosModal({ company = {}, employees = [], onApply, onClos
   const changed = toApply.filter(c => c.changes.length > 0);
   const problems = changes.filter(c => c.problem);
 
-  const set = (k, v) => setContact(c => ({ ...c, [k]: v }));
+  const set = (k: ContactKey, v: string) => setContact(c => ({ ...c, [k]: v }));
 
   const handleDownload = () => {
     if (missing.length) return;
@@ -63,7 +73,7 @@ export default function FosModal({ company = {}, employees = [], onApply, onClos
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const handleFile = (e) => {
+  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
@@ -71,12 +81,12 @@ export default function FosModal({ company = {}, employees = [], onApply, onClos
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
-        const parsed = parseFosAnswer(String(ev.target.result || ''));
+        const parsed = parseFosAnswer(String(ev.target!.result || ''));
         if (parsed.answers.length === 0) throw new Error(t('fos.noAnswers'));
         setAnswer(parsed);
       } catch (err) {
         setAnswer(null);
-        setError(err.message);
+        setError((err as Error).message);
       }
     };
     // Svarsfilen är ISO-8859-1, precis som frågefilen.
@@ -88,13 +98,13 @@ export default function FosModal({ company = {}, employees = [], onApply, onClos
     setApplied(toApply.length);
   };
 
-  const field = (k, label, props = {}) => (
+  const field = (k: ContactKey, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
       {label}
       <input value={contact[k]} onChange={e => set(k, e.target.value)} style={{ ...inp, borderColor: missing.includes(k) ? '#ef4444' : 'var(--border)' }} {...props} />
     </label>
   );
-  const changeText = (c) => t(`fos.change.${c.key}`, c.vars);
+  const changeText = (c: FosEmployeeChange['changes'][number]) => t(`fos.change.${c.key}`, c.vars);
 
   return (
     <div className="modal-overlay" onClick={onClose}>

@@ -6,6 +6,11 @@ import { unlinkedDocuments, suggestVerifications, staleDocuments } from '../util
 import { hasUnderlag } from '../utils/reportLedgers';
 import { getDebet } from '../utils/verificationAmounts';
 import { t } from '../i18n';
+import type { LooseDocument } from '../utils/looseDocuments';
+import type { LedgerVerification } from '../utils/reportLedgers';
+import type { IconProps } from './icons';
+
+type Doc = Partial<LooseDocument>;
 
 // "Underlag att koppla" (2026-11-14). Filer sparade utan avläsning visas här
 // tills de kopplas till en verifikation, görs om till ett kvitto (då läses
@@ -13,12 +18,17 @@ import { t } from '../i18n';
 // knapp per rad (Koppla) och resten i en meny, så att raderna inte blir en
 // vägg av knappar. Se utils/looseDocuments.js.
 
-const fmtKr = (n) => `${Math.round(n).toLocaleString('sv-SE')} kr`;
-const dayOf = (iso) => String(iso || '').slice(0, 10);
-const isImage = (d) => /^image\//.test(d.type || '') || /\.(jpe?g|png|webp|heic)$/i.test(d.name || '');
-const verAmount = (v) => (v.rows || []).reduce((sum, r) => sum + getDebet(r), 0);
+const fmtKr = (n: number) => `${Math.round(n).toLocaleString('sv-SE')} kr`;
+const dayOf = (iso: string | null | undefined) => String(iso || '').slice(0, 10);
+const isImage = (d: Doc) => /^image\//.test(d.type || '') || /\.(jpe?g|png|webp|heic)$/i.test(d.name || '');
+const verAmount = (v: LedgerVerification) => (v.rows || []).reduce((sum, r) => sum + getDebet(r), 0);
 
-export function LinkModal({ doc, verifications, onPick, onClose }) {
+export function LinkModal({ doc, verifications, onPick, onClose }: {
+  doc: Doc;
+  verifications: LedgerVerification[] | null | undefined;
+  onPick: (verificationId: string | undefined) => void;
+  onClose: () => void;
+}) {
   const [q, setQ] = useState('');
   const suggestions = useMemo(() => suggestVerifications(doc, verifications, 6), [doc, verifications]);
   const results = useMemo(() => {
@@ -61,18 +71,18 @@ export function LinkModal({ doc, verifications, onPick, onClose }) {
   );
 }
 
-function RowMenu({ onView, onRead, onDelete }) {
+function RowMenu({ onView, onRead, onDelete }: { onView: () => void; onRead: () => void; onDelete: () => void }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef(null);
+  const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!open) return undefined;
-    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
-    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    const close = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('pointerdown', close);
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
   }, [open]);
-  const item = (Icon, label, fn, danger) => (
+  const item = (Icon: React.ComponentType<IconProps>, label: string, fn: () => void, danger?: boolean) => (
     <button type="button" role="menuitem" className={`dl-menu-item${danger ? ' is-danger' : ''}`} onClick={() => { setOpen(false); fn(); }}>
       <Icon size={15} /> {label}
     </button>
@@ -93,13 +103,19 @@ function RowMenu({ onView, onRead, onDelete }) {
   );
 }
 
-export default function DocumentsToLink({ documents, verifications, onLink, onReadAsReceipt, onDelete }) {
+export default function DocumentsToLink({ documents, verifications, onLink, onReadAsReceipt, onDelete }: {
+  documents: Doc[] | null | undefined;
+  verifications: LedgerVerification[] | null | undefined;
+  onLink: (documentId: string | undefined, verificationId: string | undefined) => void;
+  onReadAsReceipt: (doc: Doc) => void;
+  onDelete: (documentId: string | undefined) => void;
+}) {
   const list = unlinkedDocuments(documents);
   const stale = new Set(staleDocuments(documents).map(d => d.id));
-  const [linking, setLinking] = useState(null);
-  const [viewing, setViewing] = useState(null);
+  const [linking, setLinking] = useState<Doc | null>(null);
+  const [viewing, setViewing] = useState<Doc | null>(null);
   if (list.length === 0) return null;
-  const ask = async (d) => {
+  const ask = async (d: Doc) => {
     if (await confirmDialog(t('docs.ta_bort_fraga', { name: d.name }), { title: t('docs.ta_bort'), danger: true, confirmLabel: t('docs.ta_bort') })) onDelete(d.id);
   };
   return (

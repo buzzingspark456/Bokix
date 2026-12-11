@@ -193,7 +193,7 @@ export function fosChanges(employees: FosEmployee[], { year, answers }: FosAnswe
 
 /** Filen som ISO-8859-1-byte (det Skatteverket kräver). Tecken utanför
  * Latin-1 blir frågetecken. */
-export function latin1Bytes(text: string): Uint8Array {
+export function latin1Bytes(text: string): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(text.length);
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);

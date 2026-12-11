@@ -8,15 +8,33 @@ import { AGI_XML_ENABLED } from '../utils/featureFlags';
 import { dueDayForMonth, rollForwardPastWeekend } from '../utils/declarationDeadlines';
 import { t as tr } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
+import type { ComputedPayroll, ComputedRow, EmployeeSnapshot, PayrollCompany, PayrollRunRow } from '../utils/payrollTypes';
+
+/** Anställdas uppgifter i körningen, med skattetabellen som förinläses. */
+type AgiSnapshot = EmployeeSnapshot & { secondaryIncome?: boolean; taxTable?: { year?: string | number; tabellnr?: string | number } };
+type AgiRunRow = PayrollRunRow & { employeeSnapshot: AgiSnapshot };
+
+/** En månads AGI-uppgift, som AgiYearView bygger den. */
+export interface AgiReport {
+  period: string;
+  isZero?: boolean;
+  totals?: { gross: number; tax: number; employerFee: number } | null;
+}
+
+interface AgiReportDetailsProps {
+  report: AgiReport;
+  run?: { id?: string; rows?: AgiRunRow[] } | null;
+  company: PayrollCompany | null | undefined;
+}
 
 // Skatteverkets sida för att lämna arbetsgivardeklarationen (e-tjänsten med
 // "Deklarera via fil" och "Deklarera noll").
 export const SKV_AGI_URL = 'https://www.skatteverket.se/foretag/arbetsgivare/lamnaarbetsgivardeklaration.4.41f1c61d16193087d7fcaeb.html';
 
-const fmt = (v) => numberFormat('sv-SE').format(Math.round(v || 0));
+const fmt = (v: number | null | undefined) => numberFormat('sv-SE').format(Math.round(v || 0));
 
 /** Sista dag att lämna och betala: den 12:e månaden efter (17:e i januari och augusti). */
-function agiDueDate(period) {
+function agiDueDate(period: string) {
   const [y, m] = period.split('-').map(Number);
   const due = new Date(y, m, 1); // månaden efter (m är 1-indexerad)
   due.setDate(dueDayForMonth(due.getMonth()));
@@ -27,30 +45,30 @@ function agiDueDate(period) {
 // En månads arbetsgivardeklaration i detalj: huvuduppgiften (summorna för
 // företaget) och en individuppgift per anställd, som i Skatteverkets
 // e-tjänst. Med filen att ladda upp, en PDF och en länk dit den lämnas.
-export default function AgiReportDetails({ report, run, company }) {
-  const rows = run?.rows || [];
+export default function AgiReportDetails({ report, run, company }: AgiReportDetailsProps) {
+  const rows: AgiRunRow[] = run?.rows || [];
   const [tablesReady, setTablesReady] = useState(rows.length === 0);
   useEffect(() => {
     const needed = [...new Set(rows
       .filter(r => !r.employeeSnapshot?.secondaryIncome && r.employeeSnapshot?.taxTable?.tabellnr)
-      .map(r => `${r.employeeSnapshot.taxTable.year}:${r.employeeSnapshot.taxTable.tabellnr}`))];
+      .map(r => `${r.employeeSnapshot.taxTable!.year}:${r.employeeSnapshot.taxTable!.tabellnr}`))];
     let cancelled = false;
-    Promise.all(needed.map(key => { const [year, nr] = key.split(':'); return preloadSkattetabell(year, nr); }))
+    Promise.all(needed.map((key: string) => { const [year, nr] = key.split(':'); return preloadSkattetabell(year, nr); }))
       .catch(() => {})
       .finally(() => { if (!cancelled) setTablesReady(true); });
     return () => { cancelled = true; };
   }, [run?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const computedRows = useMemo(
-    () => (tablesReady ? rows.map(row => ({ row, computed: computeEmployeePayroll(row.employeeSnapshot, row) })) : []),
+    (): (ComputedRow & { row: AgiRunRow })[] => (tablesReady ? rows.map(row => ({ row, computed: computeEmployeePayroll(row.employeeSnapshot, row) as ComputedPayroll })) : []),
     [tablesReady, rows],
   );
-  const [problems, setProblems] = useState(null);
+  const [problems, setProblems] = useState<{ errors: string[]; warnings: string[] } | null>(null);
   const totals = report.totals || { gross: 0, tax: 0, employerFee: 0 };
   const toPay = (totals.tax || 0) + (totals.employerFee || 0);
 
-  const cell = { padding: '9px 12px', fontSize: '13px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
-  const head = { ...cell, fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.03em' };
-  const btn = { display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '8px', fontWeight: 600, fontSize: '13px', color: 'var(--text-main)', cursor: 'pointer', textDecoration: 'none', fontFamily: 'inherit' };
+  const cell: React.CSSProperties = { padding: '9px 12px', fontSize: '13px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
+  const head: React.CSSProperties = { ...cell, fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.03em' };
+  const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '8px', fontWeight: 600, fontSize: '13px', color: 'var(--text-main)', cursor: 'pointer', textDecoration: 'none', fontFamily: 'inherit' };
 
   return (
     <div style={{ padding: '14px 16px 16px', borderTop: '1px solid var(--border-light)', background: 'var(--bg-card)' }}>
@@ -145,11 +163,11 @@ export default function AgiReportDetails({ report, run, company }) {
       {problems && problems.errors.length > 0 && (
         <div role="alert" style={{ marginTop: '10px', background: 'var(--status-red-bg)', color: 'var(--status-red-text)', borderRadius: '8px', padding: '10px 12px', fontSize: '12.5px' }}>
           <div style={{ fontWeight: 700, marginBottom: '4px' }}>{tr('ui.filen_kunde_inte_skapas_an')}</div>
-          <ul style={{ margin: 0, paddingLeft: '18px' }}>{problems.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+          <ul style={{ margin: 0, paddingLeft: '18px' }}>{problems.errors.map((e: string, i: number) => <li key={i}>{e}</li>)}</ul>
         </div>
       )}
       {problems && problems.errors.length === 0 && problems.warnings.length > 0 && (
-        <ul style={{ margin: '10px 0 0', paddingLeft: '18px', fontSize: '12.5px', color: 'var(--status-amber-text)' }}>{problems.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+        <ul style={{ margin: '10px 0 0', paddingLeft: '18px', fontSize: '12.5px', color: 'var(--status-amber-text)' }}>{problems.warnings.map((w: string, i: number) => <li key={i}>{w}</li>)}</ul>
       )}
     </div>
   );

@@ -3,6 +3,39 @@ import { Plus, AlertTriangle, Printer } from './icons';
 import ListTable from './shared/ListTable';
 import { confirmDialog } from './shared/ConfirmDialog';
 import { sharesIn, currentHoldings, checkShareRegister, ownershipShares } from '../utils/shareRegister';
+import type { CompanySettings } from '../types/domain';
+import type { ShareHolding } from '../utils/shareRegister';
+
+/** En post i aktieboken, som den sparas i company.shareRegister.holdings. */
+interface Holding extends ShareHolding {
+  id: string;
+  name: string;
+  idNumber: string;
+  address: string;
+  from: number;
+  to: number;
+  shareClass: string;
+  date: string;
+  note: string;
+  endedAt?: string;
+  endedNote?: string;
+}
+interface ShareRegisterData { holdings?: Holding[]; totalShares?: string | number; updatedAt?: string }
+type ShareCompany = CompanySettings & { shareRegister?: ShareRegisterData };
+/** Formulärets fält: aktienumren är text tills posten sparas. */
+interface HoldingForm extends ShareHolding {
+  id?: string;
+  name: string;
+  idNumber: string;
+  address: string;
+  from: string | number;
+  to: string | number;
+  shareClass: string;
+  date: string;
+  note: string;
+  transferFrom?: string;
+}
+type FormKey = 'name' | 'idNumber' | 'address' | 'from' | 'to' | 'shareClass' | 'date' | 'note';
 
 // Aktiebok (2026-11-28), flik under Skatt och bokslut → Översikt för
 // aktiebolag. Sparas på företaget (company.shareRegister). Aktiebolagslagen
@@ -10,34 +43,38 @@ import { sharesIn, currentHoldings, checkShareRegister, ownershipShares } from '
 // aktienummer, aktieslag och datum. En överlåtelse avslutar säljarens post och
 // lägger upp köparens, så att historiken finns kvar.
 
-const pad = (n) => String(n).padStart(2, '0');
+const pad = (n: number) => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const newId = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `sh_${Date.now()}_${Math.random().toString(36).slice(2)}`);
-const empty = () => ({ name: '', idNumber: '', address: '', from: '', to: '', shareClass: 'Stamaktier', date: todayIso(), note: '' });
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const empty = (): HoldingForm => ({ name: '', idNumber: '', address: '', from: '', to: '', shareClass: 'Stamaktier', date: todayIso(), note: '' });
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as Record<string, string>)[c]);
 
-export default function ShareRegister({ company, setCompanyInfo, readOnly = false }) {
-  const register = company?.shareRegister || {};
-  const holdings = useMemo(() => register.holdings || [], [register.holdings]);
+export default function ShareRegister({ company, setCompanyInfo, readOnly = false }: {
+  company: ShareCompany | null | undefined;
+  setCompanyInfo: (company: ShareCompany) => void;
+  readOnly?: boolean;
+}) {
+  const register: ShareRegisterData = company?.shareRegister || {};
+  const holdings = useMemo((): Holding[] => register.holdings || [], [register.holdings]);
   const totalShares = register.totalShares || '';
-  const [form, setForm] = useState(null); // { ...fält, id?, transferFrom? }
+  const [form, setForm] = useState<HoldingForm | null>(null); // { ...fält, id?, transferFrom? }
   const [error, setError] = useState('');
 
   const now = currentHoldings(holdings);
   const history = holdings.filter(h => h.endedAt).sort((a, b) => (b.endedAt || '').localeCompare(a.endedAt || ''));
   const check = checkShareRegister(holdings, Number(totalShares) || null);
   const shares = ownershipShares(holdings);
-  const percentOf = (h) => shares.find(o => (o.idNumber || o.name) === (h.idNumber || h.name))?.percent;
+  const percentOf = (h: Holding) => shares.find(o => (o.idNumber || o.name) === (h.idNumber || h.name))?.percent;
 
-  const save = (nextHoldings, patch = {}) => setCompanyInfo({ ...company, shareRegister: { ...register, holdings: nextHoldings, ...patch, updatedAt: new Date().toISOString() } });
+  const save = (nextHoldings: Holding[], patch: Partial<ShareRegisterData> = {}) => setCompanyInfo({ ...company, shareRegister: { ...register, holdings: nextHoldings, ...patch, updatedAt: new Date().toISOString() } });
 
-  const submit = (e) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    const f = form;
+    const f = form!;
     if (!f.name.trim() || !f.idNumber.trim()) return setError('Namn och person- eller organisationsnummer behövs.');
     if (!(Number(f.from) >= 1) || !(Number(f.to) >= Number(f.from))) return setError('Ange aktienummer från och till, till exempel 1–500.');
-    const entry = { id: f.id || newId(), name: f.name.trim(), idNumber: f.idNumber.trim(), address: f.address.trim(), from: Number(f.from), to: Number(f.to), shareClass: f.shareClass || 'Stamaktier', date: f.date || todayIso(), note: f.note.trim() };
+    const entry: Holding = { id: f.id || newId(), name: f.name.trim(), idNumber: f.idNumber.trim(), address: f.address.trim(), from: Number(f.from), to: Number(f.to), shareClass: f.shareClass || 'Stamaktier', date: f.date || todayIso(), note: f.note.trim() };
     let next = f.id ? holdings.map(h => (h.id === f.id ? { ...h, ...entry } : h)) : [...holdings, entry];
     // Överlåtelse: säljarens post slutar samma dag som köparens börjar.
     if (f.transferFrom) next = next.map(h => (h.id === f.transferFrom ? { ...h, endedAt: entry.date, endedNote: `Överlåten till ${entry.name}` } : h));
@@ -45,9 +82,9 @@ export default function ShareRegister({ company, setCompanyInfo, readOnly = fals
     setForm(null);
   };
 
-  const transfer = (h) => setForm({ ...empty(), from: h.from, to: h.to, shareClass: h.shareClass, transferFrom: h.id, note: `Förvärvad från ${h.name}` });
-  const edit = (h) => setForm({ ...empty(), ...h });
-  const remove = async (h) => {
+  const transfer = (h: Holding) => setForm({ ...empty(), from: h.from, to: h.to, shareClass: h.shareClass, transferFrom: h.id, note: `Förvärvad från ${h.name}` });
+  const edit = (h: Holding) => setForm({ ...empty(), ...h });
+  const remove = async (h: Holding) => {
     if (!(await confirmDialog(`Ta bort ${h.name} ur aktieboken? Gör bara det om posten blev fel. Vid en försäljning, använd Överlåt så att historiken finns kvar.`))) return;
     save(holdings.filter(x => x.id !== h.id));
   };
@@ -65,8 +102,8 @@ ${hist ? `<h2 style="font-size:15px">Tidigare ägare</h2><table><tr><th>Aktieäg
     w.document.close();
   };
 
-  const field = (k, label, props = {}) => (
-    <div><label className="fp-label">{label}</label><input className="fp-input" value={form[k] ?? ''} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} {...props} /></div>
+  const field = (k: FormKey, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <div><label className="fp-label">{label}</label><input className="fp-input" value={form![k] ?? ''} onChange={e => setForm(f => ({ ...f!, [k]: e.target.value }))} {...props} /></div>
   );
 
   return (
@@ -137,7 +174,7 @@ ${hist ? `<h2 style="font-size:15px">Tidigare ägare</h2><table><tr><th>Aktieäg
               { key: 'count', label: 'Antal', align: 'right', render: h => sharesIn(h) },
               { key: 'pct', label: 'Andel', align: 'right', render: h => (percentOf(h) != null ? `${percentOf(h)} %` : '–') },
               { key: 'date', label: 'Införd', render: h => h.date },
-              ...(readOnly ? [] : [{ key: 'act', label: '', align: 'right', render: h => (
+              ...(readOnly ? [] : [{ key: 'act', label: '', align: 'right' as const, render: (h: Holding) => (
                 <span style={{ display: 'inline-flex', gap: 6 }}>
                   <button type="button" className="agi-btn" onClick={() => transfer(h)}>Överlåt</button>
                   <button type="button" className="agi-btn" onClick={() => edit(h)}>Ändra</button>
