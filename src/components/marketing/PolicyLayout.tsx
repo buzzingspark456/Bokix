@@ -18,12 +18,20 @@ const POLICY_LINKS = FOOTER_LEGAL;
 // exakt idag, varje dag — ett datum som är fel varje gång det spelar roll,
 // och just det datum både Villkoren och Integritetspolicyn hänvisar till i
 // sina egna ändringsavsnitt ("Datumet högst upp på sidan visar när ...").
-function formatUpdated(iso) {
+function formatUpdated(iso: string) {
   const d = new Date(`${iso}T00:00:00`);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('sv-SE', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
-export function PolicyLayout({ title, path, metaTitle, metaDescription, updated, children }) {
+export function PolicyLayout({ title, path, metaTitle, metaDescription, updated, children }: {
+  title: string;
+  path: string;
+  metaTitle: string;
+  metaDescription: string;
+  /** ÅÅÅÅ-MM-DD, då texten senast ändrades. */
+  updated: string;
+  children?: React.ReactNode;
+}) {
   return (
     <MarketingLayout>
       <PageMeta title={metaTitle} description={metaDescription} path={path} />
@@ -59,7 +67,7 @@ export function PolicyLayout({ title, path, metaTitle, metaDescription, updated,
   );
 }
 
-export function PolicySection({ n, title, first, children }) {
+export function PolicySection({ n, title, first, children }: { n: number; title: string; first?: boolean; children?: React.ReactNode }) {
   return (
     <div style={{ marginTop: first ? 0 : '40px' }}>
       <h2 style={{ fontSize: '19px', fontWeight: 700, color: INK, margin: '0 0 14px' }}>{n}. {title}</h2>
@@ -68,11 +76,11 @@ export function PolicySection({ n, title, first, children }) {
   );
 }
 
-export const policyP = { marginBottom: '14px', lineHeight: 1.8, color: 'var(--mkt-ink-soft)', fontSize: '15px' };
-export const policyLi = { marginBottom: '8px', lineHeight: 1.75, color: 'var(--mkt-ink-soft)', fontSize: '15px' };
-export const policyUl = { margin: '0 0 16px', paddingLeft: '20px' };
+export const policyP: React.CSSProperties = { marginBottom: '14px', lineHeight: 1.8, color: 'var(--mkt-ink-soft)', fontSize: '15px' };
+export const policyLi: React.CSSProperties = { marginBottom: '8px', lineHeight: 1.75, color: 'var(--mkt-ink-soft)', fontSize: '15px' };
+export const policyUl: React.CSSProperties = { margin: '0 0 16px', paddingLeft: '20px' };
 
-export function PolicyTable({ head, rows }) {
+export function PolicyTable({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
   return (
     <div style={{ overflowX: 'auto', margin: '14px 0 20px' }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13.5px', minWidth: '480px' }}>
@@ -89,12 +97,12 @@ export function PolicyTable({ head, rows }) {
   );
 }
 
-export function PolicyCode({ children }) {
+export function PolicyCode({ children }: { children?: React.ReactNode }) {
   return <code style={{ fontFamily: 'ui-monospace, Menlo, monospace', fontSize: '12.5px', background: 'var(--mkt-ivory)', padding: '2px 6px', borderRadius: '4px', color: INK }}>{children}</code>;
 }
 
 // Neutral ruta utan färg (kundönskemål 2026-09-29).
-export function PolicyCallout({ children }) {
+export function PolicyCallout({ children }: { children?: React.ReactNode }) {
   return (
     <div style={{ margin: '16px 0', padding: '2px 0 2px 18px', borderLeft: `3px solid ${INK}` }}>
       <p style={{ margin: 0, lineHeight: 1.75, color: INK, fontSize: '15px', fontWeight: 600 }}>{children}</p>

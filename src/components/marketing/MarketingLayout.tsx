@@ -20,6 +20,21 @@ import BokixWordmark from '../shared/BokixWordmark';
 import { BOKIX_SUMMARY, BOKIX_PROFILES, BOKIX_LOGO, BOKIX_NOT_BOKIO, BOKIX_NOT_BOKIO_EN } from '../../content/marketing/bokixFacts';
 import { ORG_TYPE_PAGES } from '../../content/marketing/orgTypes';
 export { BokixWordmark };
+import type { IconProps } from '../icons';
+
+type MarketingTheme = 'light' | 'dark';
+/** En rad i en meny i headern. */
+export interface NavItem { title: string; desc?: string; to: string; icon?: React.ComponentType<IconProps> }
+/** En huvudpunkt i headern; med sections blir den en rullgardin. */
+export interface NavMenu {
+  key: string;
+  label: string;
+  to: string;
+  dropdownWidth?: number;
+  sections?: { title: string; items: NavItem[] }[];
+  footer?: { label: string; to: string };
+}
+type EnterApp = (mode: 'login' | 'signup') => void;
 
 // Organization-schema (schema.org) — samma på VARJE marknadssida (den här
 // layouten wrappar alla fem, se botten av filen) eftersom en organisations
@@ -86,7 +101,7 @@ const WEBSITE_SCHEMA = {
 // innan något målas — måste vara EXAKT samma, annars blinkar sidan. Appen
 // har kvar mörkt som standard: därför sparas temat bara när besökaren själv
 // byter, inte bara för att man tittat på startsidan.
-function storedMarketingTheme() {
+function storedMarketingTheme(): MarketingTheme {
   try {
     const stored = localStorage.getItem('bokix_theme_pref') || localStorage.getItem('bokix_theme');
     if (stored === 'light' || stored === 'dark') return stored;
@@ -97,13 +112,13 @@ function storedMarketingTheme() {
   return 'light';
 }
 
-export function useMarketingTheme() {
+export function useMarketingTheme(): [MarketingTheme, () => void] {
   // Startar på 'dark', samma som den förrenderade sidan, och byter till det
   // sparade valet innan något hunnit målas (useLayoutEffect). Startsidan
   // hydreras (main.jsx), och React rättar inte ett attribut som skiljer sig
   // vid hydrering: med det sparade valet direkt hade en besökare som valt
   // ljust fått startsidan mörk.
-  const [theme, setTheme] = useState('dark');
+  const [theme, setTheme] = useState<MarketingTheme>('dark');
   useLayoutEffect(() => {
     const stored = storedMarketingTheme();
     if (stored !== 'dark') setTheme(stored);
@@ -147,16 +162,16 @@ export const MARKETING_PAGES = [
 // titel plus en kort rad om vad sidan ger. Verktygens rad hämtas ur
 // toolsConfig (`short`) så menyn och sidfoten aldrig säger olika saker.
 // Ikon per rad i menyn (2026-11-29), samma vita bricka som hjältens ikoner.
-const TOOL_ICONS = {
+const TOOL_ICONS: Record<string, React.ComponentType<IconProps>> = {
   'skanna-kvitto': ScanLine, momskalkylator: Percent, lonekalkylator: Wallet, egenavgifter: Calculator,
   'rot-rut': Hammer, drojsmalsranta: Clock, utdelning: PiggyBank, momsdatum: CalendarClock, arsredovisning: FileCheck,
 };
-const toolItem = (slug, title) => {
+const toolItem = (slug: string, title?: string): NavItem => {
   const tool = TOOLS.find(t => t.slug === slug);
-  return { title: title || tool.footerLabel, desc: tool.short, to: tool.path, icon: TOOL_ICONS[slug] };
+  return { title: title || tool!.footerLabel, desc: tool!.short, to: tool!.path, icon: TOOL_ICONS[slug] };
 };
 
-export const NAV_MENUS = [
+export const NAV_MENUS: NavMenu[] = [
   {
     key: 'features',
     label: 'Funktioner',
@@ -227,7 +242,7 @@ export const NAV_MENUS = [
 // Inter laddas redan asynkront i index.html; ett @import här laddade den en
 // gång till och blockerade renderingen. Stilblocket krymps (kommentarer och
 // blanksteg bort) eftersom det skickas med i varje förrenderad sida.
-const minifyCss = (css) => css
+const minifyCss = (css: string) => css
   .replace(/\/\*[\s\S]*?\*\//g, '')
   .replace(/\s+/g, ' ')
   .replace(/\s*([{};,])\s*/g, '$1')
@@ -1181,8 +1196,8 @@ function MarketingStyles() {
 /** Skroll-reveal-hook — IntersectionObserver som lägger till "lp-in" på
  * elementet första gången det blir synligt i viewporten (bara en gång,
  * avslutar bevakningen direkt efteråt istället för att trigga om och om). */
-export function useReveal() {
-  const ref = useRef(null);
+export function useReveal<T extends HTMLElement = HTMLElement>(): [React.RefObject<T | null>, boolean] {
+  const ref = useRef<T>(null);
   const [inView, setInView] = useState(false);
   useEffect(() => {
     const el = ref.current;
@@ -1204,7 +1219,14 @@ export function useReveal() {
 
 /** Wrapper-komponent för det vanliga fallet — döljer boilerplaten ovan för
  * varje sektion som bara vill fadas/glida in vid skroll. */
-export function Reveal({ as: Tag = 'div', scale = false, delay = 0, style, className = '', children, ...rest }) {
+export function Reveal({ as: Tag = 'div', scale = false, delay = 0, style, className = '', children, ...rest }: {
+  as?: React.ElementType;
+  scale?: boolean;
+  delay?: number;
+  style?: React.CSSProperties;
+  className?: string;
+  children?: React.ReactNode;
+} & Omit<React.HTMLAttributes<HTMLElement>, 'style' | 'className' | 'children'>) {
   const [ref, inView] = useReveal();
   return (
     <Tag
@@ -1233,8 +1255,12 @@ export function Reveal({ as: Tag = 'div', scale = false, delay = 0, style, class
  * när React faktiskt FÖRSÖKER RENDERA det (reconciliation) som lazy()
  * triggar sin dynamiska import, och så länge inView är false inkluderas
  * elementet aldrig i det som returneras här, så det når aldrig dit. */
-export function RevealLazy({ children, fallbackMinHeight = 480, style, ...rest }) {
-  const [ref, inView] = useReveal();
+export function RevealLazy({ children, fallbackMinHeight = 480, style, ...rest }: {
+  children?: React.ReactNode;
+  fallbackMinHeight?: number;
+  style?: React.CSSProperties;
+} & Omit<React.HTMLAttributes<HTMLDivElement>, 'style' | 'children'>) {
+  const [ref, inView] = useReveal<HTMLDivElement>();
   return (
     <div ref={ref} className={`lp-reveal-scale ${inView ? 'lp-in' : ''}`} style={{ position: 'relative', ...style }} {...rest}>
       <Suspense fallback={<div style={{ minHeight: `${fallbackMinHeight}px` }} />}>
@@ -1254,7 +1280,7 @@ export function RevealLazy({ children, fallbackMinHeight = 480, style, ...rest }
 
 /** Ljust/mörkt som två synliga val i stället för en ensam ikon: man ser
  * direkt vilka lägen som finns och vilket som är valt. */
-function ThemeSwitch({ theme, onToggleTheme, labels = false }) {
+function ThemeSwitch({ theme, onToggleTheme, labels = false }: { theme: MarketingTheme; onToggleTheme: () => void; labels?: boolean }) {
   const opts = [
     { id: 'light', label: 'Ljust', Icon: Sun },
     { id: 'dark', label: 'Mörkt', Icon: Moon },
@@ -1274,14 +1300,14 @@ function ThemeSwitch({ theme, onToggleTheme, labels = false }) {
   );
 }
 
-export function MarketingHeader({ onEnterApp, theme, onToggleTheme }) {
+export function MarketingHeader({ onEnterApp, theme, onToggleTheme }: { onEnterApp?: EnterApp; theme: MarketingTheme; onToggleTheme: () => void }) {
   const [scrolled, setScrolled] = useState(false);
   const [scrollHidden, setScrollHidden] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [openDropdown, setOpenDropdown] = useState(null);
-  const [mobileOpenKey, setMobileOpenKey] = useState(null);
+  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const [mobileOpenKey, setMobileOpenKey] = useState<string | null>(null);
 
-  const navRef = useRef(null);
+  const navRef = useRef<HTMLElement>(null);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -1322,12 +1348,12 @@ export function MarketingHeader({ onEnterApp, theme, onToggleTheme }) {
 
   // Stäng dropdown vid klick utanför nav eller vid Escape
   useEffect(() => {
-    const onMouseDown = (e) => {
-      if (navRef.current && !navRef.current.contains(e.target)) {
+    const onMouseDown = (e: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
         setOpenDropdown(null);
       }
     };
-    const onKeyDown = (e) => {
+    const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpenDropdown(null);
       }
@@ -1342,7 +1368,7 @@ export function MarketingHeader({ onEnterApp, theme, onToggleTheme }) {
 
 
 
-  const handleEnterApp = (mode) => {
+  const handleEnterApp = (mode: 'login' | 'signup') => {
     setMobileMenuOpen(false);
     setOpenDropdown(null);
     if (onEnterApp) onEnterApp(mode);
@@ -1378,7 +1404,7 @@ export function MarketingHeader({ onEnterApp, theme, onToggleTheme }) {
           >
             {NAV_MENUS.map((menu) => {
               const hasDropdown = Boolean(menu.sections?.length);
-              const allItems = hasDropdown ? menu.sections.flatMap(s => s.items) : [];
+              const allItems = hasDropdown ? menu.sections!.flatMap(s => s.items) : [];
               const isCurrentRouteActive = hasDropdown
                 ? (location.pathname === menu.to || allItems.some(it => location.pathname === it.to))
                 : location.pathname === menu.to;
@@ -1438,8 +1464,8 @@ export function MarketingHeader({ onEnterApp, theme, onToggleTheme }) {
                   top: 'calc(100% + 6px)',
                 }}
               >
-                <div className="lp-mega-grid" style={{ gridTemplateColumns: `repeat(${activeMenu.sections.length}, minmax(0, 1fr))` }}>
-                  {activeMenu.sections.map((section, sIdx) => (
+                <div className="lp-mega-grid" style={{ gridTemplateColumns: `repeat(${activeMenu.sections!.length}, minmax(0, 1fr))` }}>
+                  {activeMenu.sections!.map((section, sIdx) => (
                     <div key={section.title} className="lp-mega-col">
                       <div className="lp-mega-heading">{section.title}</div>
                       {section.items.map((item, idx) => (
@@ -1447,7 +1473,7 @@ export function MarketingHeader({ onEnterApp, theme, onToggleTheme }) {
                           key={item.to + item.title}
                           to={item.to}
                           className={`lp-megamenu-item ${item.icon ? 'has-ico' : ''} ${location.pathname === item.to ? 'is-active' : ''}`}
-                          style={{ '--i': idx + sIdx * 2 }}
+                          style={{ '--i': idx + sIdx * 2 } as React.CSSProperties}
                           onClick={() => setOpenDropdown(null)}
                         >
                           {item.icon && <span className="item-ico" aria-hidden="true"><item.icon size={18} /></span>}
@@ -1507,7 +1533,7 @@ export function MarketingHeader({ onEnterApp, theme, onToggleTheme }) {
         <div style={{ display: 'flex', flexDirection: 'column', overflowY: 'auto', flex: 1, minHeight: 0 }}>
           {NAV_MENUS.map((menu) => {
             const hasDropdown = Boolean(menu.sections?.length);
-            const allItems = hasDropdown ? menu.sections.flatMap(s => s.items) : [];
+            const allItems = hasDropdown ? menu.sections!.flatMap(s => s.items) : [];
             const isCurrent = location.pathname === menu.to || allItems.some(it => location.pathname === it.to);
 
             if (!hasDropdown) {
@@ -1543,7 +1569,7 @@ export function MarketingHeader({ onEnterApp, theme, onToggleTheme }) {
                 <div className="lp-macc-body" id={panelId}>
                   <div className="lp-macc-inner">
                     <div className="lp-macc-content">
-                      {menu.sections.map((section) => (
+                      {menu.sections!.map((section) => (
                         <div key={section.title}>
                           <div className="lp-macc-heading">{section.title}</div>
                           {section.items.map((item) => (
@@ -1694,7 +1720,7 @@ export function MarketingFooter() {
                 {column.links.map(link => (
                   <li key={link.to || link.href}>{link.href
                     ? <a href={link.href} className="lp-footer-link">{link.label}</a>
-                    : <Link to={link.to} className="lp-footer-link">{link.label}</Link>}</li>
+                    : <Link to={link.to!} className="lp-footer-link">{link.label}</Link>}</li>
                 ))}
               </ul>
             </nav>
@@ -1736,7 +1762,7 @@ export function MarketingFooter() {
  * App.jsx:s rot-route läser av den flaggan och hoppar direkt till
  * inloggningsskärmen så "Kom igång"/"Logga in" känns likadant oavsett
  * vilken sida man klickade från. */
-export default function MarketingLayout({ onEnterApp, children }) {
+export default function MarketingLayout({ onEnterApp, children }: { onEnterApp?: EnterApp; children?: React.ReactNode }) {
   const [theme, toggleTheme] = useMarketingTheme();
   const { pathname } = useLocation();
   // Undersidorna (allt utom startsidan) kör en accentfärg och solida ytor,
