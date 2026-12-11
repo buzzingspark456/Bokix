@@ -4,6 +4,7 @@ import MarketingLayout, { Reveal } from './MarketingLayout';
 import { SERIF, INK, INK_SOFT, CARD_BORDER } from './marketingTokens';
 import { PageMeta } from '../../utils/seo';
 import Turnstile from '../Turnstile';
+import type { CaptchaHandle } from '../Turnstile';
 
 // Ämnen i formuläret. `value` måste finnas i ALLOWED_TOPICS i api/contact.js,
 // annars sparas meddelandet som "Övrigt". `label` är det besökaren ser.
@@ -16,7 +17,7 @@ const TOPICS = [
   { value: 'Övrigt', label: 'Något annat' },
 ];
 
-const inputStyle = {
+const inputStyle: React.CSSProperties = {
   display: 'block',
   width: '100%',
   boxSizing: 'border-box',
@@ -31,7 +32,7 @@ const inputStyle = {
   transition: 'border-color 0.15s',
 };
 
-const labelStyle = {
+const labelStyle: React.CSSProperties = {
   display: 'block',
   fontSize: '13.5px',
   fontWeight: 600,
@@ -40,12 +41,12 @@ const labelStyle = {
 };
 
 // Förval från länkar, t.ex. Anmäl intresse på prissidan (/kontakt?amne=handel).
-const PRESETS = {
+const PRESETS: Record<string, { topic: string; message: string }> = {
   handel: { topic: 'Intresse: Handel', message: 'Hej! Jag vill gärna veta när Handel släpps. Vi säljer: ' },
 };
 function presetFromUrl() {
   if (typeof window === 'undefined') return null;
-  return PRESETS[new URLSearchParams(window.location.search).get('amne')] || null;
+  return PRESETS[new URLSearchParams(window.location.search).get('amne') as string] || null;
 }
 
 export default function ContactPage() {
@@ -55,14 +56,14 @@ export default function ContactPage() {
   });
   const [status, setStatus] = useState('idle'); // idle | sending | sent | error
   const [errorMsg, setErrorMsg] = useState('');
-  const captchaRef = useRef(null);
+  const captchaRef = useRef<CaptchaHandle>(null);
   const [captchaRound, setCaptchaRound] = useState(0);
 
-  function update(field, value) {
+  function update(field: 'name' | 'email' | 'topic' | 'message', value: string) {
     setForm((f) => ({ ...f, [field]: value }));
   }
 
-  async function handleSubmit(e) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (status === 'sending') return;
 
@@ -96,7 +97,7 @@ export default function ContactPage() {
       setForm({ name: '', email: '', topic: TOPICS[0].value, message: '' });
     } catch (err) {
       setStatus('error');
-      setErrorMsg(err.message || 'Något gick fel. Försök igen om en stund.');
+      setErrorMsg((err as Error).message || 'Något gick fel. Försök igen om en stund.');
     } finally {
       // En reCAPTCHA-token är engångsbruk; utan reset() skulle ett andra
       // försök skicka samma förbrukade token och alltid misslyckas.

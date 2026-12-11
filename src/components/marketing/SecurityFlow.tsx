@@ -64,7 +64,7 @@ function prefersReducedMotion() {
 
 export default function SecurityFlow() {
   const [i, setI] = useState(0);
-  const [held, setHeld] = useState(null);
+  const [held, setHeld] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
@@ -73,7 +73,7 @@ export default function SecurityFlow() {
     return () => clearInterval(t);
   }, [paused, held]);
 
-  const isMouse = e => e.pointerType === 'mouse';
+  const isMouse = (e: React.PointerEvent) => e.pointerType === 'mouse';
   const active = held ?? i;
   const step = STEPS[active];
 

@@ -39,7 +39,7 @@ export default function MigrationFlow({ note = true }) {
   // Muspekaren över en bricka fryser cykeln på just det programmet — en
   // ren muspekarförbättring, ingen tangentbords-/skärmläsarväg går genom
   // den (auto-cykeln visar ändå alla program för alla andra).
-  const [held, setHeld] = useState(null);
+  const [held, setHeld] = useState<number | null>(null);
 
   useEffect(() => {
     if (prefersReducedMotion() || held !== null) return undefined;

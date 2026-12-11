@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import type { IconProps } from '../icons';
 import {
   BookOpen, ScanLine, Users, Landmark, Briefcase, Package, ClipboardList, Mail,
   NavUnderlagIcon,
@@ -96,7 +97,10 @@ const CSS = `
 // [ikon, vänster %, topp %, storlek px, lutning grader, gungtid s]
 // Sju per sida i ett glest, förskjutet mönster med luft mellan (2026-11-29).
 // Mitten (texten) lämnas fri. Topp räknas inom ytan under menyn.
-const FLOAT = [
+/** En svävande ikon: ikon, sidled (%), höjd, storlek (px), lutning (grader) och takt (s). */
+type FloatIcon = [icon: React.ComponentType<IconProps>, x: number, y: number, size: number, rot: number, dur: number];
+
+const FLOAT: FloatIcon[] = [
   // Vänster sida: åtta ikoner i ett glest, förskjutet mönster.
   [BookOpen, 5, 14, 54, -8, 11.9],
   [NavTaxesIcon, 20, 8, 40, 9, 14.4],
@@ -118,7 +122,7 @@ const FLOAT = [
 ];
 
 // Mobil: [ikon, vänster %, topp px (eller negativt = avstånd från botten), storlek, lutning, tid].
-const MOBILE = [
+const MOBILE: FloatIcon[] = [
   [BookOpen, 9, 126, 40, -8, 7.2],
   [NavCustomerInvoicesIcon, 33, 152, 34, 7, 8.1],
   [NavTaxesIcon, 67, 132, 36, -6, 7.7],
@@ -132,13 +136,13 @@ const MOBILE = [
 // Sidled räknas från textens kant (texten är högst 600 px bred), inte från
 // skärmens bredd, så att ikonerna aldrig hamnar för nära texten. x är 0–30
 // för vänster sida och 70–100 för höger.
-const sideLeft = (x) => {
+const sideLeft = (x: number) => {
   const f = x < 50 ? x / 30 : (100 - x) / 30;
   return x < 50 ? `calc(30px + (50% - 390px) * ${f})` : `calc(100% - 30px - (50% - 390px) * ${f})`;
 };
 
 // Ficklampan följer musen (bara med mus och utan minskad rörelse).
-function useLamp(ref) {
+function useLamp(ref: React.RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof window === 'undefined') return undefined;
@@ -146,7 +150,7 @@ function useLamp(ref) {
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (!fine || reduce) return undefined;
     let raf = 0;
-    const onMove = (e) => {
+    const onMove = (e: MouseEvent) => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const r = el.getBoundingClientRect();
@@ -160,7 +164,7 @@ function useLamp(ref) {
 }
 
 export default function HeroBackground() {
-  const ref = useRef(null);
+  const ref = useRef<HTMLDivElement>(null);
   useLamp(ref);
   return (
     <div className="bxhero" ref={ref} aria-hidden="true">

@@ -4,6 +4,7 @@ import { BRAND } from '../../utils/brandColors';
 import { SERIF, INK, INK_SOFT, CARD_BORDER } from './marketingTokens';
 import { Check, X } from '../icons';
 import Turnstile from '../Turnstile';
+import type { CaptchaHandle } from '../Turnstile';
 
 // Intresseanmälan för Handel som ett fönster på prissidan (2026-11-28).
 // Skickas som ett kontaktmeddelande (api/contact.js) med ämnet "Intresse:
@@ -11,21 +12,24 @@ import Turnstile from '../Turnstile';
 
 const CHANNELS = ['Butik', 'E-handel', 'Butik och e-handel', 'Grossist eller annat'];
 const ARTICLES = ['Under 100', '100–1 000', 'Över 1 000', 'Vet inte än'];
+type TradeForm = typeof EMPTY;
+type FieldId = keyof TradeForm;
+
 const EMPTY = { company: '', orgNr: '', firstName: '', lastName: '', email: '', phone: '', channel: '', articles: '', system: '', message: '' };
 
-export default function TradeInterestModal({ open, onClose }) {
+export default function TradeInterestModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [form, setForm] = useState(EMPTY);
   const [more, setMore] = useState(false);
   const [status, setStatus] = useState('idle'); // idle | sending | sent | error
   const [errorMsg, setErrorMsg] = useState('');
-  const captchaRef = useRef(null);
+  const captchaRef = useRef<CaptchaHandle>(null);
   const [captchaRound, setCaptchaRound] = useState(0);
-  const firstRef = useRef(null);
-  const update = (field, value) => setForm(f => ({ ...f, [field]: value }));
+  const firstRef = useRef<HTMLInputElement>(null);
+  const update = (field: FieldId, value: string) => setForm(f => ({ ...f, [field]: value }));
 
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -35,13 +39,13 @@ export default function TradeInterestModal({ open, onClose }) {
 
   if (!open) return null;
 
-  async function handleSubmit(e) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (status === 'sending') return;
     setStatus('sending');
     setErrorMsg('');
     try {
-      let captchaToken = null;
+      let captchaToken: string | null | undefined = null;
       try { captchaToken = await captchaRef.current?.execute(); } catch { throw new Error('Säkerhetskontrollen blev inte klar. Ladda om sidan och försök igen.'); }
       const name = `${form.firstName.trim()} ${form.lastName.trim()}`.trim();
       const lines = [
@@ -67,19 +71,19 @@ export default function TradeInterestModal({ open, onClose }) {
       setForm(EMPTY);
     } catch (err) {
       setStatus('error');
-      setErrorMsg(err.message || 'Något gick fel. Försök igen om en stund.');
+      setErrorMsg((err as Error).message || 'Något gick fel. Försök igen om en stund.');
     } finally {
       setCaptchaRound(r => r + 1);
     }
   }
 
-  const input = (id, label, props = {}, optional = false, ref = null) => (
+  const input = (id: FieldId, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}, optional = false, ref: React.Ref<HTMLInputElement> | null = null) => (
     <label className="tim-field">
       <span className="tim-label">{label}{optional && <em> (valfritt)</em>}</span>
       <input ref={ref} className="tim-input" name={id} value={form[id]} onChange={e => update(id, e.target.value)} required={!optional} {...props} />
     </label>
   );
-  const chips = (id, label, list) => (
+  const chips = (id: FieldId, label: string, list: string[]) => (
     <div className="tim-field">
       <span className="tim-label">{label}<em> (valfritt)</em></span>
       <div className="tim-chips" role="radiogroup" aria-label={label}>

@@ -53,7 +53,8 @@ const PROMISES = [
   'Byt plan när du vill',
 ];
 
-const COMPARE = [
+/** En rad i jämförelsen: vad det gäller och för Bas, Personal och Handel (bock, streck eller text). */
+const COMPARE: [label: string, ...vals: (boolean | string)[]][] = [
   ['Bokföring, fakturor och offerter', true, true, true],
   ['Kvitton och leverantörsfakturor', true, true, true],
   ['Moms, bokslut och årsredovisning', true, true, true],

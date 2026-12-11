@@ -17,7 +17,7 @@ const COLORS = [
   { name: 'Natt', hex: '#0C1F14', use: 'Mörka plattan bakom symbolen', ink: '#fff' },
 ];
 
-function Swatch({ c }) {
+function Swatch({ c }: { c: (typeof COLORS)[number] }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try { await navigator.clipboard.writeText(c.hex); setCopied(true); window.setTimeout(() => setCopied(false), 1400); } catch { /* inget urklipp */ }

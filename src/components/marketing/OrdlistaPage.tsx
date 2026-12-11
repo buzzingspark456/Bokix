@@ -44,13 +44,13 @@ const GLOSSARY_SCHEMA = {
 /** Bokstaven en term grupperas under. Siffror samlas under "#". Å/Ä/Ö är
  * egna bokstäver sist i det svenska alfabetet — `localeCompare` med 'sv'
  * vet det, men gruppnyckeln måste plockas ut för hand. */
-function initial(term) {
+function initial(term: string) {
   const c = term.trim().charAt(0).toUpperCase();
   return /[0-9]/.test(c) ? '#' : c;
 }
-const byLetter = (a, b) => (a === '#' ? -1 : b === '#' ? 1 : a.localeCompare(b, 'sv'));
-const termId = (term) => `term-${term.toLowerCase().replace(/[^a-zåäö0-9]+/g, '-').replace(/^-|-$/g, '')}`;
-const letterId = (letter) => `bokstav-${letter === '#' ? 'siffror' : letter.toLowerCase()}`;
+const byLetter = (a: string, b: string) => (a === '#' ? -1 : b === '#' ? 1 : a.localeCompare(b, 'sv'));
+const termId = (term: string) => `term-${term.toLowerCase().replace(/[^a-zåäö0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+const letterId = (letter: string) => `bokstav-${letter === '#' ? 'siffror' : letter.toLowerCase()}`;
 
 const CSS = `
   .bxo-wrap { max-width: 1200px; margin: 0 auto; }
@@ -103,11 +103,11 @@ export default function OrdlistaPage() {
       ? TERMS.filter(t => t.term.toLowerCase().includes(q) || t.def.toLowerCase().includes(q))
       : TERMS;
     const sorted = [...filtered].sort((a, b) => a.term.localeCompare(b.term, 'sv'));
-    const map = new Map();
+    const map = new Map<string, typeof TERMS>();
     for (const t of sorted) {
       const letter = initial(t.term);
       if (!map.has(letter)) map.set(letter, []);
-      map.get(letter).push(t);
+      map.get(letter)!.push(t);
     }
     return [...map.entries()].sort(([a], [b]) => byLetter(a, b));
   }, [query]);
