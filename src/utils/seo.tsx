@@ -1,7 +1,5 @@
 // ── SEO/AEO-metadata för marknadssidorna (Sida: "SEO måste vara bäst") ──
-// .jsx (inte .js som resten av mappen) eftersom filen faktiskt innehåller
-// JSX — Vites standard-esbuild-loader för .js-filer kan inte tolka JSX,
-// bara .jsx/.tsx görs det via @vitejs/plugin-react (se vite.config.js).
+// .tsx (inte .ts som resten av mappen) eftersom filen innehåller JSX.
 //
 // Bygger INTE på react-helmet-async: React 19 (package.json: ^19.2.7)
 // hissar <title>/<meta>/<link> automatiskt till <head> när de renderas var
@@ -14,8 +12,24 @@ import { DEFAULT_LOCALE, LOCALE_META, availableLocalesFor, localizedPath } from 
 import { ogImageFor } from '../content/marketing/ogImages';
 
 import { schemaDate } from './schemaDate.js';
+
+export interface PageMetaProps {
+  title: string;
+  description: string;
+  path?: string;
+  basePath?: string;
+  locale?: string;
+  image?: string;
+  type?: string;
+  publishedTime?: string | Date;
+  modifiedTime?: string | Date;
+  noindex?: boolean;
+}
 import { assetUrl } from './assetUrl';
 export { schemaDate };
+
+type LocaleMeta = { hreflang: string; og: string; label: string };
+const LOCALES = LOCALE_META as Record<string, LocaleMeta>;
 
 export const SITE_URL = 'https://www.bokix.se';
 export const SITE_NAME = 'Bokix';
@@ -50,7 +64,7 @@ export const DEFAULT_OG_IMAGE = `${SITE_URL}/og-image.png`;
 // som "Bokix › Verktyg › Momskalkylator" i sökresultatet). En sida som
 // saknas här får inga brödsmulor hellre än ett gissat namn. Blogg- och
 // nyhetsartiklar har egna brödsmulor i BlogPostPage.jsx.
-const CRUMB_NAMES = {
+const CRUMB_NAMES: Record<string, string> = {
   '/funktioner': 'Funktioner', '/priser': 'Priser', '/byt-bokforingsprogram': 'Byt bokföringsprogram',
   '/koppla-bank': 'Koppla bank', '/lon': 'Lön', '/om-oss': 'Om oss',
   '/bokix-i-korthet': 'Bokix i korthet', '/lagg-till-pa-hemskarmen': 'Lägg till på hemskärmen',
@@ -71,7 +85,7 @@ const CRUMB_NAMES = {
   '/alternativ-till-fortnox': 'Alternativ till Fortnox',
 };
 
-function breadcrumbData(path) {
+function breadcrumbData(path: string): Record<string, unknown> | null {
   if (path === '/' || /^\/(blogg|nyheter)\/./.test(path) || !CRUMB_NAMES[path]) return null;
   const parts = path.split('/').filter(Boolean);
   const trail = [{ name: SITE_NAME, path: '/' }];
@@ -86,7 +100,7 @@ function breadcrumbData(path) {
   };
 }
 
-export function PageMeta({ title, description, path = '/', basePath, locale = DEFAULT_LOCALE, image: imageProp, type = 'website', publishedTime, modifiedTime, noindex = false }) {
+export function PageMeta({ title, description, path = '/', basePath, locale = DEFAULT_LOCALE, image: imageProp, type = 'website', publishedTime, modifiedTime, noindex = false }: PageMetaProps) {
   const url = `${SITE_URL}${path}`;
   const crumbs = breadcrumbData(path);
   const base = basePath || path;
@@ -95,7 +109,7 @@ export function PageMeta({ title, description, path = '/', basePath, locale = DE
   const ownImage = ogImageFor(base);
   const image = assetUrl(imageProp || (ownImage ? `${SITE_URL}${ownImage}` : DEFAULT_OG_IMAGE));
   const siblings = availableLocalesFor(base);
-  const ogLocale = LOCALE_META[locale]?.og || LOCALE_META[DEFAULT_LOCALE].og;
+  const ogLocale = LOCALES[locale]?.og || LOCALES[DEFAULT_LOCALE].og;
   return (
     <>
       <title>{title}</title>
@@ -119,7 +133,7 @@ export function PageMeta({ title, description, path = '/', basePath, locale = DE
           (tokenizern gemenar namnet), så varje riktig HTML-parser —
           Googlebot inräknat — läser den identiskt med "hreflang" ändå. */}
       {siblings.map((l) => (
-        <link key={l} rel="alternate" hrefLang={LOCALE_META[l].hreflang} href={`${SITE_URL}${localizedPath(l, base)}`} />
+        <link key={l} rel="alternate" hrefLang={LOCALES[l].hreflang} href={`${SITE_URL}${localizedPath(l, base)}`} />
       ))}
       {/* x-default pekar på den svenska versionen — sajten är i grunden
           svensk, sv är den enda sidan som alltid finns oavsett hur många
@@ -137,7 +151,7 @@ export function PageMeta({ title, description, path = '/', basePath, locale = DE
       {publishedTime && <meta property="article:published_time" content={schemaDate(publishedTime)} />}
       {modifiedTime && <meta property="article:modified_time" content={schemaDate(modifiedTime)} />}
       {siblings.filter((l) => l !== locale).map((l) => (
-        <meta key={l} property="og:locale:alternate" content={LOCALE_META[l].og} />
+        <meta key={l} property="og:locale:alternate" content={LOCALES[l].og} />
       ))}
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:title" content={title} />
@@ -156,6 +170,6 @@ export function PageMeta({ title, description, path = '/', basePath, locale = DE
  * JSX-textbarn (inte dangerouslySetInnerHTML) — React sätter textbarn som
  * en riktig DOM-textnod, inte via innerHTML, så JSON:en kan aldrig råka
  * HTML-tolkas eller gå sönder även om ett fält skulle innehålla "<"/">". */
-export function JsonLd({ data }) {
+export function JsonLd({ data }: { data: unknown }) {
   return <script type="application/ld+json">{JSON.stringify(data)}</script>;
 }

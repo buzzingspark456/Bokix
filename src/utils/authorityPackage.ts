@@ -13,11 +13,9 @@ import { getSignedStorageUrl } from './signedUrls';
 
 type XlsxModule = typeof import('xlsx');
 type PackageRange = { from: string; to: string } | null;
+// Verifikationens id kan vara ett tal i äldre data; underlagsexporten läser det som text.
+type UnderlagInput = Parameters<typeof buildUnderlagZip>[0];
 
-// excelExport.js och underlagExport.js är fortfarande JS; deras standardvärden (= [])
-// läses som tomma listor av TypeScript, så anropen får en lös typ här.
-const sheetFor = buildVerificationSheet as unknown as (v: unknown[], o: Record<string, unknown>) => ReturnType<typeof buildVerificationSheet>;
-const underlagZip = buildUnderlagZip as unknown as (v: unknown[], r: PackageRange, o: Record<string, unknown>) => ReturnType<typeof buildUnderlagZip>;
 
 const isBooked = (v: { status?: string } | null | undefined) => (v?.status || 'booked') !== 'draft';
 const safe = (s: unknown) => String(s || '').replace(/[\\/:*?"<>|]+/g, '-').trim();
@@ -77,7 +75,7 @@ export interface AuthorityPackageArgs {
   company?: Parameters<typeof generateSIE4>[0] & { name?: string; orgNr?: string };
   accounts?: Parameters<typeof generateSIE4>[1];
   verifications?: Parameters<typeof generateSIE4>[2];
-  documents?: unknown[];
+  documents?: NonNullable<Parameters<typeof buildUnderlagZip>[2]['documents']>;
   lookups?: Record<string, unknown>;
   range?: PackageRange;
   label?: string;
@@ -93,7 +91,7 @@ export async function buildAuthorityPackage({ company, accounts = [], verificati
   const tag = safe(label || (range ? range.from.slice(0, 4) : 'alla'));
   const inRange = verificationsInRange(verifications, range).filter(isBooked);
   const sie = generateSIE4(company, accounts, verifications, range ? { from: range.from, to: range.to } : {});
-  const sheet = sheetFor(inRange, { accounts, ...lookups });
+  const sheet = buildVerificationSheet(inRange, { accounts, ...lookups });
   const wb = buildWorkbook(XLSX, [sheet, buildAccountSummarySheet(sheet)]);
   const extraFiles = [
     { name: `Bokforing_${tag}.se`, data: encodeCp437(sie) },
@@ -103,9 +101,9 @@ export async function buildAuthorityPackage({ company, accounts = [], verificati
   // Filerna hämtas bara en gång (cachen); andra varvet går direkt.
   const cache = new Map<string, Uint8Array>();
   const once = async (url: string) => { if (!cache.has(url)) cache.set(url, await fetchFile(url)); return cache.get(url); };
-  const result = await underlagZip(verifications, range, { XLSX, fetchFile: once, onProgress, documents, folder: 'Underlag/', extraFiles: [] });
+  const result = await buildUnderlagZip(verifications as UnderlagInput, range, { XLSX, fetchFile: once, onProgress, documents, folder: 'Underlag/', extraFiles: [] });
   const readme = readmeText({ company, range, label: tag, verificationCount: inRange.length, fileCount: result.fileCount, missing: result.missing, failed: result.failed, createdAt });
-  const { zip } = await underlagZip(verifications, range, {
+  const { zip } = await buildUnderlagZip(verifications as UnderlagInput, range, {
     XLSX, fetchFile: once, documents, folder: 'Underlag/',
     extraFiles: [{ name: 'Las_mig.txt', data: utf8Bom(readme) }, ...extraFiles],
   });

@@ -37,7 +37,7 @@ const MIN_PAGE_HEIGHT_MM = 40;
 
 // Räknas på nodens uppmätta storlek: appens zoom (--app-zoom) krymper den, och
 // en fast skala gav därför bara 1072 px bred bild på en vanlig datorskärm.
-export function captureScale(width, height) {
+export function captureScale(width: number | undefined, height: number | undefined): number {
   if (!width || !height) return 2;
   return Math.min(PRINT_WIDTH_PX / width, Math.sqrt(MAX_CANVAS_PIXELS / (width * height)), MAX_CANVAS_SIDE / height);
 }
@@ -46,7 +46,7 @@ export function captureScale(width, height) {
 // går att testa direkt mot jsPDF:s riktiga pageSize (se exportInvoicePdf.test.js)
 // utan en webbläsare — html2canvas är det enda som behöver en riktig DOM,
 // och mockas bort i testet.
-export async function renderInvoicePdf(node) {
+export async function renderInvoicePdf(node: HTMLElement | null | undefined): Promise<jsPDF> {
   if (!node) throw new Error('Inget fakturaunderlag att exportera.');
 
   // Skuggan hör till förhandsvisningen. html2canvas ritar den över hela arket,
@@ -55,7 +55,7 @@ export async function renderInvoicePdf(node) {
   node.style.boxShadow = 'none';
 
   const rect = node.getBoundingClientRect?.();
-  let canvas;
+  let canvas: HTMLCanvasElement;
   try {
     canvas = await html2canvas(node, { scale: captureScale(rect?.width, rect?.height), useCORS: true, backgroundColor: '#ffffff' });
   } finally {
@@ -109,7 +109,7 @@ export async function renderInvoicePdf(node) {
 
 /** Renderar och laddar ner PDF:en direkt i webbläsaren — den ursprungliga,
  * oförändrade beteendet för "Ladda ner PDF"-knappen. */
-export async function exportInvoicePdf(node, filename = 'faktura.pdf') {
+export async function exportInvoicePdf(node: HTMLElement | null | undefined, filename = 'faktura.pdf'): Promise<void> {
   const pdf = await renderInvoicePdf(node);
   if (await sharePdf(pdf, filename)) return;
   pdf.save(filename);
@@ -120,7 +120,7 @@ export async function exportInvoicePdf(node, filename = 'faktura.pdf') {
 // hittar. Webbläsaren kan neka om renderingen tog för lång tid efter
 // trycket (NotAllowedError); då laddas filen ner som förut. Avbryter man
 // själv delningen (AbortError) händer ingenting.
-export async function sharePdf(pdf, filename) {
+export async function sharePdf(pdf: jsPDF, filename: string): Promise<boolean> {
   if (typeof navigator === 'undefined' || !navigator.share || !navigator.canShare) return false;
   if (!window.matchMedia?.('(pointer: coarse)').matches) return false;
   const file = new File([pdf.output('blob')], filename, { type: 'application/pdf' });
@@ -129,13 +129,13 @@ export async function sharePdf(pdf, filename) {
     await navigator.share({ files: [file], title: filename.replace(/\.pdf$/i, '') });
     return true;
   } catch (err) {
-    return err?.name === 'AbortError';
+    return (err as { name?: string } | null)?.name === 'AbortError';
   }
 }
 
 /** Skriver ut samma PDF som laddas ner, så att pappret ser ut som det kunden
  * får. Skrivarrutan öppnas från en dold ram som tas bort efter en stund. */
-export async function printInvoicePdf(node) {
+export async function printInvoicePdf(node: HTMLElement | null | undefined): Promise<void> {
   const pdf = await renderInvoicePdf(node);
   const url = URL.createObjectURL(pdf.output('blob'));
   const frame = document.createElement('iframe');
@@ -143,8 +143,8 @@ export async function printInvoicePdf(node) {
   frame.src = url;
   frame.onload = () => {
     try {
-      frame.contentWindow.focus();
-      frame.contentWindow.print();
+      frame.contentWindow!.focus();
+      frame.contentWindow!.print();
     } catch {
       // Vissa webbläsare släpper inte in utskrift av PDF i en ram: visa den i en
       // egen flik där skrivarknappen finns.
@@ -158,7 +158,7 @@ export async function printInvoicePdf(node) {
 /** Samma rendering, men returnerar PDF:en som en ren base64-sträng (utan
  * "data:application/pdf;base64,"-prefixet) för att kunna skickas som
  * bilaga till backendens /api/email/send-invoice. */
-export async function getInvoicePdfBase64(node) {
+export async function getInvoicePdfBase64(node: HTMLElement | null | undefined): Promise<string> {
   const pdf = await renderInvoicePdf(node);
   const dataUri = pdf.output('datauristring');
   return dataUri.split(',')[1];
