@@ -3,26 +3,12 @@
 // (manuellt inmatade rader), och äldre rader har debit/credit i stället för
 // debet/kredit (se verificationAmounts.js).
 
-export interface LedgerRow {
-  account?: string | number;
-  debet?: number | string;
-  kredit?: number | string;
-  debit?: number | string;
-  credit?: number | string;
-  [key: string]: unknown;
-}
+// Verifikationen och dess rader bor sedan steg 5 i src/types/domain.ts; de
+// gamla namnen finns kvar här så att befintliga importer fungerar.
+import type { Verification, VerificationRow } from '../types/domain';
 
-export interface Verification {
-  id?: string | number;
-  number?: string | number;
-  date?: string;
-  status?: string;
-  source?: string;
-  sourceId?: string;
-  description?: string;
-  rows?: LedgerRow[];
-  [key: string]: unknown;
-}
+export type { Verification };
+export type LedgerRow = VerificationRow;
 
 /** En ny verifikationsrad som appen skapar själv (alltid tal). */
 export interface NewRow {
