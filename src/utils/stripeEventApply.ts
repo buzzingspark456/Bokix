@@ -11,9 +11,24 @@ import { invoiceCustomerDue } from './rotRutConfig';
  *              verifikationen finns sparad
  * Händelsen kvitteras alltså aldrig innan betalningen är sparad.
  */
-export function stripeEventAction(event, { invoices = [], verifications = [] } = {}) {
+export type StripeEventAction = 'wait' | 'claim' | 'register';
+
+export interface StripePaymentEvent {
+  invoice_id?: unknown;
+  stripe_event_id?: unknown;
+  amount_total?: number | null;
+  [key: string]: unknown;
+}
+
+export function stripeEventAction(
+  event: StripePaymentEvent | null | undefined,
+  { invoices = [], verifications = [] }: {
+    invoices?: Array<{ id?: unknown; creditedAmount?: unknown; paidAmount?: unknown; [key: string]: unknown }>;
+    verifications?: Array<{ eventId?: unknown; status?: string | null }>;
+  } = {},
+): StripeEventAction {
   const invoice = invoices.find(i => i.id === event?.invoice_id);
-  if (!invoice) return 'wait';
+  if (!invoice || !event) return 'wait'; // utan event hittas ingen faktura, så !event ändrar inget
   if (hasEventVerification(verifications, event.stripe_event_id)) return 'claim';
   if (!event.amount_total) return 'claim';
   const totalGross = invoiceCustomerDue(invoice) - (Number(invoice.creditedAmount) || 0);

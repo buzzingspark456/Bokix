@@ -7,7 +7,19 @@
 // företagsuppgifter är viktigare än att händelseloggen lyckas) — därför
 // sväljs alla fel tyst här, samma resonemang som t.ex. e-postutskick på
 // andra ställen i appen redan gör för icke-kritiska sidoeffekter.
-export async function logAuditEvent(supabase, { companyId, ownerUserId, actorUserId, actorEmail, action, description }) {
+export interface AuditEvent {
+  companyId?: string | null;
+  ownerUserId?: string | null;
+  actorUserId?: string | null;
+  actorEmail?: string | null;
+  action: string;
+  description?: string | null;
+}
+
+export async function logAuditEvent(
+  supabase: { from(table: string): { insert(row: Record<string, unknown>): PromiseLike<unknown> } },
+  { companyId, ownerUserId, actorUserId, actorEmail, action, description }: AuditEvent,
+): Promise<void> {
   try {
     await supabase.from('audit_log').insert({
       company_id: companyId,

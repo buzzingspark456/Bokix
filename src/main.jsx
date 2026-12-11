@@ -13,7 +13,7 @@ import AppRouter, { shouldLoadAppImmediately } from './AppRouter.jsx'
 import ErrorBoundary from './components/shared/ErrorBoundary.jsx'
 import { installGlobalErrorHandlers } from './utils/errorReporting.js'
 import { reloadOnceForNewBuild } from './utils/staleBuild.js'
-import { installEscapeCloses } from './utils/escapeCloses.js'
+import { installEscapeCloses } from './utils/escapeCloses'
 
 // Krascher och ohanterade fel rapporteras till /api/client-error (larm).
 installGlobalErrorHandlers()

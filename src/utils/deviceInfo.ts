@@ -3,7 +3,7 @@
 // bara i Settings.jsx (ActiveSessionsSection) — flyttad hit så App.jsx
 // (inloggningshistorik, login_events) kan återanvända EXAKT samma logik
 // istället för en egen, lätt-att-tappa-synk-med kopia.
-export function detectDevice() {
+export function detectDevice(): string {
   if (typeof navigator === 'undefined') return 'Okänd enhet';
   const ua = navigator.userAgent;
   let os = 'okänt OS';

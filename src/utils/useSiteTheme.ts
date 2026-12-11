@@ -4,8 +4,10 @@ import { useEffect, useState } from 'react';
 // annars systemets inställning. Förrenderingen (det Google läser) får alltid
 // 'light'; mörkt byts in efter montering. Används av videoguiderna, som har
 // en ljus och en mörk film och omslagsbild.
-export default function useSiteTheme() {
-  const [theme, setTheme] = useState('light');
+export type SiteTheme = 'light' | 'dark';
+
+export default function useSiteTheme(): SiteTheme {
+  const [theme, setTheme] = useState<SiteTheme>('light');
   useEffect(() => {
     const root = document.documentElement;
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
