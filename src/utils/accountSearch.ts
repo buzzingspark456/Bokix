@@ -1,6 +1,6 @@
 // ── Sökning i kontoplanen ───────────────────────────────────────────────
 // EN matchningsregel för alla ställen där ett konto ska hittas: kontofältet
-// i formulären (shared/SearchInputs.jsx), kontoplansrutan och
+// i formulären (shared/SearchInputs.tsx), kontoplansrutan och
 // kontoplansfliken under Bokföring (Verifications.jsx). De hade tidigare
 // varsin egen variant, och den strängaste av dem — "kontonumret måste
 // BÖRJA med det du skrivit" — gjorde att t.ex. "30" inte hittade 4030 och

@@ -1,4 +1,4 @@
-// "Se hur" i sidhuvudet (shared/ListPageHeader.jsx): vilka av filmerna på
+// "Se hur" i sidhuvudet (shared/ListPageHeader.tsx): vilka av filmerna på
 // /guider (content/marketing/guides.js) som hör till vilken sida i appen.
 // Ny film = rad i guides.js och, om den hör till en sida, här.
 import { GUIDE_GROUPS } from '../content/marketing/guides';

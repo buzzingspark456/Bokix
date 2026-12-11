@@ -2943,7 +2943,7 @@ textarea.form-control {
   background: var(--bg-card);
 }
 
-/* ── Dokumentvisaren (shared/DocumentViewer.jsx) ──
+/* ── Dokumentvisaren (shared/DocumentViewer.tsx) ──
    Delas av kvittovyn här och verifikationens "Visa i fullstorlek". */
 .dv-doc {
   flex: 1 1 auto;
@@ -3277,7 +3277,7 @@ textarea.form-control {
 }
 .rc-chip:hover { border-color: var(--primary); color: var(--text-main); }
 
-/* ── Kontoväljaren i kvittovyn (shared/AccountInlinePicker.jsx) ──
+/* ── Kontoväljaren i kvittovyn (shared/AccountInlinePicker.tsx) ──
    Ligger inline under fältet, aldrig som en flytande ruta: sökfält, snabbval
    och en scrollbar lista. Valt konto visas som en rad med "Byt konto". */
 .acp { width: 100%; }
@@ -6114,7 +6114,7 @@ html[data-hide-scrollbar="true"] *::-webkit-scrollbar {
 /* ══════════════════════════════════════════════
    TELEFON: filterrad, datumfält, sidhuvud (mobilpasset)
    Skrivbordet är oförändrat: omslagen är display: contents och
-   Filter-knappen är dold. Se ListFilterBar i shared/ListPageHeader.jsx.
+   Filter-knappen är dold. Se ListFilterBar i shared/ListPageHeader.tsx.
 ══════════════════════════════════════════════ */
 .lfb-primary, .lfb-more { display: contents; }
 .lfb-toggle, .lfb-count-line { display: none; }
@@ -8972,7 +8972,7 @@ input[type="checkbox"], input[type="radio"], input[type="file"], input[type="col
 button:not(:disabled), a[href], [role="button"], [role="tab"], [role="menuitem"] { cursor: pointer; }
 input:disabled, textarea:disabled, select:disabled, button:disabled { cursor: not-allowed; }
 
-/* ── Kontoplanen (shared/AccountsPanel.jsx) ─────────────────────────
+/* ── Kontoplanen (shared/AccountsPanel.tsx) ─────────────────────────
    Eget rutnät per rad i stället för en tabell: Konto, Kontonamn, Saldo,
    Aktiv och Ta bort får alltid plats i bredden (tabellen klippte Saldo
    och Aktiv på halvskärm). Hela sidan scrollar; klassrubriken står kvar

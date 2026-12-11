@@ -5,6 +5,56 @@ import { useTranslation } from '../../i18n';
 import { haptic } from '../../utils/haptics';
 import SwipeRow from './SwipeRow';
 import ListFooter, { usePaged } from './ListFooter';
+import type { SwipeAction } from './SwipeRow';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyRow = any;
+
+export interface ListColumn<Row = AnyRow> {
+  key: string;
+  label?: React.ReactNode;
+  align?: 'left' | 'right' | 'center';
+  render?: (row: Row, i: number) => React.ReactNode;
+  width?: number | string;
+  wrap?: boolean;
+  fontWeight?: React.CSSProperties['fontWeight'];
+  fontSize?: React.CSSProperties['fontSize'];
+  color?: string;
+  help?: string;
+  sortKeyName?: string;
+  [key: string]: unknown;
+}
+
+export interface MobileListItem {
+  dot?: string;
+  primary: React.ReactNode;
+  amount?: React.ReactNode;
+  meta?: React.ReactNode;
+  pill?: React.ReactNode;
+  swipeActions?: SwipeAction[];
+  meta2?: React.ReactNode;
+  [key: string]: unknown;
+}
+
+export interface ListTableProps<Row = AnyRow> {
+  columns: ListColumn<Row>[];
+  rows: Row[];
+  rowKey: (row: Row) => React.Key;
+  onRowClick?: ((row: Row) => void) | null;
+  emptyMessage?: React.ReactNode;
+  selectable?: { checked: (row: Row) => boolean; onToggle: (row: Row) => void; allChecked?: boolean; onToggleAll?: () => void } | null;
+  isExpanded?: (row: Row) => boolean;
+  renderExpanded?: (row: Row) => React.ReactNode;
+  rowStyle?: (row: Row) => React.CSSProperties | undefined;
+  sort?: { key: string; dir: 'asc' | 'desc'; onSort: (sortKeyName: string) => void } | null;
+  bordered?: boolean;
+  roundedBottom?: boolean;
+  mobileList?: (row: Row, i: number) => MobileListItem;
+  groupBy?: (row: Row) => string | null | undefined;
+  renderGroupHeader?: (groupKey: string, rows: Row[]) => React.ReactNode;
+  pageSize?: number | null;
+  onPageSizeChange?: (size: number) => void;
+}
 
 // Sida 43 (uppföljning): en enda delad tabell-komponent för listsidornas
 // rader — riktig <table>/<thead>/<tbody>, aldrig fritt staplade <div>:er
@@ -26,9 +76,9 @@ const HEAD_CELL_PADDING = '12px 16px';
 // webbläsaren. Resten ritas när man närmar sig slutet av listan.
 const ROWS_AT_ONCE = 200;
 
-function MoreRows({ left, onMore }) {
+function MoreRows({ left, onMore }: { left: number; onMore: () => void }) {
   const { t } = useTranslation();
-  const ref = useRef(null);
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ref.current || typeof IntersectionObserver === 'undefined') return undefined;
     const observer = new IntersectionObserver(entries => {
@@ -110,12 +160,12 @@ function MoreRows({ left, onMore }) {
 // Med pageSize delas listan i sidor med sidfoten (ListFooter, 2026-12-05);
 // onPageSizeChange visar Rader 25/50/100/Alla i den. Utan pageSize gäller
 // standard som förut (Visa fler).
-export default function ListTable({ columns, rows, rowKey, onRowClick, emptyMessage, selectable, isExpanded, renderExpanded, rowStyle, sort, bordered = true, roundedBottom = true, mobileList, groupBy, renderGroupHeader, pageSize, onPageSizeChange }) {
+export default function ListTable({ columns, rows, rowKey, onRowClick, emptyMessage, selectable, isExpanded, renderExpanded, rowStyle, sort, bordered = true, roundedBottom = true, mobileList, groupBy, renderGroupHeader, pageSize, onPageSizeChange }: ListTableProps) {
   const { t } = useTranslation();
   const resolvedEmptyMessage = emptyMessage ?? t('shared.listTable.emptyMessage');
   const colSpan = columns.length + (selectable ? 1 : 0);
   const paged = pageSize !== undefined && pageSize !== null;
-  const pager = usePaged(rows, paged ? pageSize : undefined);
+  const pager = usePaged(rows, paged ? pageSize as number : undefined);
   const step = ROWS_AT_ONCE;
   const [shownCount, setShownCount] = useState(step);
   const showMore = useCallback(() => setShownCount(n => n + step), [step]);
@@ -127,34 +177,34 @@ export default function ListTable({ columns, rows, rowKey, onRowClick, emptyMess
   // är markerat (åtgärdsradens kryss, eller sista raden avmarkerad) är
   // listan vanlig igen — läget följer markeringen, inget eget state.
   const mobileSelecting = Boolean(selectable && rows.some(r => selectable.checked(r)));
-  const longPress = useRef({ timer: null, x: 0, y: 0, fired: false });
+  const longPress = useRef<{ timer: ReturnType<typeof setTimeout> | null; x: number; y: number; fired: boolean }>({ timer: null, x: 0, y: 0, fired: false });
   // Tabellen ryms i bredden i stället för att rulla i sidled (utils/fitTable.js).
-  const fitWrapRef = useRef(null);
-  const fitTableRef = useRef(null);
+  const fitWrapRef = useRef<HTMLDivElement>(null);
+  const fitTableRef = useRef<HTMLTableElement>(null);
   useFitTable(fitTableRef, fitWrapRef, [shownRows, columns.map(c => c.key).join('|'), Boolean(selectable)]);
-  const cancelLongPress = () => { clearTimeout(longPress.current.timer); longPress.current.timer = null; };
-  const longPressHandlers = (row) => ({
-    onTouchStart: (e) => {
+  const cancelLongPress = () => { clearTimeout(longPress.current.timer!); longPress.current.timer = null; };
+  const longPressHandlers = (row: AnyRow) => ({
+    onTouchStart: (e: React.TouchEvent) => {
       const t0 = e.touches[0];
       longPress.current = { timer: null, x: t0.clientX, y: t0.clientY, fired: false };
       longPress.current.timer = setTimeout(() => {
         longPress.current.fired = true;
         haptic();
-        if (!selectable.checked(row)) selectable.onToggle(row);
+        if (!selectable!.checked(row)) selectable!.onToggle(row);
       }, 480);
     },
-    onTouchMove: (e) => {
+    onTouchMove: (e: React.TouchEvent) => {
       const t0 = e.touches[0];
       if (Math.abs(t0.clientX - longPress.current.x) > 10 || Math.abs(t0.clientY - longPress.current.y) > 10) cancelLongPress();
     },
     onTouchEnd: cancelLongPress,
     onTouchCancel: cancelLongPress,
     // Androids egen långtrycksmeny (kopiera m.m.) ska inte dyka upp.
-    onContextMenu: (e) => e.preventDefault(),
+    onContextMenu: (e: React.SyntheticEvent) => e.preventDefault(),
   });
-  const handleMobileRowClick = (row) => {
+  const handleMobileRowClick = (row: AnyRow) => {
     if (longPress.current.fired) { longPress.current.fired = false; return; }
-    if (mobileSelecting) { selectable.onToggle(row); return; }
+    if (mobileSelecting) { selectable!.onToggle(row); return; }
     onRowClick?.(row);
   };
 
@@ -164,23 +214,23 @@ export default function ListTable({ columns, rows, rowKey, onRowClick, emptyMess
   // dels markerar vilka radindex som är en grupps FÖRSTA rad (där
   // rubrikraden ska skjutas in). Delas mellan desktop-tabellen och
   // mobil-listan nedan — samma indelning, två olika DOM-strukturer.
-  const groupRows = new Map();
-  const groupStartIndices = new Set();
+  const groupRows = new Map<string, AnyRow[]>();
+  const groupStartIndices = new Set<number>();
   if (groupBy) {
-    let prevKey;
+    let prevKey: string | null | undefined;
     rows.forEach((row, i) => {
       const key = groupBy(row);
       if (key != null) {
         if (!groupRows.has(key)) groupRows.set(key, []);
-        groupRows.get(key).push(row);
+        groupRows.get(key)!.push(row);
         if (key !== prevKey) groupStartIndices.add(i);
       }
       prevKey = key;
     });
   }
-  const groupHeaderCell = (row) => {
-    const key = groupBy(row);
-    return renderGroupHeader(key, groupRows.get(key) || []);
+  const groupHeaderCell = (row: AnyRow) => {
+    const key = groupBy!(row) as string;
+    return renderGroupHeader!(key, groupRows.get(key) || []);
   };
 
   return (
@@ -219,7 +269,7 @@ export default function ListTable({ columns, rows, rowKey, onRowClick, emptyMess
               return (
                 <th
                   key={col.key}
-                  onClick={sortable ? () => sort.onSort(col.sortKeyName) : undefined}
+                  onClick={sortable ? () => sort!.onSort(col.sortKeyName!) : undefined}
                   // `col.help`: en förklaring av vad kolumnen faktiskt betyder,
                   // som webbläsarens egen tooltip. Kundfeedback gällde
                   // semesteröversikten ("jag förstår inte vad det här är") men
@@ -341,7 +391,7 @@ export default function ListTable({ columns, rows, rowKey, onRowClick, emptyMess
             // vänster (SwipeRow), i stället för knappar på varje rad. Inte
             // medan man markerar rader.
             const swipe = m.swipeActions?.length && !mobileSelecting;
-            const RowEl = swipe ? SwipeRow : 'div';
+            const RowEl: React.ElementType = swipe ? SwipeRow : 'div';
             return (
               <React.Fragment key={key}>
                 {groupBy && renderGroupHeader && groupStartIndices.has(i) && (

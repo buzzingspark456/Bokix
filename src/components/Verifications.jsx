@@ -1138,7 +1138,7 @@ function VerificationForm({ accounts, contacts, projects = [], verifications = [
             )}
           </div>
           {/* Ett uppladdat underlag visas i SAMMA visare som kvittovyn i
-              Utgifter (shared/DocumentViewer.jsx), inte som en tumnagel i
+              Utgifter (shared/DocumentViewer.tsx), inte som en tumnagel i
               släppytan. Skillnaden var påtaglig: en 140px hög bild av ett
               kvitto går inte att läsa av, och en PDF fick ingen förhands-
               visning alls. Panelen har samma höjd som den tomma släppytan,
@@ -1303,7 +1303,7 @@ function VerificationForm({ accounts, contacts, projects = [], verifications = [
       </div>
 
       {/* ── Underlag i fullstorlek ──────────────────────────────────
-          Samma visare som kvittovyn i Utgifter (shared/DocumentViewer.jsx):
+          Samma visare som kvittovyn i Utgifter (shared/DocumentViewer.tsx):
           zoom för fotade underlag och PDF:er renderade inline. Låg tidigare
           som en naken <img> här, vilket betydde att ett PDF-underlag inte
           gick att förhandsvisa alls — det hade bara en "Visa PDF"-länk till
@@ -1499,7 +1499,7 @@ export default function Bokforing({ seriesNames, verifications = [], accounts = 
   };
 
   // Kontoplan-logiken (gruppering, lägg till/inaktivera/aktivera konto)
-  // flyttad till shared/AccountsPanel.jsx — se dess kommentar.
+  // flyttad till shared/AccountsPanel.tsx — se dess kommentar.
 
   // Verifikationsformuläret är en EGEN sida, inte ett kort ovanpå listan
   // (kundfeedback, se VerificationForm:s egen kommentar). Tidig retur enligt
@@ -1607,7 +1607,7 @@ export default function Bokforing({ seriesNames, verifications = [], accounts = 
             { key: 'new-ver', label: tr('ui.ny_verifikation'), icon: Plus, onClick: () => { setEditingVer(null); setShowForm(true); }, variant: 'primary', dataTour: 'page-verifications-cta' },
           ] : []
           // Kontoplan-fliken har sin egen "Nytt konto"-knapp i AccountsPanel
-          // (shared/AccountsPanel.jsx) numera, inte längre i sidhuvudet här.
+          // (shared/AccountsPanel.tsx) numera, inte längre i sidhuvudet här.
         }
         tabs={{
           items: [{ id: 'verifications', label: tr('ui.verifikationer_2') }, { id: 'accounts', label: tr('ui.kontoplan_2') }, ...extraTabs.map(({ id, label }) => ({ id, label }))],
@@ -1939,7 +1939,7 @@ export default function Bokforing({ seriesNames, verifications = [], accounts = 
       )}
 
       {/* -- KONTOPLAN TAB -------------------------------------------- */}
-      {/* Sjalvstandig, delad komponent (shared/AccountsPanel.jsx) - samma
+      {/* Sjalvstandig, delad komponent (shared/AccountsPanel.tsx) - samma
           vy ateranvands oforandrad i Installningar > System > Kontoplan. */}
       {activeTab === 'accounts' && (
         // Ingen egen overflow här: sidan scrollar, och då kan kontoplanens

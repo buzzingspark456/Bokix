@@ -18,17 +18,23 @@ import { t } from '../../i18n';
 //
 // value: { mode, startMonth, firstStart, firstEnd, fySource, fyNote, vatRegistered, vatNr, vatSource }
 
-export const EMPTY_COMPANY_SETUP = { mode: '', startMonth: 7, firstStart: '', firstEnd: '', fySource: '', fyNote: '', vatRegistered: null, vatNr: '', vatSource: '', legalPartnersOnly: false };
+export interface CompanySetup {
+  mode: string; startMonth: number; firstStart: string; firstEnd: string; fySource: string; fyNote: string;
+  vatRegistered: boolean | null; vatNr: string; vatSource: string; legalPartnersOnly: boolean;
+  [key: string]: unknown;
+}
+
+export const EMPTY_COMPANY_SETUP: CompanySetup = { mode: '', startMonth: 7, firstStart: '', firstEnd: '', fySource: '', fyNote: '', vatRegistered: null, vatNr: '', vatSource: '', legalPartnersOnly: false };
 
 /** Är båda frågorna besvarade (och räkenskapsåret giltigt)? */
-export function companySetupComplete(value) {
+export function companySetupComplete(value: Partial<CompanySetup> | null | undefined) {
   return !fiscalYearFields(value).error && (value?.vatRegistered === true || value?.vatRegistered === false);
 }
 
 /** Det som redan sparats på företaget (vid registreringen) → svaren, så att frågorna visas ifyllda. */
-export function companySetupFromCompany(company, now = new Date()) {
+export function companySetupFromCompany(company: Record<string, any> | null | undefined, now = new Date()): CompanySetup {
   const c = company || {};
-  const vat = {
+  const vat: Partial<CompanySetup> = {
     vatRegistered: typeof c.vatRegistered === 'boolean' ? c.vatRegistered : null,
     vatNr: c.vatNr || '',
     vatSource: typeof c.vatRegistered === 'boolean' ? 'user' : '',
@@ -48,7 +54,7 @@ export function companySetupFromCompany(company, now = new Date()) {
 }
 
 /** Svaren → fälten som sparas på företaget. */
-export function companySetupToCompany(value, orgNr) {
+export function companySetupToCompany(value: Partial<CompanySetup>, orgNr: string | null | undefined) {
   // En enskild firma har alltid kalenderår, även om ett annat val hann sparas
   // i formuläret innan numret var ifyllt.
   const calendarOnly = calendarYearRequired(orgNr, value?.legalPartnersOnly);
@@ -66,20 +72,30 @@ export function companySetupToCompany(value, orgNr) {
   };
 }
 
-const pill = (active) => ({
+const pill = (active: boolean): React.CSSProperties => ({
   padding: '9px 14px', borderRadius: '999px', fontSize: '13.5px', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
   border: `1.5px solid ${active ? BRAND.green : 'var(--border)'}`,
   background: active ? BRAND.greenLight : 'var(--bg-card)',
   color: active ? BRAND.greenDark : 'var(--text-main)',
 });
-const labelStyle = { display: 'block', fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', marginBottom: '8px' };
-const hintStyle = { fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '8px', lineHeight: 1.5 };
-const selectStyle = { width: '100%', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 12px', fontSize: '14px', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit' };
+const labelStyle: React.CSSProperties = { display: 'block', fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', marginBottom: '8px' };
+const hintStyle: React.CSSProperties = { fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '8px', lineHeight: 1.5 };
+const selectStyle: React.CSSProperties = { width: '100%', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 12px', fontSize: '14px', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit' };
 
 // fiscalYearOnly: bara räkenskapsåret (Inställningar, där momsen har ett eget kort).
-export default function FiscalYearVatFields({ value, onChange, orgNr, registry, fiscalYearOnly = false }) {
+type SetupUpdate = CompanySetup | ((cur: CompanySetup) => CompanySetup);
+
+interface FiscalYearVatFieldsProps {
+  value: Partial<CompanySetup> | null | undefined;
+  onChange: (update: SetupUpdate) => void;
+  orgNr?: string | null;
+  registry?: Record<string, any> | null;
+  fiscalYearOnly?: boolean;
+}
+
+export default function FiscalYearVatFields({ value, onChange, orgNr, registry, fiscalYearOnly = false }: FiscalYearVatFieldsProps) {
   const v = { ...EMPTY_COMPANY_SETUP, ...value };
-  const set = (patch) => onChange({ ...v, ...patch });
+  const set = (patch: Partial<CompanySetup>) => onChange({ ...v, ...patch });
   const [vatCheck, setVatCheck] = useState('idle'); // idle | checking | done | error
   const lastChecked = useRef('');
 
@@ -121,7 +137,7 @@ export default function FiscalYearVatFields({ value, onChange, orgNr, registry, 
     });
   }, [registryKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const chooseMode = (mode) => {
+  const chooseMode = (mode: string) => {
     if (mode === 'first' && !v.firstStart) {
       const start = todayIso();
       set({ mode, firstStart: start, firstEnd: defaultFirstYearEnd(start), fySource: 'user' });
@@ -194,7 +210,7 @@ export default function FiscalYearVatFields({ value, onChange, orgNr, registry, 
       {!fiscalYearOnly && <div>
         <span style={labelStyle}>{t('ui.ar_foretaget_momsregistrerat')}</span>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }} role="radiogroup" aria-label={t('ui.momsregistrerat_2')}>
-          {[[true, 'Ja'], [false, 'Nej']].map(([val, label]) => (
+          {([[true, 'Ja'], [false, 'Nej']] as Array<[boolean, string]>).map(([val, label]) => (
             <button
               key={label} type="button" role="radio" aria-checked={v.vatRegistered === val}
               onClick={() => set({ vatRegistered: val, vatNr: val ? (v.vatNr || (digits.length === 10 ? `SE${digits}01` : '')) : '', vatSource: 'user' })}

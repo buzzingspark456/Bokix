@@ -3,6 +3,7 @@ import { Search, X, Check, Pencil } from '../icons';
 import { accountMatches, groupAccountsByClass } from '../../utils/accountSearch';
 import { t } from '../../i18n';
 import { isGroupAccount } from '../../utils/accountGroups';
+import type { Account } from '../../types/domain';
 
 // ── Kontoväljaren i kvittovyn ───────────────────────────────────────────
 // Kundfeedback: kontot som avläsningen föreslog kunde vara fel, och för att
@@ -20,14 +21,32 @@ import { isGroupAccount } from '../../utils/accountGroups';
 // En regel som träffat (leverantören, ett ord på kvittot) visas som ETT
 // förslag överst, som man bekräftar med ett tryck. Det skrivs aldrig in själv.
 
+type PickerAccount = Account & { system?: boolean };
+export interface AccountSuggestion {
+  code: string;
+  source?: string;
+  choices?: Array<{ code: string; why: string; [key: string]: unknown }>;
+  [key: string]: unknown;
+}
+
+interface AccountInlinePickerProps {
+  value: string | null | undefined;
+  onChange: (code: string, name?: string) => void;
+  accounts?: PickerAccount[];
+  quick?: Array<{ code: string; name?: string }>;
+  suggestion?: AccountSuggestion | null;
+  invalid?: boolean;
+  autoFocus?: boolean;
+}
+
 const GROUP_ORDER = ['5-6', '4', '7', '1', '8', '2', '3'];
 
-export default function AccountInlinePicker({ value, onChange, accounts: allAccounts = [], quick = [], suggestion = null, invalid = false, autoFocus = false }) {
+export default function AccountInlinePicker({ value, onChange, accounts: allAccounts = [], quick = [], suggestion = null, invalid = false, autoFocus = false }: AccountInlinePickerProps) {
   // En importerad kontoplan kan ha samma kod två gånger. Listan behåller en
   // rad per kod (den aktiva om det finns en), annars får React dubbla nycklar
   // och lämnar kvar rader som inte längre hör till sökningen.
   const accounts = useMemo(() => {
-    const byCode = new Map();
+    const byCode = new Map<string, PickerAccount>();
     allAccounts.forEach(a => {
       const prev = byCode.get(a.code);
       if (!prev || (!(prev.active || prev.system) && (a.active || a.system))) byCode.set(a.code, a);
@@ -39,8 +58,8 @@ export default function AccountInlinePicker({ value, onChange, accounts: allAcco
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [highlight, setHighlight] = useState(0);
-  const rootRef = useRef(null);
-  const inputRef = useRef(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   // Fokus (och därmed tangentbordet på telefon) flyttas bara hit när man själv
   // tryckt på "Byt konto", inte varje gång listan visas av sig själv.
   const focusOnOpen = useRef(false);
@@ -80,7 +99,7 @@ export default function AccountInlinePicker({ value, onChange, accounts: allAcco
   // Ett kvitto är oftast en kostnad, så kostnadsklasserna (5–6, 4, 7) står
   // överst och tillgångar, skulder och intäkter längre ned, fortfarande sökbara.
   const groups = useMemo(() => {
-    const rank = (key) => { const i = GROUP_ORDER.indexOf(key); return i === -1 ? GROUP_ORDER.length : i; };
+    const rank = (key: string) => { const i = GROUP_ORDER.indexOf(key); return i === -1 ? GROUP_ORDER.length : i; };
     return [...groupAccountsByClass(matches)].sort((x, y) => rank(x.key) - rank(y.key));
   }, [matches]);
   const flat = useMemo(() => groups.flatMap(g => g.rows), [groups]);
@@ -88,13 +107,13 @@ export default function AccountInlinePicker({ value, onChange, accounts: allAcco
 
   useEffect(() => { setHighlight(0); }, [trimmed, showAll]);
 
-  const pick = (a) => {
+  const pick = (a: PickerAccount) => {
     onChange(a.code, a.name);
     setOpen(false);
     setQuery('');
   };
 
-  const onKeyDown = (e) => {
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setHighlight(h => Math.min(h + 1, flat.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHighlight(h => Math.max(h - 1, 0)); }
     else if (e.key === 'Enter') { e.preventDefault(); if (trimmed && flat[highlight]) pick(flat[highlight]); }
@@ -158,9 +177,9 @@ export default function AccountInlinePicker({ value, onChange, accounts: allAcco
             <span className="acp-suggest-note">{t('ui.vad_gallde_kopet')}</span>
           </span>
           {choices.map(c => (
-            <button key={c.code} type="button" className="acp-choice" onClick={() => pick(c.account)}>
+            <button key={c.code} type="button" className="acp-choice" onClick={() => pick(c.account!)}>
               <span className="acp-choice-why">{t(c.why)}</span>
-              <span className="acp-choice-acc"><span className="acp-code">{c.code}</span> {c.account.name}</span>
+              <span className="acp-choice-acc"><span className="acp-code">{c.code}</span> {c.account!.name}</span>
             </button>
           ))}
         </div>

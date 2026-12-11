@@ -4848,7 +4848,7 @@ function App() {
     // raden kunde OCR:n läsa av och bokföra rätt konto perfekt, men kontot
     // stod ändå kvar som AV i Kontoplanen (Verifications.jsx) tills någon
     // gick dit och slog på det för hand — och syntes inte som förval nästa
-    // gång i kontofältet (shared/SearchInputs.jsx: AccountSearch filtrerar
+    // gång i kontofältet (shared/SearchInputs.tsx: AccountSearch filtrerar
     // sin tomma/obeskrivna vy till just de aktiva kontona). Kundönskemål,
     // ordagrant i sak: "när de har OCR, så vet den automatiskt".
     // Beräknat UTANFÖR setAccounts-uppdateraren (och därför en tanke

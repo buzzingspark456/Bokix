@@ -4,6 +4,38 @@ import { isAdminPreview } from '../../utils/adminPreview';
 import { GuideContext } from './GuideContext';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { t } from '../../i18n';
+import type { IconProps } from '../icons';
+
+type IconType = React.ComponentType<IconProps>;
+type ButtonVariant = 'primary' | 'secondary' | string;
+
+export interface HeaderAction {
+  key?: string;
+  type?: 'note' | 'node';
+  node?: React.ReactNode;
+  label?: React.ReactNode;
+  value?: React.ReactNode;
+  icon?: IconType | null;
+  onClick?: () => void;
+  variant?: ButtonVariant;
+  title?: string;
+  disabled?: boolean;
+  dataTour?: string;
+  fab?: boolean;
+  phoneOnly?: boolean;
+}
+
+export interface HeaderTab { id: string; label: React.ReactNode; shortLabel?: React.ReactNode; icon?: IconType | null; badge?: number }
+
+export interface HeaderTabs {
+  items: HeaderTab[];
+  activeId: string | null | undefined;
+  onChange: (id: string) => void;
+  variant?: 'underline' | 'pills';
+  wrap?: boolean;
+}
+
+interface GuideCtx { guides?: unknown[]; open: () => void }
 
 // Sida 43: en enda delad sidhuvud-komponent för alla listsidor (Kunder,
 // Offerter, Fakturering, Utgifter, Projekt, Granskning, Bokföring,
@@ -17,7 +49,7 @@ import { t } from '../../i18n';
 // font-metrics — det var själva bugg-orsaken till att de drev isär innan.
 const ROW_HEIGHT = '36px';
 
-export function listHeaderButtonStyle(variant = 'secondary') {
+export function listHeaderButtonStyle(variant: ButtonVariant = 'secondary'): React.CSSProperties {
   return {
     display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
     height: ROW_HEIGHT, padding: '0 16px', boxSizing: 'border-box',
@@ -33,7 +65,7 @@ export function listHeaderButtonStyle(variant = 'secondary') {
   };
 }
 
-export const listSearchInputStyle = {
+export const listSearchInputStyle: React.CSSProperties = {
   height: ROW_HEIGHT, boxSizing: 'border-box',
   padding: '0 12px 0 36px',
   border: '1px solid var(--border)', borderRadius: '8px',
@@ -45,7 +77,7 @@ export const listSearchInputStyle = {
 // vänsterpaddingen för sökikonen — för filterradens övriga fält
 // (datumväljare, dropdowns) så HELA filterraden delar exakt samma höjd,
 // inte bara sökfältet för sig.
-export const listFilterFieldStyle = {
+export const listFilterFieldStyle: React.CSSProperties = {
   height: ROW_HEIGHT, boxSizing: 'border-box',
   padding: '0 10px',
   border: '1px solid var(--border)', borderRadius: '8px',
@@ -53,7 +85,7 @@ export const listFilterFieldStyle = {
   background: 'var(--bg-card)', color: 'var(--text-main)',
 };
 
-const tabButtonStyle = (active) => ({
+const tabButtonStyle = (active: boolean): React.CSSProperties => ({
   padding: '8px 16px', border: 'none', cursor: 'pointer', fontSize: '13px',
   fontWeight: active ? 700 : 500,
   color: active ? 'var(--text-main)' : 'var(--text-secondary)',
@@ -70,7 +102,7 @@ const tabButtonStyle = (active) => ({
 // skilda kontroller), men pillren kan: de bär sin egen ram och sin egen
 // bakgrund, så en andra rad ser ut precis som den första. Alla flikar syns
 // därmed samtidigt, både på bred skärm och på telefon.
-const tabPillStyle = (active) => ({
+const tabPillStyle = (active: boolean): React.CSSProperties => ({
   padding: '7px 14px', cursor: 'pointer', fontSize: '13px', fontFamily: 'inherit',
   fontWeight: active ? 700 : 600,
   color: active ? '#fff' : 'var(--text-secondary)',
@@ -103,12 +135,22 @@ const tabPillStyle = (active) => ({
 // efter rubriken, på dator och telefon. titleExtra: t.ex. årsväljaren i Lön,
 // på samma rad som rubriken. För admin ligger Se hur i Hjälp och support i
 // stället för bredvid rubriken.
-export default function ListPageHeader({ title, subtitle, actions = [], tabs, children, onSettings = null, titleExtra = null }) {
-  const hasTabs = tabs && tabs.items?.length > 0;
+interface ListPageHeaderProps {
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
+  actions?: HeaderAction[];
+  tabs?: HeaderTabs | null;
+  children?: React.ReactNode;
+  onSettings?: (() => void) | null;
+  titleExtra?: React.ReactNode;
+}
+
+export default function ListPageHeader({ title, subtitle, actions = [], tabs, children, onSettings = null, titleExtra = null }: ListPageHeaderProps) {
+  const hasTabs = (tabs && tabs.items?.length > 0) as boolean;
   // Se hur: filmen för sidan (App.jsx sätter GuideContext, utils/pageGuides.js).
-  const guideCtx = useContext(GuideContext);
+  const guideCtx = useContext(GuideContext) as GuideCtx | null;
   const guide = isAdminPreview() ? null : guideCtx;
-  const pills = Boolean(hasTabs && tabs.variant === 'pills');
+  const pills = Boolean(hasTabs && tabs!.variant === 'pills');
   // Kompakt sidhuvud (2026-11-14): på bred skärm står flikarna på samma rad
   // som rubriken, och undertexten visas inte när det finns flikar. Listan
   // börjar då ungefär 45 px högre upp på varje listsida. Smalare skärmar och
@@ -116,28 +158,28 @@ export default function ListPageHeader({ title, subtitle, actions = [], tabs, ch
   // Undertexten (t.ex. "Fakturor du skickar till dina kunder") visas bara på
   // smalare skärmar; på bred skärm säger rubriken och listan samma sak.
   const narrow = useIsMobileViewport(1100);
-  const inlineTabs = hasTabs && !pills && !tabs.wrap && !narrow;
+  const inlineTabs = hasTabs && !pills && !tabs!.wrap && !narrow;
   // Telefon: flikraden är en rad man sveper i sidled (index.css). Den valda
   // fliken skrollas fram så den aldrig står gömd bakom kanten. Bara raden
   // själv flyttas, aldrig sidan (scrollIntoView hade kunnat skrolla sidan).
-  const tabsRef = useRef(null);
-  const activeTabId = hasTabs ? tabs.activeId : null;
+  const tabsRef = useRef<HTMLElement>(null);
+  const activeTabId = hasTabs ? tabs!.activeId : null;
   useEffect(() => {
     const row = tabsRef.current;
-    const btn = row?.querySelector('[aria-current="page"]');
+    const btn = row?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!row || !btn || row.scrollWidth <= row.clientWidth) return;
     const left = row.scrollLeft + btn.getBoundingClientRect().left - row.getBoundingClientRect().left;
     const target = left - (row.clientWidth - btn.offsetWidth) / 2;
     row.scrollTo({ left: Math.max(0, target), behavior: 'smooth' });
   }, [activeTabId]);
-  const tabButtons = hasTabs && tabs.items.map(t => (
+  const tabButtons = hasTabs && tabs!.items.map(t => (
     <button
       key={t.id}
       type="button"
-      onClick={() => tabs.onChange(t.id)}
-      aria-current={tabs.activeId === t.id ? 'page' : undefined}
+      onClick={() => tabs!.onChange(t.id)}
+      aria-current={tabs!.activeId === t.id ? 'page' : undefined}
       className={inlineTabs ? 'lph-inline-tab' : undefined}
-      style={pills ? tabPillStyle(tabs.activeId === t.id) : tabButtonStyle(tabs.activeId === t.id)}
+      style={pills ? tabPillStyle(tabs!.activeId === t.id) : tabButtonStyle(tabs!.activeId === t.id)}
     >
       {t.icon && <t.icon size={14} />}
       {t.shortLabel
@@ -162,15 +204,15 @@ export default function ListPageHeader({ title, subtitle, actions = [], tabs, ch
               <button type="button" className="ar-gear lph-gear" onClick={onSettings} title={t('artSet.title')} aria-label={t('artSet.title')}><Settings2 size={16} /></button>
             )}
             {titleExtra && <div className="lph-title-extra">{titleExtra}</div>}
-            {guide?.guides?.length > 0 && (
-              <button type="button" className="lph-guide" onClick={guide.open} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 8px', border: 'none', borderRadius: '999px', background: 'var(--bg-muted)', color: 'var(--text-secondary)', fontSize: '12px', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+            {(guide?.guides?.length as number) > 0 && (
+              <button type="button" className="lph-guide" onClick={guide!.open} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 8px', border: 'none', borderRadius: '999px', background: 'var(--bg-muted)', color: 'var(--text-secondary)', fontSize: '12px', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
                 <PlayCircle size={14} /> {t('ui.se_hur')}
               </button>
             )}
           </div>
           {subtitle && narrow && <p className="page-header-subtitle" style={{ margin: '6px 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>{subtitle}</p>}
           </div>
-          {inlineTabs && <nav ref={tabsRef} className="lph-inline-tabs" aria-label={title}>{tabButtons}</nav>}
+          {inlineTabs && <nav ref={tabsRef} className="lph-inline-tabs" aria-label={title as string}>{tabButtons}</nav>}
         </div>
         {actions.length > 0 && (
           // `page-header-actions`: på telefon läggs knapparna på en egen rad
@@ -194,7 +236,7 @@ export default function ListPageHeader({ title, subtitle, actions = [], tabs, ch
               </span>
             ) : (
               <button
-                key={a.key ?? a.label ?? i}
+                key={(a.key ?? a.label ?? i) as React.Key}
                 type="button"
                 className={a.variant === 'primary' ? (a.icon === Plus || a.fab ? 'page-fab' : undefined) : 'lph-secondary'}
                 data-tour={a.dataTour}
@@ -210,7 +252,7 @@ export default function ListPageHeader({ title, subtitle, actions = [], tabs, ch
               <MoreActions actions={[
                 ...actions.filter(a => a.type !== 'note' && a.type !== 'node' && a.variant !== 'primary'),
                 // Telefon: Se hur ligger i ⋯-menyn i stället för bredvid rubriken.
-                ...(guide?.guides?.length > 0 ? [{ key: 'guide', label: t('ui.se_hur'), icon: PlayCircle, onClick: guide.open, phoneOnly: true }] : []),
+                ...((guide?.guides?.length as number) > 0 ? [{ key: 'guide', label: t('ui.se_hur'), icon: PlayCircle, onClick: guide!.open, phoneOnly: true }] : []),
               ]} />
             )}
           </div>
@@ -221,8 +263,8 @@ export default function ListPageHeader({ title, subtitle, actions = [], tabs, ch
 
       {hasTabs && !inlineTabs && (
         <div
-          ref={tabsRef}
-          className={'page-header-tabs' + (pills ? ' page-header-tabs--pills' : '') + (tabs.wrap ? ' page-header-tabs--wrap' : '')}
+          ref={tabsRef as React.RefObject<HTMLDivElement>}
+          className={'page-header-tabs' + (pills ? ' page-header-tabs--pills' : '') + (tabs!.wrap ? ' page-header-tabs--wrap' : '')}
           style={{ display: 'flex', gap: pills ? '7px' : 0, marginTop: pills ? '8px' : '6px', paddingBottom: pills ? '12px' : 0 }}
         >
           {tabButtons}
@@ -235,7 +277,7 @@ export default function ListPageHeader({ title, subtitle, actions = [], tabs, ch
 // "⋯"-knappen: sidans sekundära knappar. På telefon i en bottenpanel, i
 // halvskärm på dator som en meny under knappen (profile-dropdown, se
 // index.css). Dold på bred dator, där knapparna syns direkt.
-function MoreActions({ actions }) {
+function MoreActions({ actions }: { actions: HeaderAction[] }) {
   const [open, setOpen] = useState(false);
   return (
     <span className="lph-more-wrap">
@@ -250,7 +292,7 @@ function MoreActions({ actions }) {
           <div className="profile-dropdown lph-more-sheet" role="menu">
             {actions.map((a, i) => (
               <button
-                key={a.key ?? a.label ?? i}
+                key={(a.key ?? a.label ?? i) as React.Key}
                 type="button"
                 role="menuitem"
                 className={a.phoneOnly ? 'lph-more-phone' : undefined}
@@ -272,7 +314,7 @@ function MoreActions({ actions }) {
  * samma gap ner till tabellen (marginBottom 20px) och samma höjd på
  * sökfältet som sidhuvudets knappar (ROW_HEIGHT).
  */
-export function ListSearchRow({ value, onChange, placeholder, right }) {
+export function ListSearchRow({ value, onChange, placeholder, right }: { value: string; onChange: React.ChangeEventHandler<HTMLInputElement>; placeholder?: string; right?: React.ReactNode }) {
   return (
     <div className="page-header-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', gap: '12px', flexWrap: 'wrap' }}>
       <div style={{ position: 'relative' }}>
@@ -311,7 +353,20 @@ export const PAGE_SIZE_OPTIONS = [15, 30, 50, 100];
 // collapsed (standard): filtren ligger bakom Filter-knappen även på stor skärm (2026-11-08,
 // Verifikationer: "ska inte synas förrän man trycker på Filter").
 // trailing (2026-11-24): t.ex. listans inställningsknapp, alltid sist på sökfältets rad.
-export function ListFilterBar({ children, onClear, count, countLabel, pageSize, onPageSizeChange, pageSizeOptions = PAGE_SIZE_OPTIONS, activeFilters = 0, collapsed = true, trailing = null }) {
+interface ListFilterBarProps {
+  children?: React.ReactNode;
+  onClear?: (() => void) | null;
+  count?: number | null;
+  countLabel?: React.ReactNode;
+  pageSize?: number | 'all' | null;
+  onPageSizeChange?: (n: number | 'all') => void;
+  pageSizeOptions?: number[];
+  activeFilters?: number;
+  collapsed?: boolean;
+  trailing?: React.ReactNode;
+}
+
+export function ListFilterBar({ children, onClear, count, countLabel, pageSize, onPageSizeChange, pageSizeOptions = PAGE_SIZE_OPTIONS, activeFilters = 0, collapsed = true, trailing = null }: ListFilterBarProps) {
   const [open, setOpen] = useState(false);
   const hasPageSize = pageSize != null && onPageSizeChange;
   const hasSecondRow = Boolean(onClear) || count != null || hasPageSize;
@@ -330,7 +385,7 @@ export function ListFilterBar({ children, onClear, count, countLabel, pageSize, 
   // collapsed: antalet står alltid på sökfältets rad på datorn, och Rensa
   // ligger sist bland filtren, så att inget hamnar på en egen rad.
   const inline = (collapsed || !onClear) && (count != null || hasPageSize);
-  const right = (inRow) => (
+  const right = (inRow: boolean) => (
       <div className={inRow ? 'lfb-inline' : undefined} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginLeft: 'auto' }}>
         {count != null && (
           <span className="lfb-count" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{count} {countLabel}</span>
@@ -340,7 +395,7 @@ export function ListFilterBar({ children, onClear, count, countLabel, pageSize, 
             {t('shared.filterBar.show')}
             <select
               value={pageSize}
-              onChange={e => onPageSizeChange(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+              onChange={e => onPageSizeChange!(e.target.value === 'all' ? 'all' : Number(e.target.value))}
               style={{ ...listFilterFieldStyle, height: '28px', padding: '0 8px', fontSize: '12px' }}
             >
               {pageSizeOptions.map(n => <option key={n} value={n}>{n}</option>)}

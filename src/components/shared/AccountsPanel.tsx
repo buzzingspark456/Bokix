@@ -4,8 +4,11 @@ import { accountMatches } from '../../utils/accountSearch';
 import { t } from '../../i18n';
 import { BAS_ACCOUNT_GROUPS } from '../AccountsData';
 import { compareNumeric } from '../../utils/intlCache';
+import type { Account, Verification } from '../../types/domain';
 
-const byCode = (a, b) => compareNumeric(String(a.code), String(b.code));
+type PanelAccount = Account & { system?: boolean };
+
+const byCode = (a: PanelAccount, b: PanelAccount) => compareNumeric(String(a.code), String(b.code));
 
 // Kontoplanen — bruten ut ur Bokforing (Verifications.jsx), där den låg som
 // en egen flik ("Kontoplan"). Flyttad hit så EXAKT samma vy (sök, "Mina
@@ -24,7 +27,7 @@ export const BAS_GROUPS = [
   { range: [8000, 8999], label: t('ui.n8000_8999_finansiella_poster_och_skatt'), code: '8' },
 ];
 
-export function getGroup(code) {
+export function getGroup(code: string) {
   const n = parseInt(code, 10);
   return BAS_GROUPS.find(g => n >= g.range[0] && n <= g.range[1]);
 }
@@ -32,7 +35,7 @@ export function getGroup(code) {
 // Egen liten ToggleSwitch-kopia hade dubblerat Settings.jsx — importerar
 // istället från samma ställe Verifications.jsx redan gör (se dess egen
 // kommentar om varför: en delad, redan finslipad switch).
-function ToggleSwitchInline({ checked, onChange }) {
+function ToggleSwitchInline({ checked, onChange }: { checked: boolean; onChange: React.ChangeEventHandler<HTMLInputElement> }) {
   return (
     <label style={{ position: 'relative', display: 'inline-block', width: '36px', height: '20px', cursor: 'pointer' }}>
       <input type="checkbox" checked={checked} onChange={onChange} style={{ position: 'absolute', inset: 0, opacity: 0, margin: 0, cursor: 'pointer' }} />
@@ -42,11 +45,19 @@ function ToggleSwitchInline({ checked, onChange }) {
   );
 }
 
-export default function AccountsPanel({ accounts = [], balances = {}, verifications = [], setAccounts, fmt }) {
-  const format = fmt || (n => (n || 0).toLocaleString('sv-SE', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + ' kr');
+interface AccountsPanelProps {
+  accounts?: PanelAccount[];
+  balances?: Record<string, number>;
+  verifications?: Verification[];
+  setAccounts: (update: (prev: PanelAccount[]) => PanelAccount[]) => void;
+  fmt?: (n: number) => string;
+}
+
+export default function AccountsPanel({ accounts = [], balances = {}, verifications = [], setAccounts, fmt }: AccountsPanelProps) {
+  const format = fmt || ((n: number) => (n || 0).toLocaleString('sv-SE', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + ' kr');
   const [accountSearch, setAccountSearch] = useState('');
   const [accountView, setAccountView] = useState('mine');
-  const [expandedGroups, setExpandedGroups] = useState({});
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [showNewAccountForm, setShowNewAccountForm] = useState(false);
   const [newAccCode, setNewAccCode] = useState('');
   const [newAccName, setNewAccName] = useState('');
@@ -55,7 +66,7 @@ export default function AccountsPanel({ accounts = [], balances = {}, verificati
     if (accountSearch) setExpandedGroups(Object.fromEntries(BAS_GROUPS.map(g => [g.code, true])));
   }, [accountSearch]);
 
-  const getGroupAccounts = (groupCode) => {
+  const getGroupAccounts = (groupCode: string) => {
     return accounts.filter(a => {
       const n = parseInt(a.code, 10);
       const g = BAS_GROUPS.find(g => g.code === groupCode);
@@ -65,7 +76,7 @@ export default function AccountsPanel({ accounts = [], balances = {}, verificati
       .sort(byCode);
   };
 
-  const getGroupBalance = (groupCode) => {
+  const getGroupBalance = (groupCode: string) => {
     const g = BAS_GROUPS.find(g => g.code === groupCode);
     if (!g) return 0;
     return accounts
@@ -74,9 +85,9 @@ export default function AccountsPanel({ accounts = [], balances = {}, verificati
   };
 
   const usedCount = useMemo(() => {
-    const m = {};
+    const m: Record<string, number> = {};
     for (const v of verifications) {
-      const seen = new Set();
+      const seen = new Set<string>();
       for (const r of v.rows || []) if (r.account && !seen.has(r.account)) { seen.add(r.account); m[r.account] = (m[r.account] || 0) + 1; }
     }
     return m;
@@ -89,13 +100,13 @@ export default function AccountsPanel({ accounts = [], balances = {}, verificati
     setNewAccCode(''); setNewAccName(''); setShowNewAccountForm(false);
   };
 
-  const handleDeactivateAccount = (code) => {
+  const handleDeactivateAccount = (code: string) => {
     const used = usedCount[code] || 0;
     if (used > 0) { alert(t('ui.kontot_anvands_i_verifikationer_och_kan_inte_tas', { used })); return; }
     setAccounts(prev => prev.filter(a => a.code !== code));
   };
 
-  const handleToggleAccountActive = (code) => {
+  const handleToggleAccountActive = (code: string) => {
     setAccounts(prev => prev.map(a => a.code === code ? { ...a, active: !a.active } : a));
   };
 
@@ -138,7 +149,7 @@ export default function AccountsPanel({ accounts = [], balances = {}, verificati
           const isOpen = expandedGroups[g.code];
           if (accountSearch && groupAccs.length === 0) return null;
           // Underrubriker per BAS-kontogrupp (de två första siffrorna).
-          const sections = [];
+          const sections: Array<{ key: string; accounts: PanelAccount[] }> = [];
           for (const a of groupAccs) {
             const key = String(a.code).slice(0, 2);
             if (!sections.length || sections[sections.length - 1].key !== key) sections.push({ key, accounts: [] });
@@ -168,7 +179,7 @@ export default function AccountsPanel({ accounts = [], balances = {}, verificati
                       <React.Fragment key={sec.key}>
                         <div className="acc-sub" role="row">
                           <span className="acc-sub-code">{sec.key}</span>
-                          <span className="acc-sub-name">{BAS_ACCOUNT_GROUPS[sec.key] || ''}</span>
+                          <span className="acc-sub-name">{(BAS_ACCOUNT_GROUPS as Record<string, string>)[sec.key] || ''}</span>
                           <span className="acc-sub-count">{sec.accounts.length}</span>
                         </div>
                         {sec.accounts.map(a => {

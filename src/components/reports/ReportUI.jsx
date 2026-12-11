@@ -1795,7 +1795,7 @@ export function ReportSection({ title, subtitle, headline, actions, children }) 
  * varje rapport bygger sin egen `<table>` från grunden.
  *
  * Kodgranskning: MEDVETET inte samma komponent som listsidornas
- * `ListTable` (shared/ListTable.jsx), trots det överlappande kontraktet
+ * `ListTable` (shared/ListTable.tsx), trots det överlappande kontraktet
  * (columns/rows/rowKey/render) — inte en glömd andra kopia. Två faktiska
  * skillnader gör en sammanslagning fel just nu:
  *   1. `footer` (summeringsrad) och `emphasize` (fetstil totalrad) finns

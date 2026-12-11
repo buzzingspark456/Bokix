@@ -3,25 +3,26 @@ import { FileText, Receipt, X, ZoomIn, ZoomOut, ExternalLink, Maximize2 } from '
 import { useSignedUrl } from '../../utils/signedUrls';
 import { t } from '../../i18n';
 import { loadPdfjs } from '../../utils/pdfjs';
+import type { PDFDocumentProxy, PDFDocumentLoadingTask, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 // PDF:en ritas med pdf.js, sida för sida i rutans bredd (2026-11-17).
 // Webbläsarens egen visare visade en miniatyrspalt och klippte sidan i en
 // smal ruta. Går ritningen inte (gammal webbläsare, nätfel) används den
 // ändå, som reserv.
 const MAX_PDF_PAGES = 20;
-function PdfPages({ url, label, fallback, fitPage = false, zoom = 1 }) {
-  const boxRef = useRef(null);
-  const [doc, setDoc] = useState(null);
+function PdfPages({ url, label, fallback, fitPage = false, zoom = 1 }: { url: string; label: string; fallback: React.ReactElement; fitPage?: boolean; zoom?: number }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [failed, setFailed] = useState(false);
   const [width, setWidth] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    let task = null;
+    let task: PDFDocumentLoadingTask | null = null;
     setDoc(null);
     setFailed(false);
     loadPdfjs()
-      .then(pdfjs => { task = pdfjs.getDocument({ url }); return task.promise; })
+      .then(pdfjs => { task = pdfjs.getDocument({ url }); return task!.promise; })
       .then(d => { if (!cancelled) setDoc(d); })
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; try { task?.destroy(); } catch { /* inget */ } };
@@ -30,7 +31,7 @@ function PdfPages({ url, label, fallback, fitPage = false, zoom = 1 }) {
   useEffect(() => {
     const el = boxRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    let timer = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     // fitPage (Mejl, 2026-11-27): bredden väljs så att hela första sidan ryms
     // på höjden också, ingen skrollning. Annars sidans bredd som förut.
     let ratio = 0;
@@ -40,14 +41,14 @@ function PdfPages({ url, label, fallback, fitPage = false, zoom = 1 }) {
       return Math.max(120, Math.min(byWidth, Math.floor((el.clientHeight - 28) * ratio)));
     };
     const ro = new ResizeObserver(() => {
-      clearTimeout(timer);
+      clearTimeout(timer!);
       timer = setTimeout(() => setWidth(measure()), 120);
     });
     ro.observe(el);
     if (fitPage && doc) {
       doc.getPage(1).then(p => { const v = p.getViewport({ scale: 1 }); ratio = v.width / v.height; setWidth(measure()); }).catch(() => setWidth(measure()));
     } else setWidth(measure());
-    return () => { clearTimeout(timer); ro.disconnect(); };
+    return () => { clearTimeout(timer!); ro.disconnect(); };
   }, [doc]);
 
   if (failed) return fallback;
@@ -61,11 +62,11 @@ function PdfPages({ url, label, fallback, fitPage = false, zoom = 1 }) {
   );
 }
 
-function PdfPage({ doc, pageNumber, width, zoom = 1, onFail }) {
-  const canvasRef = useRef(null);
+function PdfPage({ doc, pageNumber, width, zoom = 1, onFail }: { doc: PDFDocumentProxy; pageNumber: number; width: number; zoom?: number; onFail: () => void }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let cancelled = false;
-    let renderTask = null;
+    let renderTask: RenderTask | null = null;
     doc.getPage(pageNumber).then(page => {
       if (cancelled) return;
       const base = page.getViewport({ scale: 1 });
@@ -82,7 +83,7 @@ function PdfPage({ doc, pageNumber, width, zoom = 1, onFail }) {
       canvas.height = Math.floor(viewport.height);
       canvas.style.width = `${Math.floor(cssWidth)}px`;
       canvas.style.height = `${Math.floor(cssWidth * base.height / base.width)}px`;
-      renderTask = page.render({ canvasContext: canvas.getContext('2d'), viewport, canvas });
+      renderTask = page.render({ canvasContext: canvas.getContext('2d')!, viewport, canvas });
       return renderTask.promise;
     }).catch(err => { if (!cancelled && err?.name !== 'RenderingCancelledException') onFail(); });
     return () => { cancelled = true; try { renderTask?.cancel(); } catch { /* inget */ } };
@@ -121,14 +122,14 @@ const FIT_ZOOM = 1;
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 4;
 const ZOOM_STEP = 0.1;
-const stepZoom = (z, dir) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((z + dir * ZOOM_STEP) * 10) / 10));
+const stepZoom = (z: number, dir: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((z + dir * ZOOM_STEP) * 10) / 10));
 // Samma brytpunkt som kvittovyns staplade läge (index.css, max-width: 860px).
 const isNarrowScreen = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 860px)').matches;
 
 /** Filnamnet ur en Storage-URL, utan att fälla vyn på en trasig %-sekvens. */
-function fileNameFromUrl(url, fallback) {
+function fileNameFromUrl(url: string | null | undefined, fallback: string) {
   if (!url) return fallback;
-  const raw = url.split('/').pop().split('?')[0];
+  const raw = url.split('/').pop()!.split('?')[0];
   if (!raw) return fallback;
   try { return decodeURIComponent(raw); } catch { return raw; }
 }
@@ -150,7 +151,22 @@ function fileNameFromUrl(url, fallback) {
 // underlaget syns med luft runt. Tills man själv zoomar är det 80 % av
 // YTAN (följer med när ytan ändrar storlek), inte ett fast pixelmått.
 // En PDF får samma zoom via #zoom=.
-export function DocumentPane({ url, type, name, emptyText, className = '', expandable = false, imageTools = null, highlight = null, initialZoom = FIT_ZOOM, fitPage = false }) {
+export interface DocumentHighlight { box?: { x: number; y: number; w: number; h: number } | null; label?: string | null }
+
+interface DocumentPaneProps {
+  url: string | null | undefined;
+  type?: string | null;
+  name?: string | null;
+  emptyText?: React.ReactNode;
+  className?: string;
+  expandable?: boolean;
+  imageTools?: React.ReactNode;
+  highlight?: DocumentHighlight | null;
+  initialZoom?: number;
+  fitPage?: boolean;
+}
+
+export function DocumentPane({ url, type, name, emptyText, className = '', expandable = false, imageTools = null, highlight = null, initialZoom = FIT_ZOOM, fitPage = false }: DocumentPaneProps) {
   const activeUrl = useSignedUrl(url);
   const [zoom, setZoom] = useState(initialZoom);
   // true = startzoomen gäller fortfarande, räknad som andel av ytan.
@@ -158,10 +174,10 @@ export function DocumentPane({ url, type, name, emptyText, className = '', expan
   const fitLike = relative || zoom === FIT_ZOOM;
   const [imgFailed, setImgFailed] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const imgRef = useRef(null);
-  const markRef = useRef(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const markRef = useRef<HTMLDivElement>(null);
   // Var motivet (själva bilden, inte elementets låda) ligger i visarytan.
-  const [imgRect, setImgRect] = useState(null);
+  const [imgRect, setImgRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const measureImgRect = () => {
     const img = imgRef.current;
     if (!img || !img.naturalWidth || !img.naturalHeight) { setImgRect(null); return; }
@@ -188,7 +204,7 @@ export function DocumentPane({ url, type, name, emptyText, className = '', expan
     if (!nw || !nh || !box.width || !box.height) return box.width;
     return Math.min(box.width, (box.height * nw) / nh);
   };
-  const changeZoom = (dir) => {
+  const changeZoom = (dir: number) => {
     // I startläget är bilden ritad i `zoom` av ytan, så den passade
     // bredden är det man ser delat med zoomen.
     if (relative) { fitWidthRef.current = measureFitWidth() / (zoom || 1); setRelative(false); }
@@ -275,7 +291,7 @@ export function DocumentPane({ url, type, name, emptyText, className = '', expan
           <img
             ref={imgRef}
             className={`dv-img${fitLike ? ' dv-img-fit' : ''}`}
-            src={activeUrl}
+            src={activeUrl as string | undefined}
             alt={label}
             onError={() => setImgFailed(true)}
             onLoad={measureImgRect}
@@ -287,7 +303,7 @@ export function DocumentPane({ url, type, name, emptyText, className = '', expan
               : { width: fitWidthRef.current ? `${Math.round(fitWidthRef.current * zoom)}px` : `${zoom * 100}%`, maxWidth: 'none', maxHeight: 'none' }}
           />
         ) : kind === 'pdf' ? (
-          <PdfPages url={activeUrl} label={label} fitPage={fitPage} zoom={zoom} fallback={<iframe className="dv-frame" src={initialZoom !== FIT_ZOOM ? `${activeUrl}#zoom=${Math.round(initialZoom * 100)}&navpanes=0` : `${activeUrl}#navpanes=0&view=FitH`} title={label} />} />
+          <PdfPages url={activeUrl as string} label={label} fitPage={fitPage} zoom={zoom} fallback={<iframe className="dv-frame" src={initialZoom !== FIT_ZOOM ? `${activeUrl}#zoom=${Math.round(initialZoom * 100)}&navpanes=0` : `${activeUrl}#navpanes=0&view=FitH`} title={label} />} />
         ) : (
           <div className="dv-empty">
             <Receipt size={38} strokeWidth={1.5} />
@@ -326,9 +342,9 @@ export function DocumentPane({ url, type, name, emptyText, className = '', expan
  * underlaget inte får plats bredvid formuläret (verifikationens
  * "Visa i fullstorlek"). Esc stänger, precis som andra modaler i appen.
  */
-export function DocumentLightbox({ url, type, name, onClose }) {
+export function DocumentLightbox({ url, type, name, onClose }: { url: string | null | undefined; type?: string | null; name?: string | null; onClose: () => void }) {
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);

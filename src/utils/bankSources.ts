@@ -27,7 +27,7 @@
 // sin meny räcker det fortfarande att rätta raden på ett ställe.
 //
 // Logotyperna: bildfilerna ligger i public/logos/banks/ och renderas via
-// BankLogo i shared/BrandLogos.jsx. Kunden skickade själv bildkällorna
+// BankLogo i shared/BrandLogos.tsx. Kunden skickade själv bildkällorna
 // (samma beslutsväg som Bolagsverket/Skatteverket/BAS-loggorna, se
 // filkommentaren i BrandLogos.jsx). Varje fil är beskuren till märkets
 // egen ytterkant — originalen hade vitt luftrum inbakat i olika mängd,

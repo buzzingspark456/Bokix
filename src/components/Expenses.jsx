@@ -223,7 +223,7 @@ function EmptyReceiptsState({ text, isFilteredEmpty }) {
 //
 //  1. Man måste kunna LÄSA kvittot medan man skriver. Dokumentet ligger
 //     därför i en riktig visare bredvid formuläret, i helskärm
-//     (shared/DocumentViewer.jsx, delad med verifikationens underlag).
+//     (shared/DocumentViewer.tsx, delad med verifikationens underlag).
 //     Den gamla vyn visade en filikon och texten "Öppna PDF-kvitto i ny
 //     flik" — man fick alltså lämna formuläret för att se beloppet man
 //     skulle skriva in.

@@ -4,6 +4,22 @@ import { Search, X, ListTree } from '../icons';
 import { accountMatches, groupAccountsByClass } from '../../utils/accountSearch';
 import AnchoredDropdown, { useDismissOnOutsideClick } from './AnchoredDropdown';
 import { t } from '../../i18n';
+import type { Account } from '../../types/domain';
+
+export interface EntityItem { id: string; name: string; [key: string]: unknown }
+export type Suggestion = string | { value: string; meta?: string; [key: string]: unknown };
+type SuggestionItem = Exclude<Suggestion, string>;
+
+interface EntitySearchProps {
+  value: string | null | undefined;
+  onChange: (id: string) => void;
+  items: EntityItem[] | null | undefined;
+  placeholder?: string;
+  renderMeta?: (item: EntityItem) => React.ReactNode;
+  onCreateNew?: (name: string) => void;
+  createLabel?: string;
+  inputStyle?: React.CSSProperties;
+}
 
 /**
  * Generisk sökbar combobox mot en lista av { id, name, ... }.
@@ -14,13 +30,13 @@ import { t } from '../../i18n';
  * i förslagslistan så länge det som skrivits inte redan matchar en post
  * exakt, så man kan skapa en ny motpart utan att lämna formuläret.
  */
-export function EntitySearch({ value, onChange, items, placeholder, renderMeta, onCreateNew, createLabel = 'Skapa ny', inputStyle }) {
+export function EntitySearch({ value, onChange, items, placeholder, renderMeta, onCreateNew, createLabel = 'Skapa ny', inputStyle }: EntitySearchProps) {
   const selected = items?.find(c => c.id === value);
   const [q, setQ] = useState(selected?.name || '');
   const [open, setOpen] = useState(false);
-  const ref = useRef();
-  const inputRef = useRef();
-  const listRef = useRef();
+  const ref = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { setQ(selected?.name || ''); }, [value]); // eslint-disable-line
 
@@ -40,7 +56,7 @@ export function EntitySearch({ value, onChange, items, placeholder, renderMeta, 
   const showCreateRow = onCreateNew && trimmedQ.length >= 1 && !hasExactMatch;
 
   const handleCreate = () => {
-    onCreateNew(trimmedQ);
+    onCreateNew!(trimmedQ);
     setOpen(false);
   };
 
@@ -57,7 +73,7 @@ export function EntitySearch({ value, onChange, items, placeholder, renderMeta, 
       <AnchoredDropdown
         anchorRef={inputRef}
         panelRef={listRef}
-        open={open && (matches.length > 0 || showCreateRow)}
+        open={(open && (matches.length > 0 || showCreateRow)) as boolean}
         minWidth={260}
         maxHeight={280}
       >
@@ -102,20 +118,36 @@ export function EntitySearch({ value, onChange, items, placeholder, renderMeta, 
  * och filtrerar medan man skriver. Man kan fortfarande skriva vad som helst
  * — förslagen är en genväg, inte ett tvång.
  */
-export function TextSuggestInput({ value, onChange, onPick, onBlur, suggestions = [], placeholder, disabled, style, emptyHint, className, id, autoFocus, maxItems = 50 }) {
+interface TextSuggestInputProps {
+  value: string | null | undefined;
+  onChange: (value: string) => void;
+  onPick?: (item: SuggestionItem) => void;
+  onBlur?: React.FocusEventHandler<HTMLInputElement>;
+  suggestions?: Suggestion[] | null;
+  placeholder?: string;
+  disabled?: boolean;
+  style?: React.CSSProperties;
+  emptyHint?: React.ReactNode;
+  className?: string;
+  id?: string;
+  autoFocus?: boolean;
+  maxItems?: number;
+}
+
+export function TextSuggestInput({ value, onChange, onPick, onBlur, suggestions = [], placeholder, disabled, style, emptyHint, className, id, autoFocus, maxItems = 50 }: TextSuggestInputProps) {
   // suggestions: strängar eller { value, meta } (meta = grå text till höger,
   // t.ex. org.nr). onPick(item) anropas när ett förslag väljs; utan den
   // skrivs värdet bara in i fältet. Stil: .sugg-list i index.css, samma
   // utseende som artikellistan (2026-12-06, ersätter webbläsarens datalist).
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const ref = useRef();
-  const inputRef = useRef();
-  const listRef = useRef();
+  const ref = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useDismissOnOutsideClick(open, () => setOpen(false), ref, listRef);
 
-  const items = (suggestions || []).map(x => (typeof x === 'string' ? { value: x } : x)).filter(x => x && x.value);
+  const items = (suggestions || []).map((x): SuggestionItem => (typeof x === 'string' ? { value: x } : x)).filter(x => x && x.value);
   const q = String(value || '').trim().toLowerCase();
   // Med tomt fält visas allt (man ska SE vad som finns). Med text filtreras
   // listan, och en exakt träff visas inte: den står redan i fältet.
@@ -127,11 +159,11 @@ export function TextSuggestInput({ value, onChange, onPick, onBlur, suggestions 
 
   useEffect(() => { setActive(0); }, [value, open]);
 
-  const pick = (item) => {
+  const pick = (item: SuggestionItem) => {
     if (onPick) onPick(item); else onChange(item.value);
     setOpen(false);
   };
-  const onKeyDown = (e) => {
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); return; }
     if (!show || !matches.length) { if (e.key === 'ArrowDown' && items.length) { setOpen(true); e.preventDefault(); } return; }
     if (e.key === 'ArrowDown') { setActive(i => Math.min(i + 1, matches.length - 1)); e.preventDefault(); }
@@ -139,7 +171,7 @@ export function TextSuggestInput({ value, onChange, onPick, onBlur, suggestions 
     else if (e.key === 'Enter') { pick(matches[active] || matches[0]); e.preventDefault(); }
   };
   // Den del av förslaget som matchar sökningen i fetstil.
-  const mark = (text) => {
+  const mark = (text: string) => {
     if (!q) return text;
     const i = text.toLowerCase().indexOf(q);
     if (i < 0) return text;
@@ -196,11 +228,11 @@ export function TextSuggestInput({ value, onChange, onPick, onBlur, suggestions 
   );
 }
 
-export function PartySearch({ value, onChange, contacts, onCreateNew, createLabel }) {
+export function PartySearch({ value, onChange, contacts, onCreateNew, createLabel }: { value: string | null | undefined; onChange: (id: string) => void; contacts: EntityItem[] | null | undefined; onCreateNew?: (name: string) => void; createLabel?: string }) {
   return <EntitySearch value={value} onChange={onChange} items={contacts} placeholder={t('ui.sok_kund_eller_leverantor')} renderMeta={c => c.type === 'supplier' ? t('ui.leverantor') : 'Kund'} onCreateNew={onCreateNew} createLabel={createLabel} />;
 }
 
-export function ProjectSearch({ value, onChange, projects }) {
+export function ProjectSearch({ value, onChange, projects }: { value: string | null | undefined; onChange: (id: string) => void; projects: EntityItem[] | null | undefined }) {
   return <EntitySearch value={value} onChange={onChange} items={projects} placeholder={t('ui.sok_projekt')} />;
 }
 
@@ -227,7 +259,10 @@ export function ProjectSearch({ value, onChange, projects }) {
 // testas utan React (vitest kör bara .test.js i node-miljö).
 
 
-const accountLabel = (a) => (a ? `${a.code} – ${a.name}` : '');
+type PickAccount = Account & { system?: boolean };
+type OnAccountPick = (code: string, name?: string) => void;
+
+const accountLabel = (a: PickAccount | null | undefined) => (a ? `${a.code} – ${a.name}` : '');
 
 /**
  * Hela kontoplanen i en egen ruta: sökfält högst upp, kontona grupperade
@@ -238,13 +273,13 @@ const accountLabel = (a) => (a ? `${a.code} – ${a.name}` : '');
  * rutan öppnas oftast från ett formulär som självt är en modal
  * (leverantörsfaktura, utgift), och skulle annars hamna under den.
  */
-export function AccountPickerModal({ accounts = [], initialQuery = '', onPick, onClose }) {
+export function AccountPickerModal({ accounts = [], initialQuery = '', onPick, onClose }: { accounts?: PickAccount[]; initialQuery?: string; onPick: OnAccountPick; onClose: () => void }) {
   const [q, setQ] = useState(initialQuery);
-  const inputRef = useRef();
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { inputRef.current?.focus(); }, []);
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -252,14 +287,14 @@ export function AccountPickerModal({ accounts = [], initialQuery = '', onPick, o
   const filtered = (accounts || []).filter(a => accountMatches(a, q));
   const groups = groupAccountsByClass(filtered);
 
-  const rowStyle = {
+  const rowStyle: React.CSSProperties = {
     display: 'flex', gap: '12px', alignItems: 'baseline', width: '100%',
     padding: '9px 16px', background: 'none', border: 'none', borderRadius: 0,
     cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit', fontSize: '13px',
     color: 'var(--text-main)',
   };
 
-  const renderRow = (a) => (
+  const renderRow = (a: PickAccount) => (
     <button
       key={a.code}
       type="button"
@@ -356,15 +391,24 @@ export function AccountPickerModal({ accounts = [], initialQuery = '', onPick, o
  */
 // `search` (2026-12-06): sökikon till vänster och samma höjd/rundning som
 // formulärets andra fält (Bankens Bokför direkt).
-export function AccountSearch({ value, onChange, accounts, placeholder = 'Konto...', compact = false, search = false }) {
+interface AccountSearchProps {
+  value: string | null | undefined;
+  onChange: OnAccountPick;
+  accounts: PickAccount[] | null | undefined;
+  placeholder?: string;
+  compact?: boolean;
+  search?: boolean;
+}
+
+export function AccountSearch({ value, onChange, accounts, placeholder = 'Konto...', compact = false, search = false }: AccountSearchProps) {
   const selected = value ? (accounts || []).find(a => a.code === value) : null;
   const [q, setQ] = useState(selected ? accountLabel(selected) : (value || ''));
   const [open, setOpen] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
   const [highlight, setHighlight] = useState(0);
-  const wrapRef = useRef();
-  const inputRef = useRef();
-  const listRef = useRef();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const acc = value ? (accounts || []).find(a => a.code === value) : null;
@@ -388,20 +432,20 @@ export function AccountSearch({ value, onChange, accounts, placeholder = 'Konto.
   // lista — annars ser fältet trasigt ut för just den kontoplanen.
   const activeAccounts = (accounts || []).filter(a => a.active || a.system);
   // Samma kontonummer två gånger (t.ex. en importerad kontoplan) visas en gång.
-  const seenCodes = new Set();
+  const seenCodes = new Set<string>();
   const matches = (query
     ? (accounts || []).filter(a => accountMatches(a, query))
     : (activeAccounts.length > 0 ? activeAccounts : (accounts || []))).filter(a => (seenCodes.has(a.code) ? false : (seenCodes.add(a.code), true)));
 
   useEffect(() => { setHighlight(0); }, [q]);
 
-  const pick = (a) => {
+  const pick = (a: PickAccount) => {
     onChange(a.code, a.name);
     setQ(accountLabel(a));
     setOpen(false);
   };
 
-  const onKeyDown = (e) => {
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') { setOpen(false); return; }
     if (!open && (e.key === 'ArrowDown' || e.key === 'Enter')) { setOpen(true); return; }
     if (e.key === 'ArrowDown') { e.preventDefault(); setHighlight(h => Math.min(h + 1, matches.length - 1)); }
@@ -409,7 +453,7 @@ export function AccountSearch({ value, onChange, accounts, placeholder = 'Konto.
     else if (e.key === 'Enter' && matches[highlight]) { e.preventDefault(); pick(matches[highlight]); }
   };
 
-  const inputStyle = compact
+  const inputStyle: React.CSSProperties = compact
     ? { width: '100%', padding: '4px 26px 4px 6px', border: '1px solid var(--text-muted)', borderRadius: '3px', fontSize: '12px', fontFamily: 'inherit', boxSizing: 'border-box', background: 'var(--bg-card)', color: 'var(--text-main)' }
     : { width: '100%', padding: search ? '10px 36px 10px 36px' : '9px 32px 9px 12px', border: '1px solid var(--border)', borderRadius: search ? '8px' : '6px', fontSize: search ? '13.5px' : '13px', fontWeight: search && selected ? 600 : undefined, fontFamily: 'inherit', boxSizing: 'border-box', outline: 'none', background: 'var(--bg-card)', color: 'var(--text-main)' };
 

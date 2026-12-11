@@ -4,19 +4,21 @@ import { AccountSearch } from './SearchInputs';
 import {
   VAT_RATES, simpleKindsFor, paymentAccounts, transferAccounts, describeVerification, hasOwnerAccounts, isPartnershipType,
 } from '../../utils/plainBooking';
+import type { PlainAccount, SimpleFields, SimpleRow } from '../../utils/plainBooking';
+import type { Partner } from '../../utils/partners';
 import { MAX_PARTNERS } from '../../utils/partners';
 import { t } from '../../i18n';
 import { numberFormat } from '../../utils/intlCache';
 
-const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
+const fmt = (v: number | null | undefined) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
 
-const inp = {
+const inp: React.CSSProperties = {
   padding: '9px 12px', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '13.5px', fontFamily: 'inherit',
   width: '100%', boxSizing: 'border-box', outline: 'none', color: 'var(--text-main)', background: 'var(--bg-card)',
 };
-const label = { display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '5px' };
+const label: React.CSSProperties = { display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '5px' };
 
-function Field({ title, children }) {
+function Field({ title, children }: { title: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div style={{ minWidth: 0 }}>
       <label style={label}>{title}</label>
@@ -33,8 +35,21 @@ function Field({ title, children }) {
  *
  * `rows` är de byggda raderna (tal), `errors` det som saknas.
  */
-export default function SimpleBookingPanel({ fields, setFields, accounts, orgType, partners = [], rows, errors, vatExempt = false }) {
-  const set = (patch) => setFields(prev => ({ ...prev, ...patch }));
+type BookingFields = SimpleFields & { [key: string]: unknown };
+
+interface SimpleBookingPanelProps {
+  fields: BookingFields;
+  setFields: (update: (prev: BookingFields) => BookingFields) => void;
+  accounts: PlainAccount[] | null | undefined;
+  orgType?: string;
+  partners?: Partner[];
+  rows: SimpleRow[];
+  errors: string[];
+  vatExempt?: boolean;
+}
+
+export default function SimpleBookingPanel({ fields, setFields, accounts, orgType, partners = [], rows, errors, vatExempt = false }: SimpleBookingPanelProps) {
+  const set = (patch: Partial<BookingFields>) => setFields(prev => ({ ...prev, ...patch }));
   const kinds = simpleKindsFor(orgType);
   const payments = paymentAccounts(accounts);
   const transfers = transferAccounts(accounts);
@@ -48,7 +63,7 @@ export default function SimpleBookingPanel({ fields, setFields, accounts, orgTyp
     : [];
   const partnerField = partnerChoices.length > 0 && (
     <Field title={t('ui.vilken_delagare')}>
-      <select value={fields.partnerIndex ?? 0} onChange={e => set({ partnerIndex: Number(e.target.value) })} style={inp}>
+      <select value={(fields.partnerIndex as number) ?? 0} onChange={e => set({ partnerIndex: Number(e.target.value) })} style={inp}>
         {partnerChoices.map(p => <option key={p.index} value={p.index}>{p.name}</option>)}
       </select>
     </Field>
@@ -59,22 +74,22 @@ export default function SimpleBookingPanel({ fields, setFields, accounts, orgTyp
   const total = rows.reduce((s, r) => s + (Number(r.debet) || 0), 0);
   const kind = fields.kind;
 
-  const accountSelect = (value, onChange, list) => (
+  const accountSelect = (value: string | undefined, onChange: (v: string) => void, list: PlainAccount[]) => (
     <select value={value} onChange={e => onChange(e.target.value)} style={inp}>
       {list.map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}
     </select>
   );
-  const vatSelect = (withMixed) => (
+  const vatSelect = (withMixed: boolean) => (
     <select value={fields.vatRate ?? ''} onChange={e => set({ vatRate: e.target.value === 'mixed' ? 'mixed' : e.target.value === '' ? '' : Number(e.target.value) })} style={inp}>
       {(fields.vatRate === '' || fields.vatRate == null) && <option value="">{t('ui.valj_momssats_fran_kvittot')}</option>}
       {VAT_RATES.map(r => <option key={r} value={r}>{r === 0 ? t('ui.ingen_moms') : t('ui.moms_7', { r })}</option>)}
       {withMixed && <option value="mixed">{t('ui.flera_momssatser')}</option>}
     </select>
   );
-  const amountField = (title) => (
+  const amountField = (title: string) => (
     <Field title={title}>
       <input
-        type="number" min="0" step="0.01" inputMode="decimal" value={fields.amount}
+        type="number" min="0" step="0.01" inputMode="decimal" value={fields.amount as string}
         onChange={e => set({ amount: e.target.value })} placeholder="0,00"
         style={{ ...inp, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
       />
@@ -114,7 +129,7 @@ export default function SimpleBookingPanel({ fields, setFields, accounts, orgTyp
             {!vatExempt && fields.vatRate === 'mixed' && (
               <Field title={t('ui.moms_i_kronor')}>
                 <input
-                  type="number" min="0" step="0.01" inputMode="decimal" value={fields.vatAmount ?? ''}
+                  type="number" min="0" step="0.01" inputMode="decimal" value={(fields.vatAmount as string) ?? ''}
                   onChange={e => set({ vatAmount: e.target.value })} placeholder={t('ui.all_moms_pa_kvittot')}
                   style={{ ...inp, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
                 />

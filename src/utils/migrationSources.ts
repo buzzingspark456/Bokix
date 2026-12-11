@@ -24,7 +24,7 @@
 // vilket program som skrev filen, parsern är en enda generell parser och
 // vet ingenting om avsändarprogrammet.
 //
-// ProgramLogo i shared/BrandLogos.jsx visar en neutral ruta med initialen.
+// ProgramLogo i shared/BrandLogos.tsx visar en neutral ruta med initialen.
 
 export interface MigrationSource { id: string; name: string; note?: string; steps: string[] }
 

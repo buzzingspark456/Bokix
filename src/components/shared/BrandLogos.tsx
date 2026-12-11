@@ -7,12 +7,14 @@ import React from 'react';
 // finns ingen väg runt det på en publik sida), så någon som verkligen vill
 // åt filen kan alltid hämta den via devtools nätverksflik. Detta höjer bara
 // tröskeln för ett vanligt högerklick/drag, gör det inte omöjligt.
+type LogoProps = { height?: number | string };
+
 const NO_SAVE_PROPS = {
   draggable: false,
-  onContextMenu: (e) => e.preventDefault(),
-  onDragStart: (e) => e.preventDefault(),
+  onContextMenu: (e: React.SyntheticEvent) => e.preventDefault(),
+  onDragStart: (e: React.SyntheticEvent) => e.preventDefault(),
 };
-const noSaveStyle = (style) => ({ ...style, WebkitUserDrag: 'none', userSelect: 'none' });
+const noSaveStyle = (style: React.CSSProperties): React.CSSProperties => ({ ...style, WebkitUserDrag: 'none', userSelect: 'none' } as React.CSSProperties);
 
 // ── BILDSTORLEK ──
 // Rasterfilerna i public/ är nedskalade till ungefär dubbla den storlek de
@@ -68,7 +70,7 @@ const noSaveStyle = (style) => ({ ...style, WebkitUserDrag: 'none', userSelect: 
 // SVG:n raporterade). Ett eget, självständigt märke — funkar likadant i
 // båda teman utan någon ljus/mörk-variant, samma anledning Zettle/
 // Bolagsverket/Skatteverket INTE gör det (se ThemedLogo-kommentaren nedan).
-export function StripeLogo({ height = 16 }) {
+export function StripeLogo({ height = 16 }: LogoProps) {
   // Lighthouse (Prestanda, "Image elements do not have explicit width and
   // height"): height="clamp(...)" (CSS-sträng, används i "Kopplat till"-
   // raden på startsidan) gjorde tidigare att INGA bredd/höjd-attribut alls
@@ -105,7 +107,7 @@ export function StripeLogo({ height = 16 }) {
 // .png i en <img>). Fyllt hela vägen ut till bildkanten (ingen inbyggd
 // rundning eller transparens som det tidigare logo.dev-ikonmärket hade) —
 // en egen border-radius mjukar upp hörnen istället.
-export function StripeIconLogo({ height = 16 }) {
+export function StripeIconLogo({ height = 16 }: LogoProps) {
   // Samma CLS-fix som StripeLogo ovan — kvadratiskt märke, så width=height.
   const numeric = typeof height === 'number';
   const size = numeric ? height : 100;
@@ -131,7 +133,7 @@ export function StripeIconLogo({ height = 16 }) {
 // bara ljus nog att synas mot den mörkgröna cirkeln) i mörkt tema. Klart
 // färgade detaljer (Zettles lila stripe, Skatteverket/Bolagsverkets gult)
 // lämnas orörda i alla varianter.
-function ThemedLogo({ lightSrc, darkSrc, alt, height, aspectRatio }) {
+function ThemedLogo({ lightSrc, darkSrc, alt, height, aspectRatio }: { lightSrc: string; darkSrc: string; alt: string; height: number | string; aspectRatio: number }) {
   // Samma CLS-fix som StripeLogo/StripeIconLogo ovan (se den kommentaren) —
   // Bolagsverket/Skatteverket använder clamp()-strängar i "Kopplat till"-
   // raden, som tidigare gav dem NOLL bredd/höjd-attribut.
@@ -161,12 +163,12 @@ function ThemedLogo({ lightSrc, darkSrc, alt, height, aspectRatio }) {
 // CSS-sträng (clamp()) — width:'auto' låter <img> sköta bildens egen
 // bredd/höjd-ratio precis som webbläsaren redan gör för vanliga bilder.
 // Gmails fullfärgade ikon (samma fil som Inställningar → Kopplingar använder).
-export function GmailLogo({ height = 18 }) {
+export function GmailLogo({ height = 18 }: { height?: number }) {
   const width = height * (3840 / 2880);
   return <img src="/gmail-icon.png" alt="Gmail" height={height} width={width} style={{ height, width, objectFit: 'contain' }} />;
 }
 
-export function ZettleLogo({ height = 18 }) {
+export function ZettleLogo({ height = 18 }: LogoProps) {
   // Den officiella blå loggan; i mörkt läge är den mörkblå texten vit och Z:et blått.
   return <ThemedLogo lightSrc="/zettle-blue.png" darkSrc="/zettle-blue-dark.png" alt="Zettle by PayPal" height={height} aspectRatio={320 / 144} />;
 }
@@ -181,7 +183,7 @@ export function ZettleLogo({ height = 18 }) {
 // råmaterial ifall bilderna någonsin behöver köras om. Texten i -dark.png
 // är ren vit (255,255,255) — kundönskemål efter första passets något
 // gråaktiga ton (235/236/232), ville ha den "vitare" för mer kontrast/pop.
-export function BolagsverketLogo({ height = 18 }) {
+export function BolagsverketLogo({ height = 18 }: LogoProps) {
   return <ThemedLogo lightSrc="/bolagsverket-logo-light.png" darkSrc="/bolagsverket-logo-dark.png" alt="Bolagsverket" height={height} aspectRatio={420 / 470} />;
 }
 
@@ -197,7 +199,7 @@ export function BolagsverketLogo({ height = 18 }) {
 // ("Skatteverket", y≥245): oförändrad mörk marin i -light.png (läsbar mot
 // en ljus cirkel), ren vit i -dark.png (läsbar mot den mörkgröna). Gult i
 // virveln orört i båda.
-export function SkatteverketLogo({ height = 18 }) {
+export function SkatteverketLogo({ height = 18 }: LogoProps) {
   return <ThemedLogo lightSrc="/skatteverket-logo-light.png" darkSrc="/skatteverket-logo-dark.png" alt="Skatteverket" height={height} aspectRatio={400 / 400} />;
 }
 
@@ -222,7 +224,7 @@ export function SkatteverketLogo({ height = 18 }) {
 // Blå platta med vit text (kundens val, tredje vändan): märket bär sin egen
 // bakgrund och fungerar därför likadant i ljust och mörkt läge, till
 // skillnad från versionen med mörkblå text som krävde en ljus yta under.
-export function GdprLogo({ height = 18 }) {
+export function GdprLogo({ height = 18 }: LogoProps) {
   // Samma CLS-fix som StripeLogo (se den kommentaren) — width/height sätts
   // alltid, med ett referensvärde när `height` är en CSS-sträng.
   const numeric = typeof height === 'number';
@@ -287,7 +289,7 @@ export function GdprLogo({ height = 18 }) {
 // inte en kvadratisk bricka med ett kors i. En flagga som är fel formad
 // läser som en ungefärlig flagga, och det är värre än ingen alls.
 // Bandbredd 2 av 16, lodrätt band från x=5, vågrätt från y=4.
-export function BokforingslagLogo({ height = 18 }) {
+export function BokforingslagLogo({ height = 18 }: LogoProps) {
   // Samma CLS-fix som StripeLogo (se den kommentaren).
   const numeric = typeof height === 'number';
   const refHeight = numeric ? height : 100;
@@ -313,7 +315,7 @@ export function BokforingslagLogo({ height = 18 }) {
 // logotypen), den enda av de fyra som kommer rakt från förstahandskällan.
 // Liten originalfil (140×80) med deras egen tagline "inte bara en
 // kontoplan" inbakad i bilden — äkta, bara lågupplöst.
-export function BasLogo({ height = 18 }) {
+export function BasLogo({ height = 18 }: LogoProps) {
   // Samma CLS-fix som StripeLogo ovan — saknade tidigare width-attributet
   // helt (bara height), så förhållandet gick inte att räkna ut innan filen
   // laddats. Riktig filstorlek: 140×80 (se filkommentaren ovan).
@@ -335,7 +337,7 @@ export function BasLogo({ height = 18 }) {
 // med programmets initial; namnet står alltid bredvid eller under.
 // `src` tas emot men används inte, så anropsställena inte behöver ändras.
 // eslint-disable-next-line no-unused-vars
-export function ProgramLogo({ src, alt = '', size = 26 }) {
+export function ProgramLogo({ src, alt = '', size = 26 }: { src?: string; alt?: string; size?: number }) {
   const initial = String(alt).trim().charAt(0).toUpperCase() || '?';
   return (
     <span
@@ -372,7 +374,7 @@ export function ProgramLogo({ src, alt = '', size = 26 }) {
 // egen vit bakgrund inbakad och skulle se ut som klistermärken mot en mörk
 // yta. Samma NO_SAVE_PROPS som resten av filen (se kommentaren högst upp
 // för vad det gör och inte gör).
-export function BankLogo({ bank, maxW = 76, maxH = 56 }) {
+export function BankLogo({ bank, maxW = 76, maxH = 56 }: { bank: { name: string; logo: string; ratio: number; scale?: number; radius?: number | string }; maxW?: number; maxH?: number }) {
   const scale = bank.scale || 1;
   // Samma CLS-fix som övriga loggor i den här filen — hade tidigare INGA
   // bredd/höjd-attribut alls (ren procentbaserad storlek mot brickan).
@@ -396,11 +398,11 @@ export function BankLogo({ bank, maxW = 76, maxH = 56 }) {
 
 // Shopify och WooCommerce: märkena som filer i public/logos (2026-11-29),
 // för raden under kopplingarna på startsidan.
-export function ShopifyLogo({ height = 18 }) {
+export function ShopifyLogo({ height = 18 }: { height?: number }) {
   // Shopifys egen glyf (shopify-glyph-color-2026), 110 × 125.
   return <img src="/logos/shopify.svg" alt="Shopify" height={height} width={Math.round(height * 110 / 125)} style={{ display: 'block' }} />;
 }
-export function WooCommerceLogo({ height = 18 }) {
+export function WooCommerceLogo({ height = 18 }: LogoProps) {
   // Märket som användaren skickade (2026-11-29), public/logos/woocommerce.png.
   // Rundat så att bildens vita hörn inte syns i mörkt läge.
   return <img src="/logos/woocommerce.png" alt="WooCommerce" width={height} height={height} style={{ borderRadius: '50%', display: 'block' }} />;
