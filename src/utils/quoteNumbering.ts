@@ -2,8 +2,11 @@
 // befintliga offerter, med samma prefix som den offerten, så att en serie
 // som O-1004 eller offerter som flyttats från ett annat program inte börjar
 // om på OFF-1001 (förut räknades bara nummer som började med "OFF-").
-export function getNextQuoteNumber(quotesList, defaultPrefix = 'OFF-') {
-  let best = null;
+export function getNextQuoteNumber(
+  quotesList: Array<{ invoiceNumber?: unknown } | null | undefined> | null | undefined,
+  defaultPrefix: string = 'OFF-',
+): string {
+  let best: { prefix: string; n: number; width: number } | null = null;
   for (const q of quotesList || []) {
     const m = /^(.*?)(\d+)\s*$/.exec(String(q?.invoiceNumber ?? '').trim());
     if (!m) continue;

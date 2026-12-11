@@ -6,11 +6,24 @@
 import { detectOrgType } from './orgType.js';
 import { vatDueDate, nextMonthlyVatDeadline, yearlyVatDueDate, incomeDeclarationDueDate } from './declarationDeadlines.js';
 
-const pad = (n) => String(n).padStart(2, '0');
-const isoOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const pad = (n: number) => String(n).padStart(2, '0');
+const isoOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+export interface SetupFiscalYear {
+  /** Startmånad som 'ÅÅÅÅ-MM' (eller längre datum; bara år och månad läses). */
+  fiscalYear?: string | null;
+  firstFiscalYear?: { start?: string; end?: string } | null;
+}
+
+export interface SetupKeyDate {
+  key: 'vat' | 'closing' | 'income' | 'annual';
+  label: string;
+  date: Date;
+  note: string;
+}
 
 /** Slutdatum för räkenskapsåret som pågår: första årets slut, annars start + 12 månader - 1 dag. */
-export function currentFiscalYearEnd({ fiscalYear, firstFiscalYear }, now = new Date()) {
+export function currentFiscalYearEnd({ fiscalYear, firstFiscalYear }: SetupFiscalYear, now: Date = new Date()): string | null {
   const today = isoOf(now);
   if (firstFiscalYear?.end && firstFiscalYear.end >= today) return firstFiscalYear.end;
   if (!fiscalYear) return null;
@@ -23,7 +36,7 @@ export function currentFiscalYearEnd({ fiscalYear, firstFiscalYear }, now = new 
   return isoOf(new Date(start.getFullYear() + 1, start.getMonth(), 0));
 }
 
-function nextQuarterlyVatDue(now) {
+function nextQuarterlyVatDue(now: Date): { date: Date; period: string } {
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
   const q = Math.floor(today.getMonth() / 3) + 1;
@@ -38,10 +51,17 @@ function nextQuarterlyVatDue(now) {
  * Datumen som rader { key, label, date (Date), note }. Momsraden saknas när
  * företaget inte är momsregistrerat eller perioden inte är vald.
  */
-export function keyDatesForSetup({ orgNr, fiscalYear, firstFiscalYear, vatRegistered, vatPeriod }, now = new Date()) {
+export function keyDatesForSetup(
+  { orgNr, fiscalYear, firstFiscalYear, vatRegistered, vatPeriod }: SetupFiscalYear & {
+    orgNr?: string | null;
+    vatRegistered?: boolean | null;
+    vatPeriod?: 'monthly' | 'quarterly' | 'yearly' | string | null;
+  },
+  now: Date = new Date(),
+): SetupKeyDate[] {
   const orgType = detectOrgType(orgNr);
   const fyEnd = currentFiscalYearEnd({ fiscalYear, firstFiscalYear }, now);
-  const rows = [];
+  const rows: SetupKeyDate[] = [];
 
   if (vatRegistered && vatPeriod) {
     if (vatPeriod === 'monthly') {

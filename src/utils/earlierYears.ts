@@ -7,6 +7,17 @@ import { activeFiscalYear } from './fiscalYear';
 import { previousFiscalYear } from './annualReport';
 import { isBooked, isClosingEntry } from './reportCalculations';
 import { closableImportedYears } from './sieImportYears';
+import type { ArCompany } from './annualReport';
+import type { FiscalYearRef } from './ledgerTypes';
+
+export interface ClosableYear { start: string; end: string; label: string }
+
+type EarlierYearsCompany = NonNullable<ArCompany> & {
+  orgNr?: string | null;
+  partners?: unknown;
+  lockedFiscalYears?: Record<string, unknown> | null;
+  fiscalYear?: unknown;
+};
 
 /**
  * Avslutade, olåsta år före innevarande räkenskapsår som har minst en bokförd
@@ -14,12 +25,17 @@ import { closableImportedYears } from './sieImportYears';
  * [{ start, end, label }]. Tom lista för ett handels-/kommanditbolag utan
  * delägare (samma regel som SIE-importen).
  */
-export function unclosedEarlierYears(company, verifications = [], now = new Date()) {
+export function unclosedEarlierYears(
+  company: EarlierYearsCompany | null | undefined,
+  verifications: Array<{ date?: string | null; status?: string; source?: string } | null | undefined> = [],
+  now: Date = new Date(),
+): ClosableYear[] {
   const current = activeFiscalYear(company, now);
-  const booked = verifications.filter(v => isBooked(v) && v?.date && v.date < current.start);
+  const booked = verifications.filter((v): v is { date: string; status?: string; source?: string } =>
+    !!(isBooked(v) && v?.date && v.date < current.start));
   if (booked.length === 0) return [];
   const oldest = booked.reduce((min, v) => (v.date < min ? v.date : min), booked[0].date);
-  const years = [];
+  const years: FiscalYearRef[] = [];
   let fy = previousFiscalYear(current, company);
   // Högst tjugo år bakåt, så en felaktig datumrad (år 1900) inte ger en lång loop.
   for (let i = 0; i < 20 && fy.end >= oldest; i++) {

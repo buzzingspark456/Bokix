@@ -10,7 +10,10 @@
  * faktura-konvertering) — båda måste räkna mot SAMMA serie, annars kan en
  * konverterad offert få samma nummer som en redan skapad faktura.
  */
-export function getNextInvoiceNumber(invoiceList, company) {
+export function getNextInvoiceNumber(
+  invoiceList: Array<{ invoiceNumber?: unknown }>,
+  company: { nextInvoiceNumber?: unknown } | null | undefined,
+): string {
   const nums = invoiceList.map(i => Number(i.invoiceNumber)).filter(n => !isNaN(n));
   const auto = nums.length > 0 ? Math.max(...nums) + 1 : 1001;
   const floor = Number(company?.nextInvoiceNumber) || 0;

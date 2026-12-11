@@ -14,8 +14,14 @@
 // exakt samma resultat som förut för gammal data: saknas postalCode/city
 // returneras `address` orörd.
 
+export interface CompanyAddressFields {
+  address?: string | null;
+  postalCode?: string | null;
+  city?: string | null;
+}
+
 /** Adressen som EN rad, för fakturor/mejl där den skrivs på ett ställe. */
-export function formatCompanyAddress(company) {
+export function formatCompanyAddress(company: CompanyAddressFields | null | undefined): string {
   const street = (company?.address || '').trim();
   const postalCity = [company?.postalCode, company?.city]
     .map(v => (v || '').trim())
@@ -25,7 +31,7 @@ export function formatCompanyAddress(company) {
 }
 
 /** Adressen som separata rader, för brevhuvuden där den ska brytas. */
-export function companyAddressLines(company) {
+export function companyAddressLines(company: CompanyAddressFields | null | undefined): string[] {
   const street = (company?.address || '').trim();
   const postalCity = [company?.postalCode, company?.city]
     .map(v => (v || '').trim())

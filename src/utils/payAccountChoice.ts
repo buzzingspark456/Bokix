@@ -15,9 +15,21 @@ const METHOD_TEXT = {
   invoice: 'fakturan är inte betald ännu',
 };
 
-export function decidePayAccount({ history, paymentMethod, accounts }) {
+export type PayAccountState = 'history' | 'found' | 'guess';
+
+export interface PayAccountChoice {
+  code: string;
+  state: PayAccountState;
+  source: string;
+}
+
+export function decidePayAccount({ history, paymentMethod, accounts }: {
+  history?: { payAccount?: string | number | null } | null;
+  paymentMethod?: string | null;
+  accounts?: Array<{ code: string }> | null;
+}): PayAccountChoice {
   const list = accounts || [];
-  const exists = (code) => list.some(a => String(a.code) === String(code));
+  const exists = (code: unknown) => list.some(a => String(a.code) === String(code));
   const bank = (() => {
     const banks = paymentAccounts(list).filter(a => String(a.code) !== '1910');
     return (banks.find(a => a.code === '1930') || banks[0] || { code: '1930' }).code;
