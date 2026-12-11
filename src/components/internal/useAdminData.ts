@@ -7,10 +7,11 @@ import { adminGet } from './adminApi';
 // Systemstatus och Säkerhet visade samma sak tills sidan laddades om.
 const REFRESH_MS = 30_000;
 
-export function useAdminData(params, { map = (d) => d, intervalMs = REFRESH_MS } = {}) {
-  const [data, setData] = useState(null);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function useAdminData<T = any>(params: Record<string, string>, { map = (d: any) => d as T, intervalMs = REFRESH_MS }: { map?: (d: any) => T; intervalMs?: number } = {}) {
+  const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState('');
-  const [updatedAt, setUpdatedAt] = useState(null);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const key = JSON.stringify(params);
   const mapRef = useRef(map);
@@ -24,7 +25,7 @@ export function useAdminData(params, { map = (d) => d, intervalMs = REFRESH_MS }
       setError('');
       setUpdatedAt(new Date());
     } catch (err) {
-      setError(err.message);
+      setError((err as Error).message);
     } finally {
       setRefreshing(false);
     }

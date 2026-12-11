@@ -9,29 +9,31 @@ import { dateTimeFormat } from '../../utils/intlCache';
 // Inkorg: kontaktformuläret på bokix.se och Rapportera fel i appen
 // (api/contact.js). Svara via mejl, markera sedan som hanterat.
 
-function formatDateTime(iso) {
+interface InboxMessage { id: string; email: string; topic?: string; handled_at?: string | null; [key: string]: any }
+
+function formatDateTime(iso: string | null | undefined) {
   if (!iso) return '';
   return dateTimeFormat('sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 }
 
 export default function InboxAdmin() {
-  const { data, error: loadError, updatedAt, refreshing, reload } = useAdminData({ resource: 'inbox' });
+  const { data, error: loadError, updatedAt, refreshing, reload } = useAdminData<{ messages?: InboxMessage[]; missingTable?: boolean }>({ resource: 'inbox' });
   const [actionError, setActionError] = useState('');
   const [show, setShow] = useState('open'); // open | all
-  const [busyId, setBusyId] = useState(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const all = data?.messages || [];
   const openCount = all.filter(m => !m.handled_at).length;
   const messages = useMemo(() => all.filter(m => show === 'all' || !m.handled_at), [data, show]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toggle = async (m) => {
+  const toggle = async (m: InboxMessage) => {
     setBusyId(m.id);
     setActionError('');
     try {
       await adminPost({ resource: 'inbox', action: m.handled_at ? 'unhandle' : 'handle', id: m.id });
       await reload();
     } catch (err) {
-      setActionError(err.message);
+      setActionError((err as Error).message);
     } finally {
       setBusyId(null);
     }

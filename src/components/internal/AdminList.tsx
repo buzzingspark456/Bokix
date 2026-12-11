@@ -5,7 +5,9 @@ import React from 'react';
 // datum. På dator ligger allt på en rad; på telefon staplas raden i stället
 // för en tabell som måste scrollas i sidled. Stilen ligger i internalStyles.js.
 
-const TONES = {
+type Node = React.ReactNode;
+
+const TONES: Record<string, { bg: string; fg: string }> = {
   green: { bg: 'var(--status-green-bg)', fg: 'var(--status-green-text)' },
   blue: { bg: 'var(--status-blue-bg)', fg: 'var(--status-blue-text)' },
   amber: { bg: 'var(--status-amber-bg)', fg: 'var(--status-amber-text)' },
@@ -13,12 +15,12 @@ const TONES = {
   gray: { bg: 'var(--status-gray-bg)', fg: 'var(--status-gray-text)' },
 };
 
-export function Pill({ tone = 'gray', children }) {
+export function Pill({ tone = 'gray', children }: { tone?: string; children?: Node }) {
   const t = TONES[tone] || TONES.gray;
   return <span className="ixl-pill" style={{ background: t.bg, color: t.fg }}>{children}</span>;
 }
 
-export function AdminList({ title, count, empty, children }) {
+export function AdminList({ title, count, empty, children }: { title?: Node; count?: number | null; empty?: Node; children?: Node }) {
   const rows = React.Children.toArray(children).filter(Boolean);
   return (
     <div className="ixl">
@@ -37,12 +39,12 @@ export function AdminList({ title, count, empty, children }) {
  * En rad. `meta` är en lista med [etikett, värde]; `pills` etiketter under
  * namnet. Utan `initial` blir raden en enklare rad utan rund ikon.
  */
-export function AdminRow({ initial, primary, secondary, pills, meta = [], action, muted = false, onClick }) {
+export function AdminRow({ initial, primary, secondary, pills, meta = [], action, muted = false, onClick }: { initial?: string | null; primary: Node; secondary?: Node; pills?: Node; meta?: Array<[Node, Node] | null | false | undefined>; action?: Node; muted?: boolean; onClick?: () => void }) {
   const plain = initial === undefined;
   return (
     <div
       className={`ixl-row${plain ? ' plain' : ''}${muted ? ' muted' : ''}${onClick ? ' clickable' : ''}`}
-      {...(onClick ? { role: 'button', tabIndex: 0, onClick, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } } : {})}
+      {...(onClick ? { role: 'button', tabIndex: 0, onClick, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } } : {})}
     >
       {!plain && <span className="ixl-avatar" aria-hidden="true">{initial || '?'}</span>}
       {/* Etiketterna står på namnraden: en rad är två rader hög, inte tre. */}
@@ -54,14 +56,14 @@ export function AdminRow({ initial, primary, secondary, pills, meta = [], action
         {secondary && <div className="ixl-secondary">{secondary}</div>}
       </div>
       <div className="ixl-meta">
-        {meta.filter(Boolean).map(([label, value], i) => <span key={i}>{label && <span className="ixl-meta-label">{label} </span>}{value}</span>)}
+        {(meta.filter(Boolean) as Array<[Node, Node]>).map(([label, value], i) => <span key={i}>{label && <span className="ixl-meta-label">{label} </span>}{value}</span>)}
       </div>
       <div className="ixl-action" onClick={e => e.stopPropagation()}>{action}</div>
     </div>
   );
 }
 
-export const SUBSCRIPTION_STATUS = {
+export const SUBSCRIPTION_STATUS: Record<string, { label: string; tone: string }> = {
   trialing: { label: 'Provperiod', tone: 'blue' },
   active: { label: 'Aktiv', tone: 'green' },
   past_due: { label: 'Betalning misslyckad', tone: 'amber' },
@@ -71,7 +73,7 @@ export const SUBSCRIPTION_STATUS = {
   canceled: { label: 'Uppsagd', tone: 'gray' },
 };
 
-export function SubscriptionPill({ status }) {
+export function SubscriptionPill({ status }: { status?: string | null }) {
   if (!status) return <Pill>Ingen prenumeration</Pill>;
   const s = SUBSCRIPTION_STATUS[status] || { label: status, tone: 'gray' };
   return <Pill tone={s.tone}>{s.label}</Pill>;

@@ -10,8 +10,8 @@ import { dateTimeFormat } from '../../utils/intlCache';
 // beräkningarna, så det som står här är det appen faktiskt använder.
 // Kontrollera mot källan och uppdatera verifiedAt i filen.
 
-const fmt = (iso) => (iso ? dateTimeFormat('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso)) : '—');
-const STATUS = {
+const fmt = (iso: string | null | undefined) => (iso ? dateTimeFormat('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso)) : '—');
+const STATUS: Record<string, [string, string]> = {
   overdue: ['red', 'Kontrollen är försenad'],
   ending: ['amber', 'Upphör snart'],
   soon: ['amber', 'Kontrollera snart'],
@@ -21,7 +21,7 @@ const STATUS = {
 export default function RulesAdmin() {
   const today = new Date();
   const withStatus = RULES.map(r => ({ ...r, status: ruleStatus(r, today), next: nextCheck(r) }));
-  const count = (s) => withStatus.filter(r => r.status === s).length;
+  const count = (s: string) => withStatus.filter(r => r.status === s).length;
   const attention = count('overdue') + count('ending') + count('soon');
 
   return (

@@ -13,12 +13,19 @@ const EVENT_META = {
   admin_api_error: { label: 'Fel i admin-API:t', detail: 'Ett oväntat fel i admin-API:t.' },
 };
 
-function formatDateTime(iso) {
+interface SecurityData {
+  events?: Array<{ type: string; [key: string]: any }>;
+  adminEmails: string[];
+  unconfirmed: Array<{ email: string }>;
+  recentSignIns: Array<{ email: string; lastSignInAt?: string | null }>;
+}
+
+function formatDateTime(iso: string | null | undefined) {
   if (!iso) return '—';
   return dateTimeFormat('sv-SE', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 }
 
-function timeAgo(iso) {
+function timeAgo(iso: string) {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   if (mins < 1) return 'just nu';
   if (mins < 60) return `${mins} min sedan`;
@@ -28,9 +35,9 @@ function timeAgo(iso) {
 }
 
 export default function SecurityAdmin() {
-  const { data, error, updatedAt, refreshing, reload } = useAdminData({ resource: 'security' });
+  const { data, error, updatedAt, refreshing, reload } = useAdminData<SecurityData>({ resource: 'security' });
   const events = data?.events || [];
-  const count = (type) => events.filter(e => e.type === type).length;
+  const count = (type: string) => events.filter(e => e.type === type).length;
 
   return (
     <Page
@@ -54,7 +61,7 @@ export default function SecurityAdmin() {
                 {events.length === 0 ? (
                   <div className="ix-event"><span className="ix-ok"><ShieldCheck size={16} /> Inget upptäckt.</span></div>
                 ) : events.map((ev, i) => {
-                  const meta = EVENT_META[ev.type] || { label: ev.type, detail: '' };
+                  const meta = (EVENT_META as Record<string, { label: string; detail: string }>)[ev.type] || { label: ev.type, detail: '' };
                   return (
                     <Event
                       key={i}
