@@ -13,10 +13,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 //
 // Ingen ResizeObserver med flit: att göra raderna tätare ändrar listans egen höjd, och en
 // observatör som nollställer nivån då skulle ge en pendling mellan två nivåer.
-export default function useFitLevel(ref, max = 3, mode = null) {
+export default function useFitLevel(ref: { current: HTMLElement | null }, max: number = 3, mode: unknown = null): number {
   const [level, setLevel] = useState(0);
   const [resizeTick, setResizeTick] = useState(0);
-  const lastRef = useRef(null);
+  const lastRef = useRef<string | null>(null);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -39,7 +39,7 @@ export default function useFitLevel(ref, max = 3, mode = null) {
   }, [mode]);
 
   useEffect(() => {
-    let timer = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const onResize = () => { clearTimeout(timer); timer = setTimeout(() => { setLevel(0); setResizeTick(t => t + 1); }, 150); };
     window.addEventListener('resize', onResize);
     return () => { clearTimeout(timer); window.removeEventListener('resize', onResize); };

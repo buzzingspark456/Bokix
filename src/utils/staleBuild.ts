@@ -12,17 +12,17 @@ const KEY = 'bokix_stale_build_reload';
 // 2026-10-07). Flaggan låter ErrorBoundary och felrapporteringen tiga då.
 let reloading = false;
 
-export function isReloadingForNewBuild() {
+export function isReloadingForNewBuild(): boolean {
   return reloading;
 }
 
-export function isChunkLoadError(error) {
-  const msg = String(error?.message || error || '');
+export function isChunkLoadError(error: unknown): boolean {
+  const msg = String((error as { message?: unknown } | null | undefined)?.message || error || '');
   return /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Unable to preload CSS|ChunkLoadError|Loading chunk .* failed/i.test(msg);
 }
 
 // Returnerar true om sidan laddas om (anroparen ska då inte visa något fel).
-export function reloadOnceForNewBuild() {
+export function reloadOnceForNewBuild(): boolean {
   try {
     const last = Number(sessionStorage.getItem(KEY) || 0);
     if (Date.now() - last < 30000) return false;

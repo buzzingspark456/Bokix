@@ -7,11 +7,11 @@ import { rowsFromLayout } from './visionRows';
 const USED_KEY = 'bokix_free_ocr_used';
 const TIMEOUT_MS = 20000;
 
-export function freeGoogleReadLeft() {
+export function freeGoogleReadLeft(): boolean {
   try { return localStorage.getItem(USED_KEY) !== '1'; } catch { return true; }
 }
 
-function markUsed() {
+function markUsed(): void {
   try { localStorage.setItem(USED_KEY, '1'); } catch { /* privat läge: servern minns ändå */ }
 }
 
@@ -19,7 +19,10 @@ function markUsed() {
  * Läser filen med Google. Svarar { text, lines } när det gick, { used: true }
  * när gratisläsningen redan är använd, annars null (då läser sidan själv).
  */
-export async function readFreeWithGoogle(file, captchaToken) {
+export async function readFreeWithGoogle(
+  file: File | Blob,
+  captchaToken?: string | null,
+): Promise<{ used: true } | { text: string; lines: unknown[] | null } | null> {
   if (!freeGoogleReadLeft()) return { used: true };
   const { documentForCloud, laterPdfPagesText } = await import('./ocrReceipt');
   const doc = await documentForCloud(file).catch(() => null);

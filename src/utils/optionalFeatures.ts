@@ -6,7 +6,30 @@
 // inte valt något visas funktionen om det redan finns data i den, så att
 // ingen som använder lager eller projekt plötsligt tappar menyvalet.
 
-export const OPTIONAL_FEATURES = [
+/** Hela företagsgrenen, bara de delar som läses här. */
+export interface FeatureCompanyData {
+  articles?: unknown[] | null;
+  projects?: unknown[] | null;
+  billableTimeEntries?: unknown[] | null;
+  timeEntries?: unknown[] | null;
+  payrollRuns?: unknown[] | null;
+  company?: {
+    accruals?: unknown[] | null;
+    fixedAssets?: unknown[] | null;
+    loans?: unknown[] | null;
+    features?: Record<string, unknown> | null;
+    [key: string]: unknown;
+  } | null;
+  [key: string]: unknown;
+}
+
+export interface OptionalFeature {
+  id: string;
+  navIds: string[];
+  hasData: (c: FeatureCompanyData | null | undefined) => boolean;
+}
+
+export const OPTIONAL_FEATURES: OptionalFeature[] = [
   // Artiklar och lager är samma sida (Articles.jsx med fliken Lager).
   { id: 'articles', navIds: ['articles'], hasData: (c) => (c?.articles || []).length > 0 },
   // Projekt och tidrapportering.
@@ -24,7 +47,7 @@ export const OPTIONAL_FEATURES = [
 ];
 
 /** Är funktionen påslagen för företaget? `companyData` är hela företagsgrenen. */
-export function isFeatureOn(companyData, id) {
+export function isFeatureOn(companyData: FeatureCompanyData | null | undefined, id: string): boolean {
   const feature = OPTIONAL_FEATURES.find(f => f.id === id);
   if (!feature) return true;
   const chosen = companyData?.company?.features?.[id];
@@ -33,6 +56,6 @@ export function isFeatureOn(companyData, id) {
 }
 
 /** Menyval som ska döljas för företaget. */
-export function hiddenFeatureNavIds(companyData) {
+export function hiddenFeatureNavIds(companyData: FeatureCompanyData | null | undefined): string[] {
   return OPTIONAL_FEATURES.filter(f => !isFeatureOn(companyData, f.id)).flatMap(f => f.navIds);
 }

@@ -1,7 +1,7 @@
 // Sveriges 290 kommuner, i bokstavsordning. Namnen är stabil referensdata
 // (ändras i praktiken aldrig mellan år), till skillnad från skattesatser och
 // tabellnummer — de hämtas separat, se skattetabell.js.
-export const SWEDISH_MUNICIPALITIES = [
+export const SWEDISH_MUNICIPALITIES: string[] = [
   'Ale', 'Alingsås', 'Alvesta', 'Aneby', 'Arboga', 'Arjeplog', 'Arvidsjaur', 'Arvika', 'Askersund', 'Avesta',
   'Bengtsfors', 'Berg', 'Bjurholm', 'Bjuv', 'Boden', 'Bollebygd', 'Bollnäs', 'Borgholm', 'Borlänge', 'Borås',
   'Botkyrka', 'Boxholm', 'Bromölla', 'Bräcke', 'Burlöv', 'Båstad',

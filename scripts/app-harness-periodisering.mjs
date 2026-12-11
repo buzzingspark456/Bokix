@@ -43,7 +43,7 @@ async function run(dark, steps) {
     ];
     // a1 bokförd, a2 bokförd och återförd, a3 bokförd men återföringen väntar (Att göra).
     const built = await p0.evaluate(async (list) => {
-      const m = await import('/src/utils/accruals.js');
+      const m = await import('/src/utils/accruals.ts');
       return [m.buildAccrualVerification(list[0]), m.buildAccrualVerification(list[1]), m.buildReversalVerification(list[1]), m.buildAccrualVerification(list[2])];
     }, company.company.accruals);
     company.verifications = [...(company.verifications || []), ...built.map((v, i) => ({ ...v, id: 'accv' + i, series: 'A', number: 900 + i, status: 'booked', createdAt: '2026-01-01T00:00:00Z' }))];

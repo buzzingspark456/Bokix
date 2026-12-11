@@ -5,17 +5,33 @@
 // ägandet sett ut över tiden.
 
 /** Antal aktier i ett nummerintervall (från–till, båda inräknade). */
-export const sharesIn = (h) => Math.max(0, (Number(h.to) || 0) - (Number(h.from) || 0) + 1);
+export interface ShareHolding {
+  id?: unknown;
+  name?: string | null;
+  idNumber?: string | null;
+  from?: unknown;
+  to?: unknown;
+  date?: string | null;
+  endedAt?: string | null;
+  [key: string]: unknown;
+}
+
+export interface ShareRegisterProblem { kind: 'range' | 'overlap' | 'total'; id?: unknown; text: string }
+
+export const sharesIn = (h: ShareHolding): number => Math.max(0, (Number(h.to) || 0) - (Number(h.from) || 0) + 1);
 
 /** Ägare som gäller ett visst datum (standard: i dag). */
-export function currentHoldings(holdings = [], onDate = new Date().toISOString().slice(0, 10)) {
+export function currentHoldings<H extends ShareHolding>(holdings: H[] = [], onDate: string = new Date().toISOString().slice(0, 10)): H[] {
   return holdings.filter(h => (!h.date || h.date <= onDate) && (!h.endedAt || h.endedAt > onDate));
 }
 
 /** Kontroller: nummer som överlappar, glapp och summa mot antal aktier i bolaget. */
-export function checkShareRegister(holdings = [], totalShares = null) {
+export function checkShareRegister(
+  holdings: ShareHolding[] = [],
+  totalShares: number | string | null = null,
+): { problems: ShareRegisterProblem[]; sum: number; owners: number } {
   const now = currentHoldings(holdings);
-  const problems = [];
+  const problems: ShareRegisterProblem[] = [];
   const bad = now.filter(h => !(Number(h.from) >= 1) || !(Number(h.to) >= Number(h.from)));
   bad.forEach(h => problems.push({ kind: 'range', id: h.id, text: `${h.name || 'Ägare'}: aktienumren stämmer inte (från ${h.from || '?'} till ${h.to || '?'}).` }));
   const sorted = now.filter(h => !bad.includes(h)).sort((a, b) => Number(a.from) - Number(b.from));
@@ -28,10 +44,10 @@ export function checkShareRegister(holdings = [], totalShares = null) {
 }
 
 /** Andel i procent per ägare (av de aktier som finns i boken nu). */
-export function ownershipShares(holdings = []) {
+export function ownershipShares(holdings: ShareHolding[] = []): Array<{ name: string | null | undefined; idNumber: string | null | undefined; shares: number; percent: number }> {
   const now = currentHoldings(holdings);
   const total = now.reduce((s, h) => s + sharesIn(h), 0) || 1;
-  const byOwner = new Map();
+  const byOwner = new Map<unknown, { name: string | null | undefined; idNumber: string | null | undefined; shares: number }>();
   now.forEach(h => { const k = h.idNumber || h.name; const cur = byOwner.get(k) || { name: h.name, idNumber: h.idNumber, shares: 0 }; cur.shares += sharesIn(h); byOwner.set(k, cur); });
   return [...byOwner.values()].map(o => ({ ...o, percent: Math.round((o.shares / total) * 10000) / 100 })).sort((a, b) => b.shares - a.shares);
 }

@@ -108,7 +108,7 @@ await shot("utan-bilaga");
 await page.waitForTimeout(3000);
 await measureDoc("pdf, skrollar:");
 if (process.env.DBG) console.log("HTML:", (await page.locator(".mc-doc .dv-body").first().innerHTML()).slice(0, 400));
-if (process.env.DBG) console.log("PDFJS:", await page.evaluate(async (u) => { try { const { loadPdfjs } = await import("/src/utils/pdfjs.js"); const p = await loadPdfjs(); const d = await p.getDocument({ url: u }).promise; return "ok sidor " + d.numPages; } catch (e) { return "FEL " + (e && (e.stack || e.message || e)); } }, pdfUrl));
+if (process.env.DBG) console.log("PDFJS:", await page.evaluate(async (u) => { try { const { loadPdfjs } = await import("/src/utils/pdfjs.ts"); const p = await loadPdfjs(); const d = await p.getDocument({ url: u }).promise; return "ok sidor " + d.numPages; } catch (e) { return "FEL " + (e && (e.stack || e.message || e)); } }, pdfUrl));
 await page.locator(".mc-address").click().catch(() => console.log("ingen adressknapp"));
 await page.waitForTimeout(600);
 console.log("mejla in-dialog med guide:", await page.locator(".ut-mi .ut-fwd").count());

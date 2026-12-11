@@ -9,24 +9,26 @@
 import { postClientReport } from './errorReporting.js';
 
 const SLOW_MS = 4000;
-let marks = null;
+type LoginMarks = { method: string; click: number; captcha?: number; auth?: number; [step: string]: number | string | undefined };
 
-export function markLoginStart(method = 'password') {
+let marks: LoginMarks | null = null;
+
+export function markLoginStart(method: string = 'password'): void {
   marks = { method, click: performance.now() };
 }
 
-export function markLoginStep(step) {
+export function markLoginStep(step: 'captcha' | 'auth' | string): void {
   if (marks && marks[step] == null) marks[step] = performance.now();
 }
 
 /** Försöket misslyckades eller avbröts: glöm starttiden, annars räknas
  * väntan fram till nästa inloggning (registrering, återställning) med. */
-export function cancelLoginTiming() {
+export function cancelLoginTiming(): void {
   marks = null;
 }
 
 /** Appen syns: räkna ihop och skicka om det var långsamt. Körs en gång per inloggning. */
-export function finishLoginTiming() {
+export function finishLoginTiming(): void {
   if (!marks) return;
   const m = marks;
   marks = null;
@@ -37,7 +39,8 @@ export function finishLoginTiming() {
   requestAnimationFrame(() => setTimeout(() => {
     const shown = performance.now();
     const total = Math.round(shown - m.click);
-    const step = (to, from) => (m[to] != null && m[from] != null ? Math.round(m[to] - m[from]) : null);
+    const at = (k: string) => m[k] as number | undefined;
+    const step = (to: string, from: string) => (at(to) != null && at(from) != null ? Math.round((at(to) as number) - (at(from) as number)) : null);
     const summary = {
       method: m.method,
       total,

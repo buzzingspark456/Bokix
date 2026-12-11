@@ -5,9 +5,9 @@
 // till ett tryck (samma regel som allt annat Safari tillåter), så anropa
 // haptic() från en klick- eller touchhanterare. Saknas stöd händer inget.
 
-let iosSwitchLabel = null;
+let iosSwitchLabel: HTMLLabelElement | null = null;
 
-function iosTick() {
+function iosTick(): void {
   if (typeof document === 'undefined') return;
   if (!iosSwitchLabel) {
     const id = 'bokix-haptic-switch';
@@ -29,10 +29,10 @@ function iosTick() {
   iosSwitchLabel.click();
 }
 
-const isPhone = () => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 768px)').matches;
+const isPhone = (): boolean | undefined => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 768px)').matches;
 
 /** 'light' för vanliga tryck (flikbyte), 'success' när något sparats. */
-export function haptic(kind = 'light') {
+export function haptic(kind: 'light' | 'success' = 'light'): void {
   if (!isPhone()) return;
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {

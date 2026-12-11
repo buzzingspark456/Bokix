@@ -11,9 +11,11 @@
 // Workern serveras från bokix.se själv (Vite lägger den bland assets), inte
 // från cdn.jsdelivr.net: CSP:n i vercel.json tillåter bara workers från
 // 'self' och blob:, och en egen fil kan aldrig hamna i otakt med biblioteket.
-let pdfjsPromise = null;
+type PdfjsLib = typeof import('pdfjs-dist/legacy/build/pdf.mjs');
 
-export function loadPdfjs() {
+let pdfjsPromise: Promise<PdfjsLib> | null = null;
+
+export function loadPdfjs(): Promise<PdfjsLib> {
   pdfjsPromise ||= Promise.all([
     import('pdfjs-dist/legacy/build/pdf.mjs'),
     import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
