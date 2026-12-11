@@ -13,7 +13,11 @@
 /** Kontoklasserna i BAS. 5 och 6 är samma klass i planen ("Övriga externa
  * rörelseutgifter/kostnader") och slås därför ihop till en rubrik i stället
  * för att visas som två identiskt namngivna grupper. */
-export const ACCOUNT_CLASSES = [
+export interface AccountClass { key: string; label: string; test: (code: unknown) => boolean }
+
+export interface SearchableAccount { code?: string | number | null; name?: string | null; [key: string]: unknown }
+
+export const ACCOUNT_CLASSES: AccountClass[] = [
   { key: '1', label: 'Tillgångar', test: c => String(c || '').startsWith('1') },
   { key: '2', label: 'Eget kapital och skulder', test: c => String(c || '').startsWith('2') },
   { key: '3', label: 'Rörelseintäkter', test: c => String(c || '').startsWith('3') },
@@ -35,7 +39,7 @@ export const ACCOUNT_CLASSES = [
  * @param {{code: string, name: string}} account
  * @param {string} query
  */
-export function accountMatches(account, query) {
+export function accountMatches(account: SearchableAccount | null | undefined, query: unknown): boolean {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return true;
   if (!account) return false;
@@ -47,7 +51,7 @@ export function accountMatches(account, query) {
 /** Kontoplanen grupperad per BAS-klass, med tomma grupper bortsorterade.
  * Konton utanför 1–8 hamnar sist under `null`-klassen i stället för att
  * tyst försvinna ur listan. */
-export function groupAccountsByClass(accounts = []) {
+export function groupAccountsByClass<A extends SearchableAccount>(accounts: A[] = []): Array<{ key: string; label: string; rows: A[] }> {
   const groups = ACCOUNT_CLASSES
     .map(cls => ({ key: cls.key, label: cls.label, rows: accounts.filter(a => cls.test(a.code)) }))
     .filter(g => g.rows.length > 0);

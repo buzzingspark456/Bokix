@@ -1,4 +1,8 @@
-import { supabase } from '../supabaseClient';
+import { supabase as client } from '../supabaseClient';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+// supabaseClient.js ger en tom ersättare utan nycklar (lokalt); här används den riktiga typen.
+const supabase = client as SupabaseClient;
 import { compressImageFile } from './imageCompress';
 
 /**
@@ -8,7 +12,7 @@ import { compressImageFile } from './imageCompress';
  * till en verifikation) — samma bucket, samma felhantering, en plats att
  * underhålla istället för två drivande implementationer.
  */
-export async function uploadFileToStorage(userId, originalFile, folder = 'files') {
+export async function uploadFileToStorage(userId: string, originalFile: File, folder: string = 'files'): Promise<string> {
   // Telefonfoton krymps först (se imageCompress.js); PDF:er och små filer går igenom orörda.
   const file = await compressImageFile(originalFile);
   // Säkerhetsfix (säkerhetsgranskningen): `file.name` kommer rakt från
@@ -35,12 +39,12 @@ const PUBLIC_URL_RE = /\/storage\/v1\/object\/public\/([^/]+)\/([^?]+)/;
 
 /** Laddar upp en mejlbilaga till den tillfälliga mappen och returnerar sökvägen.
  * Servern raderar filen direkt efter utskicket (api/email/_attachments.js). */
-export async function uploadTempMailFile(userId, file) {
+export async function uploadTempMailFile(userId: string, file: File): Promise<string> {
   const url = await uploadFileToStorage(userId, file, 'mail-temp');
-  return decodeURIComponent(PUBLIC_URL_RE.exec(url)[2]);
+  return decodeURIComponent((PUBLIC_URL_RE.exec(url) as RegExpExecArray)[2]);
 }
 
-export async function deleteTempMailFile(path) {
+export async function deleteTempMailFile(path: string): Promise<void> {
   try {
     await supabase.storage.from('bokix-uploads').remove([path]);
   } catch {
@@ -63,7 +67,7 @@ export async function deleteTempMailFile(path) {
  * en kvarbliven fil i Storage, exakt samma (redan existerande) läge som
  * innan den här funktionen fanns, inte en regression.
  */
-export async function deleteFileFromStorage(fileUrl) {
+export async function deleteFileFromStorage(fileUrl: string | null | undefined): Promise<void> {
   if (!fileUrl) return;
   const match = PUBLIC_URL_RE.exec(fileUrl);
   if (!match) return;

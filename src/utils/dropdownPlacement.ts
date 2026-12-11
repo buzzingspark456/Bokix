@@ -7,9 +7,9 @@
 // Används av components/shared/AnchoredDropdown.jsx.
 
 /** Avstånd mellan ankaret och listan. */
-export const DROPDOWN_GAP = 4;
+export const DROPDOWN_GAP: number = 4;
 /** Minsta luft mot fönstrets kanter. */
-export const DROPDOWN_EDGE = 8;
+export const DROPDOWN_EDGE: number = 8;
 /** Under så här många pixlar under ankaret är det värt att överväga att
  * fälla uppåt i stället. */
 const TIGHT_BELOW = 180;
@@ -25,7 +25,14 @@ const MIN_HEIGHT = 120;
  *   `top` sätts när listan fälls nedåt, `bottom` när den fälls uppåt — båda
  *   avsedda för `position: fixed`.
  */
-export function computeDropdownPlacement(anchor, viewport, opts = {}) {
+export interface DropdownAnchor { top: number; bottom: number; left: number; right: number; width: number }
+export interface DropdownPlacement { left: number; width: number; maxHeight: number; dropUp: boolean; top?: number; bottom?: number }
+
+export function computeDropdownPlacement(
+  anchor: DropdownAnchor,
+  viewport: { width: number; height: number },
+  opts: { align?: 'left' | 'right'; minWidth?: number; maxHeight?: number } = {},
+): DropdownPlacement {
   const { align = 'left', minWidth = 0, maxHeight = 300 } = opts;
 
   const width = Math.max(anchor.width || 0, minWidth);
@@ -59,7 +66,7 @@ export function computeDropdownPlacement(anchor, viewport, opts = {}) {
 // ankares rektangel ska därför gå via de två funktionerna nedan.
 
 /** Zoomen på <html>, 1 när ingen är satt. */
-export function pageZoom() {
+export function pageZoom(): number {
   if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return 1;
   const z = parseFloat(getComputedStyle(document.documentElement).zoom);
   return z > 0 ? z : 1;
@@ -68,7 +75,7 @@ export function pageZoom() {
 /** Elementets rektangel i sidans pixlar, redo för `position: fixed`.
  * Skalan mäts på elementet självt (skärmbredd / layoutbredd) i stället för
  * att antas, så det blir rätt även i en webbläsare som redan räknar om. */
-export function layoutRect(el) {
+export function layoutRect(el: HTMLElement): DropdownAnchor & { height: number } {
   const r = el.getBoundingClientRect();
   const s = el.offsetWidth > 0 ? r.width / el.offsetWidth : pageZoom();
   const k = s > 0 ? s : 1;
@@ -76,7 +83,7 @@ export function layoutRect(el) {
 }
 
 /** Fönstrets mått i sidans pixlar. */
-export function layoutViewport() {
+export function layoutViewport(): { width: number; height: number } {
   if (typeof window === 'undefined') return { width: 0, height: 0 };
   const z = pageZoom();
   return { width: window.innerWidth / z, height: window.innerHeight / z };

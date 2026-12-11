@@ -14,11 +14,13 @@ import { BOKIX_SENTRY_DSN, SENTRY_DATA_COLLECTION, scrubEvent, scrubBreadcrumb }
 const DSN = import.meta.env.VITE_SENTRY_DSN || BOKIX_SENTRY_DSN;
 const ENABLED = Boolean(import.meta.env.PROD && DSN);
 
-let sentry = null;
-let loading = null;
-const queue = [];
+type SentryModule = typeof import('@sentry/browser');
 
-export function initSentry() {
+let sentry: SentryModule | null = null;
+let loading: Promise<void> | null = null;
+const queue: Array<[Error, string]> = [];
+
+export function initSentry(): Promise<void> | null {
   if (!ENABLED || loading) return loading;
   loading = import('@sentry/browser')
     .then((Sentry) => {
@@ -38,10 +40,10 @@ export function initSentry() {
   return loading;
 }
 
-export function captureToSentry(error, source = 'global') {
+export function captureToSentry(error: unknown, source: string = 'global'): void {
   if (!ENABLED) return;
   try {
-    const err = error instanceof Error ? error : new Error(String(error?.message || error || 'Okänt fel'));
+    const err = error instanceof Error ? error : new Error(String((error as { message?: unknown } | null | undefined)?.message || error || 'Okänt fel'));
     if (sentry) sentry.captureException(err, { tags: { source } });
     else {
       if (queue.length < 5) queue.push([err, source]);

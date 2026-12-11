@@ -3,10 +3,19 @@ import { sharePdf } from './exportInvoicePdf';
 import { poTotal } from './purchaseOrders';
 
 // Inköpsordern som PDF att skicka till leverantören (2026-11-23).
-const nf = (v, d = 2) => (Number(v) || 0).toLocaleString('sv-SE', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/[  ]/g, ' ');
-const qty = (v) => (Number(String(v).replace(',', '.')) || 0).toLocaleString('sv-SE', { maximumFractionDigits: 2 }).replace(/[  ]/g, ' ');
+type PoRow = { articleId?: unknown; description?: string; qty?: unknown; unit?: string; unitCost?: unknown };
+type PurchaseOrderDoc = { number?: string; supplier?: string; date?: string; expectedDate?: string; reference?: string; note?: string; rows?: PoRow[]; [key: string]: unknown };
+type PoArticle = { id?: unknown; description?: string; articleNumber?: string; unit?: string; [key: string]: unknown };
+export interface PurchaseOrderPdfArgs {
+  company?: { name?: string; orgNr?: string; address?: string; postalCode?: string; city?: string; email?: string; phone?: string } | null;
+  po: PurchaseOrderDoc;
+  articles?: PoArticle[];
+}
 
-export function generatePurchaseOrderPdf({ company, po, articles = [] }) {
+const nf = (v: unknown, d = 2) => (Number(v) || 0).toLocaleString('sv-SE', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/[  ]/g, ' ');
+const qty = (v: unknown) => (Number(String(v).replace(',', '.')) || 0).toLocaleString('sv-SE', { maximumFractionDigits: 2 }).replace(/[  ]/g, ' ');
+
+export function generatePurchaseOrderPdf({ company, po, articles = [] }: PurchaseOrderPdfArgs): jsPDF {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const x = 48, right = 548;
   let y = 60;
@@ -34,7 +43,7 @@ export function generatePurchaseOrderPdf({ company, po, articles = [] }) {
   head();
   for (const r of po.rows || []) {
     if (y > 760) { doc.addPage(); y = 60; head(); }
-    const a = byId.get(r.articleId) || {};
+    const a: PoArticle = byId.get(r.articleId) || {};
     const name = r.description || a.description || '';
     const lines = doc.splitTextToSize(name, cols.qty - cols.name - 60);
     doc.text(String(a.articleNumber || ''), cols.nr, y);
@@ -46,7 +55,7 @@ export function generatePurchaseOrderPdf({ company, po, articles = [] }) {
   }
   doc.setDrawColor(180); doc.line(x, y - 4, right, y - 4); y += 12;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
-  doc.text('Summa exkl. moms', x, y); doc.text(`${nf(poTotal(po))} kr`, right, y, { align: 'right' });
+  doc.text('Summa exkl. moms', x, y); doc.text(`${nf(poTotal(po as Parameters<typeof poTotal>[0]))} kr`, right, y, { align: 'right' });
   if (po.note) {
     y += 30; doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
     doc.text(doc.splitTextToSize(po.note, right - x), x, y);
@@ -56,9 +65,9 @@ export function generatePurchaseOrderPdf({ company, po, articles = [] }) {
   return doc;
 }
 
-export const purchaseOrderFileName = (po) => `Inkopsorder-${po.number || 'utkast'}-${String(po.supplier || '').replace(/[^\wåäöÅÄÖ-]+/g, '-')}.pdf`;
+export const purchaseOrderFileName = (po: { number?: string; supplier?: string }): string => `Inkopsorder-${po.number || 'utkast'}-${String(po.supplier || '').replace(/[^\wåäöÅÄÖ-]+/g, '-')}.pdf`;
 
-export async function downloadPurchaseOrderPdf(args) {
+export async function downloadPurchaseOrderPdf(args: PurchaseOrderPdfArgs): Promise<void> {
   const doc = generatePurchaseOrderPdf(args);
   const name = purchaseOrderFileName(args.po);
   if (await sharePdf(doc, name)) return;

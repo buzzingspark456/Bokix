@@ -23,7 +23,9 @@
  * BRAND.green` fortsätter fungera oförändrat: `var(...)` är ett giltigt
  * CSS-värde rakt av, ingen konsument behöver ändras.
  */
-export const BRAND = {
+export const BRAND: Record<
+  | 'green' | 'greenHover' | 'greenDark' | 'greenLight' | 'amberBg' | 'amberText' | 'redBg' | 'redText'
+  | 'grayBg' | 'grayText' | 'blueBg' | 'blueText' | 'pinkBg' | 'pinkText', string> = {
   green: 'var(--accent)',       // Primär accent: knappar, logga, sidopanel (index.css --accent)
   greenHover: 'var(--accent-hover)',
   greenDark: 'var(--status-green-text)',  // Text på ljusgrön bakgrund (aktiv menypunkt, positiv badge)
@@ -50,7 +52,7 @@ export const BRAND = {
  * känsla). Samma nyanser oavsett tema (vit ikon på en mättad platta läses
  * lika bra i båda), så ingen ljust/mörkt-uppdelning behövs här.
  */
-export const VIVID = {
+export const VIVID: Record<'green' | 'blue' | 'pink' | 'amber' | 'red' | 'purple' | 'teal', string> = {
   green:  '#16a34a',  // Ny faktura, "Allt klart"/success-ikoner
   blue:   '#2563eb',  // Ladda upp kvitto, informativa ikoner
   pink:   '#db2777',  // Ny kontakt
@@ -71,7 +73,7 @@ export const VIVID = {
  * matchande nyans (kundönskemål: "samma [stil] på alla sidor").
  */
 
-export const KPI_GRADIENTS = {
+export const KPI_GRADIENTS: Record<'positive' | 'negative' | 'revenue' | 'neutral', [string, string]> = {
   positive: ['#2f8a3a', '#54b854'], // Resultat: vinst, Omsättning/Intäkter
   negative: ['#c8305a', '#e0527a'], // Resultat: förlust, Kostnader
   revenue:  ['#1d6fa5', '#3b93d1'], // Intäkter (blå variant, skild från "vinst"-grönt)

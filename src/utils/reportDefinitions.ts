@@ -11,7 +11,10 @@ import { t } from '../i18n';
 // `id` måste vara stabilt — används både som routing-nyckel (vilken vy
 // ReportDetail.jsx ska rendera) och som nyckel i company.reportLastOpened
 // (senast öppnad-tidsstämpeln, se Reports.jsx).
-export const REPORT_SECTIONS = [
+export interface ReportMeta { id: string; name: string; description: string; requires?: 'payroll'; navigate?: string }
+export interface ReportSection { id: string; label: string; reports: ReportMeta[] }
+
+export const REPORT_SECTIONS: ReportSection[] = [
   {
     id: 'main',
     label: t('ui.rapp_de_viktigaste'),
@@ -51,16 +54,16 @@ export const REPORT_SECTIONS = [
 /** Platta ut till en enda lista — för uppslagning av namn/beskrivning
  * givet ett reportId, utan att varje anropare behöver känna till
  * sektionsstrukturen. */
-export const ALL_REPORTS = REPORT_SECTIONS.flatMap(s => s.reports);
+export const ALL_REPORTS: ReportMeta[] = REPORT_SECTIONS.flatMap(s => s.reports);
 
-export function getReportMeta(reportId) {
+export function getReportMeta(reportId: string): ReportMeta | null {
   return ALL_REPORTS.find(r => r.id === reportId) || null;
 }
 
 /** Sektioner filtrerade efter vilka rapporter som faktiskt ska synas just
  * nu — `hasPayrollData` styr om Lönerapporter visas alls. En sektion utan
  * några synliga rapporter kvar tas bort helt, inte en tom rubrikrad. */
-export function visibleReportSections({ hasPayrollData, hiddenReportIds = [] }) {
+export function visibleReportSections({ hasPayrollData, hiddenReportIds = [] }: { hasPayrollData?: boolean; hiddenReportIds?: string[] }): ReportSection[] {
   return REPORT_SECTIONS
     .map(section => ({
       ...section,

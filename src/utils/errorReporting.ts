@@ -5,7 +5,7 @@
 import { isReloadingForNewBuild } from './staleBuild.js';
 import { captureToSentry } from './sentry.js';
 
-const sent = new Set();
+const sent = new Set<string>();
 let count = 0;
 
 /**
@@ -13,21 +13,23 @@ let count = 0;
  * en. Servern godtar bara ett konto-id från en verifierad inloggning (se
  * api/client-error.js), så konto-id skickas aldrig i själva rapporten.
  */
-export async function postClientReport(payload) {
-  let headers = { 'Content-Type': 'application/json' };
+export async function postClientReport(payload: Record<string, unknown>): Promise<void> {
+  let headers: Record<string, string> = { 'Content-Type': 'application/json' };
   try {
     const { supabase } = await import('../supabaseClient');
-    const { data: { session } = {} } = await supabase.auth.getSession();
+    const { data: { session } = { session: null } } = await supabase.auth.getSession();
     if (session?.access_token) headers = { ...headers, Authorization: `Bearer ${session.access_token}` };
   } catch { /* utan inloggning */ }
   fetch('/api/client-error', { method: 'POST', headers, body: JSON.stringify(payload), keepalive: true }).catch(() => {});
 }
 
-export function reportClientError(error, source = 'global') {
+type ErrorLike = { message?: unknown; stack?: unknown } | null | undefined;
+
+export function reportClientError(error: unknown, source: string = 'global'): void {
   try {
     // Sidan laddas redan om för en ny version, felet är en följd av det.
     if (isReloadingForNewBuild()) return;
-    const message = String(error?.message || error || '').slice(0, 300);
+    const message = String((error as ErrorLike)?.message || error || '').slice(0, 300);
     if (!message || count >= 5 || sent.has(message)) return;
     sent.add(message);
     count += 1;
@@ -35,7 +37,7 @@ export function reportClientError(error, source = 'global') {
     captureToSentry(error, source);
     postClientReport({
       message,
-      stack: String(error?.stack || '').slice(0, 2000),
+      stack: String((error as ErrorLike)?.stack || '').slice(0, 2000),
       path: window.location.pathname,
       source,
     }).catch(() => {});
@@ -50,21 +52,21 @@ export function reportClientError(error, source = 'global') {
  * filen, texten eller adressen, bara feltexten och filtypen; kontot får
  * servern ur inloggningen så att felet går att koppla till kunden.
  */
-export async function reportOcrError(error, { fileType = '', cloud = '' } = {}) {
+export async function reportOcrError(error: unknown, { fileType = '', cloud = '' }: { fileType?: string; cloud?: string } = {}): Promise<void> {
   try {
     if (!import.meta.env.PROD || isReloadingForNewBuild()) return;
-    const message = String(error?.message || error || '').slice(0, 200);
+    const message = String((error as ErrorLike)?.message || error || '').slice(0, 200);
     const key = `ocr:${message}:${fileType}:${cloud}`;
     if (!message || count >= 5 || sent.has(key)) return;
     sent.add(key);
     count += 1;
-    await postClientReport({ message, stack: String(error?.stack || '').slice(0, 1000), path: window.location.pathname, source: 'ocr', fileType, cloud });
+    await postClientReport({ message, stack: String((error as ErrorLike)?.stack || '').slice(0, 1000), path: window.location.pathname, source: 'ocr', fileType, cloud });
   } catch {
     // Rapporteringen får aldrig själv orsaka ett fel.
   }
 }
 
-export function installGlobalErrorHandlers() {
+export function installGlobalErrorHandlers(): void {
   // Bara i produktion: lokalt syns felen ändå i konsolen.
   if (!import.meta.env.PROD) return;
   window.addEventListener('error', (event) => reportClientError(event.error || event.message));

@@ -1,4 +1,8 @@
-import { supabase } from '../supabaseClient';
+import { supabase as client } from '../supabaseClient';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+// supabaseClient.js ger en tom ersättare utan nycklar (lokalt); här används den riktiga typen.
+const supabase = client as SupabaseClient;
 import { confirmDialog } from '../components/shared/ConfirmDialog';
 import { dateLocale } from '../i18n';
 import { dateTimeFormat } from './intlCache';
@@ -11,7 +15,9 @@ import { dateTimeFormat } from './intlCache';
 const DATE_FMT = dateTimeFormat(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Avslutat? Läser app_metadata, som bara servern kan skriva. */
-export function ufClosedInfo(user) {
+type UfUser = { created_at?: string; app_metadata?: { uf_closed_at?: string; uf_delete_after?: string; uf_close_not_before?: string; [key: string]: unknown } } | null | undefined;
+
+export function ufClosedInfo(user: UfUser): { closedAt: string; deleteAfter: string; deleteLabel: string } | null {
   const meta = user?.app_metadata || {};
   if (!meta.uf_closed_at || !meta.uf_delete_after) return null;
   const deleteAfter = new Date(`${meta.uf_delete_after}T12:00:00`);
@@ -28,8 +34,8 @@ export function ufClosedInfo(user) {
  * sista varningsmejlet. Samma uträkning som ufAutoCloseDate i
  * api/_ufAccount.js. Returnerar text, eller null om det inte går att räkna.
  */
-export function ufAutoCloseLabel(user) {
-  const created = new Date(user?.created_at);
+export function ufAutoCloseLabel(user: UfUser): string | null {
+  const created = new Date(user?.created_at as string);
   if (Number.isNaN(created.getTime())) return null;
   const d = new Date(created.getTime());
   d.setMonth(d.getMonth() + 3 + 6);
@@ -40,7 +46,7 @@ export function ufAutoCloseLabel(user) {
 }
 
 /** Datumet tre månader fram, som text, för bekräftelsedialogen. */
-function deleteLabelFromNow() {
+function deleteLabelFromNow(): string {
   const d = new Date();
   d.setMonth(d.getMonth() + 3);
   return DATE_FMT.format(d);
@@ -51,14 +57,14 @@ function deleteLabelFromNow() {
  * det är klart, null om användaren ångrade sig. Kastar vid fel, med ett
  * meddelande som går att visa rakt av.
  */
-export async function closeUfYear() {
+export async function closeUfYear(): Promise<{ deleteAfter: string; deleteLabel: string } | null> {
   const ok = await confirmDialog(
     `Kontot blir skrivskyddat direkt. Ni kan logga in och ladda ner allt till ${deleteLabelFromNow()}, sedan stängs kontot. Bokföringen och underlagen sparas ändå i sju år, som Skatteverket kräver, och kan begäras ut via support@bokix.se. Vill ni fortsätta med Bokix går det att betala när som helst innan dess.`,
     { title: 'Avsluta UF-året?', confirmLabel: 'Avsluta UF-året', cancelLabel: 'Inte nu', danger: true },
   );
   if (!ok) return null;
 
-  const { data: { session } = {} } = await supabase.auth.getSession();
+  const { data: { session } = { session: null } } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Du behöver logga in igen.');
   const res = await fetch('/api/archive', {
     method: 'POST',

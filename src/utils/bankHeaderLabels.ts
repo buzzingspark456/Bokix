@@ -3,7 +3,7 @@
 // i filen går inte att ändra, men i kolumnvalet visas "Bokföringsdag
 // (booking_date)" i stället för bara "booking_date". Svenska rubriker
 // visas som de är.
-const SWEDISH = {
+const SWEDISH: Record<string, string | undefined> = {
   'booking date': 'Bokföringsdag',
   'transaction date': 'Transaktionsdag',
   'value date': 'Valutadag',
@@ -52,10 +52,10 @@ const SWEDISH = {
   'account number': 'Kontonummer',
 };
 
-const normalize = (h) => (h ?? '').toString().trim().toLowerCase().replace(/[.:]/g, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+const normalize = (h: unknown): string => (h ?? '').toString().trim().toLowerCase().replace(/[.:]/g, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
 
 /** "booking_date" -> "Bokföringsdag (booking_date)". Okända rubriker oförändrade. */
-export function bankHeaderLabel(header) {
+export function bankHeaderLabel<H>(header: H): H | string {
   const sv = SWEDISH[normalize(header)];
   return sv && sv.toLowerCase() !== normalize(header) ? `${sv} (${header})` : header;
 }

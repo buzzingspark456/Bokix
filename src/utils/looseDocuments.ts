@@ -6,12 +6,27 @@
 //
 // Post: { id, url, name, type, uploadedAt, uploadedBy, linkedVerificationId?, linkedAt? }
 import { hasUnderlag } from './reportLedgers';
+import type { LedgerVerification } from './reportLedgers';
 
-export const STALE_DAYS = 30;
+export interface LooseDocument {
+  id: string;
+  url?: string;
+  name?: string;
+  type?: string;
+  uploadedAt?: string;
+  uploadedBy?: string | null;
+  linkedVerificationId?: unknown;
+  linkedAt?: string;
+}
 
-const day = (s) => String(s || '').slice(0, 10);
+type AttachmentFile = { url?: string; name?: string; type?: string };
+type LinkableVerification = LedgerVerification & { id?: unknown; attachmentName?: string; attachmentType?: string; attachments?: AttachmentFile[] | unknown };
 
-export function newDocument({ url, name, type }, uploadedBy = null, now = new Date()) {
+export const STALE_DAYS: number = 30;
+
+const day = (s: unknown) => String(s || '').slice(0, 10);
+
+export function newDocument({ url, name, type }: { url?: string; name?: string; type?: string }, uploadedBy: string | null = null, now: Date = new Date()): LooseDocument {
   return {
     id: `doc_${now.getTime()}_${Math.random().toString(36).slice(2, 8)}`,
     url, name: name || 'Underlag', type: type || '',
@@ -20,18 +35,18 @@ export function newDocument({ url, name, type }, uploadedBy = null, now = new Da
   };
 }
 
-export function unlinkedDocuments(documents) {
-  return (documents || []).filter(d => d && d.url && !d.linkedVerificationId);
+export function unlinkedDocuments<D extends Partial<LooseDocument>>(documents: Array<D | null | undefined> | null | undefined): D[] {
+  return (documents || []).filter((d): d is D => Boolean(d && d.url && !d.linkedVerificationId));
 }
 
 /** Okopplade underlag som legat mer än STALE_DAYS dagar. */
-export function staleDocuments(documents, now = new Date(), days = STALE_DAYS) {
+export function staleDocuments<D extends Partial<LooseDocument>>(documents: Array<D | null | undefined> | null | undefined, now: Date = new Date(), days: number = STALE_DAYS): D[] {
   const limit = now.getTime() - days * 86400000;
-  return unlinkedDocuments(documents).filter(d => new Date(d.uploadedAt).getTime() < limit);
+  return unlinkedDocuments(documents).filter(d => new Date(d.uploadedAt as string).getTime() < limit);
 }
 
 /** Ett datum i filnamnet ("2026-03-15", "20260315" eller "15-03-2026"), annars null. */
-export function dateFromName(name) {
+export function dateFromName(name: unknown): string | null {
   const s = String(name || '');
   let m = /(20\d{2})[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])/.exec(s);
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
@@ -44,7 +59,7 @@ export function dateFromName(name) {
  * Verifikationer som underlaget troligen hör till: bokförda, utan underlag,
  * närmast datumet i filnamnet (eller uppladdningsdagen). Högst `limit`.
  */
-export function suggestVerifications(doc, verifications, limit = 5) {
+export function suggestVerifications<V extends LedgerVerification>(doc: { name?: string; uploadedAt?: string } | null | undefined, verifications: V[] | null | undefined, limit: number = 5): V[] {
   const target = dateFromName(doc?.name) || day(doc?.uploadedAt);
   const t = target ? Date.parse(target) : NaN;
   return (verifications || [])
@@ -59,10 +74,16 @@ export function suggestVerifications(doc, verifications, limit = 5) {
  * Kopplar underlaget till verifikationen. Har verifikationen redan en fil
  * läggs den nya i `attachments`. Returnerar { verifications, documents }.
  */
-export function linkDocument(verifications, documents, docId, verificationId, now = new Date()) {
+export function linkDocument<V extends LinkableVerification, D extends LooseDocument>(
+  verifications: V[],
+  documents: D[],
+  docId: unknown,
+  verificationId: unknown,
+  now: Date = new Date(),
+): { verifications: V[]; documents: D[] } {
   const doc = (documents || []).find(d => d.id === docId);
   if (!doc) return { verifications, documents };
-  const file = { url: doc.url, name: doc.name, type: doc.type };
+  const file: AttachmentFile = { url: doc.url, name: doc.name, type: doc.type };
   const nextVers = (verifications || []).map(v => {
     if (v.id !== verificationId) return v;
     if (!v.attachmentUrl) return { ...v, attachmentUrl: doc.url, attachmentName: doc.name, attachmentType: doc.type || '' };
