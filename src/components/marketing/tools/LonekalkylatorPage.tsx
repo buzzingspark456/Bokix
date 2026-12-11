@@ -6,7 +6,7 @@ import { PAYROLL_ACCOUNTS } from '../../../utils/payrollConfig';
 import { toolBySlug } from './toolsConfig';
 import ToolShell, { ToolField, ToolNumber, ToolSegmented, ToolResultPanel, ToolResultRow, ToolNote, formatKr, ToolKommun, KOMMUN_ÅR } from './ToolShell';
 
-const tool = toolBySlug('lonekalkylator');
+const tool = toolBySlug('lonekalkylator')!;
 
 const feePercent = (STANDARD_EMPLOYER_FEE_RATE * 100).toFixed(2).replace('.', ',');
 const vacationPercent = (VACATION_PROVISION_RATE * 100).toFixed(0);

@@ -3,16 +3,17 @@ import { INK, INK_SOFT, MUTED, CARD_BORDER } from '../marketingTokens';
 import { calcVat, VAT_RATE_GUIDE } from '../../../utils/freeToolCalculations';
 import { OUTPUT_VAT_ACCOUNT_BY_RATE, SALES_ACCOUNT_BY_RATE, OUTPUT_VAT_RUTA_BY_RATE, SALES_RUTA_BY_RATE, INPUT_VAT_ACCOUNT } from '../../../utils/vatConfig';
 import { toolBySlug } from './toolsConfig';
+import type { VatRate } from '../../../utils/vatConfig';
 import ToolShell, { ToolField, ToolNumber, ToolSegmented, ToolResultPanel, ToolResultRow, ToolNote, formatKr } from './ToolShell';
 
-const tool = toolBySlug('momskalkylator');
+const tool = toolBySlug('momskalkylator')!;
 
 // Det som gör verktyget till mer än en av tjugo identiska momsräknare på
 // nätet: samma kontoplan och samma momsrutor som appen faktiskt bokför
 // mot (vatConfig.js) visas direkt under svaret. Ingen annan gratisräknare
 // säger "och så här bokförs det" — och det är precis den frågan den som
 // googlar "räkna moms baklänges" har härnäst.
-function BookkeepingHint({ rate, mode }) {
+function BookkeepingHint({ rate, mode }: { rate: VatRate; mode: string }) {
   const salesAccount = SALES_ACCOUNT_BY_RATE[rate];
   const vatAccount = OUTPUT_VAT_ACCOUNT_BY_RATE[rate];
   return (
@@ -42,7 +43,7 @@ function BookkeepingHint({ rate, mode }) {
 
 export default function MomsKalkylatorPage() {
   const [amount, setAmount] = useState('10000');
-  const [rate, setRate] = useState(25);
+  const [rate, setRate] = useState<VatRate>(25);
   const [mode, setMode] = useState('add');
 
   const r = calcVat({ amount, rate, mode });

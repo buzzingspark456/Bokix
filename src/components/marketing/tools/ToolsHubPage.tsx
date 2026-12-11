@@ -33,7 +33,7 @@ const GROUPS = [
   ...TOOL_GROUPS.map(g => ({
     title: g.title,
     items: g.items.map(([slug]) => {
-      const t = toolBySlug(slug);
+      const t = toolBySlug(slug)!;
       return { key: slug, title: t.title, text: t.short, to: t.path };
     }),
   })),

@@ -5,7 +5,7 @@ import { calcLateInterest, LATE_FEES, LATE_INTEREST_MARKUP, DEFAULT_REFERENCE_RA
 import { toolBySlug } from './toolsConfig';
 import ToolShell, { ToolField, ToolNumber, ToolDate, ToolResultPanel, ToolResultRow, ToolNote, formatKr } from './ToolShell';
 
-const tool = toolBySlug('drojsmalsranta');
+const tool = toolBySlug('drojsmalsranta')!;
 
 // Förvalda datum: förfallodag 30 dagar bakåt, "betalas idag". Ett verktyg
 // som möter besökaren med ett färdigt, rimligt exempel förklarar sig självt
@@ -14,7 +14,7 @@ function defaultDates() {
   const today = new Date();
   const due = new Date(today);
   due.setDate(due.getDate() - 30);
-  const iso = d => d.toISOString().slice(0, 10);
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
   return { due: iso(due), paid: iso(today) };
 }
 
@@ -24,9 +24,9 @@ export default function DrojsmalsrantaPage() {
   const [dueDate, setDueDate] = useState(dates.due);
   const [paidDate, setPaidDate] = useState(dates.paid);
   const [referenceRate, setReferenceRate] = useState(String(DEFAULT_REFERENCE_RATE));
-  const [fees, setFees] = useState(['compensation']);
+  const [fees, setFees] = useState<string[]>(['compensation']);
 
-  const toggleFee = id => setFees(prev => (prev.includes(id) ? prev.filter(f => f !== id) : [...prev, id]));
+  const toggleFee = (id: string) => setFees(prev => (prev.includes(id) ? prev.filter(f => f !== id) : [...prev, id]));
 
   const r = calcLateInterest({ amount, dueDate, paidDate, referenceRate, fees });
 

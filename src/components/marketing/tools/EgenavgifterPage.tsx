@@ -5,7 +5,7 @@ import { calcSoleTraderFees, SOLE_TRADER_FEE_CATEGORIES } from '../../../utils/f
 import { toolBySlug } from './toolsConfig';
 import ToolShell, { ToolField, ToolNumber, ToolSegmented, ToolResultPanel, ToolResultRow, ToolNote, formatKr, ToolKommun, KOMMUN_ÅR } from './ToolShell';
 
-const tool = toolBySlug('egenavgifter');
+const tool = toolBySlug('egenavgifter')!;
 
 export default function EgenavgifterPage() {
   const [surplus, setSurplus] = useState('400000');

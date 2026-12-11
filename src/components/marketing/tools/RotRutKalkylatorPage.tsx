@@ -5,10 +5,10 @@ import { ROT_RUT_RATES, ROT_RUT_COMBINED_CAP, ROT_CAP, calcRotRutDeduction } fro
 import { toolBySlug } from './toolsConfig';
 import ToolShell, { ToolField, ToolNumber, ToolSegmented, ToolResultPanel, ToolResultRow, ToolNote, formatKr } from './ToolShell';
 
-const tool = toolBySlug('rot-rut');
+const tool = toolBySlug('rot-rut')!;
 
 export default function RotRutKalkylatorPage() {
-  const [type, setType] = useState('rot');
+  const [type, setType] = useState<keyof typeof ROT_RUT_RATES>('rot');
   const [labor, setLabor] = useState('20000');
   const [material, setMaterial] = useState('8000');
   const [buyers, setBuyers] = useState(1);

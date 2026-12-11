@@ -19,6 +19,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 import { EMPLOYER_FEE_CATEGORIES, VACATION_RULES } from './payrollConfig';
 import { dueDayForMonth, rollForwardPastWeekend, quarterToRange } from './declarationDeadlines';
+import type { VatRate } from './vatConfig';
 
 /** Öresavrundning till hela kronor — samma `Math.round` som resten av
  * appen använder för presenterade belopp (vatCalculation.roundKr). */
@@ -41,7 +42,7 @@ function kr2(v: number): number {
 // vatConfig.js (OUTPUT_VAT_ACCOUNT_BY_RATE m.fl.). Listan här beskriver
 // bara VILKA VAROR/TJÄNSTER varje sats gäller, vilket vatConfig medvetet
 // inte gör (den handlar om rutor och konton, inte om vad man säljer).
-export const VAT_RATE_GUIDE: { rate: number; label: string; title: string; examples: string }[] = [
+export const VAT_RATE_GUIDE: { rate: VatRate; label: string; title: string; examples: string }[] = [
   { rate: 25, label: '25 %', title: 'Normalskattesatsen', examples: 'De allra flesta varor och tjänster: konsulttimmar, bygg, verkstad, kontorsmaterial, elektronik, kläder.' },
   { rate: 12, label: '12 %', title: 'Restaurang och hotell', examples: 'Mat och dryck som äts på plats på restaurang eller kafé, catering (dock inte alkohol, som är 25 %), hotellrum, camping, viss konst.' },
   { rate: 6, label: '6 %', title: 'Livsmedel, böcker, kultur, persontransport', examples: 'Livsmedel i butik och mat för avhämtning (tillfälligt 6 % från 1 april 2026 till och med 2027, annars 12 %), böcker, tidningar, e-böcker, inrikes persontransport (taxi, buss, tåg, flyg), entré till konserter och idrottsevenemang.' },

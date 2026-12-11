@@ -5,7 +5,7 @@ import { nextVatDeadlinePublic } from '../../../utils/freeToolCalculations';
 import { toolBySlug } from './toolsConfig';
 import ToolShell, { ToolSegmented, ToolResultPanel, ToolNote, formatDateSv } from './ToolShell';
 
-const tool = toolBySlug('momsdatum');
+const tool = toolBySlug('momsdatum')!;
 
 const PERIOD_OPTIONS = [
   { value: 'monthly', label: 'Månadsvis', hint: 'Omsättning över 40 mkr' },
@@ -46,7 +46,7 @@ export default function MomsDatumPage() {
                 {formatDateSv(r.dueDate)}
               </div>
               <div style={{ fontSize: '13.5px', color: 'var(--tr-soft)', marginTop: '6px' }}>
-                {daysLeft >= 0 ? `Om ${daysLeft} ${daysLeft === 1 ? 'dag' : 'dagar'}` : 'Redan passerat'}
+                {daysLeft! >= 0 ? `Om ${daysLeft} ${daysLeft === 1 ? 'dag' : 'dagar'}` : 'Redan passerat'}
                 {vatPeriod === 'quarterly' && r.quarter && ` — avser kvartal ${r.quarter} ${r.year}`}
               </div>
               <div style={{ marginTop: '20px', padding: '14px 16px', background: 'var(--tr-inner)', borderRadius: '12px', fontSize: '14px', color: 'var(--tr-ink-soft)', lineHeight: 1.6 }}>

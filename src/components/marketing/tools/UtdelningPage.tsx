@@ -23,7 +23,7 @@ import ToolShell, { ToolField, ToolNumber, ToolResultPanel, ToolResultRow, ToolN
 // gränsbelopp som är drygt hundratusen kronor för lågt. Sidan säger
 // därför rakt ut vilket år den gäller för och vad som ändrades.
 
-const tool = toolBySlug('utdelning');
+const tool = toolBySlug('utdelning')!;
 const YEAR = DIVIDEND_RULES.year;
 
 export default function UtdelningPage() {

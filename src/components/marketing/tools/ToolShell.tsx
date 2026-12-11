@@ -25,7 +25,11 @@ import { dateTimeFormat } from '../../../utils/intlCache';
 // Talformatering: svensk lokal (tusentalsavgränsare = tunt mellanslag),
 // och alltid genom EN funktion så en resultatrad aldrig kan visa
 // "1234.5" på en sida och "1 234,50" på en annan.
-export function formatKr(value, decimals = 0) {
+/** Ett verktyg ur toolsConfig.js. */
+export type ToolDef = (typeof TOOLS)[number];
+type Node = React.ReactNode;
+
+export function formatKr(value: unknown, decimals = 0) {
   const n = Number(value);
   if (!Number.isFinite(n)) return '0';
   return n.toLocaleString('sv-SE', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
@@ -34,7 +38,7 @@ export function formatKr(value, decimals = 0) {
 /** "17 augusti 2026" — samma långa svenska datumform på båda
  * deadline-verktygen (momsdatum, arsredovisning-deadline) i stället för
  * att varje sida formaterar datum för sig. */
-export function formatDateSv(date) {
+export function formatDateSv(date: unknown) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '—';
   return dateTimeFormat('sv-SE', { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
 }
@@ -84,7 +88,7 @@ function ToolStyles() {
 /** Inmatningsrad: etikett, fält, valfri enhet till höger och valfri
  * hjälptext under. `suffix` ligger INUTI fältets ram (inte som en egen
  * kolumn) så "kr"/"%" läses som en del av talet, inte som en etikett. */
-export function ToolField({ label, hint, suffix, children }) {
+export function ToolField({ label, hint, suffix, children }: { label: Node; hint?: Node; suffix?: Node; children?: Node }) {
   return (
     <label style={{ display: 'block', marginBottom: '22px' }}>
       <span style={{ display: 'block', fontSize: '14px', fontWeight: 600, color: INK, marginBottom: '8px' }}>{label}</span>
@@ -101,7 +105,7 @@ export function ToolField({ label, hint, suffix, children }) {
   );
 }
 
-const inputStyle = {
+const inputStyle: React.CSSProperties = {
   width: '100%', padding: '15px 50px 15px 16px', fontSize: '18px', fontWeight: 600, letterSpacing: '-0.01em',
   color: INK, background: 'var(--mkt-card-bg)', border: '1px solid var(--mkt-border-soft)',
   borderRadius: '12px', fontFamily: 'inherit', fontVariantNumeric: 'tabular-nums', boxSizing: 'border-box',
@@ -112,7 +116,12 @@ const inputStyle = {
  * `type="number"`: number-fältet i Chrome/Safari ändrar värdet när man
  * råkar skrolla över det, och avvisar svenska decimalkommatecken tyst.
  * Här tas båda skiljetecknen emot och normaliseras i onChange. */
-export function ToolNumber({ value, onChange, placeholder, ...rest }) {
+export function ToolNumber({ value, onChange, placeholder, ...rest }: {
+  value: string | number;
+  /** Får texten med punkt som decimaltecken, utan mellanslag. */
+  onChange: (raw: string) => void;
+  placeholder?: string;
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'placeholder'>) {
   return (
     <input
       className="bx-tool-input"
@@ -135,7 +144,7 @@ export function ToolNumber({ value, onChange, placeholder, ...rest }) {
 /** Välj kommun: skattesatsen (utan kyrkoavgift) fylls i från Skatteverkets
  * satser för året (utils/kommunSkattesatser.js). */
 export const KOMMUN_ÅR = KOMMUN_SKATTESATSER_ÅR;
-export function ToolKommun({ value, onChange }) {
+export function ToolKommun({ value, onChange }: { value: string; onChange: (kommun: string, rate: ReturnType<typeof kommunSkattesats>) => void }) {
   return (
     <select
       className="bx-tool-input"
@@ -151,7 +160,7 @@ export function ToolKommun({ value, onChange }) {
 }
 
 /** Datumfält — samma ram som ToolNumber, men webbläsarens egen datumväljare. */
-export function ToolDate({ value, onChange }) {
+export function ToolDate({ value, onChange }: { value: string; onChange: (iso: string) => void }) {
   return (
     <input
       className="bx-tool-input"
@@ -166,7 +175,7 @@ export function ToolDate({ value, onChange }) {
 /** Segmenterad väljare (2–3 alternativ) — tydligare än en <select> när
  * valet påverkar hela resultatet, och lika bra med tangentbord eftersom
  * varje alternativ är en riktig knapp. */
-export function ToolSegmented({ options, value, onChange }) {
+export function ToolSegmented<V>({ options, value, onChange }: { options: { value: V; label: Node; hint?: Node }[]; value: V; onChange: (value: V) => void }) {
   return (
     <div className="bx-tool-seg" role="group">
       {options.map(opt => (
@@ -187,7 +196,16 @@ export function ToolSegmented({ options, value, onChange }) {
  * en gissning och inte "—"/"Okänd". Kundönskemål, från samma
  * referensbild som strålen i ReceiptFlow.jsx: varje avläst fält ska synas
  * bekräftat för sig, inte bara stå där. */
-export function ToolResultRow({ label, value, unit = 'kr', strong, muted, decimals = 0, note, checked }) {
+export function ToolResultRow({ label, value, unit = 'kr', strong, muted, decimals = 0, note, checked }: {
+  label: Node;
+  value: Node;
+  unit?: Node;
+  strong?: boolean;
+  muted?: boolean;
+  decimals?: number;
+  note?: Node;
+  checked?: boolean;
+}) {
   const shown = typeof value === 'number' ? formatKr(value, decimals) : value;
   if (strong) {
     // Svaret: egen rad med stort tal, så det syns på en gång.
@@ -228,9 +246,9 @@ export function ToolResultRow({ label, value, unit = 'kr', strong, muted, decima
 /** Den mörka resultatpanelen till höger om fälten. Mörk med flit: den är
  * sidans svar, och ska gå att hitta med blicken direkt även om man
  * scrollat förbi rubriken. Samma djupgröna ton som sidfoten. */
-export function ToolResultPanel({ title, children, footnote }) {
+export function ToolResultPanel({ title, children, footnote }: { title: Node; children?: Node; footnote?: Node }) {
   return (
-    <div className="bx-tool-result" style={{ '--tr-line': 'var(--tr-panel-line)', background: 'var(--tr-panel)', padding: 'clamp(26px, 4vw, 40px)', display: 'flex', flexDirection: 'column', borderLeft: '1px solid var(--tr-panel-line)' }}>
+    <div className="bx-tool-result" style={{ '--tr-line': 'var(--tr-panel-line)', background: 'var(--tr-panel)', padding: 'clamp(26px, 4vw, 40px)', display: 'flex', flexDirection: 'column', borderLeft: '1px solid var(--tr-panel-line)' } as React.CSSProperties}>
       <h2 style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 600, color: 'var(--tr-soft)', margin: '0 0 6px' }}>
         <span aria-hidden style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--tr-total)' }} />{title}
       </h2>
@@ -246,7 +264,10 @@ export function ToolResultPanel({ title, children, footnote }) {
 
 /** "Så räknar vi"-blocket — numrerade steg med formeln utskriven. Det som
  * skiljer ett verktyg man litar på från en svart låda. */
-export function ToolSteps({ steps }) {
+/** Ett steg i "Så räknar vi". */
+export interface ToolStep { title: string; body: Node; formula?: Node }
+
+export function ToolSteps({ steps }: { steps: ToolStep[] }) {
   return (
     <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '24px' }}>
       {steps.map((s, i) => (
@@ -269,7 +290,7 @@ export function ToolSteps({ steps }) {
 
 /** Faktaruta för lagkrav/undantag som besökaren behöver veta men som inte
  * hör hemma i själva räknaren. */
-export function ToolNote({ tone = 'neutral', title, children }) {
+export function ToolNote({ tone = 'neutral', title, children }: { tone?: 'neutral' | 'warn'; title?: Node; children?: Node }) {
   const accent = tone === 'warn' ? ACCENT.red : ACCENT.blue;
   return (
     <div style={{ background: 'var(--tr-bg)', border: '1px solid var(--tr-line)', borderLeft: `3px solid ${accent.fg}`, borderRadius: '12px', padding: '18px 22px', margin: '32px 0 0' }}>
@@ -294,7 +315,18 @@ export function ToolNote({ tone = 'neutral', title, children }) {
  *               samma lista: aldrig en dubblett som kan glida isär.
  * `children`  — valfritt extra innehåll under "Så räknar vi".
  */
-export default function ToolShell({ tool, metaTitle, metaDescription, intro, calculator, result, steps, faq, children }) {
+export default function ToolShell({ tool, metaTitle, metaDescription, intro, calculator, result, steps, faq, children }: {
+  tool: ToolDef;
+  metaTitle: string;
+  metaDescription: string;
+  intro?: Node;
+  calculator?: Node;
+  result?: Node;
+  steps: ToolStep[];
+  /** Svaren blir även FAQPage-schema, därför text. */
+  faq: { q: string; a: string }[];
+  children?: Node;
+}) {
   const navigate = useNavigate();
   const related = TOOLS.filter(t => t.slug !== tool.slug);
 

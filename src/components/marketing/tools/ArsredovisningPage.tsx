@@ -5,7 +5,7 @@ import { calcAnnualReportDeadline, ANNUAL_REPORT_DEADLINE_MONTHS, ANNUAL_REPORT_
 import { toolBySlug } from './toolsConfig';
 import ToolShell, { ToolField, ToolDate, ToolResultPanel, ToolResultRow, ToolNote, formatDateSv } from './ToolShell';
 
-const tool = toolBySlug('arsredovisning');
+const tool = toolBySlug('arsredovisning')!;
 
 // Räkenskapsåret slutar oftast 31 december — det förvalet gör att sidan
 // visar ett meningsfullt exempel direkt i stället för ett tomt fält,
