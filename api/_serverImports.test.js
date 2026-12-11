@@ -99,7 +99,9 @@ describe('serverns importer', () => {
       console.log(JSON.stringify(out));
     `);
     expect(bad.map(s => `${pkgDefaults.get(s)} -> ${s}`)).toEqual([]);
-  });
+    // Startar en egen Node-process som laddar paketen: tar över fem
+    // sekunder när hela sviten körs samtidigt.
+  }, 90000);
 
   it('varje fil under api/ går att ladda i vanlig Node', () => {
     const files = entryFiles().filter(f => f.includes(`${path.sep}api${path.sep}`))

@@ -14,14 +14,31 @@ import { ROT_RUT_RATES, ROT_RUT_COMBINED_CAP, ROT_CAP } from './rotRutConfig';
 import { FOOD_VAT_CUT } from './accountCategories';
 import { CORPORATE_TAX_RATE } from './annualReport';
 
-const pct = (r) => `${(r * 100).toLocaleString('sv-SE', { maximumFractionDigits: 2 })} %`;
-const kr = (n) => `${n.toLocaleString('sv-SE')} kr`;
+const pct = (r: number): string => `${(r * 100).toLocaleString('sv-SE', { maximumFractionDigits: 2 })} %`;
+const kr = (n: number): string => `${n.toLocaleString('sv-SE')} kr`;
 
-const SKV = (path) => `https://www.skatteverket.se${path}`;
+const SKV = (path: string): string => `https://www.skatteverket.se${path}`;
 
-export const RULE_AREAS = ['Moms', 'Lön och arbetsgivare', 'ROT och RUT', 'Skatt och bokslut', 'Filer till myndigheter'];
+export const RULE_AREAS = ['Moms', 'Lön och arbetsgivare', 'ROT och RUT', 'Skatt och bokslut', 'Filer till myndigheter'] as const;
 
-export const RULES = [
+export type RuleArea = typeof RULE_AREAS[number];
+export type RuleStatus = 'overdue' | 'ending' | 'soon' | 'ok';
+
+export interface Rule {
+  id: string;
+  area: RuleArea;
+  title: string;
+  value: string;
+  usedIn: string;
+  source: { name: string; url: string };
+  verifiedAt: string;
+  checkEveryDays?: number;
+  checkBy?: string;
+  validFrom?: string;
+  validTo?: string;
+}
+
+export const RULES: Rule[] = [
   // ── Moms ──
   { id: 'vat-rates', area: 'Moms', title: 'Momssatser', value: '25 %, 12 % och 6 %',
     usedIn: 'Kvitton, fakturor, momsdeklaration', source: { name: 'Skatteverket: Moms', url: SKV('/foretag/moms.4.18e1b10334ebe8bc80002497.html') },
@@ -97,14 +114,14 @@ export const RULES = [
 const DAY = 86400000;
 
 /** När regeln ska kontrolleras nästa gång (ÅÅÅÅ-MM-DD). */
-export function nextCheck(rule) {
+export function nextCheck(rule: Rule): string {
   if (rule.checkBy) return rule.checkBy;
   return new Date(new Date(rule.verifiedAt).getTime() + (rule.checkEveryDays || 365) * DAY).toISOString().slice(0, 10);
 }
 
 /** Status: 'overdue' (kontrollen är försenad), 'ending' (regeln upphör
  * inom 60 dagar), 'soon' (kontroll inom 30 dagar) eller 'ok'. */
-export function ruleStatus(rule, today = new Date()) {
+export function ruleStatus(rule: Rule, today: Date = new Date()): RuleStatus {
   const t = new Date(today.toISOString().slice(0, 10)).getTime();
   const due = new Date(nextCheck(rule)).getTime();
   if (due < t) return 'overdue';
@@ -113,6 +130,6 @@ export function ruleStatus(rule, today = new Date()) {
   return 'ok';
 }
 
-export function rulesNeedingAttention(today = new Date()) {
+export function rulesNeedingAttention(today: Date = new Date()): Rule[] {
   return RULES.filter(r => ruleStatus(r, today) !== 'ok');
 }

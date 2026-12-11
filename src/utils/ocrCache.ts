@@ -17,14 +17,36 @@ const INDEX_KEY = 'bokix_ocr2_index';
 const LEGACY = [{ prefix: 'bokix_ocr_', index: 'bokix_ocr_index' }];
 let legacyPurged = false;
 
-function purgeLegacy() {
+/** En fil (File/Blob med namn) eller en adress. */
+export type OcrInput = string | { name?: string; size: number; lastModified?: number; type?: string } | null | undefined;
+
+export type ProgressFn = (message: string) => void;
+
+/** Det en läsare (ocrFile eller en testläsare) ger tillbaka. */
+export interface OcrRead { text: string; confidence?: number | null; weakTokens?: unknown; quality?: unknown; layout?: unknown }
+
+export type OcrReader = (input: any, onProgress?: ProgressFn, options?: { quad?: unknown }) => Promise<OcrRead>;
+export type CloudReader = (input: any, options: { quad?: unknown }) => Promise<string | { text?: string; lines?: unknown[] | null } | null>;
+
+export interface ReadDocumentOptions { force?: boolean; reader?: OcrReader; quad?: unknown; cloud?: CloudReader | null }
+
+export interface DocumentText {
+  text: string;
+  confidence: number | null;
+  weakTokens: unknown;
+  quality: unknown;
+  layout: unknown;
+  cached: boolean;
+}
+
+function purgeLegacy(): void {
   if (legacyPurged) return;
   legacyPurged = true;
   try {
     for (const { prefix, index } of LEGACY) {
       const raw = localStorage.getItem(index);
       if (raw === null) continue;
-      let keys = [];
+      let keys: string[] = [];
       try { keys = JSON.parse(raw) || []; } catch { keys = []; }
       keys.forEach(k => { try { localStorage.removeItem(prefix + k); } catch { /* ignorera */ } });
       localStorage.removeItem(index);
@@ -34,22 +56,23 @@ function purgeLegacy() {
 const MAX_ENTRIES = 40;
 const MAX_TEXT_CHARS = 20000;
 
-const memory = new Map();
+const memory = new Map<string, string>();
 
 /** Nyckel för en fil eller en adress, eller null om den inte går att känneteckna. */
-export function ocrCacheKey(input) {
+export function ocrCacheKey(input: unknown): string | null {
   if (!input) return null;
   if (typeof input === 'string') {
     if (input.startsWith('data:')) return `data:${input.length}:${input.slice(-40)}`;
     return `url:${input.split('?')[0].split('#')[0]}`;
   }
-  if (typeof input === 'object' && typeof input.size === 'number') {
-    return `file:${input.name || ''}:${input.size}:${input.lastModified || 0}`;
+  const file = input as { name?: string; size?: unknown; lastModified?: number };
+  if (typeof input === 'object' && typeof file.size === 'number') {
+    return `file:${file.name || ''}:${file.size}:${file.lastModified || 0}`;
   }
   return null;
 }
 
-function readIndex() {
+function readIndex(): string[] {
   try {
     const raw = localStorage.getItem(INDEX_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
@@ -57,13 +80,13 @@ function readIndex() {
   } catch { return []; }
 }
 
-function writeIndex(list) {
+function writeIndex(list: string[]): void {
   try { localStorage.setItem(INDEX_KEY, JSON.stringify(list)); } catch { /* full lagring */ }
 }
 
-export function getCachedOcrText(key) {
+export function getCachedOcrText(key: string | null | undefined): string | null {
   if (!key) return null;
-  if (memory.has(key)) return memory.get(key);
+  if (memory.has(key)) return memory.get(key) as string;
   try {
     const text = localStorage.getItem(PREFIX + key);
     if (typeof text === 'string' && text.length > 0) {
@@ -74,7 +97,7 @@ export function getCachedOcrText(key) {
   return null;
 }
 
-export function setCachedOcrText(key, text) {
+export function setCachedOcrText(key: string | null | undefined, text: unknown): void {
   purgeLegacy();
   if (!key || typeof text !== 'string' || !text.trim()) return;
   const value = text.slice(0, MAX_TEXT_CHARS);
@@ -85,7 +108,7 @@ export function setCachedOcrText(key, text) {
     index.push(key);
     // Äldsta först ut när gränsen nås.
     while (index.length > MAX_ENTRIES) {
-      const old = index.shift();
+      const old = index.shift() as string;
       memory.delete(old);
       try { localStorage.removeItem(PREFIX + old); } catch { /* ignorera */ }
     }
@@ -93,7 +116,7 @@ export function setCachedOcrText(key, text) {
   } catch { /* cachen är bara en bonus */ }
 }
 
-export function clearCachedOcrText(key) {
+export function clearCachedOcrText(key: string | null | undefined): void {
   if (!key) return;
   memory.delete(key);
   try { localStorage.removeItem(PREFIX + key); } catch { /* ignorera */ }
@@ -111,7 +134,7 @@ export function clearCachedOcrText(key) {
  * tidigare framgångsrik avläsning behandlas som "ingen osäkerhet att ange" i
  * stället för att gissa en siffra.
  */
-export async function readDocumentText(input, onProgress, options = {}) {
+export async function readDocumentText(input: any, onProgress?: ProgressFn, options: ReadDocumentOptions = {}): Promise<DocumentText> {
   try {
     return await readDocumentTextOnce(input, onProgress, options);
   } catch (err) {
@@ -127,7 +150,7 @@ export async function readDocumentText(input, onProgress, options = {}) {
   }
 }
 
-async function readDocumentTextOnce(input, onProgress, { force = false, reader, quad = null, cloud } = {}) {
+async function readDocumentTextOnce(input: any, onProgress: ProgressFn | undefined, { force = false, reader, quad = null, cloud }: ReadDocumentOptions = {}): Promise<DocumentText> {
   const key = ocrCacheKey(input);
   // Egna hörn (Justera kanter) betyder alltid en ny avläsning.
   if (!force && !quad) {
@@ -138,7 +161,7 @@ async function readDocumentTextOnce(input, onProgress, { force = false, reader, 
   // I appen läser bara Vision (beslut 2026-10-24): ger Vision ingen text
   // (kvoten slut, fel, inget svar) blir det "Kunde inte läsas", och den
   // egna läsningen tar inte över. Egna hörn skickas som ett uträtat foto.
-  const cloudRead = cloud === undefined ? (reader ? null : (await import('./ocrCloud')).readWithCloud) : cloud;
+  const cloudRead: CloudReader | null = cloud === undefined ? (reader ? null : (await import('./ocrCloud')).readWithCloud as CloudReader) : cloud;
   if (cloudRead) {
     onProgress?.('Läser kvittot…');
     const res = await cloudRead(input, { quad });
@@ -146,17 +169,17 @@ async function readDocumentTextOnce(input, onProgress, { force = false, reader, 
     const text = typeof res === 'string' ? res : res?.text;
     if (!text) throw new Error('Kunde inte läsas');
     setCachedOcrText(key, text);
-    const layout = typeof res === 'object' && Array.isArray(res.lines) && res.lines.length > 0 ? res.lines : null;
+    const layout = typeof res === 'object' && res !== null && Array.isArray(res.lines) && res.lines.length > 0 ? res.lines : null;
     return { text, confidence: null, weakTokens: null, quality: null, layout, cached: false };
   }
 
   // Den egna läsningen: bara när en läsare skickas in (tester och verktyg).
   const ocr = await import('./ocrReceipt');
-  const read = reader || ocr.ocrFile;
+  const read: OcrReader = reader || (ocr.ocrFile as OcrReader);
   const { text, confidence, weakTokens, quality, layout } = await (quad ? read(input, onProgress, { quad }) : read(input, onProgress));
   setCachedOcrText(key, text);
   // `layout` (var på fotot raderna stod) cachas inte: rutorna sparas på
   // kvittots utkast i stället, se Expenses.jsx.
-  return { text, confidence, weakTokens: weakTokens || null, quality: quality || null, layout: layout || null, cached: false };
+  return { text, confidence: confidence ?? null, weakTokens: weakTokens || null, quality: quality || null, layout: layout || null, cached: false };
 }
 

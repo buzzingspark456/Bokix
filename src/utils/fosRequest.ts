@@ -17,13 +17,44 @@ import { toTwelveDigits } from './personnummer';
 
 export const FOS_MAX_PERSONS = 1000;
 const NS = 'se/skatteverket/askatt/csr/2.0';
-const digits = (s) => String(s || '').replace(/\D/g, '');
-const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const cut = (s, n) => esc(String(s ?? '').trim().slice(0, n));
+
+export interface FosCompany { orgNr?: string; name?: string }
+export interface FosContact { name?: string; address?: string; postalCode?: string; city?: string; phone?: string; email?: string }
+export interface FosEmployee {
+  id: string;
+  ssn?: string;
+  firstName?: string;
+  lastName?: string;
+  taxForm?: string;
+  taxTable?: { tabellnr?: string | number; kolumn?: number | string; year?: number | string; [key: string]: unknown } | null;
+  taxAdjustment?: FosAdjustment | null;
+}
+export interface FosAdjustment { percent: number; from: string; to: string }
+export interface FosAnswer {
+  pnr: string | null;
+  ref: string;
+  skatteform: string | null;
+  tabell: string | null;
+  jamkning: FosAdjustment | null;
+  error: string | null;
+}
+export interface FosAnswerFile { year: number | null; answers: FosAnswer[] }
+export interface FosChange { key: string; vars?: Record<string, unknown> }
+export interface FosEmployeePatch {
+  taxTableMode: 'skatteverket';
+  taxFetchedAt: string;
+  taxForm?: string;
+  taxTable?: Record<string, unknown>;
+  taxAdjustment?: FosAdjustment | null;
+}
+export interface FosEmployeeChange { employeeId: string | null; name: string | null; patch: FosEmployeePatch | null; changes: FosChange[]; problem: string | null }
+const digits = (s: unknown): string => String(s || '').replace(/\D/g, '');
+const esc = (s: unknown): string => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const cut = (s: unknown, n: number): string => esc(String(s ?? '').trim().slice(0, n));
 
 /** Organisationsnummer med sekel, som schemat vill ha det: AB 556677-8899 →
  * 165566778899, enskild firma (personnummer) → 12 siffror. */
-export function orgNrWithCentury(orgNr) {
+export function orgNrWithCentury(orgNr: unknown): string {
   const d = digits(orgNr);
   if (d.length === 12) return d;
   if (d.length !== 10) return '';
@@ -32,8 +63,8 @@ export function orgNrWithCentury(orgNr) {
 }
 
 /** Vad som saknas för att kunna skapa frågefilen (schemat kräver allt). */
-export function fosMissingFields({ company = {}, contact = {} }) {
-  const missing = [];
+export function fosMissingFields({ company = {}, contact = {} }: { company?: FosCompany; contact?: FosContact }): string[] {
+  const missing: string[] = [];
   if (!orgNrWithCentury(company.orgNr)) missing.push('orgNr');
   if (!String(company.name || '').trim()) missing.push('companyName');
   if (!String(contact.name || '').trim()) missing.push('name');
@@ -47,7 +78,7 @@ export function fosMissingFields({ company = {}, contact = {} }) {
 }
 
 /** Frågefilen. `employees` med personnummer; anställda utan giltigt nummer hoppas över. */
-export function buildFosQuery({ company, contact, year, employees }) {
+export function buildFosQuery({ company, contact, year, employees }: { company: FosCompany; contact: FosContact; year: number | string; employees: FosEmployee[] }): string {
   const org = orgNrWithCentury(company.orgNr);
   const persons = employees
     .map(e => ({ pnr: toTwelveDigits(e.ssn), ref: e.id }))
@@ -82,15 +113,15 @@ export function buildFosQuery({ company, contact, year, employees }) {
  * Egen enkel tolkning (filen är platt och schemabunden) i stället för
  * DOMParser, så att den fungerar likadant i webbläsaren och i testerna.
  * Namnrymdsprefix (t.ex. <ns1:Tabell>) tillåts. */
-export function parseFosAnswer(xmlText) {
+export function parseFosAnswer(xmlText: unknown): FosAnswerFile {
   const xml = String(xmlText || '').replace(/<\?xml[^>]*>/, '').replace(/<!--[\s\S]*?-->/g, '');
-  const tag = (name) => `(?:[\\w-]+:)?${name}`;
-  const first = (src, name) => { const m = src.match(new RegExp(`<${tag(name)}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag(name)}>`)); return m ? m[1].trim() : ''; };
-  const blocks = (src, name) => [...src.matchAll(new RegExp(`<${tag(name)}(\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</${tag(name)}>)`, 'g'))].map(m => ({ attrs: m[1] || '', body: m[2] || '' }));
-  const attr = (attrs, name) => { const m = attrs.match(new RegExp(`${name}="([^"]*)"`)); return m ? m[1] : null; };
+  const tag = (name: string): string => `(?:[\\w-]+:)?${name}`;
+  const first = (src: string, name: string): string => { const m = src.match(new RegExp(`<${tag(name)}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag(name)}>`)); return m ? m[1].trim() : ''; };
+  const blocks = (src: string, name: string): { attrs: string; body: string }[] => [...src.matchAll(new RegExp(`<${tag(name)}(\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</${tag(name)}>)`, 'g'))].map(m => ({ attrs: m[1] || '', body: m[2] || '' }));
+  const attr = (attrs: string, name: string): string | null => { const m = attrs.match(new RegExp(`${name}="([^"]*)"`)); return m ? m[1] : null; };
   if (!new RegExp(`<${tag('Skatteavdrag')}[\\s>]`).test(xml)) throw new Error('Det här är inte en svarsfil från Fråga om skatteavdrag.');
   const year = Number(first(xml, 'Inkomstar')) || null;
-  const answers = [];
+  const answers: FosAnswer[] = [];
   blocks(first(xml, 'Registerutdrag') || xml, 'Arbetsgivare').forEach(ag => {
     const agError = attr(ag.attrs, 'felorsak');
     blocks(ag.body, 'Anstalld').forEach(a => {
@@ -110,7 +141,7 @@ export function parseFosAnswer(xmlText) {
 }
 
 /** Kolumn för lön: 1 under 66 år vid årets ingång, 3 för den som fyllt 66. */
-export function wageColumnFor(ssn, year) {
+export function wageColumnFor(ssn: unknown, year: number): 1 | 3 {
   const d = toTwelveDigits(ssn);
   if (!d) return 1;
   const by = Number(d.slice(0, 4));
@@ -121,29 +152,29 @@ export function wageColumnFor(ssn, year) {
   return ageAtJan1 >= 66 ? 3 : 1;
 }
 
-const FORM = { A: 'a_skatt', F: 'f_skatt', FA: 'fa_skatt' };
+const FORM: Record<string, string> = { A: 'a_skatt', F: 'f_skatt', FA: 'fa_skatt' };
 
 /**
  * Vad svaret ändrar på de anställda. Returnerar en rad per anställd i svaret:
  * { employeeId, name, patch, changes: [text], problem } där `patch` är det
  * som ska sparas och `problem` en felkod som inte gav några uppgifter.
  */
-export function fosChanges(employees, { year, answers }) {
+export function fosChanges(employees: FosEmployee[], { year, answers }: FosAnswerFile): FosEmployeeChange[] {
   const byPnr = new Map(employees.map(e => [toTwelveDigits(e.ssn), e]));
   return answers.map(a => {
     const e = byPnr.get(a.pnr) || employees.find(x => x.id === a.ref);
     if (!e) return { employeeId: null, name: a.pnr, patch: null, changes: [], problem: 'unknown' };
     const name = `${e.firstName || ''} ${e.lastName || ''}`.trim();
     if (!a.skatteform && !a.tabell) return { employeeId: e.id, name, patch: null, changes: [], problem: a.error || '10' };
-    const patch = { taxTableMode: 'skatteverket', taxFetchedAt: new Date().toISOString().slice(0, 10) };
-    const changes = [];
+    const patch: FosEmployeePatch = { taxTableMode: 'skatteverket', taxFetchedAt: new Date().toISOString().slice(0, 10) };
+    const changes: FosChange[] = [];
     if (a.skatteform && FORM[a.skatteform] && FORM[a.skatteform] !== e.taxForm) {
       patch.taxForm = FORM[a.skatteform];
       changes.push({ key: 'form', vars: { value: a.skatteform } });
     }
     if (a.tabell) {
       const current = Number(e.taxTable?.kolumn) || 0;
-      const kolumn = [1, 3].includes(current) || !current ? wageColumnFor(e.ssn, year) : current;
+      const kolumn = [1, 3].includes(current) || !current ? wageColumnFor(e.ssn, year as number) : current;
       const next = { tabellnr: String(Number(a.tabell)), kolumn, year: year || e.taxTable?.year };
       if (String(e.taxTable?.tabellnr || '') !== next.tabellnr || current !== kolumn || Number(e.taxTable?.year) !== Number(next.year)) {
         changes.push({ key: 'table', vars: { table: next.tabellnr, column: kolumn } });
@@ -162,7 +193,7 @@ export function fosChanges(employees, { year, answers }) {
 
 /** Filen som ISO-8859-1-byte (det Skatteverket kräver). Tecken utanför
  * Latin-1 blir frågetecken. */
-export function latin1Bytes(text) {
+export function latin1Bytes(text: string): Uint8Array {
   const out = new Uint8Array(text.length);
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);

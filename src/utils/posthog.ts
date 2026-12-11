@@ -13,23 +13,25 @@
 // importeras bara från main.jsx (webbläsarens riktiga startpunkt) och
 // AppRouter.jsx, aldrig från entry-server.jsx (SSR-förrenderingen körs i
 // Node vid build-tid, inget window/document finns där).
-const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY;
-const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST || 'https://eu.i.posthog.com';
+import type { PostHog } from 'posthog-js';
 
-export let posthog = null;
-let initPromise = null;
+const POSTHOG_KEY: string | undefined = import.meta.env.VITE_POSTHOG_KEY;
+const POSTHOG_HOST: string = import.meta.env.VITE_POSTHOG_HOST || 'https://eu.i.posthog.com';
+
+export let posthog: PostHog | null = null;
+let initPromise: Promise<PostHog> | null = null;
 
 /** Hämtar och initierar posthog-js, en gång — efterföljande anrop
  * (oavsett `granted`-värde) returnerar samma promise orört. `granted`
  * avgör bara STARTLÄGET (opt in/out); ett senare val går via
  * updatePosthogConsent (consent.js), som sätter opt_in/opt_out_capturing()
  * direkt på den redan initierade instansen. */
-export function ensurePosthogInit(granted) {
+export function ensurePosthogInit(granted: boolean): Promise<PostHog> | null {
   if (!POSTHOG_KEY) return null;
   if (!initPromise) {
     initPromise = import('posthog-js').then(({ default: ph }) => {
       posthog = ph;
-      posthog.init(POSTHOG_KEY, {
+      ph.init(POSTHOG_KEY, {
         api_host: POSTHOG_HOST,
         // Pinnar PostHog:s egna defaultbeteenden till versionen deras
         // dashboards installationssnutt själv gav (Project settings →
@@ -85,9 +87,9 @@ export function ensurePosthogInit(granted) {
         // själv — bara HTML-snuttens variant gör det automatiskt — så det
         // görs här, i `loaded`-callbacken (samma ställe PostHogs egen
         // varning pekar mot), efter att klienten faktiskt är klar.
-        loaded: (ph) => { window.posthog = ph; },
+        loaded: (loadedPh) => { (window as unknown as { posthog: unknown }).posthog = loadedPh; },
       });
-      return posthog;
+      return ph;
     });
   }
   return initPromise;
@@ -98,7 +100,7 @@ export function ensurePosthogInit(granted) {
  * som gtag.js/Clarity (public/consent-init.js): en besökare som studsar
  * snabbare än det räknas inte in, en medveten kompromiss, inte en bugg.
  * Anropas en gång från main.jsx. */
-export function schedulePosthogInit(granted) {
+export function schedulePosthogInit(granted: boolean): void {
   if (!POSTHOG_KEY) return;
   let started = false;
   function start() {
@@ -121,14 +123,14 @@ export function schedulePosthogInit(granted) {
  * finns inget att skicka till; en besökare som aldrig interagerat räknas
  * inte, se schedulePosthogInit). Anropad från AppRouter.jsx vid varje
  * routebyte. */
-export function capturePosthogPageview() {
+export function capturePosthogPageview(): void {
   if (posthog) posthog.capture('$pageview');
 }
 
 // Demot på marknadssidorna (DemoWorkspace.jsx) använder samma komponenter
 // som appen; där ska inga händelser räknas som riktiga kunders.
 let demoActive = 0;
-export function setPosthogDemoActive(active) {
+export function setPosthogDemoActive(active: boolean): void {
   demoActive = Math.max(0, demoActive + (active ? 1 : -1));
 }
 
@@ -140,7 +142,7 @@ export function setPosthogDemoActive(active) {
  * namn eller annat om kunden. Som sidvisningarna: inget skickas utan
  * samtycke, eftersom PostHog bara startas efter "Acceptera alla".
  */
-export function captureEvent(name, properties = {}) {
+export function captureEvent(name: string, properties: Record<string, unknown> = {}): void {
   if (demoActive > 0) return;
   // Startar PostHog strax efter (schedulePosthogInit) skickas händelsen då.
   const ready = posthog ? Promise.resolve(posthog) : initPromise;
