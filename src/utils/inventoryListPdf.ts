@@ -6,11 +6,14 @@ import { downloadCsv } from './csvRegister';
 // nedskrivning, summan som ska stå på lagerkontot och en rad för underskrift.
 // Sparas med bokslutet som underlag för lagervärdet (BFL 5 kap., ÅRL 4:9).
 
-const nf = (v, d = 2) => (Number(v) || 0).toLocaleString('sv-SE', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/ | /g, ' ');
-const kr = (v) => `${nf(v)} kr`;
-const qty = (v) => (Number(v) || 0).toLocaleString('sv-SE', { maximumFractionDigits: 2 }).replace(/ | /g, ' ');
+export interface InventoryLine { articleNumber?: string; description?: string; qty?: unknown; unit?: string; unitCost?: unknown; costValue?: unknown; bookValue?: unknown; writeDown: number }
+export interface InventoryListArgs { company?: { name?: string; orgNr?: string } | null; date: string; methodName?: string; account?: string; lines: InventoryLine[]; total: number; writeDown?: number }
 
-export function generateInventoryListPdf({ company, date, methodName, account, lines, total, writeDown }) {
+const nf = (v: unknown, d = 2) => (Number(v) || 0).toLocaleString('sv-SE', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/ | /g, ' ');
+const kr = (v: unknown) => `${nf(v)} kr`;
+const qty = (v: unknown) => (Number(v) || 0).toLocaleString('sv-SE', { maximumFractionDigits: 2 }).replace(/ | /g, ' ');
+
+export function generateInventoryListPdf({ company, date, methodName, account, lines, total, writeDown }: InventoryListArgs): jsPDF {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const x = 48;
   const right = 548;
@@ -69,7 +72,7 @@ export function generateInventoryListPdf({ company, date, methodName, account, l
   doc.text('Lagervärde att bokföra', x, y);
   doc.text(kr(total), right, y, { align: 'right' });
   y += 16;
-  if (writeDown > 0) {
+  if ((writeDown as number) > 0) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
     doc.text('varav nedskrivning enligt lägsta värdets princip', x, y);
@@ -94,10 +97,10 @@ export function generateInventoryListPdf({ company, date, methodName, account, l
   return doc;
 }
 
-const fileBase = (company, date) => `Inventeringslista-${String(company?.name || 'lager').replace(/[^\wåäöÅÄÖ-]+/g, '-')}-${date}`;
+const fileBase = (company: InventoryListArgs['company'], date: string) => `Inventeringslista-${String(company?.name || 'lager').replace(/[^\wåäöÅÄÖ-]+/g, '-')}-${date}`;
 
 /** Laddar ner PDF:en, eller öppnar telefonens delningsmeny. */
-export async function downloadInventoryListPdf(args) {
+export async function downloadInventoryListPdf(args: InventoryListArgs): Promise<void> {
   const doc = generateInventoryListPdf(args);
   const name = `${fileBase(args.company, args.date)}.pdf`;
   if (await sharePdf(doc, name)) return;
@@ -105,8 +108,8 @@ export async function downloadInventoryListPdf(args) {
 }
 
 /** Samma lista som CSV (semikolon, svenska decimaler), för Excel. */
-export function downloadInventoryListCsv({ company, date, lines, total }) {
-  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+export function downloadInventoryListCsv({ company, date, lines, total }: Pick<InventoryListArgs, 'company' | 'date' | 'lines' | 'total'>): void {
+  const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = [
     ['Artikelnummer', 'Vara', 'Antal', 'Enhet', 'À-pris', 'Anskaffningsvärde', 'Nedskrivning', 'Värde'],
     ...lines.map(l => [l.articleNumber || '', l.description, qty(l.qty), l.unit || 'st', nf(l.unitCost), nf(l.costValue), nf(l.writeDown), nf(l.bookValue)]),

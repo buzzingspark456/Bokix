@@ -14,38 +14,40 @@
 
 const TEXT_TYPES = new Set(['text', 'email', 'tel', 'url', 'number', 'password', 'search', 'date', 'month', 'time', '']);
 
-function isPhone() {
+type Field = HTMLInputElement | HTMLTextAreaElement;
+
+function isPhone(): boolean {
   return window.matchMedia('(max-width: 768px)').matches && window.matchMedia('(pointer: coarse)').matches;
 }
 
-function isTypingField(el) {
+function isTypingField(el: Element | null | undefined): el is Field {
   if (!el) return false;
   if (el.tagName === 'TEXTAREA') return true;
   return el.tagName === 'INPUT' && TEXT_TYPES.has((el.getAttribute('type') || '').toLowerCase());
 }
 
-function isSearchField(el) {
+function isSearchField(el: Field): boolean {
   return el.type === 'search' || el.getAttribute('role') === 'searchbox' || !!el.closest('.lfb, .inv-search, [data-search]');
 }
 
 // Formuläret fältet hör till: helskärmsformuläret (mform), en dialog eller
 // närmaste <form>. Utanför dessa rör vi inte returtangenten.
-function scopeOf(el) {
+function scopeOf(el: Element): Element | null {
   return el.closest('.mform-page, .modal-content, form') || (document.documentElement.hasAttribute('data-form') ? el.closest('.main-content-inner') : null);
 }
 
 // Fält man skriver i. Rullistor och datumfält hoppas över: de öppnas inte av
 // att fokus flyttas dit, så "Nästa" hade stannat på något som inte gör något.
 const PICKER_TYPES = new Set(['date', 'month', 'time']);
-function fieldsIn(scope, current) {
-  return [...scope.querySelectorAll('input, textarea')].filter(f => {
+function fieldsIn(scope: Element, current: Field): Field[] {
+  return [...scope.querySelectorAll<Field>('input, textarea')].filter(f => {
     if (f !== current && (f.disabled || f.readOnly || !isTypingField(f) || PICKER_TYPES.has(f.type))) return false;
     const r = f.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
   });
 }
 
-function nextField(el) {
+function nextField(el: Field): Field | null {
   const scope = scopeOf(el);
   if (!scope) return null;
   const all = fieldsIn(scope, el);
@@ -53,8 +55,10 @@ function nextField(el) {
   return i >= 0 ? all[i + 1] || null : null;
 }
 
-function onFocusIn(e) {
-  const el = e.target;
+let focusTimer: ReturnType<typeof setTimeout> | undefined;
+
+function onFocusIn(e: FocusEvent): void {
+  const el = e.target as Element | null;
   if (!isTypingField(el) || !isPhone()) return;
 
   if (el.tagName === 'INPUT') {
@@ -74,8 +78,8 @@ function onFocusIn(e) {
 
   // När tangentbordet har glidit upp (iOS ~300 ms): skrolla fram fältet om
   // det ligger bakom tangentbordet eller under toppfältet.
-  clearTimeout(onFocusIn.timer);
-  onFocusIn.timer = setTimeout(() => {
+  clearTimeout(focusTimer);
+  focusTimer = setTimeout(() => {
     if (document.activeElement !== el) return;
     const vv = window.visualViewport;
     const visibleBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
@@ -86,9 +90,9 @@ function onFocusIn(e) {
   }, 320);
 }
 
-function onKeyDown(e) {
+function onKeyDown(e: KeyboardEvent): void {
   if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing) return;
-  const el = e.target;
+  const el = e.target as Element | null;
   if (!el || el.tagName !== 'INPUT' || !isTypingField(el) || !isPhone()) return;
   // En öppen förslagslista (konto, kund) väljer med Enter själv.
   if (el.getAttribute('aria-expanded') === 'true') return;
@@ -101,7 +105,7 @@ function onKeyDown(e) {
   else el.blur();
 }
 
-export function installMobileKeyboard() {
+export function installMobileKeyboard(): () => void {
   if (typeof document === 'undefined') return () => {};
   document.addEventListener('focusin', onFocusIn);
   // Bubblingsfasen, efter Reacts egna onKeyDown: har fältet redan tagit hand

@@ -1,20 +1,30 @@
 import jsPDF from 'jspdf';
 import { sharePdf } from './exportInvoicePdf';
 import { orderTotals, rowNet, num } from './salesOrders';
+import type { SalesOrder } from './salesOrders';
+
+type OrderPdfRow = { qty?: unknown; delivered?: unknown; unitPrice?: unknown; discount?: unknown; vatRate?: unknown; unit?: string; articleNumber?: string; description?: string };
+type OrderPdfOrder = SalesOrder & { number?: string; customerName?: string; customerAddress?: string; date?: string; deliveryDate?: string; theirRef?: string; ourRef?: string; note?: string; deliveries?: Array<{ date?: string }>; rows?: OrderPdfRow[] };
+export interface SalesOrderPdfArgs {
+  company?: { name?: string; orgNr?: string; address?: string; postalCode?: string; city?: string; email?: string; phone?: string } | null;
+  order: OrderPdfOrder;
+  kind?: 'confirmation' | 'delivery';
+}
 
 // Orderbekräftelse (med priser) och följesedel (utan priser, med vad som är
 // levererat och vad som är kvar som restorder) för en kundorder (2026-11-24).
-const nf = (v, d = 2) => (Number(v) || 0).toLocaleString('sv-SE', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/[  ]/g, ' ');
-const qf = (v) => (num(v)).toLocaleString('sv-SE', { maximumFractionDigits: 2 }).replace(/[  ]/g, ' ');
+const nf = (v: unknown, d = 2) => (Number(v) || 0).toLocaleString('sv-SE', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/[  ]/g, ' ');
+const qf = (v: unknown) => (num(v)).toLocaleString('sv-SE', { maximumFractionDigits: 2 }).replace(/[  ]/g, ' ');
 
-export function generateSalesOrderPdf({ company, order, kind = 'confirmation' }) {
+export function generateSalesOrderPdf({ company, order, kind = 'confirmation' }: SalesOrderPdfArgs): jsPDF {
   const delivery = kind === 'delivery';
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const x = 48, right = 548;
   let y = 60;
-  const cols = delivery
+  const cols: { name: number; qty: number; done?: number; left?: number; price?: number; vat?: number; sum?: number } = delivery
     ? { name: x, qty: 400, done: 470, left: right }
     : { name: x, qty: 330, price: 410, vat: 460, sum: right };
+  const at = (k: 'done' | 'left' | 'price' | 'vat' | 'sum') => cols[k] as number;
 
   doc.setFont('helvetica', 'bold'); doc.setFontSize(18);
   doc.text(delivery ? 'Följesedel' : 'Orderbekräftelse', x, y);
@@ -44,9 +54,9 @@ export function generateSalesOrderPdf({ company, order, kind = 'confirmation' })
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
     doc.text('Benämning', cols.name, y);
     if (delivery) {
-      doc.text('Beställt', cols.qty, y, { align: 'right' }); doc.text('Levererat', cols.done, y, { align: 'right' }); doc.text('Restorder', cols.left, y, { align: 'right' });
+      doc.text('Beställt', cols.qty, y, { align: 'right' }); doc.text('Levererat', at('done'), y, { align: 'right' }); doc.text('Restorder', at('left'), y, { align: 'right' });
     } else {
-      doc.text('Antal', cols.qty, y, { align: 'right' }); doc.text('À-pris', cols.price, y, { align: 'right' }); doc.text('Moms', cols.vat, y, { align: 'right' }); doc.text('Summa', cols.sum, y, { align: 'right' });
+      doc.text('Antal', cols.qty, y, { align: 'right' }); doc.text('À-pris', at('price'), y, { align: 'right' }); doc.text('Moms', at('vat'), y, { align: 'right' }); doc.text('Summa', at('sum'), y, { align: 'right' });
     }
     y += 6; doc.setDrawColor(180); doc.line(x, y, right, y); y += 15;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
@@ -61,13 +71,13 @@ export function generateSalesOrderPdf({ company, order, kind = 'confirmation' })
     if (delivery) {
       const left = Math.max(0, num(r.qty) - num(r.delivered));
       doc.text(`${qf(r.qty)} ${unit}`, cols.qty, y, { align: 'right' });
-      doc.text(`${qf(r.delivered)} ${unit}`, cols.done, y, { align: 'right' });
-      doc.text(left > 0 ? `${qf(left)} ${unit}` : '–', cols.left, y, { align: 'right' });
+      doc.text(`${qf(r.delivered)} ${unit}`, at('done'), y, { align: 'right' });
+      doc.text(left > 0 ? `${qf(left)} ${unit}` : '–', at('left'), y, { align: 'right' });
     } else {
       doc.text(`${qf(r.qty)} ${unit}`, cols.qty, y, { align: 'right' });
-      doc.text(nf(r.unitPrice), cols.price, y, { align: 'right' });
-      doc.text(`${qf(r.vatRate)} %`, cols.vat, y, { align: 'right' });
-      doc.text(nf(rowNet(r)), cols.sum, y, { align: 'right' });
+      doc.text(nf(r.unitPrice), at('price'), y, { align: 'right' });
+      doc.text(`${qf(r.vatRate)} %`, at('vat'), y, { align: 'right' });
+      doc.text(nf(rowNet(r)), at('sum'), y, { align: 'right' });
     }
     y += Math.max(1, lines.length) * 13 + 6;
   }
@@ -75,7 +85,7 @@ export function generateSalesOrderPdf({ company, order, kind = 'confirmation' })
   if (!delivery) {
     const t = orderTotals(order);
     doc.setFontSize(10.5);
-    [['Summa exkl. moms', t.net], ['Moms', t.vat]].forEach(([k, v]) => { doc.text(k, 360, y); doc.text(`${nf(v)} kr`, right, y, { align: 'right' }); y += 15; });
+    ([['Summa exkl. moms', t.net], ['Moms', t.vat]] as Array<[string, number]>).forEach(([k, v]) => { doc.text(k, 360, y); doc.text(`${nf(v)} kr`, right, y, { align: 'right' }); y += 15; });
     doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
     doc.text('Att betala', 360, y + 2); doc.text(`${nf(t.total)} kr`, right, y + 2, { align: 'right' });
     y += 20;
@@ -89,9 +99,9 @@ export function generateSalesOrderPdf({ company, order, kind = 'confirmation' })
   return doc;
 }
 
-export const salesOrderFileName = (order, kind) => `${kind === 'delivery' ? 'Foljesedel' : 'Orderbekraftelse'}-${order.number || 'order'}-${String(order.customerName || '').replace(/[^\wåäöÅÄÖ-]+/g, '-')}.pdf`;
+export const salesOrderFileName = (order: { number?: string; customerName?: string }, kind?: string): string => `${kind === 'delivery' ? 'Foljesedel' : 'Orderbekraftelse'}-${order.number || 'order'}-${String(order.customerName || '').replace(/[^\wåäöÅÄÖ-]+/g, '-')}.pdf`;
 
-export async function downloadSalesOrderPdf(args) {
+export async function downloadSalesOrderPdf(args: SalesOrderPdfArgs): Promise<void> {
   const doc = generateSalesOrderPdf(args);
   const name = salesOrderFileName(args.order, args.kind);
   if (await sharePdf(doc, name)) return;

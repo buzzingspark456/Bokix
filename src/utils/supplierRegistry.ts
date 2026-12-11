@@ -15,7 +15,7 @@ const ORG_LABEL_RE = /org\.?\s*nr|orgnr|organisationsnummer|org\.?\s*nummer|reg\
 // "kund" men inte "kundservice"/"kundtjänst", som är säljarens kontaktuppgift.
 const BUYER_RE = /faktura\s*till|fakturaadress|leveransadress|\bkund(?!service|tj[äa]nst|support)|customer(?!\s*service|\s*support)|bill(?:ed)?\s*to|ship\s*to|sold\s*to|mottagare|k[öo]pare|invoice\s*to|er\s+referens|your\s+(?:vat|reference)/i;
 
-const digitsOf = (s) => String(s || '').replace(/\D/g, '');
+const digitsOf = (s: unknown): string => String(s || '').replace(/\D/g, '');
 
 // ── Överlåten fordran (factoring) ─────────────────────────────────────────
 // "Leverantörens fordran enligt denna faktura har överlåtits till Resurs Bank
@@ -23,15 +23,15 @@ const digitsOf = (s) => String(s || '').replace(/\D/g, '');
 // orgnr), inte säljarens. NetOnNets faktura gav leverantören Resurs Bank.
 const FACTORING_RE = /fordran\b.{0,80}\b(?:[öo]verl[åa]t|pantsatt)|befriande\s+verkan|\bfactoring\b|[öo]verl[åa]tits\s+till|has\s+been\s+(?:assigned|transferred)\s+to/i;
 const COMPANY_FORM_RE = /\b(?:AB|Aktiebolag|HB|KB|Ltd|Limited|GmbH|Oy|ApS|A\/S|AS)\b/;
-const foldWord = (s) => String(s || '').toLowerCase().replace(/[^a-zåäö]/g, '');
+const foldWord = (s: unknown): string => String(s || '').toLowerCase().replace(/[^a-zåäö]/g, '');
 
 /**
  * Index för raderna i en ruta om överlåten fordran: meningen och raderna
  * under den, tills nästa företags namn börjar (säljarens sidfot) eller efter
  * åtta rader.
  */
-export function factoringLineIndexes(lines) {
-  const out = new Set();
+export function factoringLineIndexes(lines: string[] | null | undefined): Set<number> {
+  const out = new Set<number>();
   const list = lines || [];
   list.forEach((line, i) => {
     if (!FACTORING_RE.test(line)) return;
@@ -54,14 +54,14 @@ export function factoringLineIndexes(lines) {
  * ["IE3206488LH", "SE556677889901"]. `own` = { orgNr, vatNr } för företaget
  * självt, som aldrig är säljaren.
  */
-export function sellerTaxIds(text, own = {}) {
+export function sellerTaxIds(text: unknown, own: { orgNr?: string | null; vatNr?: string | null } = {}): string[] {
   const lines = String(text || '').split('\n');
   const ownDigits = new Set([digitsOf(own.orgNr), digitsOf(own.vatNr).replace(/^(\d{10})01$/, '$1')].filter(d => d.length >= 8));
   // Momsnummer först, organisationsnummer sedan: ett utskrivet momsnummer är
   // säljarens eget, ett orgnr kan lika gärna vara en banks eller en byrås.
-  const vatIds = [];
-  const orgIds = [];
-  const push = (list, id) => {
+  const vatIds: string[] = [];
+  const orgIds: string[] = [];
+  const push = (list: string[], id: string) => {
     const d = digitsOf(id);
     const core = /^SE\d{12}$/.test(id) ? d.slice(0, 10) : d;
     if ([...ownDigits].some(o => o && (core === o || d === o))) return;
@@ -88,10 +88,10 @@ export function sellerTaxIds(text, own = {}) {
 }
 
 const KEEP_UPPER = new Set(['AB', 'HB', 'KB', 'AS', 'ASA', 'A/S', 'OY', 'OYJ', 'BV', 'NV', 'SA', 'SE', 'SPA', 'SRL', 'LLC', 'PLC', 'UK', 'EU', 'IT', 'AG', 'KG']);
-const SPECIAL = { GMBH: 'GmbH', LTD: 'Ltd', INC: 'Inc', LIMITED: 'Limited', APS: 'ApS', 'AB(PUBL)': 'AB (publ)' };
+const SPECIAL: Record<string, string | undefined> = { GMBH: 'GmbH', LTD: 'Ltd', INC: 'Inc', LIMITED: 'Limited', APS: 'ApS', 'AB(PUBL)': 'AB (publ)' };
 
 /** "STRIPE PAYMENTS EUROPE LIMITED" → "Stripe Payments Europe Limited". Ett namn med små bokstäver lämnas som det är. */
-export function prettifyCompanyName(name) {
+export function prettifyCompanyName(name: unknown): string {
   const s = String(name || '').replace(/\s+/g, ' ').trim();
   if (!s) return '';
   if (/[a-zåäö]/.test(s)) return s;

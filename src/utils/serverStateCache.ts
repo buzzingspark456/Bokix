@@ -14,10 +14,12 @@
 const DB_NAME = 'bokix';
 const STORE = 'server-state';
 // Hämta ändå hela kontot minst en gång i veckan.
-export const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+export const MAX_AGE_MS: number = 7 * 24 * 60 * 60 * 1000;
 
-let dbPromise = null;
-function openDb() {
+export interface ServerStateEntry { userId: string; updatedAt: string; state: Record<string, unknown>; cachedAt: number }
+
+let dbPromise: Promise<IDBDatabase | null> | null = null;
+function openDb(): Promise<IDBDatabase | null> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve) => {
     try {
@@ -36,8 +38,8 @@ function openDb() {
   return dbPromise;
 }
 
-function run(mode, fn) {
-  return openDb().then(db => new Promise((resolve) => {
+function run<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T | null> {
+  return openDb().then(db => new Promise<T | null>((resolve) => {
     if (!db) { resolve(null); return; }
     try {
       const tx = db.transaction(STORE, mode);
@@ -53,29 +55,29 @@ function run(mode, fn) {
 
 /** Kopian är användbar bara om den hör till samma konto, har samma
  * updated_at som raden nu och inte är för gammal. */
-export function isCacheUsable(entry, userId, updatedAt, now = Date.now()) {
+export function isCacheUsable(entry: Partial<ServerStateEntry> | null | undefined, userId: unknown, updatedAt: unknown, now: number = Date.now()): boolean {
   return Boolean(
     entry && userId && updatedAt
     && entry.userId === userId
     && entry.updatedAt === updatedAt
     && entry.state && typeof entry.state === 'object'
-    && typeof entry.cachedAt === 'number' && now - entry.cachedAt < MAX_AGE_MS
+    && typeof entry.cachedAt === 'number' && now - (entry.cachedAt as number) < MAX_AGE_MS
   );
 }
 
 /** Kopian för kontot, eller null. */
-export async function readServerState(userId) {
+export async function readServerState(userId: string | null | undefined): Promise<ServerStateEntry | null> {
   if (!userId) return null;
-  const entry = await run('readonly', store => store.get(userId));
+  const entry = await run<ServerStateEntry>('readonly', store => store.get(userId));
   return entry && entry.userId === userId ? entry : null;
 }
 
 // När kontot senast hämtades helt, per användare.
-const lastCachedAt = new Map();
+const lastCachedAt = new Map<string, number>();
 // Skrivs när webbläsaren är ledig, bara den senaste versionen.
-let pending = null;
-let handle = null;
-function flush() {
+let pending: ServerStateEntry | null = null;
+let handle: unknown = null;
+function flush(): void {
   handle = null;
   const entry = pending;
   pending = null;
@@ -83,7 +85,7 @@ function flush() {
   // Efter en egen sparning är state appens objekt, som kan ha fält som är
   // undefined eller NaN. I raden finns de inte (jsonb), så kopian sparas i
   // samma form som raden; annars är den inte "exakt det som ligger i raden".
-  let state;
+  let state: Record<string, unknown>;
   try { state = JSON.parse(JSON.stringify(entry.state)); } catch { return; }
   run('readwrite', store => store.put({ ...entry, state }, entry.userId));
 }
@@ -91,7 +93,7 @@ function flush() {
 /** Kom ihåg serverns version. `cachedAt` behålls från förra kopian när
  * det bara är egna sparningar, så veckogränsen räknas från senaste hela
  * hämtningen. */
-export function rememberServerState(userId, updatedAt, state, { fullFetch = false } = {}) {
+export function rememberServerState(userId: string | null | undefined, updatedAt: string | null | undefined, state: Record<string, unknown> | null | undefined, { fullFetch = false }: { fullFetch?: boolean } = {}): void {
   if (!userId || !updatedAt || !state) return;
   const cachedAt = fullFetch ? Date.now() : (lastCachedAt.get(userId) ?? Date.now());
   lastCachedAt.set(userId, cachedAt);
@@ -103,12 +105,12 @@ export function rememberServerState(userId, updatedAt, state, { fullFetch = fals
 }
 
 /** Kopian vid start: sätter veckogränsen för egna sparningar. */
-export function noteCachedAt(userId, cachedAt) {
+export function noteCachedAt(userId: string | null | undefined, cachedAt: unknown): void {
   if (userId && typeof cachedAt === 'number') lastCachedAt.set(userId, cachedAt);
 }
 
 /** Vid utloggning. */
-export function clearServerState() {
+export function clearServerState(): void {
   pending = null;
   lastCachedAt.clear();
   run('readwrite', store => store.clear());

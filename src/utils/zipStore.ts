@@ -17,23 +17,25 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
-export function crc32(bytes) {
+export interface ZipEntry { name: string; data: Uint8Array }
+
+export function crc32(bytes: Uint8Array | ArrayLike<number>): number {
   let c = 0xFFFFFFFF;
   for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
   return (c ^ 0xFFFFFFFF) >>> 0;
 }
 
-function dosDateTime(date) {
+function dosDateTime(date: Date): { time: number; day: number } {
   const time = (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2);
   const day = ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
   return { time, day };
 }
 
-export function createZip(files, date = new Date()) {
+export function createZip(files: ZipEntry[], date: Date = new Date()): Uint8Array<ArrayBuffer> {
   const { time, day } = dosDateTime(date);
   const enc = new TextEncoder();
-  const locals = [];
-  const centrals = [];
+  const locals: Uint8Array[] = [];
+  const centrals: Uint8Array[] = [];
   let offset = 0;
 
   for (const f of files) {

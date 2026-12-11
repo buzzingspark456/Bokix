@@ -13,11 +13,11 @@
 
 import { compareNumeric } from './intlCache';
 
-export const BAS_VERSION = 2026;
+export const BAS_VERSION: number = 2026;
 
 // Appens standardnamn före BAS 2026-uppdateringen (2026-10-12), för de
 // konton vars namn ändrades. Används bara för att känna igen orörda namn.
-export const PREVIOUS_DEFAULT_NAMES = {
+export const PREVIOUS_DEFAULT_NAMES: Record<string, string | undefined> = {
   2135: "Periodiseringsfond 2025 – nr 2",
   2137: "Periodiseringsfond 2027 – nr 2",
   2611: "Utgående moms, 25%",
@@ -80,9 +80,11 @@ export const PREVIOUS_DEFAULT_NAMES = {
   7554: "Avkastningsskatt 30% utländska kapitalförsäkringar",
 };
 
-const byCode = (a, b) => compareNumeric(String(a.code), String(b.code));
+type BasAccount = { code: string; name?: string; [key: string]: unknown };
 
-export function upgradeAccountsToBas(accounts, defaults) {
+const byCode = (a: BasAccount, b: BasAccount) => compareNumeric(String(a.code), String(b.code));
+
+export function upgradeAccountsToBas<A extends BasAccount>(accounts: A[], defaults: A[]): A[] {
   if (!Array.isArray(accounts)) return accounts;
   const defaultsByCode = new Map(defaults.map(d => [d.code, d]));
   const renamed = accounts.map(a => {

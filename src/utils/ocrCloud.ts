@@ -3,7 +3,11 @@
 // upp till 50 000 läsningar i månaden (räknas på servern). Är kvoten slut
 // (429) eller svarar Vision inte blir det "Kunde inte läsas"; den egna
 // läsningen (Tesseract) tar inte över. Texten tolkas av parseReceiptText.
-import { supabase } from '../supabaseClient';
+import { supabase as client } from '../supabaseClient';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+// supabaseClient.js ger en tom ersättare utan nycklar (lokalt); här används den riktiga typen.
+const supabase = client as SupabaseClient;
 import { reportOcrError } from './errorReporting';
 import { rowsFromLayout } from './visionRows';
 
@@ -17,12 +21,12 @@ let lastCloudStatus = '';
 // Företaget kvittona läses för (sätts av App.jsx), så att servern räknar mot
 // rätt plan. Nås planens gräns sägs det till en gång per besök.
 let ocrCompanyId = '';
-export const setOcrCompany = (id) => { if (id !== ocrCompanyId) { ocrCompanyId = id || ''; quotaReached = false; } };
-export const lastCloudReadStatus = () => lastCloudStatus;
-const docType = (doc) => (doc?.kind === 'pdf' ? 'pdf' : 'bild');
+export const setOcrCompany = (id: string | null | undefined): void => { if (id !== ocrCompanyId) { ocrCompanyId = id || ''; quotaReached = false; } };
+export const lastCloudReadStatus = (): string => lastCloudStatus;
+const docType = (doc: { kind?: string } | null | undefined) => (doc?.kind === 'pdf' ? 'pdf' : 'bild');
 
 /** Behöver avläsningen hjälp? Oläsbart, inget belopp, gissat belopp eller moms som inte går ihop. */
-export function needsCloudReading(parsed) {
+export function needsCloudReading(parsed: { unreadable?: unknown; notReceipt?: unknown; amount?: unknown; amountGuessed?: unknown; vatMismatch?: unknown } | null | undefined): boolean {
   if (!parsed) return false;
   if (parsed.unreadable) return true;
   if (parsed.notReceipt) return false;
@@ -34,14 +38,15 @@ export function needsCloudReading(parsed) {
  * läge på fotot, för markeringarna i kvittovyn), eller null om det inte gick
  * eller kvoten är slut (då blir det "Kunde inte läsas", se ocrCache.js).
  */
-export async function readWithCloud(input, { quad = null } = {}) {
+export async function readWithCloud(input: File | Blob, { quad = null }: { quad?: unknown } = {}): Promise<{ text: string; lines: unknown[] | null } | null> {
   if (quotaReached) { lastCloudStatus = 'kvot slut'; return null; }
-  let doc = null;
+  let doc: { kind: string; content: unknown } | null = null;
   try {
     const { documentForCloud, laterPdfPagesText } = await import('./ocrReceipt');
-    doc = await documentForCloud(input, { quad });
+    // ocrReceipt.js är fortfarande JS och typar quad som null.
+    doc = await (documentForCloud as (i: File | Blob, o: { quad?: unknown }) => ReturnType<typeof documentForCloud>)(input, { quad });
     if (!doc) { lastCloudStatus = 'inte skickad (för stor eller okänd fil)'; return null; }
-    const { data: { session } = {} } = await supabase.auth.getSession();
+    const { data: { session } = { session: null } } = await supabase.auth.getSession();
     if (!session?.access_token) { lastCloudStatus = 'inte inloggad'; return null; }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), CLOUD_TIMEOUT_MS);
@@ -78,7 +83,8 @@ export async function readWithCloud(input, { quad = null } = {}) {
     } finally {
       clearTimeout(timer);
     }
-  } catch (err) {
+  } catch (e) {
+    const err = e as { name?: string; message?: string } | null;
     console.warn('[OCR] Reservläsningen misslyckades, behåller den egna:', err?.name || err);
     const timedOut = err?.name === 'AbortError';
     lastCloudStatus = timedOut ? 'tog för lång tid' : 'anropet misslyckades';

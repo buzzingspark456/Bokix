@@ -11,17 +11,20 @@
 // APP_HOST_LIVE styr bara vidareskickningen från www. app.bokix.se fungerar
 // redan när den är false, så att den går att prova innan alla skickas dit.
 
-export const APP_HOST = 'app.bokix.se';
-export const APP_ORIGIN = `https://${APP_HOST}`;
-export const SITE_ORIGIN = 'https://www.bokix.se';
-export const APP_HOST_LIVE = true;
+export const APP_HOST: string = 'app.bokix.se';
+export const APP_ORIGIN: string = `https://${APP_HOST}`;
+export const SITE_ORIGIN: string = 'https://www.bokix.se';
+export const APP_HOST_LIVE: boolean = true;
+
+export interface AppIntent { enterApp?: boolean; authMode?: string; plan?: unknown; uf?: boolean; invite?: boolean }
+type TransferSession = { access_token?: string; refresh_token?: string; expires_at?: number | string | null; token_type?: string };
 
 const host = () => (typeof window === 'undefined' ? '' : window.location.hostname);
-export const isAppHost = () => host() === APP_HOST;
-export const isMarketingHost = () => ['www.bokix.se', 'bokix.se'].includes(host());
+export const isAppHost = (): boolean => host() === APP_HOST;
+export const isMarketingHost = (): boolean => ['www.bokix.se', 'bokix.se'].includes(host());
 
 /** Ska www.bokix.se skicka vidare till app.bokix.se? (?apphost=1 provar i en webbläsare.) */
-export function shouldForwardToApp() {
+export function shouldForwardToApp(): boolean {
   if (!isMarketingHost()) return false;
   if (APP_HOST_LIVE) return true;
   try {
@@ -36,7 +39,7 @@ export function shouldForwardToApp() {
  * Adressen på app.bokix.se. `intent` = { authMode, plan, uf, invite } från
  * marknadssidornas knappar. `session` = sparad Supabase-session på www.
  */
-export function appUrl({ search = '', hash = '', intent = null, session = null, rememberUntil = 0 } = {}) {
+export function appUrl({ search = '', hash = '', intent = null, session = null, rememberUntil = 0 }: { search?: string; hash?: string; intent?: AppIntent | null; session?: TransferSession | null; rememberUntil?: number } = {}): string {
   const params = new URLSearchParams(search);
   params.delete('apphost');
   if (intent?.authMode) params.set('auth', intent.authMode === 'signup' ? 'signup' : 'login');
@@ -62,11 +65,11 @@ export function appUrl({ search = '', hash = '', intent = null, session = null, 
 }
 
 /** Läser bort marknadssidornas avsikt (?auth, ?plan, ?uf, ?invite) på app.bokix.se. */
-export function readAppIntent(search) {
+export function readAppIntent(search: string | null | undefined): { intent: AppIntent; search: string } | null {
   const params = new URLSearchParams(search || '');
   const auth = params.get('auth');
   if (!auth && !params.get('plan') && !params.get('uf') && !params.get('invite')) return null;
-  const intent = {
+  const intent: AppIntent = {
     enterApp: true,
     authMode: auth === 'signup' ? 'signup' : 'login',
     ...(params.get('plan') ? { plan: params.get('plan') } : {}),
@@ -82,7 +85,7 @@ export function readAppIntent(search) {
  * sparar den där supabase-js läser den, innan appen startar. Tar bort den
  * ur adressen. Svarar true om en inloggning togs emot.
  */
-export function adoptTransferredSession(storage, key, onRemember = () => {}) {
+export function adoptTransferredSession(storage: Pick<Storage, 'setItem'> | null | undefined, key: string | null | undefined, onRemember: (until: number) => void = () => {}): boolean {
   if (typeof window === 'undefined' || !storage || !key) return false;
   const hash = window.location.hash || '';
   if (!/type=bokix_transfer/.test(hash)) return false;
@@ -94,7 +97,7 @@ export function adoptTransferredSession(storage, key, onRemember = () => {}) {
   if (!access || !refresh) return false;
   if (p.get('remember_until')) onRemember(Number(p.get('remember_until')));
   const expiresAt = Number(p.get('expires_at')) || Math.round(Date.now() / 1000) + (Number(p.get('expires_in')) || 3600);
-  let user = null;
+  let user: { sub?: string; email?: string; aud?: string; role?: string; app_metadata?: unknown; user_metadata?: unknown } | null = null;
   try { user = JSON.parse(atob(access.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch { /* läses av supabase-js */ }
   storage.setItem(key, JSON.stringify({
     access_token: access, refresh_token: refresh, token_type: p.get('token_type') || 'bearer',
