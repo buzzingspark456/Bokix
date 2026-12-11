@@ -1,18 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import ChipFilter from './shared/ChipFilter';
 import { salesMargin } from '../utils/inventory';
+import type { Article, StockMovement } from '../utils/inventory';
 import { t as tr } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
 
 // Verklig marginal på det som sålts (2026-12-08): intäkt utan moms minus
 // varukostnad enligt lagrets värdering (FIFO eller snittpris).
-const fmtKr = (v) => `${numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(Math.round(v || 0))} kr`;
-const fmtQty = (v) => numberFormat('sv-SE', { maximumFractionDigits: 2 }).format(v || 0);
-const fmtPct = (v) => (v == null ? '–' : `${String(v).replace('.', ',')} %`);
-const pad = (n) => String(n).padStart(2, '0');
-const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fmtKr = (v: number | null | undefined) => `${numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(Math.round(v || 0))} kr`;
+const fmtQty = (v: number | null | undefined) => numberFormat('sv-SE', { maximumFractionDigits: 2 }).format(v || 0);
+const fmtPct = (v: number | null | undefined) => (v == null ? '–' : `${String(v).replace('.', ',')} %`);
+const pad = (n: number) => String(n).padStart(2, '0');
+const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-export function marginPeriod(id, now = new Date()) {
+export function marginPeriod(id: string, now = new Date()): { from: string | null; to: string | null } {
   const y = now.getFullYear();
   const m = now.getMonth();
   if (id === 'month') return { from: iso(new Date(y, m, 1)), to: iso(now) };
@@ -21,9 +22,9 @@ export function marginPeriod(id, now = new Date()) {
   return { from: null, to: null };
 }
 
-const channelName = (c) => (c === 'invoice' ? tr('lager.marginInvoices') : c === 'shopify' ? 'Shopify' : c);
+const channelName = (c: string) => (c === 'invoice' ? tr('lager.marginInvoices') : c === 'shopify' ? 'Shopify' : c);
 
-export default function InventoryMargin({ articles, movements, method, onOpen }) {
+export default function InventoryMargin({ articles, movements, method, onOpen }: { articles: Article[] | null | undefined; movements: StockMovement[] | null | undefined; method?: string; onOpen?: (articleId: unknown) => void }) {
   const [period, setPeriod] = useState('month');
   const range = marginPeriod(period);
   const result = useMemo(
@@ -75,7 +76,7 @@ export default function InventoryMargin({ articles, movements, method, onOpen })
                 </thead>
                 <tbody>
                   {rows.map(r => (
-                    <tr key={r.articleId} onClick={() => onOpen?.(r.articleId)}>
+                    <tr key={r.articleId as string} onClick={() => onOpen?.(r.articleId)}>
                       <td className="ar-name"><strong>{r.name}</strong>{r.articleNumber && <small>{r.articleNumber}</small>}</td>
                       <td className="r">{fmtQty(r.qty)}</td>
                       <td className="r ar-hide-md">{fmtKr(r.revenue)}</td>

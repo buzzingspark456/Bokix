@@ -3,6 +3,23 @@ import { CheckCircle2, ChevronRight, ExternalLink, Download } from './icons';
 import { t, dateLocale } from '../i18n';
 import { dateTimeFormat } from '../utils/intlCache';
 
+export interface TaxItem {
+  key: string;
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
+  section: string;
+  dueDate?: string | null;
+  dueLabel?: React.ReactNode;
+  daysLeft?: number | null;
+  daysLabel?: React.ReactNode;
+  done?: boolean;
+  status?: React.ReactNode;
+  urgency?: string | null;
+  cta?: React.ReactNode;
+  canMark?: boolean;
+  filedKey?: string;
+}
+
 // Översikten i Skatt och bokslut: allt man behöver göra, i den ordning det brådskar, med en
 // tydlig knapp för varje sak. Bokix har ingen koppling till Skatteverket, så varje rad leder
 // till en uppgift där Bokix förbereder en fil (eller ett underlag) som man laddar upp själv.
@@ -12,7 +29,7 @@ import { dateTimeFormat } from '../utils/intlCache';
 // daysLabel, urgency, done, status, cta, filedKey, canMark }.
 // Datumrutan till vänster: dag och månad för när det ska vara inne, en bock
 // när det är klart, ett streck när uppgiften saknar datum.
-function DateTile({ item }) {
+function DateTile({ item }: { item: TaxItem }) {
   if (item.done) return <span className="tax-date done" aria-hidden="true"><CheckCircle2 size={22} /></span>;
   if (!item.dueDate) return <span className="tax-date none" aria-label={t('taxOverview.noDate')}>–</span>;
   const d = new Date(item.dueDate);
@@ -29,7 +46,16 @@ function DateTile({ item }) {
 // Längre fram: resten. Klart: det som är inlämnat eller låst.
 const SOON_DAYS = 45;
 
-export default function TaxOverview({ items, summary, onOpen, onToggleFiled, vatExempt = false, onAuthorityPackage }) {
+interface TaxOverviewProps {
+  items: TaxItem[];
+  summary: React.ReactNode;
+  onOpen: (section: string, item: TaxItem) => void;
+  onToggleFiled: (filedKey: string | undefined) => void;
+  vatExempt?: boolean;
+  onAuthorityPackage?: () => void;
+}
+
+export default function TaxOverview({ items, summary, onOpen, onToggleFiled, vatExempt = false, onAuthorityPackage }: TaxOverviewProps) {
   const groups = [
     { id: 'now', label: t('taxOverview.now'), rows: items.filter(i => !i.done && (i.daysLeft == null || i.daysLeft <= SOON_DAYS)) },
     { id: 'later', label: t('taxOverview.later'), rows: items.filter(i => !i.done && i.daysLeft != null && i.daysLeft > SOON_DAYS) },

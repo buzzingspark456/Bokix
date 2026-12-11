@@ -8,11 +8,44 @@ import { t } from '../i18n';
  * status räknas i Taxes.jsx (allSteps); här visas de och sista steget låser
  * året. Status jämförs på svenska ('Klar', 'Pågår') som i Taxes.jsx.
  */
+type StepStatus = 'Klar' | 'Pågår' | string;
+
+export interface YearEndStep {
+  id: string;
+  key?: string;
+  title: string;
+  short?: React.ReactNode;
+  status: StepStatus;
+  kind?: 'manual' | string;
+  hint?: React.ReactNode;
+  content?: React.ReactNode;
+  section?: string;
+  tab?: string;
+}
+
+interface YearEndWizardProps {
+  fyLabel: React.ReactNode;
+  steps: YearEndStep[];
+  isLocked: boolean;
+  lockedAt?: string | null;
+  canLock: boolean;
+  partnersReady: boolean;
+  yearResult: number;
+  fmt: (n: number) => React.ReactNode;
+  onToggleManual: (key: string | undefined) => void;
+  onOpenStep: (step: YearEndStep) => void;
+  onLock: () => void;
+  onGoPartners: () => void;
+  nextFiling?: { label: React.ReactNode; onClick: () => void } | null;
+  notices?: React.ReactNode;
+  orgNote?: React.ReactNode;
+}
+
 export default function YearEndWizard({
   fyLabel, steps, isLocked, lockedAt, canLock, partnersReady, yearResult, fmt,
   onToggleManual, onOpenStep, onLock, onGoPartners, nextFiling, notices, orgNote,
-}) {
-  const flow = [
+}: YearEndWizardProps) {
+  const flow: Array<Omit<YearEndStep, 'status'> & { status?: StepStatus; done: boolean }> = [
     ...steps.map(s => ({ ...s, done: s.status === 'Klar' })),
     { id: 'lock', title: t('yearEndWizard.lockTitle'), short: t('stepFlow.short.lock'), done: isLocked },
   ];
@@ -23,7 +56,7 @@ export default function YearEndWizard({
   const remaining = steps.filter(s => s.status !== 'Klar');
   const pct = steps.length ? Math.round((doneCount / steps.length) * 100) : 100;
 
-  const statusPill = (status) => (
+  const statusPill = (status: StepStatus) => (
     <span className={`agi-pill ${status === 'Klar' ? 'ok' : status === 'Pågår' ? 'warn' : 'mute'}`} style={status !== 'Klar' && status !== 'Pågår' ? { paddingLeft: '10px', background: 'var(--bg-muted)' } : undefined}>
       {status === 'Klar' ? t('ui.klar') : status === 'Pågår' ? t('ui.pagar') : t('ui.ej_paborjad')}
     </span>
@@ -53,7 +86,7 @@ export default function YearEndWizard({
       <StepFlow steps={flow} current={step.id} onSelect={setCurrent}>
         {step.id !== 'lock' ? (
           <>
-            <h3 className="stepflow-h">{step.title} {statusPill(step.status)}</h3>
+            <h3 className="stepflow-h">{step.title} {statusPill(step.status as StepStatus)}</h3>
             {step.hint && <p className="stepflow-text">{step.hint}</p>}
             {step.content}
             <div className="fp-actions">
@@ -63,7 +96,7 @@ export default function YearEndWizard({
                   : <button type="button" className="agi-btn primary" onClick={() => onToggleManual(step.key)}><CheckCircle2 size={15} /> {t('yearEndWizard.markDone')}</button>
               )}
               {(step.tab || step.section) && step.status !== 'Klar' && (
-                <button type="button" className={`agi-btn${step.kind === 'manual' ? '' : ' primary'}`} onClick={() => onOpenStep(step)}>{t('yearEndWizard.open')} <ChevronRight size={15} /></button>
+                <button type="button" className={`agi-btn${step.kind === 'manual' ? '' : ' primary'}`} onClick={() => onOpenStep(step as YearEndStep)}>{t('yearEndWizard.open')} <ChevronRight size={15} /></button>
               )}
             </div>
             <StepNav steps={flow} current={step.id} onSelect={setCurrent} />

@@ -9,16 +9,35 @@ import { t, getLanguage } from '../i18n';
 // status) med Ladda ner PDF. Ett namn, Kvitton, i stället för fakturor och kvitton.
 
 const SHOWN = 6;
-const money = (ore, currency = 'sek') => new Intl.NumberFormat(getLanguage() === 'en' ? 'en-GB' : 'sv-SE', { style: 'currency', currency: currency.toUpperCase(), maximumFractionDigits: ore % 100 ? 2 : 0 }).format((ore || 0) / 100);
-const day = (sec) => (sec ? new Date(sec * 1000).toLocaleDateString(getLanguage() === 'en' ? 'en-GB' : 'sv-SE', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
-const monthLabel = (sec) => {
+
+/** En Stripe-faktura som /api/stripe skickar vidare (belopp i öre, tider i sekunder). */
+export interface StripeReceipt {
+  id: string;
+  number?: string | null;
+  status: string;
+  created: number;
+  paid_at?: number | null;
+  period_start?: number | null;
+  period_end?: number | null;
+  amount_paid: number;
+  amount_due: number;
+  subtotal?: number | null;
+  total?: number | null;
+  currency?: string;
+  lines?: Array<{ description?: string; amount: number }>;
+  invoice_pdf?: string | null;
+  hosted_invoice_url?: string | null;
+}
+const money = (ore: number, currency = 'sek') => new Intl.NumberFormat(getLanguage() === 'en' ? 'en-GB' : 'sv-SE', { style: 'currency', currency: currency.toUpperCase(), maximumFractionDigits: ore % 100 ? 2 : 0 }).format((ore || 0) / 100);
+const day = (sec: number | null | undefined) => (sec ? new Date(sec * 1000).toLocaleDateString(getLanguage() === 'en' ? 'en-GB' : 'sv-SE', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+const monthLabel = (sec: number) => {
   const s = new Date(sec * 1000).toLocaleDateString(getLanguage() === 'en' ? 'en-GB' : 'sv-SE', { month: 'long', year: 'numeric' });
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
-function ReceiptView({ inv, onClose }) {
+function ReceiptView({ inv, onClose }: { inv: StripeReceipt; onClose: () => void }) {
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -61,11 +80,11 @@ function ReceiptView({ inv, onClose }) {
   );
 }
 
-export default function SubscriptionReceipts({ companyId, sharedCompanyId = null, enabled = true }) {
-  const [list, setList] = useState(null);
+export default function SubscriptionReceipts({ companyId, sharedCompanyId = null, enabled = true }: { companyId: string | null | undefined; sharedCompanyId?: string | null; enabled?: boolean }) {
+  const [list, setList] = useState<StripeReceipt[] | null>(null);
   const [error, setError] = useState('');
   const [all, setAll] = useState(false);
-  const [open, setOpen] = useState(null);
+  const [open, setOpen] = useState<StripeReceipt | null>(null);
 
   useEffect(() => {
     let alive = true;

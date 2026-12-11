@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { X } from './icons';
 import { BRAND } from '../utils/brandColors';
 import { t } from '../i18n';
+import type { CompanyData } from '../types/domain';
+
+type PromptData = (CompanyData & { __shared?: boolean }) | null | undefined;
 
 // Frågar EN gång det som nya konton svarar på i onboardingen, för företag
 // som lades upp innan den fanns:
@@ -17,29 +20,29 @@ import { t } from '../i18n';
 const VAT_PERIODS = [['monthly', 'ui.manadsvis'], ['quarterly', 'ui.kvartalsvis'], ['yearly', 'ui.onb_helar']];
 export const F_TAX_TEXT = 'Godkänd för F-skatt';
 
-const ownCompany = (companyData) => {
+const ownCompany = (companyData: PromptData) => {
   const c = companyData?.company;
   if (!c || companyData.__shared || c.needsSetup || c.isUf || c.setupConfirmedAt) return null;
   return c;
 };
 
 /** Momsregistrerat, eget företag, och perioden aldrig vald (onboardingen eller Inställningar). */
-export function needsVatPeriodAnswer(companyData) {
+export function needsVatPeriodAnswer(companyData: PromptData) {
   const c = ownCompany(companyData);
   return Boolean(c && c.vatRegistered === true && !c.vatPeriodConfirmedAt);
 }
 
 /** Eget företag där F-skatten aldrig bekräftats (onboardingen eller Inställningar). */
-export function needsFSkattAnswer(companyData) {
+export function needsFSkattAnswer(companyData: PromptData) {
   const c = ownCompany(companyData);
   return Boolean(c && !c.fSkattConfirmedAt);
 }
 
-export function needsCompanyFactsAnswer(companyData) {
+export function needsCompanyFactsAnswer(companyData: PromptData) {
   return needsVatPeriodAnswer(companyData) || needsFSkattAnswer(companyData);
 }
 
-const pill = (active) => ({
+const pill = (active: boolean): React.CSSProperties => ({
   padding: '9px 14px', borderRadius: '999px', fontSize: '13.5px', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
   border: `1.5px solid ${active ? BRAND.green : 'var(--border)'}`,
   background: active ? BRAND.greenLight : 'var(--bg-card)',
@@ -49,8 +52,8 @@ const btn = { padding: '9px 16px', background: 'none', border: '1px solid var(--
 const labelStyle = { display: 'block', fontSize: '14px', fontWeight: 700, color: 'var(--text-main)', margin: '0 0 8px' };
 const hintStyle = { margin: '10px 0 0', fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.5 };
 
-export default function VatPeriodPrompt({ companyData, onSave, onLater }) {
-  const company = companyData.company;
+export default function VatPeriodPrompt({ companyData, onSave, onLater }: { companyData: CompanyData & { __shared?: boolean }; onSave: (patch: { vatPeriod?: string; fSkatt?: string }) => void; onLater: () => void }) {
+  const company = companyData.company!;
   const askVat = needsVatPeriodAnswer(companyData);
   const askFTax = needsFSkattAnswer(companyData);
   const [period, setPeriod] = useState('');

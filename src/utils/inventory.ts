@@ -181,7 +181,7 @@ export function salesMargin({ articles, movements, method = 'avg', from = null, 
     total.qty += row.qty; total.revenue += row.revenue; total.cost += row.cost; total.unpriced += row.unpriced;
   }
   total.profit = total.revenue - total.cost;
-  const fin = (o: MarginSums) => ({ ...o, qty: round2(o.qty), revenue: round2(o.revenue), cost: round2(o.cost), profit: round2(o.revenue - o.cost), pct: o.revenue > 0 ? Math.round(((o.revenue - o.cost) / o.revenue) * 1000) / 10 : null, unpriced: round2(o.unpriced) });
+  const fin = <T extends MarginSums>(o: T) => ({ ...o, qty: round2(o.qty), revenue: round2(o.revenue), cost: round2(o.cost), profit: round2(o.revenue - o.cost), pct: o.revenue > 0 ? Math.round(((o.revenue - o.cost) / o.revenue) * 1000) / 10 : null, unpriced: round2(o.unpriced) });
   return {
     rows: rows.sort((a, b) => b.profit - a.profit),
     channels: [...channels.values()].map(fin).sort((a, b) => b.revenue - a.revenue),

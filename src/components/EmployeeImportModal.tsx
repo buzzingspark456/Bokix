@@ -3,6 +3,7 @@ import { X, Download, Upload, Check } from './icons';
 import { Notice } from './SkattekontoImportModal';
 import { downloadCsv } from '../utils/csvRegister';
 import { csvToEmployees, employeeTemplateCsv } from '../utils/employeeCsv';
+import type { EmployeeImportRow, ExistingEmployee } from '../utils/employeeCsv';
 import { BRAND } from '../utils/brandColors';
 import { t } from '../i18n';
 
@@ -11,12 +12,12 @@ import { t } from '../i18n';
 // fel visas med radnummer och inte följer med. Finns personnumret redan
 // uppdateras den anställda i stället för att läggas till igen.
 
-const btn = { padding: '9px 16px', background: 'none', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: '6px' };
-const primaryBtn = (enabled) => ({ padding: '9px 18px', background: enabled ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: enabled ? 'pointer' : 'not-allowed', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: '6px' });
+const btn: React.CSSProperties = { padding: '9px 16px', background: 'none', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: '6px' };
+const primaryBtn = (enabled: boolean): React.CSSProperties => ({ padding: '9px 18px', background: enabled ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: enabled ? 'pointer' : 'not-allowed', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: '6px' });
 
-export default function EmployeeImportModal({ employees = [], onImport, onClose }) {
-  const fileRef = useRef(null);
-  const [rows, setRows] = useState(null);
+export default function EmployeeImportModal({ employees = [], onImport, onClose }: { employees?: ExistingEmployee[]; onImport: (rows: EmployeeImportRow[]) => void; onClose: () => void }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [rows, setRows] = useState<EmployeeImportRow[] | null>(null);
   const [fileName, setFileName] = useState('');
   const [error, setError] = useState('');
 
@@ -25,7 +26,7 @@ export default function EmployeeImportModal({ employees = [], onImport, onClose 
   const bad = (rows || []).filter(r => r.errors.length > 0);
   const updates = ok.filter(r => existing.has(r.employee.ssn.replace(/\D/g, ''))).length;
 
-  const handleFile = (e) => {
+  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -33,13 +34,13 @@ export default function EmployeeImportModal({ employees = [], onImport, onClose 
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
-        const parsed = csvToEmployees(String(ev.target.result || ''));
+        const parsed = csvToEmployees(String(ev.target!.result || ''));
         if (parsed.length === 0) throw new Error(t('employeeImport.noRows'));
         setRows(parsed);
         setFileName(file.name);
       } catch (err) {
         setRows(null);
-        setError(err.message);
+        setError((err as Error).message);
       }
     };
     reader.readAsText(file, 'utf-8');

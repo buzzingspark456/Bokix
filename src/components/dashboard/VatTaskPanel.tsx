@@ -3,6 +3,24 @@ import Drawer from '../Drawer';
 import { CheckCircle2, ChevronRight } from '../icons';
 import { t } from '../../i18n';
 
+export interface DeadlineTask {
+  type: 'vat' | 'agi' | string;
+  title: string;
+  dueDate: string | Date;
+  daysLeft: number;
+  amount?: number;
+  month?: string;
+  start?: string;
+  end?: string;
+  tax?: number;
+  employerFee?: number;
+  gross?: number;
+  output?: number;
+  input?: number;
+  booked?: boolean;
+  period?: string;
+}
+
 // Uppgiftspanelen för momsen (2026-11-14) och arbetsgivardeklarationen
 // (task.type 'agi', 2026-11-15). Öppnas från Att göra på
 // startsidan i stället för att hoppa direkt till Moms och skatt: beloppet,
@@ -11,10 +29,10 @@ import { t } from '../../i18n';
 // bokslut → Översikt, så det finns bara en sanning. Direktinlämning till
 // Skatteverket kommer när Bokix kan ansluta (kräver AB, F-skatt och moms).
 
-const fmtKr = (n) => `${Math.round(Math.abs(n)).toLocaleString('sv-SE')} kr`;
-const fmtDay = (d) => (d instanceof Date ? d : new Date(d)).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' });
+const fmtKr = (n: number) => `${Math.round(Math.abs(n)).toLocaleString('sv-SE')} kr`;
+const fmtDay = (d: string | Date) => (d instanceof Date ? d : new Date(d)).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' });
 
-function Step({ n, done, title, children }) {
+function Step({ n, done, title, children }: { n: number; done?: boolean; title: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '28px 1fr', gap: '12px', padding: '14px 0', borderTop: '1px solid var(--border-light)' }}>
       <span style={{ width: 26, height: 26, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', fontWeight: 800,
@@ -32,7 +50,7 @@ function Step({ n, done, title, children }) {
 const primaryBtn = { display: 'inline-flex', alignItems: 'center', gap: '6px', marginTop: '10px', padding: '9px 14px', borderRadius: '10px', border: 'none', background: 'var(--accent)', color: '#fff', fontWeight: 700, fontSize: '13.5px', cursor: 'pointer', fontFamily: 'inherit' };
 const ghostBtn = { ...primaryBtn, background: 'var(--bg-card)', color: 'var(--text-main)', border: '1px solid var(--border)' };
 
-export default function VatTaskPanel({ task, filedAt, isOpen, onClose, onOpenVat, onToggleFiled }) {
+export default function VatTaskPanel({ task, filedAt, isOpen, onClose, onOpenVat, onToggleFiled }: { task: DeadlineTask; filedAt?: string | null; isOpen: boolean; onClose: () => void; onOpenVat: () => void; onToggleFiled: () => void }) {
   if (!task) return null;
   const isAgi = task.type === 'agi';
   const toPay = isAgi || (task.amount || 0) >= 0;

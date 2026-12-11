@@ -2,24 +2,29 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ExternalLink } from './icons';
 import { ossQuarters, buildOssReport, fetchEcbSekRate, toEur } from '../utils/ossReport';
 import { t } from '../i18n';
+import type { CompanySettings, Verification } from '../types/domain';
 
-const card = { background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '12px', padding: '20px' };
-const num = (v, d = 2) => (Number(v) || 0).toLocaleString('sv-SE', { minimumFractionDigits: d, maximumFractionDigits: d });
-const th = { padding: '8px 10px', textAlign: 'left', fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', borderBottom: '1px solid var(--border)' };
-const td = { padding: '9px 10px', fontSize: '13.5px', color: 'var(--text-main)', borderBottom: '1px solid var(--border-light)' };
-const r = { textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
+type TaxFilings = Record<string, { at: string }>;
+type OssCompany = CompanySettings & { taxFilings?: TaxFilings };
+interface EcbState { state: 'idle' | 'open' | 'loading' | 'ok' | 'missing' | 'error'; rate: number | null; date: string | null }
+
+const card: React.CSSProperties = { background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '12px', padding: '20px' };
+const num = (v: unknown, d = 2) => (Number(v) || 0).toLocaleString('sv-SE', { minimumFractionDigits: d, maximumFractionDigits: d });
+const th: React.CSSProperties = { padding: '8px 10px', textAlign: 'left', fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', borderBottom: '1px solid var(--border)' };
+const td: React.CSSProperties = { padding: '9px 10px', fontSize: '13.5px', color: 'var(--text-main)', borderBottom: '1px solid var(--border-light)' };
+const r: React.CSSProperties = { textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
 
 /**
  * OSS-sammanställning, flik under Skatt → Moms (2026-12-08). Försäljning till
  * konsumenter i andra EU-länder per land och sats, i kronor och i euro med
  * ECB:s kurs, att föra över till OSS-deklarationen hos Skatteverket.
  */
-export default function OssReport({ company, verifications = [], setCompanyInfo }) {
+export default function OssReport({ company, verifications = [], setCompanyInfo }: { company: OssCompany | null | undefined; verifications?: Verification[]; setCompanyInfo?: (update: (prev: OssCompany) => OssCompany) => void }) {
   const quarters = useMemo(() => ossQuarters(verifications), [verifications]);
   const [code, setCode] = useState(quarters[0]?.code || '');
   const quarter = quarters.find(q => q.code === code) || quarters[0] || null;
   const report = useMemo(() => buildOssReport(verifications, quarter), [verifications, quarter]);
-  const [ecb, setEcb] = useState({ state: 'idle', rate: null, date: null });
+  const [ecb, setEcb] = useState<EcbState>({ state: 'idle', rate: null, date: null });
 
   useEffect(() => {
     if (!quarter) return undefined;
@@ -46,7 +51,7 @@ export default function OssReport({ company, verifications = [], setCompanyInfo 
     return <div style={{ padding: '24px' }}><p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '14px' }}>{t('oss.empty')}</p></div>;
   }
 
-  const eur = (v) => (ecb.rate ? num(toEur(v, ecb.rate)) : '–');
+  const eur = (v: number) => (ecb.rate ? num(toEur(v, ecb.rate)) : '–');
   return (
     <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '980px' }}>
       <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--text-secondary)', maxWidth: '720px', lineHeight: 1.55 }}>{t('oss.intro')}</p>

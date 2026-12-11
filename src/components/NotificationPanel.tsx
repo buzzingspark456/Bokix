@@ -1,28 +1,50 @@
 import React, { useState } from 'react';
 import { Bell, Banknote, CalendarClock, ChevronRight, ChevronLeft, X, Cog, Mail, CreditCard } from './icons';
 import { notificationWhen } from '../utils/notificationFeed';
+import type { NotificationItem, Translate } from '../utils/notificationFeed';
+import type { IconProps } from './icons';
 
 // Notispanelen under klockan (2026-11-12). Delas av appen (App.jsx) och
 // demon (DemoWorkspace.jsx), så att de alltid ser likadana ut.
 // Nytt och Tidigare, rubrik + detalj, färgad ikon per sort, Att göra längst
 // ner. Stilarna ligger i index.css (.np-*).
-const ICON = { paid: Banknote, integration: Banknote, deadline: CalendarClock, inbox: Mail, payment: CreditCard };
+const ICON: Record<string, React.ComponentType<IconProps>> = { paid: Banknote, integration: Banknote, deadline: CalendarClock, inbox: Mail, payment: CreditCard };
 
 // Belopp ("72 500 kr") och fakturanummer ("Faktura 1011") i fetstil, så att
 // det viktiga syns direkt.
 const STRONG = /(\d[\d\s\u00a0]*(?:,\d+)?\s?kr|Faktura \d+|Invoice \d+)/g;
-function emphasize(text) {
+function emphasize(text: React.ReactNode) {
   return String(text || '').split(STRONG).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
 }
 
 // Ett av/på-reglage i panelens inställningar.
-function Switch({ on, onChange, label }) {
+function Switch({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} className={`np-switch${on ? ' on' : ''}`} onClick={() => onChange(!on)}><i /></button>
   );
 }
 
-export default function NotificationPanel({ t, title, notifications, openedUnread, onOpen, onTodo, onDismiss, onSettings, quickSettings }) {
+interface QuickSettings {
+  sound: boolean;
+  onSound: (on: boolean) => void;
+  onPreview: () => void;
+  inboxNotify?: boolean | null;
+  onInboxNotify: (on: boolean) => void;
+}
+
+interface NotificationPanelProps {
+  t: Translate;
+  title?: React.ReactNode;
+  notifications: NotificationItem[];
+  openedUnread: Set<string>;
+  onOpen: (n: NotificationItem) => void;
+  onTodo?: () => void;
+  onDismiss: (n: NotificationItem) => void;
+  onSettings?: () => void;
+  quickSettings?: QuickSettings | null;
+}
+
+export default function NotificationPanel({ t, title, notifications, openedUnread, onOpen, onTodo, onDismiss, onSettings, quickSettings }: NotificationPanelProps) {
   // Kugghjulet (2026-11-22): på datorn visas inställningarna här i panelen, så
   // att man stannar på sidan man är på. På telefon går det till Inställningar.
   const [view, setView] = useState('list');
@@ -63,7 +85,7 @@ export default function NotificationPanel({ t, title, notifications, openedUnrea
   }
   const freshList = notifications.filter(n => openedUnread.has(n.keys.join('|')));
   const olderList = notifications.filter(n => !openedUnread.has(n.keys.join('|')));
-  const row = (n, fresh) => {
+  const row = (n: NotificationItem, fresh: boolean) => {
     const Icon = ICON[n.kind] || Bell;
     return (
       <div key={n.keys.join('|')} className={fresh ? 'np-item fresh' : 'np-item'}>

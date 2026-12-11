@@ -138,6 +138,10 @@ export async function billingCcEmail(companyId = null, email) {
   return res.email || '';
 }
 
+/**
+ * @param {string | null | undefined} [companyId]
+ * @param {string | null | undefined} [sharedCompanyId]
+ */
 export async function getSubscriptionInvoices(companyId = null, sharedCompanyId = null) {
   const { data: { session } = {} } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Du måste vara inloggad för att se fakturor och kvitton.');
@@ -176,6 +180,11 @@ export async function retrySubscriptionPayment(companyId = null) {
 }
 
 /** Betalkortet i appen (2026-11-27): card-info, card-setup och card-save. */
+/**
+ * @param {string} action
+ * @param {string | null | undefined} [companyId]
+ * @param {Record<string, unknown>} [extra]
+ */
 export async function subscriptionCardAction(action, companyId = null, extra = {}) {
   const { data: { session } = {} } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Du måste vara inloggad.');

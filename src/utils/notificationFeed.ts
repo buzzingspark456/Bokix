@@ -12,7 +12,7 @@ const KEEP_DAYS = 30;
 const MAX_ITEMS = 25;
 const MAX_SEEN = 400;
 
-type Translate = (key: string, vars?: Record<string, unknown>) => string;
+export type Translate = (key: string, vars?: Record<string, unknown>) => string;
 
 export type NotificationTarget =
   | { tab: string; action?: { type: string; payload: Record<string, unknown> } }

@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { CheckCircle2, ChevronRight } from './icons';
 import { t } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
+import type { computeCorporateTax } from '../utils/corporateTax';
 
-const kr = (v) => `${numberFormat('sv-SE').format(Math.round(v || 0))} kr`;
-const signed = (v) => (v < 0 ? `− ${kr(-v)}` : `+ ${kr(v)}`);
-const pct = (rate) => (Math.round(rate * 10000) / 100).toLocaleString('sv-SE');
+const kr = (v: number | null | undefined) => `${numberFormat('sv-SE').format(Math.round(v || 0))} kr`;
+const signed = (v: number) => (v < 0 ? `− ${kr(-v)}` : `+ ${kr(v)}`);
+const pct = (rate: number) => (Math.round(rate * 10000) / 100).toLocaleString('sv-SE');
 
 /**
  * Steget Beräkna bolagsskatt i årsbokslutet (Taxes.jsx). Visar hur skatten
@@ -15,12 +16,21 @@ const pct = (rate) => (Math.round(rate * 10000) / 100).toLocaleString('sv-SE');
  * en avsättning till periodiseringsfond kan göras först. Uträkningen finns
  * i utils/corporateTax.js.
  */
-export default function CorporateTaxStep({ calc, isLocked, yearEnded, onBook, onBookFund, onOpenInk2 }) {
+interface CorporateTaxStepProps {
+  calc: ReturnType<typeof computeCorporateTax> | null;
+  isLocked: boolean;
+  yearEnded: boolean;
+  onBook: () => void;
+  onBookFund: (amount: number) => void;
+  onOpenInk2: () => void;
+}
+
+export default function CorporateTaxStep({ calc, isLocked, yearEnded, onBook, onBookFund, onOpenInk2 }: CorporateTaxStepProps) {
   const [fundAmount, setFundAmount] = useState('');
   if (!calc) return null;
   const { slp, fund } = calc;
   const done = calc.done;
-  const row = (label, value, strong = false) => (
+  const row = (label: React.ReactNode, value: React.ReactNode, strong = false) => (
     <div className={`ctax-row${strong ? ' strong' : ''}`}>
       <span>{label}</span><span className="ctax-amount">{value}</span>
     </div>
