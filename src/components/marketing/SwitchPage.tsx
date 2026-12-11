@@ -17,7 +17,7 @@ import { PickGrid, NumberedSteps, PICKER_CSS } from './PickerKit';
 // importguiden i appen. Inga konkurrentloggor, bara initialen.
 
 // Prisjämförelsen per program, nås härifrån i stället för från sidfoten.
-const COMPARE = { fortnox: '/alternativ-till-fortnox', spiris: '/alternativ-till-spiris', bokio: '/alternativ-till-bokio' };
+const COMPARE: Record<string, string> = { fortnox: '/alternativ-till-fortnox', spiris: '/alternativ-till-spiris', bokio: '/alternativ-till-bokio' };
 
 const FROM_SIE = ['Kontoplan', 'Verifikationer', 'Räkenskapsår', 'Ingående balanser'];
 const FROM_LIST = ['Kundregister', 'Leverantörsregister', 'Artikelregister', 'Anställda'];
@@ -119,7 +119,7 @@ export default function SwitchPage() {
                 {FROM_LIST.map(t => <li key={t}><i>✓</i>{t}</li>)}
               </ul>
               <p className="pkr-hint">* Följer med i SIE4-filen. Registren läser du in som en lista.</p>
-              {COMPARE[selected] && <p className="pkr-compare"><Link to={COMPARE[selected]}>Se vad samma sak kostar hos {active.name.replace('Visma / ', '')} →</Link></p>}
+              {COMPARE[selected] && <p className="pkr-compare"><Link to={COMPARE[selected]}>Se vad samma sak kostar hos {active!.name.replace('Visma / ', '')} →</Link></p>}
               <p className="pkr-sub">Följer inte med</p>
               <ul className="pkr-check">{NOT_WITH.map(t => <li key={t} className="is-no"><i>–</i>{t}</li>)}</ul>
             </Reveal>

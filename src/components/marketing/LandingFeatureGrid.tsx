@@ -8,6 +8,7 @@ import {
   NavCustomerInvoicesIcon, NavSupplierInvoicesIcon, NavTaxesIcon, NavPayrollIcon, NavQuotesIcon, NavReportsIcon,
   NavUnderlagIcon, Mail, Paperclip, Search, Download, AlarmClock, Percent, FileCheck, ClipboardCheck,
 } from '../icons';
+import type { IconProps } from '../icons';
 
 // ── Startsidans funktioner: ikonrad + visning (2026-11-29) ──────────────
 // Det första man ser efter hjälten. En rad med åtta ikonbrickor i hjältens
@@ -498,21 +499,21 @@ const CSS = `
 `;
 
 // Räknar upp till beloppet när utsnittet visas (svensk tusenavgränsning).
-function CountUp({ to, suffix = '', prefix = '', delay = 0 }) {
-  const ref = useRef(null);
-  const fmt = (v) => `${prefix}${v.toLocaleString('sv-SE')}${suffix}`;
+function CountUp({ to, suffix = '', prefix = '', delay = 0 }: { to: number; suffix?: string; prefix?: string; delay?: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const fmt = (v: number) => `${prefix}${v.toLocaleString('sv-SE')}${suffix}`;
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof window === 'undefined' || !('IntersectionObserver' in window)) return undefined;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
     el.textContent = fmt(0);
-    let raf = 0; let timer = 0;
+    let raf = 0; let timer: ReturnType<typeof setTimeout> | 0 = 0;
     const io = new IntersectionObserver(([e]) => {
       if (!e.isIntersecting) return;
       io.disconnect();
       timer = setTimeout(() => {
         const start = performance.now();
-        const step = (now) => {
+        const step = (now: number) => {
           const t = Math.min(1, (now - start) / 1300);
           el.textContent = fmt(Math.round(to * (1 - Math.pow(1 - t, 3))));
           if (t < 1) raf = requestAnimationFrame(step);
@@ -527,7 +528,9 @@ function CountUp({ to, suffix = '', prefix = '', delay = 0 }) {
   return <span ref={ref}>{fmt(to)}</span>;
 }
 
-const d = (s) => ({ '--d': `${s}s` });
+const d = (s: number): React.CSSProperties => ({ '--d': `${s}s` });
+
+type Node = React.ReactNode;
 
 // ── Mockups av appens nya sidor (2026-11-29) ────────────────────────────
 // Ritade efter de riktiga sidorna (Underlag, Kundfakturor, Bank, Order …):
@@ -536,7 +539,15 @@ const d = (s) => ({ '--d': `${s}s` });
 // Inga skärmdumpar, allt är HTML så det blir skarpt och följer temat.
 
 // Sidhuvudet: titel, flikar (understruken aktiv) och knapp till höger.
-const AppWin = ({ title, tabs = [], active = 0, button, ghost, children, foot }) => (
+const AppWin = ({ title, tabs = [], active = 0, button, ghost, children, foot }: {
+  title: Node;
+  tabs?: string[];
+  active?: number;
+  button?: Node;
+  ghost?: Node;
+  children?: Node;
+  foot?: Node;
+}) => (
   <div className="ap-win">
     <div className="ap-head">
       <b className="ap-title">{title}</b>
@@ -554,7 +565,9 @@ const AppWin = ({ title, tabs = [], active = 0, button, ghost, children, foot })
 );
 
 // Sökfält + segmenterat filter (mörk vald knapp).
-const Bar = ({ search, seg = [], on = 0 }) => (
+/** Ett filterval: etikett, antal och ev. färgprick. */
+type Seg = [label: string, n?: number | null, dot?: string];
+const Bar = ({ search, seg = [], on = 0 }: { search: Node; seg?: Seg[]; on?: number }) => (
   <div className="ap-bar">
     <span className="ap-search"><Search size={12} />{search}</span>
     {seg.length > 0 && (
@@ -565,31 +578,39 @@ const Bar = ({ search, seg = [], on = 0 }) => (
   </div>
 );
 
-const Th = ({ cols }) => (
+const Th = ({ cols }: { cols: [label: string, cls: string][] }) => (
   <div className="ap-tr ap-th">{cols.map(([c, cls]) => <span key={c} className={cls}>{c}</span>)}</div>
 );
 
 // Statusetikett som byts mot en annan vid tiden `at` (sekunder).
-const Swap = ({ from, to, at }) => (
+const Swap = ({ from, to, at }: { from: Node; to: Node; at: number }) => (
   <span className="ap-swap">
     <span className="fg-out" style={d(at)}>{from}</span>
     <span className="fg-pop" style={d(at + 0.05)}>{to}</span>
   </span>
 );
-const P = ({ k, children }) => <span className={`ap-pill ${k}`}>{children}</span>;
-const Ok = ({ children }) => <span className="ap-pill paid"><Check size={10} /> {children}</span>;
+const P = ({ k, children }: { k: string; children?: Node }) => <span className={`ap-pill ${k}`}>{children}</span>;
+const Ok = ({ children }: { children?: Node }) => <span className="ap-pill paid"><Check size={10} /> {children}</span>;
 
 
 // Att göra på appens startsida: rubrik med antal, avsnitt i versaler och
 // kort med etikett, rubrik, en rad och en ikon till höger. Det sista kortet
 // är deklarationen som gäller bolagsformen.
-const TodoCard = ({ label, title, sub, icon: Icon, tone, at, red }) => (
+const TodoCard = ({ label, title, sub, icon: Icon, tone, at, red }: {
+  label: string;
+  title: Node;
+  sub: Node;
+  icon: React.ComponentType<IconProps>;
+  tone: string;
+  at: number;
+  red?: boolean;
+}) => (
   <div className="ap-todocard fg-in" style={d(at)}>
     <span className="txt"><small>{label}</small><b>{title}</b><span className={red ? 'red' : undefined}>{sub}</span></span>
     <span className={'ico ' + tone}><Icon size={16} /></span>
   </div>
 );
-const attGora = (decl) => () => (
+const attGora = (decl: string) => () => (
   <div className="ap-win ap-todo-win">
     <div className="ap-todo-head"><b>Att göra</b><em>4</em><span>Minimera ⌃</span></div>
     <div className="ap-todo-sec">Kundfakturor</div>
@@ -602,7 +623,7 @@ const attGora = (decl) => () => (
   </div>
 );
 
-const SCENES = {
+const SCENES: Record<string, () => React.JSX.Element> = {
   // Bokföring: själva verifikationen, som den ser ut i appen. Kvittot från
   // Kontorsbutiken (712 kr, varav moms 142,40) blir kontorsmateriel, moms och
   // betalning från företagskontot, och debet och kredit går jämnt ut.
@@ -642,7 +663,7 @@ const SCENES = {
     <AppWin title="Underlag" tabs={['Underlag · 3', 'Mejl', 'Saknas']} button="Ladda upp underlag">
       <Bar search="Sök bland underlag" seg={[['Alla', 3], ['Kvitton', 2], ['Fakturor', 1]]} />
       <Th cols={[['Underlag', 'w4'], ['Belopp', 'w2 r'], ['Från', 'w2 mh'], ['Status', 'w3 r']]} />
-      {[['K', 'Kaffebaren', 'Kvitto', '80 kr', 'App', 0.9, 1.4], ['T', 'Telia', 'Faktura', '499 kr', 'Mejl', 1.3, 1.8], ['K', 'Kontorsbutiken', 'Kvitto', '712 kr', 'App', 1.7, 2.2]].map(([l, n, typ, amt, from, at, st], i) => (
+      {([['K', 'Kaffebaren', 'Kvitto', '80 kr', 'App', 0.9, 1.4], ['T', 'Telia', 'Faktura', '499 kr', 'Mejl', 1.3, 1.8], ['K', 'Kontorsbutiken', 'Kvitto', '712 kr', 'App', 1.7, 2.2]] satisfies [string, string, string, string, string, number, number][]).map(([l, n, typ, amt, from, at, st], i) => (
         <div key={n} className="ap-tr fg-in" style={d(0.2 + i * 0.15)}>
           <span className="w4"><span className="ap-cell"><span className="ap-av">{l}</span><span><b>{n}</b><small>{typ}</small></span></span></span>
           <span className="w2 r b"><span className="ap-shim" style={d(at)} /><span className="fg-pop" style={d(at)}>{amt}</span></span>
@@ -697,7 +718,7 @@ const SCENES = {
     <AppWin title="Leverantörsfakturor" tabs={['Fakturor', 'Leverantörer']} ghost={<span className="fg-press" style={d(1.9)}>Betalfil</span>} button="+ Ny">
       <Bar search="Fakturanr eller leverantör" seg={[['Alla', 3], ['Obetald', 3, 'y']]} />
       <Th cols={[['', 'w0'], ['Leverantör', 'w3'], ['Förfallodatum', 'w2 mh'], ['Belopp', 'w2 r'], ['Status', 'w2 r']]} />
-      {[['Telia', '2026-11-28', '499 kr', 0.6], ['Fastighets AB Norra', '2026-11-30', '8 900 kr', 0.9], ['Grossisten', '2026-12-02', '3 240 kr', 1.2]].map(([n, dt, amt, at]) => (
+      {([['Telia', '2026-11-28', '499 kr', 0.6], ['Fastighets AB Norra', '2026-11-30', '8 900 kr', 0.9], ['Grossisten', '2026-12-02', '3 240 kr', 1.2]] satisfies [string, string, string, number][]).map(([n, dt, amt, at]) => (
         <div key={n} className="ap-tr t-y">
           <span className="w0"><span className="fg-cb"><span style={d(at)}><Check size={11} /></span></span></span>
           <span className="w3 b">{n}</span><span className="w2 mh date">{dt}</span><span className="w2 r b">{amt}</span><span className="w2 r"><P k="unpaid">Obetald</P></span>
@@ -712,7 +733,7 @@ const SCENES = {
     <AppWin title="Bank" tabs={['Transaktioner', 'Kontroll mot banken']} button="Importera transaktioner">
       <Bar search="Sök text, belopp" seg={[['Alla', 3], ['Ej hanterade', 0], ['Matchade', 3]]} on={0} />
       <Th cols={[['Datum', 'w2 mh'], ['Beskrivning', 'w4'], ['Belopp', 'w3 r'], ['Status', 'w2 r']]} />
-      {[['2026-11-27', 'Ekhagen Bygg AB', 'Mot faktura 1042', '+18 500,00', true, 0.9], ['2026-11-27', 'Kortköp KAFFEBAREN', 'Mot kvitto', '−80,00', false, 1.4], ['2026-11-28', 'Telia', 'Mot leverantörsfaktura', '−499,00', false, 1.9]].map(([dt, n, sub, amt, inc, at]) => (
+      {([['2026-11-27', 'Ekhagen Bygg AB', 'Mot faktura 1042', '+18 500,00', true, 0.9], ['2026-11-27', 'Kortköp KAFFEBAREN', 'Mot kvitto', '−80,00', false, 1.4], ['2026-11-28', 'Telia', 'Mot leverantörsfaktura', '−499,00', false, 1.9]] satisfies [string, string, string, string, boolean, number][]).map(([dt, n, sub, amt, inc, at]) => (
         <div key={n} className="ap-tr">
           <span className="w2 mh date">{dt}</span>
           <span className="w4"><span className="ap-cell"><span><b className="n">{n}</b><small className="fg-in" style={d(at)}>{sub}</small></span></span></span>
@@ -807,7 +828,7 @@ const SCENES = {
         <div className="mh"><small>Resultat</small><b><CountUp to={93200} suffix=" kr" delay={500} /></b></div>
       </div>
       <Th cols={[['Projekt', 'w3'], ['Tid', 'w3'], ['Resultat', 'w2 r'], ['', 'w1 r']]} />
-      {[['Kontorsflytt', '1001 · Exempelbygg AB', '36 av 60 h', '60%', '38 000 kr', 0.8, 'g'], ['Varumärkespaket', '1002 · Testdesign AB', '35 av 45 h', '78%', '55 200 kr', 1.1, 'b']].map(([n, sub, t, w, res, at, dot]) => (
+      {([['Kontorsflytt', '1001 · Exempelbygg AB', '36 av 60 h', '60%', '38 000 kr', 0.8, 'g'], ['Varumärkespaket', '1002 · Testdesign AB', '35 av 45 h', '78%', '55 200 kr', 1.1, 'b']] satisfies [string, string, string, string, string, number, string][]).map(([n, sub, t, w, res, at, dot]) => (
         <div key={n} className="ap-tr fg-in" style={d(at - 0.4)}>
           <span className="w3"><span className="ap-cell"><i className={`pdot ${dot}`} /><span><b>{n}</b><small>{sub}</small></span></span></span>
           <span className="w3"><small className="dark">{t}</small><span className="fg-bar"><span style={{ width: w, ...d(at) }} /></span></span>
@@ -822,7 +843,7 @@ const SCENES = {
     <AppWin title="Artiklar och lager" tabs={['Artiklar', 'Lager', 'Prissättning']} active={1} button="+ Ny artikel">
       <Bar search="Sök artikel" seg={[['Alla', 3], ['Lågt', 1, 'y'], ['Slut', 0, 'r']]} />
       <Th cols={[['Artikelnr', 'w2 mh'], ['Benämning', 'w3'], ['Saldo', 'w3'], ['Värde', 'w2 r']]} />
-      {[['KB-1', 'Kaffebönor 1 kg', 18, '45%', '3 420 kr', false, 0.3], ['FI-100', 'Filter 100-pack', 4, '10%', '196 kr', true, 0.6], ['MU-1', 'Muggar', 64, '80%', '8 864 kr', false, 0.9]].map(([nr, n, q, w, v, low, at]) => (
+      {([['KB-1', 'Kaffebönor 1 kg', 18, '45%', '3 420 kr', false, 0.3], ['FI-100', 'Filter 100-pack', 4, '10%', '196 kr', true, 0.6], ['MU-1', 'Muggar', 64, '80%', '8 864 kr', false, 0.9]] satisfies [string, string, number, string, string, boolean, number][]).map(([nr, n, q, w, v, low, at]) => (
         <div key={nr} className="ap-tr fg-in" style={d(at - 0.2)}>
           <span className="w2 mh date">{nr}</span><span className="w3 b">{n}</span>
           <span className="w3"><span className="ap-cell"><small className="dark">{q} st</small>{low && <span className="ap-tag warn fg-pop" style={d(1.5)}>Lågt</span>}</span><span className={`fg-bar${low ? ' low' : ''}`}><span style={{ width: w, ...d(at) }} /></span></span>
@@ -845,7 +866,7 @@ const SCENES = {
       <div className="ap-chart">
         <div className="ap-legend"><span><i className="in" /> Intäkter</span><span><i className="out" /> Utgifter</span></div>
         <div className="ap-bars">
-          {[['jul', 52, 30], ['aug', 60, 34], ['sep', 55, 40], ['okt', 72, 44], ['nov', 68, 41], ['dec', 90, 52]].map(([m, a, b], i) => (
+          {([['jul', 52, 30], ['aug', 60, 34], ['sep', 55, 40], ['okt', 72, 44], ['nov', 68, 41], ['dec', 90, 52]] satisfies [string, number, number][]).map(([m, a, b], i) => (
             <div key={m}><span className="in" style={{ height: `${a}%`, animationDelay: `${0.5 + i * 0.1}s` }} /><span className="out" style={{ height: `${b}%`, animationDelay: `${0.55 + i * 0.1}s` }} /><em>{m}</em></div>
           ))}
         </div>
@@ -906,7 +927,7 @@ const SCENES = {
   semester: () => (
     <AppWin title="Anställda och lön" tabs={['Lönekörningar', 'Anställda', 'Semester']} active={2}>
       <Th cols={[['Anställd', 'w3'], ['Kvar', 'w3'], ['Uttagna', 'w2 r mh'], ['Skuld', 'w2 r']]} />
-      {[['Johanna Exempel', 18, '72%', 7, '23 400 kr', 0.4], ['Oskar Test', 13, '52%', 12, '19 800 kr', 0.7]].map(([n, kvar, w, ut, sk, at]) => (
+      {([['Johanna Exempel', 18, '72%', 7, '23 400 kr', 0.4], ['Oskar Test', 13, '52%', 12, '19 800 kr', 0.7]] satisfies [string, number, string, number, string, number][]).map(([n, kvar, w, ut, sk, at]) => (
         <div key={n} className="ap-tr fg-in" style={d(at - 0.2)}>
           <span className="w3 b">{n}</span>
           <span className="w3"><small className="dark">{kvar} av 25 dagar</small><span className="fg-bar"><span style={{ width: w, ...d(at) }} /></span></span>
@@ -949,7 +970,7 @@ const SCENES = {
     <AppWin title="Artiklar och lager" tabs={['Artiklar', 'Lager', 'Prissättning']} active={2}>
       <div className="ap-bar"><span className="ap-search"><Search size={12} />Sök artikel</span><span className="ap-tag ok">Målmarginal 40 %</span></div>
       <Th cols={[['Artikel', 'w4'], ['Inköp', 'w2 r mh'], ['Pris', 'w2 r'], ['Marginal', 'w3 r']]} />
-      {[['Kaffebönor 1 kg', '110,00', '189,00', '42 %', false, 0.3], ['Filter 100-pack', '28,00', '39,00', '28 %', true, 0.6], ['Muggar', '72,00', '139,00', '48 %', false, 0.9]].map(([n, ink, pr, mg, low, at]) => (
+      {([['Kaffebönor 1 kg', '110,00', '189,00', '42 %', false, 0.3], ['Filter 100-pack', '28,00', '39,00', '28 %', true, 0.6], ['Muggar', '72,00', '139,00', '48 %', false, 0.9]] satisfies [string, string, string, string, boolean, number][]).map(([n, ink, pr, mg, low, at]) => (
         <div key={n} className={'ap-tr fg-in' + (low ? ' t-y' : '')} style={d(at - 0.1)}>
           <span className="w4"><b>{n}</b>{low && <small className="fg-in" style={d(1.6)}>Förslag: 47 kr ger 40 %</small>}</span>
           <span className="w2 r mh">{ink}</span><span className="w2 r b">{pr}</span>
@@ -992,7 +1013,7 @@ const SCENES = {
           <div className="sd-chart-h"><b>Utveckling</b><span className="sd-legend"><i className="b" /> Intäkter <i className="r" /> Kostnader</span></div>
           <div className="sd-chart">
             <span className="sd-zero" />
-            {[['jan', 40, 22], ['feb', 46, 25], ['mar', 52, 26], ['apr', 55, 28], ['maj', 58, 29], ['jun', 62, 30], ['jul', 48, 27], ['aug', 70, 46], ['sep', 74, 44], ['okt', 80, 47], ['nov', 88, 50]].map(([m, up, dn], i) => (
+            {([['jan', 40, 22], ['feb', 46, 25], ['mar', 52, 26], ['apr', 55, 28], ['maj', 58, 29], ['jun', 62, 30], ['jul', 48, 27], ['aug', 70, 46], ['sep', 74, 44], ['okt', 80, 47], ['nov', 88, 50]] satisfies [string, number, number][]).map(([m, up, dn], i) => (
               <div key={m} className="sd-col">
                 <span className="sd-up" style={{ height: `${up / 2}%`, animationDelay: `${0.35 + i * 0.06}s` }} />
                 <span className="sd-dn" style={{ height: `${dn / 2}%`, animationDelay: `${0.45 + i * 0.06}s` }} />
@@ -1035,7 +1056,7 @@ const SCENES = {
   anl: () => (
     <AppWin title="Anläggningstillgångar" button="+ Ny tillgång">
       <Th cols={[['Tillgång', 'w4'], ['Anskaffat', 'w2 r mh'], ['Per månad', 'w2 r'], ['Bokfört värde', 'w2 r']]} />
-      {[['Dator', 'Datorer · 36 mån', '24 000', '667', 16000], ['Kontorsmöbler', 'Inventarier · 60 mån', '36 000', '600', 28800], ['Skrivare', 'Inventarier · 36 mån', '15 000', '417', 11250]].map(([n, sub, a, m, v], i) => (
+      {([['Dator', 'Datorer · 36 mån', '24 000', '667', 16000], ['Kontorsmöbler', 'Inventarier · 60 mån', '36 000', '600', 28800], ['Skrivare', 'Inventarier · 36 mån', '15 000', '417', 11250]] satisfies [string, string, string, string, number][]).map(([n, sub, a, m, v], i) => (
         <div key={n} className="ap-tr fg-in" style={d(0.3 + i * 0.2)}>
           <span className="w4"><b>{n}</b><small>{sub}</small></span>
           <span className="w2 r mh">{a}</span>
@@ -1117,7 +1138,7 @@ const SCENES = {
   delagare: () => (
     <AppWin title="Skatt och bokslut" tabs={['Översikt', 'Delägare', 'Bokslut']} active={1}>
       <Th cols={[['Delägare', 'w3'], ['Andel', 'w1 r'], ['Resultat', 'w2 r'], ['Uttag', 'w2 r mh']]} />
-      {[['Anna Lind', '50 %', '210 000', '160 000', 0.3], ['Erik Berg', '50 %', '210 000', '145 000', 0.6]].map(([n, a, r, u, at]) => (
+      {([['Anna Lind', '50 %', '210 000', '160 000', 0.3], ['Erik Berg', '50 %', '210 000', '145 000', 0.6]] satisfies [string, string, string, string, number][]).map(([n, a, r, u, at]) => (
         <div key={n} className="ap-tr fg-in" style={d(at)}><span className="w3"><b>{n}</b><small>Egen kontoserie</small></span><span className="w1 r">{a}</span><span className="w2 r b">{r}</span><span className="w2 r mh">{u}</span></div>
       ))}
       <div className="ap-foot"><span>Bokförs när året låses</span><span><b>Årets resultat 420 000</b></span></div>
@@ -1148,7 +1169,7 @@ const SCENES = {
   ink3: () => (
     <AppWin title="Skatt och bokslut" tabs={['Översikt', 'Bokslut']} active={1}>
       <div className="ap-sub"><b>Inkomstdeklaration 3</b><small>Svara på frågorna, så tar Bokix fram bilagorna som gäller er.</small></div>
-      {[['Är föreningen allmännyttig?', 'Ja', 0.3], ['Har föreningen skattepliktig verksamhet?', 'Nej', 0.6], ['Har föreningen fastigheter?', 'Nej', 0.9]].map(([q, a, at]) => (
+      {([['Är föreningen allmännyttig?', 'Ja', 0.3], ['Har föreningen skattepliktig verksamhet?', 'Nej', 0.6], ['Har föreningen fastigheter?', 'Nej', 0.9]] satisfies [string, string, number][]).map(([q, a, at]) => (
         <div key={q} className="ap-tr fg-in" style={d(at)}><span className="w5">{q}</span><span className="w2 r"><span className="ap-tag ok">{a}</span></span></div>
       ))}
       <div className="ap-files"><span className="fg-file fg-pop" style={d(1.5)}><i>SRU</i> Särskild uppgift (INK3SUF)</span></div>
@@ -1182,7 +1203,7 @@ export const FEATURE_GROUPS = [
   { key: 'handel', label: 'Projekt och lager', icon: Package, keys: ['proj', 'order', 'lager'] },
 ];
 const ORDER = FEATURE_GROUPS.flatMap(g => g.keys.map(k => META.findIndex(m => m.key === k)));
-const groupOf = (metaIdx) => FEATURE_GROUPS.findIndex(g => g.keys.includes(META[metaIdx].key));
+const groupOf = (metaIdx: number) => FEATURE_GROUPS.findIndex(g => g.keys.includes(META[metaIdx].key));
 
 // Gungningen: olika lutning och takt per bricka så de aldrig går i takt.
 const BOB = [[-6, 6.2], [5, 7.1], [-4, 6.8], [7, 7.6], [-7, 6.5], [4, 7.3], [-5, 6.9], [6, 7.8], [-3, 6.6], [5, 7.4], [-6, 7.0], [4, 6.4], [-5, 7.5]];
@@ -1192,8 +1213,8 @@ const BOB = [[-6, 6.2], [5, 7.1], [-4, 6.8], [7, 7.6], [-7, 6.5], [4, 7.3], [-5,
 // den behövs. Animationen spelas när mockupen kommer in i bild.
 const MK_CSS = `.mk:not(.mk-play) :is(.fg-in, .fg-pop, .fg-popout) { opacity: 0; }`;
 export function MockupStyles() { return <style>{CSS + MK_CSS}</style>; }
-export function FeatureMockup({ name }) {
-  const ref = useRef(null);
+export function FeatureMockup({ name }: { name: string }) {
+  const ref = useRef<HTMLDivElement>(null);
   const [play, setPlay] = useState(false);
   useEffect(() => {
     const el = ref.current;
@@ -1209,14 +1230,17 @@ export function FeatureMockup({ name }) {
 }
 
 /** `items` från content/marketing/landing.js (features.items). */
-export default function LandingFeatureGrid({ items }) {
+/** En rad ur content/marketing/landing.js (features.items). */
+export interface FeatureItem { title?: string; desc?: string }
+
+export default function LandingFeatureGrid({ items }: { items: FeatureItem[] }) {
   const [active, setActive] = useState(ORDER[0]);
   const next = () => setActive((a) => ORDER[(ORDER.indexOf(a) + 1) % ORDER.length]);
   const [auto, setAuto] = useState(false);
   const [seen, setSeen] = useState(false);
-  const rootRef = useRef(null);
-  const tabsRef = useRef(null);
-  const tabRefs = useRef([]);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   // Spela utsnitten och starta bläddringen först när ytan syns.
   useEffect(() => {
@@ -1261,14 +1285,14 @@ export default function LandingFeatureGrid({ items }) {
     row.scrollTo({ left: tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' });
   }, [active]);
 
-  const choose = (i, focus) => {
+  const choose = (i: number, focus?: boolean) => {
     setAuto(false);
     setActive(i);
     if (focus) tabRefs.current[groupOf(i)]?.focus();
   };
   // Ett område väljs med sin första del.
-  const chooseGroup = (g, focus) => choose(META.findIndex(m => m.key === FEATURE_GROUPS[g].keys[0]), focus);
-  const onKey = (e) => {
+  const chooseGroup = (g: number, focus?: boolean) => choose(META.findIndex(m => m.key === FEATURE_GROUPS[g].keys[0]), focus);
+  const onKey = (e: React.KeyboardEvent) => {
     const n = FEATURE_GROUPS.length; const g = groupOf(active);
     if (e.key === 'ArrowRight') { e.preventDefault(); chooseGroup((g + 1) % n, true); }
     if (e.key === 'ArrowLeft') { e.preventDefault(); chooseGroup((g - 1 + n) % n, true); }
@@ -1278,7 +1302,7 @@ export default function LandingFeatureGrid({ items }) {
   const activeGroup = FEATURE_GROUPS[groupOf(active)];
 
   const meta = META[active];
-  const item = items[active] || {};
+  const item: FeatureItem = items[active] || {};
   const Scene = SCENES[meta.key];
   const Icon = meta.icon;
 
@@ -1385,7 +1409,7 @@ export const ORG_TYPE_CARDS = [
   { name: 'Ideell förening / stiftelse', docs: ['INK3', 'Årsbokslut'] },
 ];
 
-export function OrgTypeCards({ links = {}, moreLabel = 'Läs mer' }) {
+export function OrgTypeCards({ links = {}, moreLabel = 'Läs mer' }: { links?: Record<string, string>; moreLabel?: string }) {
   return (
     <>
       <style>{ORG_CSS}</style>
@@ -1453,7 +1477,11 @@ const CONN_CSS = `
 `;
 
 /** `items`: [{ key, Logo, logoHeight, title, text }]; `soon`: namn på kommande kopplingar. */
-export function ConnectionCards({ items, soon = [], soonLabel }) {
+export function ConnectionCards({ items, soon = [], soonLabel }: {
+  items: { key: string; Logo: React.ComponentType<{ height?: number }>; logoHeight?: number; title: React.ReactNode; text: React.ReactNode }[];
+  soon?: { name: string; Logo: React.ComponentType<{ height?: number }> }[];
+  soonLabel?: React.ReactNode;
+}) {
   return (
     <>
       <style>{CONN_CSS}</style>

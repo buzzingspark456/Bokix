@@ -9,7 +9,9 @@ import BokixWordmark from '../shared/BokixWordmark';
 // "mk:namn" i stället för ett bildnamn ger en ritad mockup av den nya sidan i
 // appen (LandingFeatureGrid.jsx SCENES) i stället för en skärmbild (2026-11-29).
 // Sidan måste då ha <MockupStyles /> en gång.
-const isMk = (name) => typeof name === 'string' && name.startsWith('mk:');
+type Node = React.ReactNode;
+
+const isMk = (name: unknown): boolean => typeof name === 'string' && name.startsWith('mk:');
 
 // Produktsidornas byggklossar (2026-11-07). Bilderna är riktiga skärmbilder
 // ur appen (scripts/capture-product-shots.mjs → public/product/), i ljust och
@@ -22,16 +24,16 @@ const isMk = (name) => typeof name === 'string' && name.startsWith('mk:');
 const SIZE_FULL = { w: 2880, h: 1694 };
 const SIZE_CONTENT = { w: 1936, h: 1332 };
 
-function shotSrc(name, dark) {
+function shotSrc(name: string, dark: boolean) {
   // "bokix-" i filnamnet hjälper bildsöket när någon söker på Bokix.
   return assetUrl(`/product/bokix-${name}${dark ? '-mork' : ''}.jpg`);
 }
 
 /** En bild ur appen: ljus och mörk variant, CSS visar den som passar temat. */
-export function ShotImg({ name, alt, eager = false, size: sizeOverride }) {
+export function ShotImg({ name, alt, eager = false, size: sizeOverride }: { name: string; alt?: string; eager?: boolean; size?: { w: number; h: number } }) {
   if (isMk(name)) return <FeatureMockup name={name.slice(3)} />;
   const size = sizeOverride || (name.endsWith('-c') ? SIZE_CONTENT : SIZE_FULL);
-  const common = { width: size.w, height: size.h, decoding: 'async', loading: eager ? 'eager' : 'lazy' };
+  const common: React.ImgHTMLAttributes<HTMLImageElement> = { width: size.w, height: size.h, decoding: 'async', loading: eager ? 'eager' : 'lazy' };
   // "… i Bokix" i alt-texten, så att bildsöket kopplar bilden till Bokix.
   const fullAlt = alt && !/bokix/i.test(alt) ? `${alt} i Bokix` : alt;
   return (<>
@@ -41,7 +43,7 @@ export function ShotImg({ name, alt, eager = false, size: sizeOverride }) {
 }
 
 /** Fönstret runt en bild. `crop` = bildförhållande som visas (överkanten). */
-export function ProductShot({ name, alt, crop, eager }) {
+export function ProductShot({ name, alt, crop, eager }: { name: string; alt?: string; crop?: string; eager?: boolean }) {
   // Mockupen har sitt eget fönster, så ingen webbläsarram runt den.
   if (isMk(name)) return <div className="pk-mk"><FeatureMockup name={name.slice(3)} /></div>;
   return (
@@ -60,12 +62,15 @@ export function ProductShot({ name, alt, crop, eager }) {
  * syns och när besökaren valt mindre rörelse. Laddar bara den bild som visas
  * och nästa, inte alla på en gång.
  */
-export function HeroShowcase({ tabs, interval = 5200 }) {
+/** En flik i hjältens bildspel: bild (eller "mk:namn" för en ritad mockup) och bildtext. */
+export interface ShowcaseTab { label: string; shot: string; alt?: string; caption?: Node }
+
+export function HeroShowcase({ tabs, interval = 5200 }: { tabs: ShowcaseTab[]; interval?: number }) {
   const [active, setActive] = useState(0);
   const [seen, setSeen] = useState(() => new Set([0, 1]));
   const [running, setRunning] = useState(false);
   const [paused, setPaused] = useState(false);
-  const rootRef = useRef(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -81,7 +86,7 @@ export function HeroShowcase({ tabs, interval = 5200 }) {
     return () => clearTimeout(t);
   });
 
-  function go(i) {
+  function go(i: number) {
     setActive(i);
     setSeen(prev => { const n = new Set(prev); n.add(i); n.add((i + 1) % tabs.length); return n; });
   }
@@ -122,7 +127,7 @@ export function HeroShowcase({ tabs, interval = 5200 }) {
 }
 
 /** Tre skäl bredvid varandra. Ingen ikon, inget kort: rubrik och en mening. */
-export function ReasonRow({ items }) {
+export function ReasonRow({ items }: { items: { title: string; body: Node }[] }) {
   return (
     <div className="pk-reasons">
       {items.map((r, i) => (
@@ -141,16 +146,28 @@ export function ReasonRow({ items }) {
 /** Bakgrund per block: grön och grönblå om vartannat (den mörka togs bort 2026-11-30). */
 export const TONES = ['green', 'teal'];
 
-export function FeatureBlock({ id, kicker, title, body, points, shot, alt, flip = false, link, step, tone = 'green' }) {
+export function FeatureBlock({ id, kicker, title, body, points, shot, alt, flip = false, link, step, tone = 'green' }: {
+  id?: string;
+  kicker?: string;
+  title: string;
+  body: Node;
+  points?: string[];
+  shot: string;
+  alt?: string;
+  flip?: boolean;
+  link?: { to: string; label: Node };
+  step?: Node;
+  tone?: string;
+}) {
   return (
     <div className={'pk-feature' + (flip ? ' is-flip' : '')} id={id}>
       <Reveal className="pk-feature-text">
         {step && <span className="pk-step-num" aria-hidden="true">{step}</span>}
         <h3 className="pk-h3">{title}</h3>
         <p className="pk-body">{body}</p>
-        {points?.length > 0 && (
+        {points?.length! > 0 && (
           <ul className="pk-points">
-            {points.map(p => <li key={p}><Check size={17} aria-hidden="true" />{p}</li>)}
+            {points!.map(p => <li key={p}><Check size={17} aria-hidden="true" />{p}</li>)}
           </ul>
         )}
         {link && <Link to={link.to} className="pk-more">{link.label} <span aria-hidden="true">→</span></Link>}
@@ -164,7 +181,7 @@ export function FeatureBlock({ id, kicker, title, body, points, shot, alt, flip 
 }
 
 /** Ärlig jämförelse i tre spalter; den sista (Bokix) markerad. */
-export function CompareColumns({ cols, rows }) {
+export function CompareColumns({ cols, rows }: { cols: string[]; rows: [label: string, ...cells: Node[]][] }) {
   return (
     <div className="pk-cmp" role="table" style={{ '--pk-cmp-cols': cols.length }}>
       <div className="pk-cmp-row pk-cmp-head" role="row">
@@ -190,11 +207,11 @@ export function CompareColumns({ cols, rows }) {
  * när avsnittet syns, stannar när man pekar på det eller väljer ett steg,
  * och när besökaren valt mindre rörelse.
  */
-export function HowSteps({ steps, interval = 6000 }) {
+export function HowSteps({ steps, interval = 6000 }: { steps: { title: string; body: Node; shot: string }[]; interval?: number }) {
   const [active, setActive] = useState(0);
-  const [auto, setAuto] = useState(false);
+  const [auto, setAuto] = useState<boolean | 'off'>(false);
   const [hover, setHover] = useState(false);
-  const ref = useRef(null);
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof window === 'undefined' || !('IntersectionObserver' in window)) return undefined;
@@ -204,7 +221,7 @@ export function HowSteps({ steps, interval = 6000 }) {
     return () => io.disconnect();
   }, []);
   const running = auto === true && !hover;
-  const choose = (i) => { setAuto('off'); setActive(i); };
+  const choose = (i: number) => { setAuto('off'); setActive(i); };
   return (
     <div className="pk-how" ref={ref} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       <ol className="pk-how-list">
@@ -231,7 +248,7 @@ export function HowSteps({ steps, interval = 6000 }) {
 }
 
 /** Rubrik för en centrerad sektion. */
-export function SectionHead({ title, lead }) {
+export function SectionHead({ title, lead }: { title: Node; lead?: Node }) {
   return (
     <Reveal className="pk-head">
       <h2 className="kx-h2 pk-h2">{title}</h2>

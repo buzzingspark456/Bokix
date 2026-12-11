@@ -8,6 +8,7 @@ import { Landmark } from '../icons';
 import { PageMeta, JsonLd, SITE_URL, DEFAULT_OG_IMAGE, schemaDate } from '../../utils/seo';
 import { BankLogo } from '../shared/BrandLogos';
 import { BANK_SOURCES, OTHER_BANK_HINT, MAX_BANK_FILE_MB, splitBankPath } from '../../utils/bankSources';
+import type { BankSource } from '../../utils/bankSources';
 import { PickGrid, NumberedSteps, PICKER_CSS } from './PickerKit';
 
 // ── Banken i bokföringen (/koppla-bank), omgjord 2026-11-30 ─────────────
@@ -95,7 +96,7 @@ export default function BankPage() {
             items={BANK_SOURCES}
             selected={selected}
             onSelect={setSelected}
-            renderTile={(b) => <span className="pkr-logo bk-logo">{b.logo ? <BankLogo bank={b} maxW={84} maxH={40} /> : b.name}</span>}
+            renderTile={(b) => <span className="pkr-logo bk-logo">{b.logo ? <BankLogo bank={b as BankSource & { logo: string }} maxW={84} maxH={40} /> : b.name}</span>}
             otherLabel="Annan bank"
             otherTile={<span className="pkr-logo"><Landmark size={26} /></span>}
           />

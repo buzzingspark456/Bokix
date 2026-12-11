@@ -71,7 +71,10 @@ const SCHEMA = {
   itemListElement: [...CONNECTIONS, ...OFFICIAL].map((x, i) => ({ '@type': 'ListItem', position: i + 1, item: { '@type': 'Thing', name: x.name, description: x.body } })),
 };
 
-function Row({ c, status, soon, i }) {
+/** En koppling i listan. */
+interface Integration { name: string; logo: React.ReactNode; body: string; chipsLabel?: string; chips?: string[] }
+
+function Row({ c, status, soon, i }: { c: Integration; status: string; soon?: boolean; i: number }) {
   return (
     <Reveal delay={i * 60} className={'ig-row' + (soon ? ' is-soon' : '')}>
       <span className="ig-logo">{c.logo}</span>

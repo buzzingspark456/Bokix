@@ -10,11 +10,11 @@ import { Check, Send, FileText, Mail, Download } from '../icons';
 // Belopp: 20 h × 740 = 14 800, material 1 200, netto 16 000, moms 25 % 4 000,
 // att betala 20 000.
 
-const fmt = (n) => n.toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = (n: number) => n.toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Förhandsvisningen/PDF:en. `level`: 0 tom, 1 kund, 2 rad 1, 3 rad 2, 4 summor. */
-export function InvoicePaper({ level = 4, sent = false }) {
-  const on = (n) => (level >= n ? ' is-on' : '');
+export function InvoicePaper({ level = 4, sent = false }: { level?: number; sent?: boolean }) {
+  const on = (n: number) => (level >= n ? ' is-on' : '');
   const net = level >= 3 ? 16000 : level >= 2 ? 14800 : 0;
   return (
     <div className="ivp">
@@ -60,7 +60,21 @@ export function InvoicePaper({ level = 4, sent = false }) {
 }
 
 /** Formuläret Ny faktura som i appen. Alla värden ifyllda om inget annat skickas in. */
-export function InvoiceForm({ cust = 'Ekhagen Bygg AB', rows = [['Konsulttimme', '20', 'tim', '740,00', '14 800,00'], ['Material', '1', 'st', '1 200,00', '1 200,00']], net = 16000, focus = null, caret = () => null, suggest = false, pressed = false, sent = false, filled = true }) {
+/** En fakturarad i formuläret: beskrivning, antal, enhet, à-pris och summa, som text. */
+type InvoiceFormRow = [description: string, qty: string, unit: string, price: string, sum: string];
+
+export function InvoiceForm({ cust = 'Ekhagen Bygg AB', rows = [['Konsulttimme', '20', 'tim', '740,00', '14 800,00'], ['Material', '1', 'st', '1 200,00', '1 200,00']], net = 16000, focus = null, caret = () => null, suggest = false, pressed = false, sent = false, filled = true }: {
+  cust?: string;
+  rows?: InvoiceFormRow[];
+  net?: number;
+  /** Fältet med markören: 'cust' eller 'r0', 'r1' ... */
+  focus?: string | null;
+  caret?: (field: string) => React.ReactNode;
+  suggest?: boolean;
+  pressed?: boolean;
+  sent?: boolean;
+  filled?: boolean;
+}) {
   return (
     <div className="ivf">
       <style>{IVP_CSS}</style>
@@ -104,12 +118,12 @@ export function InvoiceForm({ cust = 'Ekhagen Bygg AB', rows = [['Konsulttimme',
 
 // Tidslinjen i tiondels sekunder.
 const T = { cust: 6, custDone: 20, r1: 24, r1v: 38, r2: 44, r2v: 54, sum: 58, press: 70, sent: 76, end: 120 };
-const typed = (text, t, start, speed = 1.2) => text.slice(0, Math.max(0, Math.min(text.length, Math.floor((t - start) * speed))));
+const typed = (text: string, t: number, start: number, speed = 1.2) => text.slice(0, Math.max(0, Math.min(text.length, Math.floor((t - start) * speed))));
 
 export default function InvoiceDemo() {
   const [t, setT] = useState(0);
   const [run, setRun] = useState(false);
-  const ref = useRef(null);
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof window === 'undefined' || !('IntersectionObserver' in window) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setT(T.sent + 1); return undefined; }
@@ -124,13 +138,13 @@ export default function InvoiceDemo() {
   }, [run]);
 
   const level = t >= T.sum ? 4 : t >= T.r2v ? 3 : t >= T.r1v ? 2 : t >= T.custDone ? 1 : 0;
-  const rows = [];
+  const rows: InvoiceFormRow[] = [];
   if (t >= T.r1) rows.push([typed('Konsulttimme', t, T.r1), t >= T.r1v ? '20' : '', t >= T.r1v ? 'tim' : '', t >= T.r1v ? '740,00' : '', t >= T.r1v ? '14 800,00' : '0,00']);
   if (t >= T.r2) rows.push([typed('Material', t, T.r2), t >= T.r2v ? '1' : '', t >= T.r2v ? 'st' : '', t >= T.r2v ? '1 200,00' : '', t >= T.r2v ? '1 200,00' : '0,00']);
   const focus = t < T.custDone ? 'cust' : t < T.r1v ? 'r0' : t < T.r2v ? 'r1' : null;
   const net = t >= T.r2v ? 16000 : t >= T.r1v ? 14800 : 0;
   const sent = t >= T.sent;
-  const caret = (k) => (focus === k ? <i className="ivd-caret" /> : null);
+  const caret = (k: string) => (focus === k ? <i className="ivd-caret" /> : null);
 
   return (
     <div className="ivd" ref={ref} role="img" aria-label="Exempel: en faktura fylls i, förhandsvisningen byggs upp och fakturan skickas via e-post som PDF">
