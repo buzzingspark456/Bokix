@@ -4,10 +4,14 @@ import { useAdminData } from './useAdminData';
 import { Page, Loadable, Section, Card, Notice, Event, Kv, Meter, Stats, Stat } from './ui';
 import { dateTimeFormat } from '../../utils/intlCache';
 
+// Svaren från /api/admin har inget schema i klienten.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
 // Systemstatus: det som behöver åtgärdas överst, sedan tjänster, lagring,
 // fel och flaggor (api/admin/index.js handleSystem).
 
-const EVENT_LABELS = {
+const EVENT_LABELS: Record<string, string> = {
   email_failed: 'Mejl gick inte iväg',
   email_fallback: 'Egen avsändare fungerade inte',
   contact_email_failed: 'Kontaktformulärets mejl gick inte iväg',
@@ -22,13 +26,13 @@ const EVENT_LABELS = {
 // Appens egna fel (krascher och kvittoläsning); resten är mejl.
 const APP_EVENT_KINDS = ['client_error', 'ocr_error', 'vision_error', 'status_down', 'login_slow'];
 
-const mb = (bytes) => `${(bytes / 1024 / 1024).toLocaleString('sv-SE', { maximumFractionDigits: 1 })} MB`;
-const formatDateTime = (iso) => dateTimeFormat('sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+const mb = (bytes: Any) => `${(bytes / 1024 / 1024).toLocaleString('sv-SE', { maximumFractionDigits: 1 })} MB`;
+const formatDateTime = (iso: Any) => dateTimeFormat('sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 
-function attentionItems(data, emailProblems, appProblems) {
-  const missingConfig = data.config.filter(c => !c.ok);
+function attentionItems(data: Any, emailProblems: Any, appProblems: Any) {
+  const missingConfig = data.config.filter((c: Any) => !c.ok);
   return [
-    ...missingConfig.map(c => ({ text: `${c.label} är inte inställt (${c.key}). ${c.impact}` })),
+    ...missingConfig.map((c: Any) => ({ text: `${c.label} är inte inställt (${c.key}). ${c.impact}` })),
     ...(emailProblems.length ? [{ text: `${emailProblems.length} mejlproblem de senaste sju dagarna.`, anchor: 'sys-mail' }] : []),
     ...(appProblems.length ? [{ text: `${appProblems.length} fel i appen eller kvittoläsningen de senaste sju dagarna.`, anchor: 'sys-app' }] : []),
     ...(data.apiErrors.length ? [{ text: `${data.apiErrors.length} fel i admin-API:t de senaste sju dagarna.`, tab: 'security' }] : []),
@@ -40,19 +44,19 @@ function attentionItems(data, emailProblems, appProblems) {
   ];
 }
 
-function EventList({ events, empty }) {
+function EventList({ events, empty }: Any) {
   if (events === null) return <div className="ix-card-body"><div className="ix-muted">Inte tillgängligt förrän SQL:en körts.</div></div>;
   if (!events.length) return <div className="ix-card-body"><div className="ix-muted">{empty}</div></div>;
-  return events.map((e, i) => <Event key={i} title={EVENT_LABELS[e.kind] || e.kind} time={formatDateTime(e.created_at)} detail={e.detail} />);
+  return events.map((e: Any, i: Any) => <Event key={i} title={EVENT_LABELS[e.kind] || e.kind} time={formatDateTime(e.created_at)} detail={e.detail} />);
 }
 
-export default function SystemAdmin({ onOpenTab }) {
+export default function SystemAdmin({ onOpenTab }: Any) {
   const { data, error, updatedAt, refreshing, reload } = useAdminData({ resource: 'system' });
   const events = data?.systemEvents;
-  const emailProblems = (events || []).filter(e => !APP_EVENT_KINDS.includes(e.kind));
-  const appProblems = (events || []).filter(e => APP_EVENT_KINDS.includes(e.kind));
+  const emailProblems = (events || []).filter((e: Any) => !APP_EVENT_KINDS.includes(e.kind));
+  const appProblems = (events || []).filter((e: Any) => APP_EVENT_KINDS.includes(e.kind));
   const attention = data ? attentionItems(data, emailProblems, appProblems) : [];
-  const jump = (a) => {
+  const jump = (a: Any) => {
     if (a.tab) onOpenTab?.(a.tab);
     else document.getElementById(a.anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -87,7 +91,7 @@ export default function SystemAdmin({ onOpenTab }) {
             <Section>
               <div className="ix-two">
                 <Card title="Tjänster" icon={Plug}>
-                  {data.config.map(c => (
+                  {data.config.map((c: Any) => (
                     <Kv
                       key={c.key}
                       label={<>{c.ok ? <CheckCircle2 size={14} color="var(--accent-text)" /> : <XCircle size={14} color="var(--status-red-text)" />}{c.label}</>}
@@ -117,7 +121,7 @@ export default function SystemAdmin({ onOpenTab }) {
                 <Stats cols={3}>
                   <Stat label="Skickade" value={data.emailSent.total} sub={data.emailSent.invites ? 'varav ' + data.emailSent.invites + ' inbjudningar' : 'fakturor, offerter och påminnelser'} />
                   <Stat label="Från kundens egen adress" value={data.emailSent.own} />
-                  <Stat label="Gick inte iväg" value={emailProblems.filter(e => e.kind === 'email_failed').length} tone={emailProblems.some(e => e.kind === 'email_failed') ? 'amber' : undefined} />
+                  <Stat label="Gick inte iväg" value={emailProblems.filter((e: Any) => e.kind === 'email_failed').length} tone={emailProblems.some((e: Any) => e.kind === 'email_failed') ? 'amber' : undefined} />
                 </Stats>
               )}
               <Card flush><EventList events={events === null ? null : emailProblems} empty="Inga misslyckade utskick." /></Card>
@@ -136,7 +140,7 @@ export default function SystemAdmin({ onOpenTab }) {
                   <div className="ix-card-body"><Notice tone="red">{data.sentry.error}</Notice></div>
                 ) : data.sentry.issues.length === 0 ? (
                   <div className="ix-card-body"><div className="ix-muted">Inga olösta fel.</div></div>
-                ) : data.sentry.issues.map((s, i) => (
+                ) : data.sentry.issues.map((s: Any, i: Any) => (
                   <Event
                     key={s.permalink + i}
                     href={s.permalink}
@@ -150,7 +154,7 @@ export default function SystemAdmin({ onOpenTab }) {
 
             <Section title="Funktionsflaggor" note="Ändras i src/utils/featureFlags.js">
               <Card>
-                {data.featureFlags.map(f => (
+                {data.featureFlags.map((f: Any) => (
                   <Kv key={f.name} label={<code style={{ fontSize: '12.5px' }}>{f.name}</code>} value={f.value ? 'På' : 'Av'} tone={f.value ? 'green' : undefined} />
                 ))}
               </Card>

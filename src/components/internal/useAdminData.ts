@@ -8,7 +8,7 @@ import { adminGet } from './adminApi';
 const REFRESH_MS = 30_000;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function useAdminData<T = any>(params: Record<string, string>, { map = (d: any) => d as T, intervalMs = REFRESH_MS }: { map?: (d: any) => T; intervalMs?: number } = {}) {
+export function useAdminData<T = any>(params: Record<string, string | undefined>, { map = (d: any) => d as T, intervalMs = REFRESH_MS }: { map?: (d: any) => T; intervalMs?: number } = {}) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState('');
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);

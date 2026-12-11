@@ -5,26 +5,30 @@ import { Pill, SUBSCRIPTION_STATUS } from './AdminList';
 import { Card, Kv, Notice } from './ui';
 import { dateTimeFormat } from '../../utils/intlCache';
 
+// Svaren från /api/admin har inget schema i klienten.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
 // Kundkortet i /internal: allt om ett konto på ett ställe (api/admin,
 // resource 'customer'). Öppnas från Översikt och Användare. Läsning, och
 // längst ned att stänga av eller återaktivera kontot (flyttat hit från
 // listan 2026-11-06, så att knappen inte står på varje rad).
 
-const fmtDate = (iso) => (iso ? dateTimeFormat('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso)) : '—');
-const fmtDateTime = (iso) => (iso ? dateTimeFormat('sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '—');
-const VAT_PERIOD = { monthly: 'Månadsvis', quarterly: 'Kvartalsvis', yearly: 'En gång per år' };
-const EVENT_LABEL = { ocr_error: 'Kvittoläsning', vision_error: 'Kvittoläsning (Vision)', client_error: 'Appen kraschade', login_slow: 'Långsam inloggning' };
+const fmtDate = (iso: Any) => (iso ? dateTimeFormat('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso)) : '—');
+const fmtDateTime = (iso: Any) => (iso ? dateTimeFormat('sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '—');
+const VAT_PERIOD: Record<string, string> = { monthly: 'Månadsvis', quarterly: 'Kvartalsvis', yearly: 'En gång per år' };
+const EVENT_LABEL: Record<string, string> = { ocr_error: 'Kvittoläsning', vision_error: 'Kvittoläsning (Vision)', client_error: 'Appen kraschade', login_slow: 'Långsam inloggning' };
 
-function fiscalYearText(s) {
+function fiscalYearText(s: Any) {
   if (s.firstFiscalYear?.start && s.firstFiscalYear?.end) return `Första året ${s.firstFiscalYear.start} – ${s.firstFiscalYear.end}, sedan från ${String(s.fiscalYear || '').slice(5) || '01-01'}`;
   const md = String(s.fiscalYear || '').slice(5);
   return !md || md === '01-01' ? 'Kalenderår' : `Börjar ${md}`;
 }
 
 // Ett obekräftat eller obesvarat val markeras med en gul prick.
-const warn = (yes) => (yes ? 'amber' : undefined);
+const warn = (yes: Any) => (yes ? 'amber' : undefined);
 
-function CompanyBlock({ c }) {
+function CompanyBlock({ c }: Any) {
   const s = c.settings;
   const u = c.usage;
   return (
@@ -42,7 +46,7 @@ function CompanyBlock({ c }) {
             {c.integrations.stripe && <Pill tone="blue">Stripe kopplat</Pill>}
             {c.integrations.zettle && <Pill tone="blue">Zettle kopplat</Pill>}
             {c.integrations.ownEmailDomain && <Pill tone="green">Egen e-postdomän</Pill>}
-            {c.members.map(m => <Pill key={m.email}>{m.role === 'viewer' ? 'Läser' : 'Redigerar'}: {m.email}{m.status === 'pending' ? ' (inbjuden)' : ''}</Pill>)}
+            {c.members.map((m: Any) => <Pill key={m.email}>{m.role === 'viewer' ? 'Läser' : 'Redigerar'}: {m.email}{m.status === 'pending' ? ' (inbjuden)' : ''}</Pill>)}
           </div>
         )}
       </Card>
@@ -59,14 +63,14 @@ function CompanyBlock({ c }) {
   );
 }
 
-export default function CustomerCard({ userId, onClose, onChanged }) {
-  const [data, setData] = useState(null);
+export default function CustomerCard({ userId, onClose, onChanged }: Any) {
+  const [data, setData] = useState<Any>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  const panelRef = useRef(null);
+  const panelRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -74,7 +78,7 @@ export default function CustomerCard({ userId, onClose, onChanged }) {
     adminGet({ resource: 'customer', id: userId })
       .then(d => { if (!cancelled) setData(d); })
       .catch(err => { if (!cancelled) setError(err.message); });
-    const onKey = (e) => { if (e.key === 'Escape') closeRef.current(); };
+    const onKey = (e: Any) => { if (e.key === 'Escape') closeRef.current(); };
     window.addEventListener('keydown', onKey);
     panelRef.current?.focus();
     return () => { cancelled = true; window.removeEventListener('keydown', onKey); };
@@ -91,7 +95,7 @@ export default function CustomerCard({ userId, onClose, onChanged }) {
       setReloadKey(k => k + 1);
       onChanged?.();
     } catch (err) {
-      setError(err.message);
+      setError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -131,7 +135,7 @@ export default function CustomerCard({ userId, onClose, onChanged }) {
               </Card>
 
               {data.subscriptions.length === 0 && <Card title="Prenumeration"><div className="ix-muted">Ingen prenumeration.</div></Card>}
-              {data.subscriptions.map((sub, i) => {
+              {data.subscriptions.map((sub: Any, i: Any) => {
                 const st = SUBSCRIPTION_STATUS[sub.status] || { label: sub.status, tone: 'gray' };
                 return (
                   <Card
@@ -152,12 +156,12 @@ export default function CustomerCard({ userId, onClose, onChanged }) {
               })}
 
               {data.companies.length === 0 && <Card title="Företag"><div className="ix-muted">Inget företag upplagt än.</div></Card>}
-              {data.companies.map(c => <CompanyBlock key={c.id || c.name} c={c} />)}
+              {data.companies.map((c: Any) => <CompanyBlock key={c.id || c.name} c={c} />)}
 
               <Card title="Senaste fel" flush>
                 {data.errors.length === 0
                   ? <div className="ix-card-body"><div className="ix-muted">Inga fel loggade för kontot.</div></div>
-                  : data.errors.map((e, i) => (
+                  : data.errors.map((e: Any, i: Any) => (
                     <div key={i} className="ix-event">
                       <div className="ix-event-head"><span className="ix-event-title">{EVENT_LABEL[e.kind] || e.kind}</span><span className="ix-event-time">{fmtDateTime(e.created_at)}</span></div>
                       <div className="ix-event-detail">{String(e.detail || '').split('\n').filter(l => !l.startsWith('Konto:')).slice(0, 2).join('\n')}</div>

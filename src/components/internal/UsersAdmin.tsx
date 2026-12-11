@@ -6,18 +6,22 @@ import CustomerCard from './CustomerCard';
 import { Page, Loadable, Section, Stats, Stat, Segmented } from './ui';
 import { dateTimeFormat } from '../../utils/intlCache';
 
+// Svaren från /api/admin har inget schema i klienten.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
 // Användare: alla konton (api/admin, resource 'users'), uppdelade efter var
 // de är i kundresan i stället för i en enda lista (2026-11-06): kunder
 // (betalar, provar, behöver uppföljning eller slutar), konton som aldrig
 // kommit igång, de som slutat, avstängda och grundarnas egna. En rad öppnar
 // kundkortet; avstängning görs där.
 
-function formatDate(iso) {
+function formatDate(iso: Any) {
   if (!iso) return '—';
   return dateTimeFormat('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
 }
-const daysAgo = (iso) => (iso ? Math.floor((Date.now() - new Date(iso)) / 864e5) : null);
-function lastSeen(u) {
+const daysAgo = (iso: Any) => (iso ? Math.floor((Date.now() - (new Date(iso) as Any)) / 864e5) : null);
+function lastSeen(u: Any) {
   const last = [u.lastSignInAt, u.lastSavedAt].filter(Boolean).sort().pop();
   const days = daysAgo(last);
   if (days === null) return 'Aldrig inloggad';
@@ -27,7 +31,7 @@ function lastSeen(u) {
 }
 
 /** Var kontot är: en grupp och en etikett. Ordningen avgör (avstängd först). */
-export function accountStage(u) {
+export function accountStage(u: Any) {
   if (u.isAdmin) return { group: 'own', label: 'Eget konto', tone: 'blue' };
   if (u.suspended) return { group: 'suspended', label: 'Avstängd', tone: 'red' };
   const s = u.subscriptionStatus;
@@ -57,21 +61,21 @@ export default function UsersAdmin() {
   const [group, setGroup] = useState('customers');
   const [openId, setOpenId] = useState(null);
 
-  const all = useMemo(() => (users || []).map(u => ({ ...u, stage: accountStage(u) })), [users]);
+  const all = useMemo(() => (users || []).map((u: Any) => ({ ...u, stage: accountStage(u) })), [users]);
   // Alla = alla utom avstängda och de utan företag; de finns bara i sina egna
   // grupper (och i sök).
-  const inGroup = (g) => all.filter(u => (g === 'all' ? !['suspended', 'noCompany'].includes(u.stage.group) : u.stage.group === g));
+  const inGroup = (g: Any) => all.filter((u: Any) => (g === 'all' ? !['suspended', 'noCompany'].includes(u.stage.group) : u.stage.group === g));
   const customers = inGroup('customers');
-  const count = (label) => customers.filter(u => u.stage.label === label).length;
-  const newThisMonth = all.filter(u => !['own', 'suspended', 'noCompany'].includes(u.stage.group) && daysAgo(u.createdAt) !== null && daysAgo(u.createdAt) < 30).length;
+  const count = (label: Any) => customers.filter((u: Any) => u.stage.label === label).length;
+  const newThisMonth = all.filter((u: Any) => !['own', 'suspended', 'noCompany'].includes(u.stage.group) && daysAgo(u.createdAt) !== null && daysAgo(u.createdAt)! < 30).length;
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     // Söker man letar man efter ett konto, oavsett grupp.
     const pool = q ? all : inGroup(group);
     return pool
-      .filter(u => !q || u.email?.toLowerCase().includes(q) || u.companyName?.toLowerCase().includes(q) || u.companyOrgnr?.includes(q))
-      .sort((a, b) => (a.stage.rank ?? 9) - (b.stage.rank ?? 9) || new Date(b.createdAt) - new Date(a.createdAt));
+      .filter((u: Any) => !q || u.email?.toLowerCase().includes(q) || u.companyName?.toLowerCase().includes(q) || u.companyOrgnr?.includes(q))
+      .sort((a: Any, b: Any) => (a.stage.rank ?? 9) - (b.stage.rank ?? 9) || (new Date(b.createdAt) as Any) - (new Date(a.createdAt) as Any));
   }, [all, group, query]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groupInfo = GROUPS.find(([id]) => id === group);
@@ -107,7 +111,7 @@ export default function UsersAdmin() {
           </div>
           {!query.trim() && groupInfo && <p className="ix-group-note">{groupInfo[2]}</p>}
           <AdminList empty={query.trim() ? 'Inga konton matchar.' : 'Inga konton här.'}>
-            {shown.map(u => (
+            {shown.map((u: Any) => (
               <AdminRow
                 key={u.id}
                 onClick={() => setOpenId(u.id)}

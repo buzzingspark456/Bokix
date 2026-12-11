@@ -6,6 +6,10 @@ import { AdminList, AdminRow, Pill } from './AdminList';
 import { Page, Loadable, Section, Card, Notice } from './ui';
 import { dateTimeFormat } from '../../utils/intlCache';
 
+// Svaren från /api/admin har inget schema i klienten.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
 // Statussidan: vad kontrollerna (var 5:e minut) visar just nu, och
 // meddelandena på status.bokix.se. Skriv ett meddelande när något krånglar
 // eller när underhåll planeras; sätt det till Löst när det är över.
@@ -14,14 +18,14 @@ const COMPONENTS = [
   ['app', 'Appen och webbplatsen'], ['login', 'Inloggning'], ['data', 'Bokföring och sparande'],
   ['ocr', 'Kvittoläsning'], ['email', 'E-post (fakturor och påminnelser)'], ['payments', 'Kortbetalningar'], ['errors', 'Felspårning'],
 ];
-const STATE = { ok: ['Fungerar', 'green'], degraded: ['Störning', 'amber'], down: ['Nere', 'red'], maintenance: ['Underhåll', 'blue'] };
+const STATE: Record<string, [string, string]> = { ok: ['Fungerar', 'green'], degraded: ['Störning', 'amber'], down: ['Nere', 'red'], maintenance: ['Underhåll', 'blue'] };
 const PHASES = [['investigating', 'Undersöker'], ['identified', 'Orsaken hittad'], ['monitoring', 'Åtgärdat, bevakas'], ['resolved', 'Löst'], ['maintenance', 'Planerat underhåll']];
 const IMPACTS = [['degraded', 'Störning'], ['down', 'Nere'], ['maintenance', 'Underhåll']];
-const fmt = (iso) => (iso ? dateTimeFormat('sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '—');
+const fmt = (iso: Any) => (iso ? dateTimeFormat('sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '—');
 const EMPTY = { id: null, title: '', body: '', components: [], status: 'investigating', impact: 'degraded', startsAt: '' };
 
-function IncidentForm({ form, setForm, busy, onSave, onCancel }) {
-  const toggleComp = (id) => setForm(f => ({ ...f, components: f.components.includes(id) ? f.components.filter(c => c !== id) : [...f.components, id] }));
+function IncidentForm({ form, setForm, busy, onSave, onCancel }: Any) {
+  const toggleComp = (id: Any) => setForm((f: Any) => ({ ...f, components: f.components.includes(id) ? f.components.filter((c: Any) => c !== id) : [...f.components, id] }));
   return (
     <Card title={form.id ? 'Ändra meddelande' : 'Nytt meddelande'}>
       <label className="ix-field" style={{ marginTop: 0 }}>
@@ -68,7 +72,7 @@ function IncidentForm({ form, setForm, busy, onSave, onCancel }) {
 
 export default function StatusAdmin() {
   const { data, error: loadError, updatedAt, refreshing, reload } = useAdminData({ resource: 'status' });
-  const [form, setForm] = useState(null);
+  const [form, setForm] = useState<Any>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -79,20 +83,20 @@ export default function StatusAdmin() {
       await adminPost({ resource: 'status', action: form.id ? 'update' : 'create', ...form, startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : '' });
       setForm(null);
       await reload();
-    } catch (err) { setError(err.message); } finally { setBusy(false); }
+    } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
-  const quick = async (n, patch) => {
+  const quick = async (n: Any, patch: Any) => {
     setError('');
     try {
       await adminPost({ resource: 'status', action: 'update', id: n.id, title: n.title, body: n.body, components: n.components, status: n.status, impact: n.impact, ...patch });
       await reload();
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError((err as Error).message); }
   };
-  const remove = async (n) => {
+  const remove = async (n: Any) => {
     if (!window.confirm(`Ta bort meddelandet "${n.title}"? Det försvinner från statussidan.`)) return;
-    try { await adminPost({ resource: 'status', action: 'delete', id: n.id }); await reload(); } catch (err) { setError(err.message); }
+    try { await adminPost({ resource: 'status', action: 'delete', id: n.id }); await reload(); } catch (err) { setError((err as Error).message); }
   };
-  const edit = (n) => setForm({ id: n.id, title: n.title, body: n.body || '', components: n.components || [], status: n.status, impact: n.impact, startsAt: '' });
+  const edit = (n: Any) => setForm({ id: n.id, title: n.title, body: n.body || '', components: n.components || [], status: n.status, impact: n.impact, startsAt: '' });
 
   return (
     <Page
@@ -110,7 +114,7 @@ export default function StatusAdmin() {
             <Section title="Kontrollerna just nu" note={data.page?.checkedAt ? `Senast ${fmt(data.page.checkedAt)}` : 'Ingen kontroll än'}>
               <AdminList>
                 {COMPONENTS.map(([id, name]) => {
-                  const c = data.page?.components.find(x => x.id === id);
+                  const c = data.page?.components.find((x: Any) => x.id === id);
                   const last = data.latest?.[id];
                   const [text, tone] = STATE[c?.status || 'ok'];
                   return (
@@ -134,13 +138,13 @@ export default function StatusAdmin() {
               <div className="ix-stack">
                 {form && <IncidentForm form={form} setForm={setForm} busy={busy} onSave={save} onCancel={() => setForm(null)} />}
                 <AdminList empty="Inga meddelanden. Skriv ett när något krånglar eller underhåll planeras.">
-                  {data.incidents.map(n => {
+                  {data.incidents.map((n: Any) => {
                     const phase = PHASES.find(([v]) => v === n.status)?.[1] || n.status;
                     return (
                       <AdminRow
                         key={n.id}
                         primary={n.title}
-                        secondary={(n.components || []).map(id => COMPONENTS.find(([c]) => c === id)?.[1]).filter(Boolean).join(', ') || 'Ingen del vald'}
+                        secondary={(n.components || []).map((id: Any) => COMPONENTS.find(([c]) => c === id)?.[1]).filter(Boolean).join(', ') || 'Ingen del vald'}
                         pills={<Pill tone={n.status === 'resolved' ? 'green' : n.status === 'maintenance' ? 'blue' : 'amber'}>{phase}</Pill>}
                         meta={[['Start', fmt(n.starts_at)], n.resolved_at && ['Löst', fmt(n.resolved_at)]]}
                         action={<>

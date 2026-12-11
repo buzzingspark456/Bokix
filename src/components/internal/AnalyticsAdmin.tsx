@@ -5,28 +5,32 @@ import { useAdminData } from './useAdminData';
 import { Page, Loadable, Section, Stats, Stat, Card, Notice, Segmented, Kv } from './ui';
 import { dateTimeFormat } from '../../utils/intlCache';
 
+// Svaren från /api/admin har inget schema i klienten.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
 // Analys: konton, prenumerationer och besökstrafik (api/admin, resource
 // 'analytics'; besöken kommer från Google Analytics).
 
 // GA4:s egna kanalnamn → svenska etiketter.
-const CHANNEL_LABELS = {
+const CHANNEL_LABELS: Record<string, string> = {
   'Organic Search': 'Organisk sök', 'Direct': 'Direkt', 'Referral': 'Hänvisning',
   'Organic Social': 'Sociala medier', 'Paid Search': 'Betald sök', 'Email': 'E-post',
   'Paid Social': 'Betald social', 'Display': 'Display', 'Unassigned': 'Okänd',
 };
 
-const STATUS_LABELS = {
+const STATUS_LABELS: Record<string, string> = {
   trialing: 'Provperiod', active: 'Aktiv', past_due: 'Betalning misslyckad',
   canceled: 'Uppsagd', unpaid: 'Obetald', incomplete: 'Ofullständig', incomplete_expired: 'Utgången',
 };
 
-const RANGES = [['7d', '7 dagar'], ['30d', '30 dagar'], ['90d', '90 dagar'], ['year', 'Ett år'], ['custom', 'Anpassat']];
+const RANGES: Array<[string, string]> = [['7d', '7 dagar'], ['30d', '30 dagar'], ['90d', '90 dagar'], ['year', 'Ett år'], ['custom', 'Anpassat']];
 
-const formatDayLabel = (iso) => dateTimeFormat('sv-SE', { day: 'numeric', month: 'short' }).format(new Date(iso));
-const n = (v) => (v || 0).toLocaleString('sv-SE');
+const formatDayLabel = (iso: Any) => dateTimeFormat('sv-SE', { day: 'numeric', month: 'short' }).format(new Date(iso));
+const n = (v: Any) => (v || 0).toLocaleString('sv-SE');
 
 // Färre etiketter på X-axeln ju längre perioden är.
-function tickIntervalFor(days) {
+function tickIntervalFor(days: Any) {
   if (days <= 10) return 0;
   if (days <= 31) return 4;
   if (days <= 90) return 9;
@@ -34,7 +38,7 @@ function tickIntervalFor(days) {
 }
 
 // Diagrammen följer appens grön och blå; ytan tonar ut nedåt.
-function DayChart({ data, dataKey, name, color, id, tickInterval }) {
+function DayChart({ data, dataKey, name, color, id, tickInterval }: Any) {
   return (
     <div className="ix-chart">
       <ResponsiveContainer width="100%" height="100%">
@@ -144,7 +148,7 @@ export default function AnalyticsAdmin() {
                   <Card title="Varifrån besökarna kommer">
                     {data.ga.channels.length === 0
                       ? <div className="ix-muted">Ingen trafik registrerad än.</div>
-                      : data.ga.channels.map(c => <Kv key={c.channel} label={CHANNEL_LABELS[c.channel] || c.channel} value={n(c.sessions)} />)}
+                      : data.ga.channels.map((c: Any) => <Kv key={c.channel} label={CHANNEL_LABELS[c.channel] || c.channel} value={n(c.sessions)} />)}
                   </Card>
                 )}
               </div>

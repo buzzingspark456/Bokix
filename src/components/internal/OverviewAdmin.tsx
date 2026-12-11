@@ -7,17 +7,21 @@ import { Page, Loadable, Section, Stats, Stat, Card } from './ui';
 import { dateTimeFormat, numberFormat } from '../../utils/intlCache';
 import { RULES, ruleStatus } from '../../utils/rulesRegistry';
 
+// Svaren från /api/admin har inget schema i klienten.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
 // Översikt: först det som behöver göras, sedan siffrorna och kontona att
 // hålla koll på (api/admin, resource 'overview'). Datan hämtas av
 // InternalApp, som också visar antalen i menyn.
 
-const fmtDate = (iso) => (iso ? dateTimeFormat('sv-SE', { day: 'numeric', month: 'short' }).format(new Date(iso)) : '—');
-const kr = (n) => `${numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(n || 0)} kr`;
-const EVENT_LABEL = { ocr_error: 'kvittoläsning', vision_error: 'Vision', client_error: 'appkrasch', email_failed: 'mejl', email_fallback: 'avsändare', contact_email_failed: 'kontaktformulär', cron_failed: 'nattkörning', backup_failed: 'säkerhetskopia', company_mismatch: 'företagskopia', company_sync_failed: 'företagskopia' };
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const fmtDate = (iso: Any) => (iso ? dateTimeFormat('sv-SE', { day: 'numeric', month: 'short' }).format(new Date(iso)) : '—');
+const kr = (n: Any) => `${numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(n || 0)} kr`;
+const EVENT_LABEL: Record<string, string> = { ocr_error: 'kvittoläsning', vision_error: 'Vision', client_error: 'appkrasch', email_failed: 'mejl', email_fallback: 'avsändare', contact_email_failed: 'kontaktformulär', cron_failed: 'nattkörning', backup_failed: 'säkerhetskopia', company_mismatch: 'företagskopia', company_sync_failed: 'företagskopia' };
+const plural = (n: Any, one: Any, many: Any) => `${n} ${n === 1 ? one : many}`;
 
 // Det som behöver göras, i den ordning det brådskar.
-function todoItems(d) {
+function todoItems(d: Any) {
   const items = [];
   // Regler som ska kontrolleras mot Skatteverket (src/utils/rulesRegistry.js).
   const overdueRules = RULES.filter(r => ruleStatus(r) === 'overdue');
@@ -34,9 +38,9 @@ function todoItems(d) {
   if (d.unhandledMessages > 0) {
     items.push({ tone: 'amber', text: `${plural(d.unhandledMessages, 'meddelande', 'meddelanden')} att svara på`, sub: 'Kontaktformuläret och Rapportera fel.', tab: 'inbox', action: 'Inkorg' });
   }
-  const soon = d.trialsEnding.filter(t => t.daysLeft <= 2);
+  const soon = d.trialsEnding.filter((t: Any) => t.daysLeft <= 2);
   if (soon.length > 0) {
-    items.push({ tone: 'amber', text: `${plural(soon.length, 'provperiod', 'provperioder')} slutar inom två dagar`, sub: soon.map(t => t.company || t.email).join(', '), tab: 'payments', action: 'Betalningar' });
+    items.push({ tone: 'amber', text: `${plural(soon.length, 'provperiod', 'provperioder')} slutar inom två dagar`, sub: soon.map((t: Any) => t.company || t.email).join(', '), tab: 'payments', action: 'Betalningar' });
   }
   if (d.notStarted.length > 0) {
     items.push({ tone: 'blue', text: `${plural(d.notStarted.length, 'nytt konto', 'nya konton')} har inte kommit igång`, sub: 'Inget bokfört, fakturerat eller uppladdat. Listan finns längre ner.' });
@@ -44,7 +48,7 @@ function todoItems(d) {
   return items;
 }
 
-export default function OverviewAdmin({ overview, onOpenTab }) {
+export default function OverviewAdmin({ overview, onOpenTab }: Any) {
   const { data: raw, error, updatedAt, refreshing, reload } = overview;
   // Ett ofullständigt svar (t.ex. en äldre server under en utrullning) ska
   // visa Hämtar…, inte krascha sidan.
@@ -87,7 +91,7 @@ export default function OverviewAdmin({ overview, onOpenTab }) {
             <Section title="Konton att hålla koll på" id="ov-watch">
               <div className="ix-two">
                 <AdminList title="Provperioder som slutar inom en vecka" count={data.trialsEnding.length} empty="Ingen provperiod slutar den närmaste veckan.">
-                  {data.trialsEnding.map(x => (
+                  {data.trialsEnding.map((x: Any) => (
                     <AdminRow
                       key={x.userId}
                       onClick={() => setOpenId(x.userId)}
@@ -104,7 +108,7 @@ export default function OverviewAdmin({ overview, onOpenTab }) {
                 </AdminList>
 
                 <AdminList title="Nya konton som inte kommit igång" count={data.notStarted.length} empty="Alla nya konton har bokfört, fakturerat eller laddat upp något.">
-                  {data.notStarted.map(x => (
+                  {data.notStarted.map((x: Any) => (
                     <AdminRow
                       key={x.userId}
                       onClick={() => setOpenId(x.userId)}
@@ -121,7 +125,7 @@ export default function OverviewAdmin({ overview, onOpenTab }) {
 
             <Section title="Senaste konton" id="ov-recent" actions={<button type="button" className="ix-link" onClick={() => onOpenTab('users')}><Users size={14} /> Alla användare</button>}>
               <AdminList empty="Inga konton än.">
-                {data.recentSignups.map(x => (
+                {data.recentSignups.map((x: Any) => (
                   <AdminRow
                     key={x.userId}
                     onClick={() => setOpenId(x.userId)}
