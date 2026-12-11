@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url'
 // Varje namn som en händelse (onClick, onChange …) anropar ska vara
 // deklarerat, importerat eller komma in som en prop i samma fil.
 const dir = dirname(fileURLToPath(import.meta.url))
-// Alla komponenter och App.jsx.
-const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap(f => (f.isDirectory() ? walk(join(d, f.name)) : f.name.endsWith('.jsx') ? [join(d, f.name)] : []))
+// Alla komponenter (.jsx och .tsx) och App.jsx.
+const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap(f => (f.isDirectory() ? walk(join(d, f.name)) : /\.(jsx|tsx)$/.test(f.name) ? [join(d, f.name)] : []))
 const files = [...walk(dir), join(dir, '..', 'App.jsx')]
 const GLOBALS = new Set(['if', 'return', 'await', 'typeof', 'new', 'void', 'setTimeout', 'clearTimeout', 'confirm', 'alert', 'requestAnimationFrame', 'fetch', 'open', 'print'])
 
@@ -22,7 +22,7 @@ function undefinedHandlers(src) {
   return [...called].filter(name => {
     if (GLOBALS.has(name) || name.length < 2) return false
     const n = name.replace(/\$/g, '\\$')
-    const declared = new RegExp(`(?:const|let|var|function)\\s+${n}\\b|\\[\\s*\\w+\\s*,\\s*${n}\\s*\\]|import[^;]*\\b${n}\\b|[{,]\\s*${n}\\s*(?:=[^,}]*)?[,}]`)
+    const declared = new RegExp(`(?:const|let|var|function)\\s+${n}\\b|\\[\\s*\\w+\\s*,\\s*${n}\\s*\\]|import[^;]*\\b${n}\\b|[{,]\\s*${n}\\s*(?:=[^,}]*)?[,}]|[(,]\\s*${n}\\??\\s*:`)
     return !declared.test(src)
   })
 }
