@@ -20,7 +20,49 @@ import { getSignedStorageUrl } from './signedUrls';
 import { loadPdfjs } from './pdfjs';
 import { factoringLineIndexes } from './supplierRegistry';
 
-const MONTHS_MAP = {
+/** Framstegsrapport till gränssnittet: en kort text om vad som läses nu. */
+export type ProgressFn = (message: string) => void;
+/** Gråskalebild som en platt lista, rad för rad. */
+type Gray = Float32Array | Uint8Array | Uint8ClampedArray | number[];
+export interface Point { x: number; y: number }
+/** Kvittots fyra hörn som andelar (0–1) av bilden. */
+export type Quad = Point[];
+export interface PhotoQuality {
+  sharpness: number;
+  contrast: number;
+  brightness: number;
+  cropped?: boolean;
+  deskewed?: boolean;
+  cropRatio?: number | null;
+  longEdge?: number;
+  advice?: string | null;
+}
+// Tesseracts worker och textblock typas löst: de kommer från tesseract.js
+// i en dynamisk import och läses bara på några få fält.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type TesseractWorker = any;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type TextBlock = any;
+/** Det avlästa kvittot: fälten i EMPTY_PARSE plus det som avläsningen lägger till. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type ParseResult = Record<string, any>;
+/** En avläsning av samma bild: texten, Tesseracts säkerhet och tolkningen. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Reading = Record<string, any>;
+/** Gränser som andelar (0–1) av bilden. */
+interface Bounds { x0: number; y0: number; x1: number; y1: number; ratio?: number; ink?: boolean }
+/** Canvas som minns bilden den kom ur, så en läst rad kan ritas på originalfotot. */
+type OcrCanvas = HTMLCanvasElement & { __isBase?: boolean; __parent?: OcrCanvas; __toParent?: (x: number, y: number) => Point | null };
+/** Fotot utritat en gång, med kvittots läge. */
+interface Stage { base: OcrCanvas; bounds: Bounds | null; quad: Quad | null; cropMaybeCutsText?: boolean }
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type PdfTextItem = any;
+/** Ett kvitto som fil, data-URL eller lagrad sökväg. */
+export type DocInput = Blob | File | string;
+/** Det en bild kan läsas från: fil eller ritad canvas. */
+type ImageInput = Blob | HTMLCanvasElement;
+
+const MONTHS_MAP: Record<string, string> = {
   jan: '01', feb: '02', mar: '03', apr: '04', maj: '05', may: '05',
   jun: '06', jul: '07', aug: '08', sep: '09', okt: '10', oct: '10',
   nov: '11', dec: '12',
@@ -33,7 +75,7 @@ const MONTHS_MAP = {
 };
 
 /** Månadsnumret för ett månadsnamn, också när OCR läst "rn" för "m" eller 0 för o. */
-export function monthFromWord(raw) {
+export function monthFromWord(raw: unknown) {
   const w = String(raw || '').toLowerCase().replace(/rn/g, 'm').replace(/0/g, 'o').replace(/\.$/, '');
   if (MONTHS_MAP[w]) return MONTHS_MAP[w];
   if (w.length >= 3 && MONTHS_MAP[w.slice(0, 3)] && /^[a-zåäö]+$/.test(w)) {
@@ -56,7 +98,7 @@ export function monthFromWord(raw) {
  * 5,00 eftersom den gamla koden bara tog de två SISTA siffrorna efter ett
  * kommatecken, oavsett hur många det faktiskt var.
  */
-function parseMoneyToken(raw) {
+function parseMoneyToken(raw: unknown) {
   const clean = String(raw).trim().replace(/\s/g, '');
   const hasComma = clean.includes(',');
   const hasDot = clean.includes('.');
@@ -118,7 +160,7 @@ const NOT_AMOUNT_LINE_RE = /\*{3,}|x{4,}|korttyp|terminal|\banbud\b|\bmid\b|\bpt
  * antalsuttryck ("2 st", "3 x"). Bara klockslag med kolon tas bort — "15.00"
  * på ett svenskt kvitto är femton kronor, inte tre på eftermiddagen.
  */
-function stripNonAmounts(line) {
+function stripNonAmounts(line: string) {
   return String(line)
     .replace(/\d{1,2}(?:[.,]\d+)?\s*%/g, ' ')
     // Org.-nummer (738200-2850) och telefonnummer (010-741 67 80): Coop-kvittot
@@ -142,7 +184,7 @@ function stripNonAmounts(line) {
  * totalbelopp: ett kvitto på 24 kr fylldes i som 4,80 kr. Ett litet heltal
  * används bara när raden inte har något starkare belopp alls.
  */
-function amountsOnLine(line) {
+function amountsOnLine(line: string) {
   // "ATT BETALA ( 10 ARTIKLAR ) 193,75": antalet tas bort, beloppet är kvar.
   // En ensam ")" läses ofta som "2" ("ARTIKLAR 2 193,78") och tas också bort,
   // men aldrig en siffra som hör till beloppet ("15 varor 261.38").
@@ -151,11 +193,11 @@ function amountsOnLine(line) {
   const cleaned = stripNonAmounts(line);
   const strong = cleaned.match(MONEY_TOKEN_RE);
   const tokens = (strong && strong.length) ? strong : (cleaned.match(/\b\d{1,2}\b/g) || []);
-  return tokens.map(parseMoneyToken).filter(v => v !== null && v > 0);
+  return tokens.map(parseMoneyToken).filter((v): v is number => v !== null && v > 0);
 }
 
 /** Sista (störst rimliga) beloppet på en rad, tolkat med parseMoneyToken. */
-function lastAmountOnLine(line) {
+function lastAmountOnLine(line: string) {
   const parsed = amountsOnLine(line);
   return parsed.length ? parsed[parsed.length - 1] : null;
 }
@@ -165,7 +207,7 @@ function lastAmountOnLine(line) {
  * mot texten (se totalFromVatAmount). Rader med referens- eller ordernummer och
  * rader med datum räknas inte.
  */
-function allAmountsInText(lines) {
+function allAmountsInText(lines: string[]) {
   const out = [];
   for (const line of lines || []) {
     if (ID_LIKE_LINE_RE.test(line) || DATE_LIKE_LINE_RE.test(line)) continue;
@@ -191,10 +233,10 @@ const DATE_LIKE_LINE_RE = /\b(?:20|19)\d{2}[-/.]\d{1,2}[-/.]\d{1,2}\b|\b\d{1,2}[
  * blev hela dokumentet "leverantör" och belopp, nummer och datum fick byta
  * plats i tolkningen, som arbetar rad för rad.
  */
-export function pdfItemsToText(items) {
-  const lines = [];
+export function pdfItemsToText(items: PdfTextItem[] | null | undefined) {
+  const lines: string[] = [];
   let cur = '';
-  let lastY = null;
+  let lastY: number | null = null;
   for (const item of items || []) {
     if (!item || typeof item.str !== 'string') continue;
     const y = Array.isArray(item.transform) ? item.transform[5] : null;
@@ -216,7 +258,7 @@ export function pdfItemsToText(items) {
 /**
  * Extraherar text ur en digital PDF i webbläsaren med pdfjs-dist.
  */
-async function extractTextFromPdf(blob, onProgress, { firstPage = 1 } = {}) {
+async function extractTextFromPdf(blob: Blob, onProgress?: ProgressFn | null, { firstPage = 1 } = {}) {
   try {
     onProgress?.('Läser digital PDF…');
     const pdfjsLib = await loadPdfjs();
@@ -226,7 +268,7 @@ async function extractTextFromPdf(blob, onProgress, { firstPage = 1 } = {}) {
       data: new Uint8Array(arrayBuffer),
       useSystemFonts: true,
       isEvalSupported: false,
-    });
+    } as Parameters<typeof pdfjsLib.getDocument>[0]);
     const pdf = await loadingTask.promise;
     let fullText = '';
     const maxPages = Math.min(pdf.numPages, 5); // Kvitton är oftast 1-2 sidor
@@ -239,7 +281,7 @@ async function extractTextFromPdf(blob, onProgress, { firstPage = 1 } = {}) {
 
     return fullText.trim();
   } catch (err) {
-    if (err?.name === 'PasswordException') throw pdfOpenError(err);
+    if ((err as Error)?.name === 'PasswordException') throw pdfOpenError(err);
     console.warn('[OCR] Direkt PDF-textextrahering gav ingen text, provar bild-OCR:', err);
   }
   return '';
@@ -253,7 +295,7 @@ async function extractTextFromPdf(blob, onProgress, { firstPage = 1 } = {}) {
  * som bild i stället. Kravet: minst ett belopp, och nästan bara vanliga
  * tecken (bokstäver, siffror, skiljetecken).
  */
-export function pdfTextLooksUsable(text) {
+export function pdfTextLooksUsable(text: string) {
   const t = String(text || '');
   const compact = t.replace(/\s+/g, '');
   if (compact.length < 15) return false;
@@ -264,8 +306,8 @@ export function pdfTextLooksUsable(text) {
 }
 
 /** Ett lösenordsskyddat dokument går inte att läsa alls, varken som text eller som bild. */
-function pdfOpenError(err) {
-  if (err?.name === 'PasswordException') {
+function pdfOpenError(err: unknown) {
+  if ((err as Error | null)?.name === 'PasswordException') {
     return new Error('PDF:en är lösenordsskyddad. Spara den utan lösenord, eller ladda upp en skärmdump av kvittot.');
   }
   return err;
@@ -281,12 +323,12 @@ const PDF_RENDER_MAX_SCALE = 6;
 /**
  * Renderar första sidan av en skannad PDF till en canvas så Tesseract kan läsa den.
  */
-async function renderPdfPageToCanvas(blob) {
+async function renderPdfPageToCanvas(blob: Blob) {
   const pdfjsLib = await loadPdfjs();
   const arrayBuffer = await blob.arrayBuffer();
   let pdf;
   try {
-    pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer), isEvalSupported: false }).promise;
+    pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer), isEvalSupported: false } as Parameters<typeof pdfjsLib.getDocument>[0]).promise;
   } catch (err) {
     throw pdfOpenError(err);
   }
@@ -297,12 +339,12 @@ async function renderPdfPageToCanvas(blob) {
   const canvas = document.createElement('canvas');
   canvas.width = viewport.width;
   canvas.height = viewport.height;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d')!;
   // Vit botten: en PDF utan egen bakgrund blir annars genomskinlig, och
   // genomskinligt blir svart när bilden görs om till gråskala.
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  await page.render({ canvasContext: ctx, viewport }).promise;
+  await page.render({ canvasContext: ctx, viewport } as Parameters<typeof page.render>[0]).promise;
   return canvas;
 }
 
@@ -327,11 +369,11 @@ const MAX_OCR_DIMENSION = 1800;
  * canvas-filter, eftersom filter saknas i äldre Safari. Hoppas över för
  * mycket stora bilder, och vid minsta fel returneras bilden som den var.
  */
-function enhanceCanvasForOcr(canvas) {
+function enhanceCanvasForOcr(canvas: HTMLCanvasElement) {
   try {
     const w = canvas.width; const h = canvas.height;
     if (!w || !h || w * h > 6000000) return canvas;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     const image = ctx.getImageData(0, 0, w, h);
     const px = image.data;
     const n = w * h;
@@ -415,10 +457,10 @@ const MAX_UPSCALE = 2;
  * ljus, som Tesseract läser. Pixel för pixel, inte ctx.filter (som Safari
  * saknar före version 18).
  */
-function invertedGrayCopy(canvas) {
+function invertedGrayCopy(canvas: HTMLCanvasElement) {
   const out = document.createElement('canvas');
   out.width = canvas.width; out.height = canvas.height;
-  const ctx = out.getContext('2d', { willReadFrequently: true });
+  const ctx = out.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(canvas, 0, 0);
   const img = ctx.getImageData(0, 0, out.width, out.height);
   const d = img.data;
@@ -430,8 +472,8 @@ function invertedGrayCopy(canvas) {
   return out;
 }
 
-function grayscaleOf(canvas) {
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+function grayscaleOf(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const n = canvas.width * canvas.height;
   const gray = new Float32Array(n);
@@ -440,19 +482,19 @@ function grayscaleOf(canvas) {
 }
 
 /** En liten kopia av bilden i gråskala — allt grovarbete görs på den. */
-function smallGray(canvas, target = 240) {
+function smallGray(canvas: HTMLCanvasElement, target = 240) {
   const scale = Math.min(1, target / Math.max(canvas.width, canvas.height));
   const w = Math.max(1, Math.round(canvas.width * scale));
   const h = Math.max(1, Math.round(canvas.height * scale));
   const small = document.createElement('canvas');
   small.width = w;
   small.height = h;
-  small.getContext('2d').drawImage(canvas, 0, 0, w, h);
+  small.getContext('2d')!.drawImage(canvas, 0, 0, w, h);
   return { gray: grayscaleOf(small), w, h };
 }
 
 /** Otsus tröskel: den gräns mellan mörkt och ljust som skiljer bäst. */
-function otsuThreshold(gray) {
+function otsuThreshold(gray: Gray) {
   const hist = new Uint32Array(256);
   for (let i = 0; i < gray.length; i++) hist[Math.max(0, Math.min(255, Math.round(gray[i])))]++;
   const total = gray.length;
@@ -472,7 +514,7 @@ function otsuThreshold(gray) {
 }
 
 /** Längsta sammanhängande sträcka där andelen ljusa punkter når `frac`. */
-function longestRun(fractions, frac) {
+function longestRun(fractions: ArrayLike<number>, frac: number) {
   let bestStart = -1; let bestLen = 0; let start = -1;
   for (let i = 0; i <= fractions.length; i++) {
     const on = i < fractions.length && fractions[i] >= frac;
@@ -500,7 +542,7 @@ function longestRun(fractions, frac) {
  * hela bilden finns inget att vinna, är den för liten är det nog inte kvittot,
  * och saknar ytan text (inga mörka punkter) är det bara ett tomt bord.
  */
-function documentBounds(canvas) {
+function documentBounds(canvas: HTMLCanvasElement) {
   const { gray, w, h } = smallGray(canvas);
   if (w < 40 || h < 40) return null;
   const t = otsuThreshold(gray);
@@ -515,7 +557,7 @@ function documentBounds(canvas) {
   // bildens bredd: ett smalt butikskvitto på ett stort bord täcker bara en
   // fjärdedel av varje rad det ligger på, och en fast gräns (0,35 av bredden)
   // missade då just de foton som behöver klippas mest.
-  const runThreshold = (profile) => Math.max(0.03, 0.4 * Math.max(...profile));
+  const runThreshold = (profile: Float32Array) => Math.max(0.03, 0.4 * Math.max(...profile));
   const rowRun = longestRun(rows, runThreshold(rows));
   const colRun = longestRun(cols, runThreshold(cols));
   if (!rowRun || !colRun) return null;
@@ -548,7 +590,7 @@ function documentBounds(canvas) {
  * vinner. Returnerar gränserna som andelar (0-1), eller null. Exporterad för
  * testerna.
  */
-export function textRegionFromGray(gray, w, h) {
+export function textRegionFromGray(gray: Gray, w: number, h: number) {
   // Lokalt medelvärde via integralbild.
   const ii = new Float64Array((w + 1) * (h + 1));
   for (let y = 0; y < h; y++) {
@@ -556,7 +598,7 @@ export function textRegionFromGray(gray, w, h) {
     for (let x = 0; x < w; x++) { row += gray[y * w + x]; ii[(y + 1) * (w + 1) + x + 1] = ii[y * (w + 1) + x + 1] + row; }
   }
   const r = Math.max(3, Math.round(Math.min(w, h) / 80));
-  const mean = (x, y) => {
+  const mean = (x: number, y: number) => {
     const x0 = Math.max(0, x - r), y0 = Math.max(0, y - r), x1 = Math.min(w, x + r + 1), y1 = Math.min(h, y + r + 1);
     const sum = ii[y1 * (w + 1) + x1] - ii[y0 * (w + 1) + x1] - ii[y1 * (w + 1) + x0] + ii[y0 * (w + 1) + x0];
     return sum / ((x1 - x0) * (y1 - y0));
@@ -589,7 +631,7 @@ export function textRegionFromGray(gray, w, h) {
     const stack = [start]; seen[start] = 1;
     let mass = 0, x0 = cw, y0 = ch, x1 = 0, y1 = 0;
     while (stack.length) {
-      const i = stack.pop(); const x = i % cw, y = (i / cw) | 0;
+      const i = stack.pop()!; const x = i % cw, y = (i / cw) | 0;
       if (on[i]) mass += dens[i];
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -607,7 +649,7 @@ export function textRegionFromGray(gray, w, h) {
   return { x0, y0, x1: Math.min(1, x1), y1: Math.min(1, y1), ratio, ink: true };
 }
 
-function textRegionBounds(canvas) {
+function textRegionBounds(canvas: HTMLCanvasElement) {
   const { gray, w, h } = smallGray(canvas, 480);
   if (w < 60 || h < 60) return null;
   return textRegionFromGray(gray, w, h);
@@ -620,7 +662,7 @@ function textRegionBounds(canvas) {
  * text vinner, så att en fläck i kanten inte drar ut rutan. Coop-kvittot
  * 2026-10-04 lästes annars som hela A4-sidan med fem pixlar höga tecken.
  */
-export function inkBoundsFromGray(gray, w, h, { anySize = false } = {}) {
+export function inkBoundsFromGray(gray: Gray, w: number, h: number, { anySize = false } = {}) {
   // Svärta är det som är tydligt mörkare än sin närmaste omgivning, inte det
   // som är mörkare än en fast gräns: grå brödtext på en faktura (#666) ska
   // räknas, skrynkligt papper och skuggor ska inte. Med en fast gräns klipptes
@@ -645,7 +687,7 @@ export function inkBoundsFromGray(gray, w, h, { anySize = false } = {}) {
   // Hela textens utsträckning, men de yttersta promillen svärta räknas bort
   // så att en fläck eller ett pennstreck i kanten inte drar ut rutan. Luckor
   // mellan textstycken får aldrig klippa bort ett stycke.
-  const span = (profile) => {
+  const span = (profile: ArrayLike<number>) => {
     let total = 0;
     for (let i = 0; i < profile.length; i++) total += profile[i];
     if (total === 0) return null;
@@ -668,7 +710,7 @@ export function inkBoundsFromGray(gray, w, h, { anySize = false } = {}) {
   return { x0: x0 / w, y0: y0 / h, x1: x1 / w, y1: y1 / h, ratio, ink: true };
 }
 
-function inkBounds(canvas, options) {
+function inkBounds(canvas: HTMLCanvasElement, options?: { anySize?: boolean }) {
   const { gray, w, h } = smallGray(canvas, 600);
   if (w < 40 || h < 40) return null;
   return inkBoundsFromGray(gray, w, h, options);
@@ -686,7 +728,7 @@ function inkBounds(canvas, options) {
 // skannerappar gör, och det användaren bad om ("ta formen av kvittot").
 
 /** Största sammanhängande ljusa ytan i masken, som en lista med punkter. */
-function largestBrightComponent(gray, w, h, threshold) {
+function largestBrightComponent(gray: Gray, w: number, h: number, threshold: number) {
   const seen = new Uint8Array(w * h);
   const stack = new Int32Array(w * h);
   let best = null;
@@ -710,9 +752,9 @@ function largestBrightComponent(gray, w, h, threshold) {
   return best;
 }
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Ytan av en fyrhörning (skolformeln), alltid positiv. */
-function quadArea(q) {
+function quadArea(q: Quad) {
   let sum = 0;
   for (let i = 0; i < 4; i++) {
     const a = q[i]; const b = q[(i + 1) % 4];
@@ -733,14 +775,14 @@ function quadArea(q) {
  * vara rimligt långa och motstående sidor ungefär lika långa. Håller det inte
  * faller avläsningen tillbaka på den vanliga rektangulära utklippningen.
  */
-function documentQuad(canvas) {
+function documentQuad(canvas: HTMLCanvasElement) {
   const { gray, w, h } = smallGray(canvas, 260);
   if (w < 40 || h < 40) return null;
   const t = otsuThreshold(gray);
   const points = largestBrightComponent(gray, w, h, t);
   if (!points || points.length < w * h * 0.04) return null;
 
-  let tl = null; let tr = null; let br = null; let bl = null;
+  let tl: Point | null = null; let tr: Point | null = null; let br: Point | null = null; let bl: Point | null = null;
   let minSum = Infinity; let maxSum = -Infinity; let minDiff = Infinity; let maxDiff = -Infinity;
   for (const i of points) {
     const x = i % w; const y = (i / w) | 0;
@@ -750,8 +792,8 @@ function documentQuad(canvas) {
     if (diff > maxDiff) { maxDiff = diff; tr = { x, y }; }
     if (diff < minDiff) { minDiff = diff; bl = { x, y }; }
   }
-  const quad = [tl, tr, br, bl];
-  if (quad.some(p => !p)) return null;
+  if (!tl || !tr || !br || !bl) return null;
+  const quad: Quad = [tl, tr, br, bl];
 
   const minSide = Math.min(w, h) * 0.12;
   const top = dist(tl, tr); const bottom = dist(bl, br);
@@ -786,7 +828,7 @@ function documentQuad(canvas) {
 }
 
 /** Hur stor del av bildens kant den ljusa ytan upptar. */
-function borderShare(points, w, h) {
+function borderShare(points: number[], w: number, h: number) {
   const onBorder = new Set();
   for (const i of points) {
     const x = i % w; const y = (i / w) | 0;
@@ -799,13 +841,13 @@ function borderShare(points, w, h) {
  * Skillnaden i ljus mellan precis innanför och precis utanför fyrhörningens
  * kanter — papperets kant mot underlaget, mätt där den ska finnas.
  */
-function edgeContrast(gray, w, h, quad) {
+function edgeContrast(gray: Gray, w: number, h: number, quad: Quad) {
   const step = Math.max(2, Math.round(Math.min(w, h) * 0.03));
   const center = {
     x: (quad[0].x + quad[1].x + quad[2].x + quad[3].x) / 4,
     y: (quad[0].y + quad[1].y + quad[2].y + quad[3].y) / 4,
   };
-  const sample = (x, y) => {
+  const sample = (x: number, y: number) => {
     const px = Math.max(0, Math.min(w - 1, Math.round(x)));
     const py = Math.max(0, Math.min(h - 1, Math.round(y)));
     return gray[py * w + px];
@@ -833,7 +875,7 @@ function edgeContrast(gray, w, h, quad) {
  * Löser ett linjärt ekvationssystem (Gauss med partiell pivotering). Används
  * för de åtta talen i en perspektivtransform.
  */
-function solveLinearSystem(matrix, rhs) {
+function solveLinearSystem(matrix: number[][], rhs: number[]) {
   const n = rhs.length;
   const m = matrix.map((row, i) => [...row, rhs[i]]);
   for (let col = 0; col < n; col++) {
@@ -857,10 +899,10 @@ function solveLinearSystem(matrix, rhs) {
  * fotot: för varje punkt i den färdiga, raka bilden säger den var i originalet
  * färgen ska hämtas. Åtta obekanta, fyra hörnpar — precis bestämt.
  */
-function inverseProjection(quad, outW, outH) {
+function inverseProjection(quad: Quad, outW: number, outH: number) {
   const dst = [{ x: 0, y: 0 }, { x: outW, y: 0 }, { x: outW, y: outH }, { x: 0, y: outH }];
-  const rows = [];
-  const rhs = [];
+  const rows: number[][] = [];
+  const rhs: number[] = [];
   for (let i = 0; i < 4; i++) {
     const { x: u, y: v } = dst[i];
     const { x, y } = quad[i];
@@ -870,7 +912,7 @@ function inverseProjection(quad, outW, outH) {
   const s = solveLinearSystem(rows, rhs);
   if (!s) return null;
   const [a, b, c, d, e, f, g, i] = s;
-  return (u, v) => {
+  return (u: number, v: number) => {
     const denom = g * u + i * v + 1;
     if (!denom) return null;
     return { x: (a * u + b * v + c) / denom, y: (d * u + e * v + f) / denom };
@@ -887,48 +929,48 @@ function inverseProjection(quad, outW, outH) {
 // Varje steg sparar hur en punkt i den nya bilden hittas i den förra, så att
 // en rad Tesseract läste kan ritas på originalfotot (kvittovyn markerar var
 // beloppet, datumet och leverantören stod).
-function linkCanvas(out, parent, toParent) {
+function linkCanvas(out: OcrCanvas, parent: OcrCanvas, toParent: (x: number, y: number) => Point | null) {
   if (out && out !== parent) { out.__parent = parent; out.__toParent = toParent; }
   return out;
 }
 
 /** Punkt i en bearbetad bild → andel (0–1) av originalfotot, eller null. */
-function toBaseFraction(canvas, x, y) {
-  let c = canvas;
-  let pt = { x, y };
+function toBaseFraction(canvas: OcrCanvas, x: number, y: number) {
+  let c: OcrCanvas | undefined = canvas;
+  let pt: Point | null = { x, y };
   for (let i = 0; c && c.__parent && i < 12; i++) {
-    pt = c.__toParent(pt.x, pt.y);
+    pt = c.__toParent!(pt.x, pt.y);
     if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return null;
     c = c.__parent;
   }
   if (!c || !c.__isBase || !c.width || !c.height) return null;
-  return { x: pt.x / c.width, y: pt.y / c.height };
+  return { x: pt!.x / c.width, y: pt!.y / c.height };
 }
 
 /**
  * Tesseracts rader med läge på originalfotot, som andelar:
  * [{ text, box: { x, y, w, h } }]. Tom lista om läget inte går att räkna ut.
  */
-function layoutLinesOf(blocks, source) {
-  const out = [];
-  (blocks || []).forEach(b => (b.paragraphs || []).forEach(par => (par.lines || []).forEach((l) => {
+function layoutLinesOf(blocks: TextBlock[], source: OcrCanvas) {
+  const out: { text: string; box: { x: number; y: number; w: number; h: number } }[] = [];
+  (blocks || []).forEach((b: TextBlock) => (b.paragraphs || []).forEach((par: TextBlock) => (par.lines || []).forEach((l: TextBlock) => {
     const text = String(l.text || '').trim();
     const bb = l.bbox;
     if (!text || !bb) return;
     const corners = [[bb.x0, bb.y0], [bb.x1, bb.y0], [bb.x1, bb.y1], [bb.x0, bb.y1]].map(([x, y]) => toBaseFraction(source, x, y));
     if (corners.some(c => !c)) return;
-    const xs = corners.map(c => c.x); const ys = corners.map(c => c.y);
-    const clamp = (v) => Math.min(1, Math.max(0, v));
+    const xs = corners.map(c => c!.x); const ys = corners.map(c => c!.y);
+    const clamp = (v: number) => Math.min(1, Math.max(0, v));
     const x0 = clamp(Math.min(...xs)); const y0 = clamp(Math.min(...ys));
     const x1 = clamp(Math.max(...xs)); const y1 = clamp(Math.max(...ys));
     if (x1 - x0 <= 0 || y1 - y0 <= 0) return;
-    const r = (v) => Math.round(v * 10000) / 10000;
+    const r = (v: number) => Math.round(v * 10000) / 10000;
     out.push({ text, box: { x: r(x0), y: r(y0), w: r(x1 - x0), h: r(y1 - y0) } });
   })));
   return out;
 }
 
-function warpQuadToCanvas(base, quadFractions, target) {
+function warpQuadToCanvas(base: OcrCanvas, quadFractions: Quad, target: number) {
   const quad = quadFractions.map(p => ({ x: p.x * base.width, y: p.y * base.height }));
   const [tl, tr, br, bl] = quad;
   const srcW = (dist(tl, tr) + dist(bl, br)) / 2;
@@ -940,13 +982,13 @@ function warpQuadToCanvas(base, quadFractions, target) {
   const project = inverseProjection(quad, outW, outH);
   if (!project) return null;
 
-  const srcCtx = base.getContext('2d', { willReadFrequently: true });
+  const srcCtx = base.getContext('2d', { willReadFrequently: true })!;
   const src = srcCtx.getImageData(0, 0, base.width, base.height);
   const sd = src.data;
   const out = document.createElement('canvas');
   out.width = outW;
   out.height = outH;
-  const outCtx = out.getContext('2d');
+  const outCtx = out.getContext('2d')!;
   const dstImage = outCtx.createImageData(outW, outH);
   const dd = dstImage.data;
   const maxX = base.width - 1;
@@ -997,7 +1039,7 @@ function warpQuadToCanvas(base, quadFractions, target) {
  * och att kunna säga VARFÖR en avläsning inte gick bra. Aldrig till att stoppa
  * en avläsning som lyckades.
  */
-function measureQuality(gray, w, h) {
+function measureQuality(gray: Gray, w: number, h: number) {
   const hist = new Uint32Array(256);
   for (let i = 0; i < gray.length; i++) hist[Math.max(0, Math.min(255, Math.round(gray[i])))]++;
   const n = gray.length;
@@ -1060,11 +1102,11 @@ const FAR_LONG_EDGE = 1000;
  * 'far'. Texten till användaren sätts där den visas (Expenses.jsx,
  * ScanReceiptPage.jsx) — här bestäms bara vad som är fel.
  */
-export function photoAdvice(quality) {
+export function photoAdvice(quality: PhotoQuality | null | undefined) {
   if (!quality) return null;
   if (quality.brightness < DARK_BRIGHTNESS || quality.contrast < LOW_CONTRAST) return 'dark';
   if (quality.sharpness < BLURRY_SHARPNESS) return 'blurry';
-  if (quality.cropRatio !== null && quality.cropRatio < FAR_CROP_RATIO && quality.longEdge < FAR_LONG_EDGE) return 'far';
+  if (quality.cropRatio != null && quality.cropRatio < FAR_CROP_RATIO && quality.longEdge! < FAR_LONG_EDGE) return 'far';
   return null;
 }
 
@@ -1073,7 +1115,7 @@ export function photoAdvice(quality) {
  * Resultatet återanvänds av båda avläsningsförsöken, så bilden aldrig behöver
  * avkodas två gånger.
  */
-async function stageImage(imageSource, { quad: manualQuad = null } = {}) {
+async function stageImage(imageSource: ImageBitmapSource, { quad: manualQuad = null }: { quad?: Quad | null } = {}): Promise<Stage | null> {
   if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;
   let bitmap;
   try {
@@ -1085,10 +1127,10 @@ async function stageImage(imageSource, { quad: manualQuad = null } = {}) {
   try {
     const longEdge = Math.max(bitmap.width, bitmap.height);
     const scale = Math.min(1, MAX_SOURCE_DIMENSION / longEdge);
-    const base = document.createElement('canvas');
+    const base: OcrCanvas = document.createElement('canvas');
     base.width = Math.max(1, Math.round(bitmap.width * scale));
     base.height = Math.max(1, Math.round(bitmap.height * scale));
-    base.getContext('2d').drawImage(bitmap, 0, 0, base.width, base.height);
+    base.getContext('2d')!.drawImage(bitmap, 0, 0, base.width, base.height);
     base.__isBase = true;
     // Hörn som användaren själv dragit ut (Justera kanter) gäller före det
     // som hittas automatiskt.
@@ -1110,8 +1152,8 @@ async function stageImage(imageSource, { quad: manualQuad = null } = {}) {
           ? { x0: Math.min(...quad.map(p => p.x)), y0: Math.min(...quad.map(p => p.y)), x1: Math.max(...quad.map(p => p.x)), y1: Math.max(...quad.map(p => p.y)) }
           : bounds;
         const tw = text.x1 - text.x0, th = text.y1 - text.y0;
-        const iw = Math.max(0, Math.min(text.x1, box.x1) - Math.max(text.x0, box.x0));
-        const ih = Math.max(0, Math.min(text.y1, box.y1) - Math.max(text.y0, box.y0));
+        const iw = Math.max(0, Math.min(text.x1, box!.x1) - Math.max(text.x0, box!.x0));
+        const ih = Math.max(0, Math.min(text.y1, box!.y1) - Math.max(text.y0, box!.y0));
         // Avgörs inte här: på ett foto ser bordet runt kvittot också ut som
         // text. Utklippet läses som vanligt, och hela bilden läses också;
         // den läsning som ger ett kvitto som går ihop vinner.
@@ -1138,7 +1180,7 @@ async function stageImage(imageSource, { quad: manualQuad = null } = {}) {
  * en inskannad A4, där sidans kant togs för papperet) klipps det en gång till
  * efter texten och förstoras, högst tre gånger.
  */
-function tightenToInk(canvas, target) {
+function tightenToInk(canvas: HTMLCanvasElement, target: number) {
   let ink = null;
   try { ink = inkBounds(canvas); } catch { return canvas; }
   if (!ink || ink.ratio > 0.35) return canvas;
@@ -1147,10 +1189,10 @@ function tightenToInk(canvas, target) {
   const scale = Math.max(1, Math.min(3, target / Math.max(sw, sh)));
   const out = document.createElement("canvas");
   out.width = Math.round(sw * scale); out.height = Math.round(sh * scale);
-  const ctx = out.getContext("2d");
+  const ctx = out.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, out.width, out.height);
-  return linkCanvas(out, canvas, (x, y) => ({ x: sx + x * sw / out.width, y: sy + y * sh / out.height }));
+  return linkCanvas(out, canvas, (x: number, y: number) => ({ x: sx + x * sw / out.width, y: sy + y * sh / out.height }));
 }
 
 /**
@@ -1158,7 +1200,7 @@ function tightenToInk(canvas, target) {
  * vinkel; vid rätt vinkel hamnar varje textrad i några få rader och summan av
  * kvadraterna blir störst. Exporterad för testerna.
  */
-export function estimateSkewFromGray(gray, w, h) {
+export function estimateSkewFromGray(gray: Gray, w: number, h: number) {
   // Bara textliknande streck räknas: mörkare än sin närmaste omgivning på ljust
   // underlag. Kanter, skuggor och mönster i bakgrunden (en marmorskiva gav
   // annars -30°) får inte styra.
@@ -1168,7 +1210,7 @@ export function estimateSkewFromGray(gray, w, h) {
     for (let x = 0; x < w; x++) { row += gray[y * w + x]; ii[(y + 1) * (w + 1) + x + 1] = ii[y * (w + 1) + x + 1] + row; }
   }
   const r = 4;
-  const pts = [];
+  const pts: number[] = [];
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const x0 = Math.max(0, x - r), y0 = Math.max(0, y - r), x1 = Math.min(w, x + r + 1), y1 = Math.min(h, y + r + 1);
@@ -1178,7 +1220,7 @@ export function estimateSkewFromGray(gray, w, h) {
   }
   if (pts.length < 400) return 0;
   const step = Math.max(1, Math.floor(pts.length / 2 / 6000));
-  const score = (deg) => {
+  const score = (deg: number) => {
     const a = deg * Math.PI / 180; const s = Math.sin(a), c = Math.cos(a);
     const off = w * Math.abs(s) + 2;
     const bins = new Float32Array(Math.ceil(h + 2 * off + w));
@@ -1202,7 +1244,7 @@ export function estimateSkewFromGray(gray, w, h) {
  * Tesseract läser rader, och en lutande rad läses som brus. Under 1,5° görs
  * ingenting.
  */
-function deskew(canvas) {
+function deskew(canvas: HTMLCanvasElement) {
   let deg = 0;
   try {
     const { gray, w, h } = smallGray(canvas, 400);
@@ -1215,7 +1257,7 @@ function deskew(canvas) {
   const nh = Math.round(W * Math.abs(Math.sin(a)) + H * Math.abs(Math.cos(a)));
   const out = document.createElement('canvas');
   out.width = nw; out.height = nh;
-  const ctx = out.getContext('2d');
+  const ctx = out.getContext('2d')!;
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, nw, nh);
   ctx.translate(nw / 2, nh / 2);
@@ -1230,7 +1272,7 @@ function deskew(canvas) {
   });
 }
 
-function renderStage(stage, target) {
+function renderStage(stage: Stage, target: number) {
   const { base, bounds, quad } = stage;
   // Gick kvittots form att hitta rätas papperet ut till en rak rektangel och
   // bakgrunden försvinner helt. Annars klipps en rektangel runt kvittot ut.
@@ -1246,7 +1288,7 @@ function renderStage(stage, target) {
         // Hörnen är andelar av bilden (0–1), så fyrhörningens yta ÄR andelen
         // av fotot som kvittot tar upp.
         const ratio = quadArea(quad);
-        let quality = null;
+        let quality: PhotoQuality | null = null;
         try {
           quality = {
             ...measureQuality(grayscaleOf(warped.canvas), warped.canvas.width, warped.canvas.height),
@@ -1276,11 +1318,11 @@ function renderStage(stage, target) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(sw * scale));
   canvas.height = Math.max(1, Math.round(sh * scale));
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(base, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
   linkCanvas(canvas, base, (x, y) => ({ x: sx + x * sw / canvas.width, y: sy + y * sh / canvas.height }));
-  let quality = null;
+  let quality: PhotoQuality | null = null;
   try {
     quality = {
       ...measureQuality(grayscaleOf(canvas), canvas.width, canvas.height),
@@ -1312,25 +1354,29 @@ function renderStage(stage, target) {
 // inställningarna återställs till Tesseracts förval före varje jobb.
 const OCR_IDLE_MS = 60_000;
 const OCR_DEFAULT_PARAMS = { tessedit_pageseg_mode: '6', tessedit_char_whitelist: '' };
-const ocrSlots = new Map();
-let ocrLogger = null;
+interface OcrSlot { pending: number; timer: ReturnType<typeof setTimeout> | undefined; queue: Promise<unknown>; worker: Promise<TesseractWorker> }
+const ocrSlots = new Map<string, OcrSlot>();
+let ocrLogger: ((m: { status: string; progress?: number }) => void) | null = null;
 
-async function withOcrWorker(langs, job) {
+async function withOcrWorker<T>(langs: string | string[], job: (worker: TesseractWorker) => Promise<T>): Promise<T> {
   const key = String(langs);
   let slot = ocrSlots.get(key);
   if (!slot) {
-    slot = { pending: 0, timer: null, queue: Promise.resolve() };
-    slot.worker = import('tesseract.js').then(({ createWorker }) => createWorker(langs, 1, { logger: m => ocrLogger?.(m) }));
+    slot = {
+      pending: 0, timer: undefined, queue: Promise.resolve(),
+      worker: import('tesseract.js').then(({ createWorker }) => createWorker(langs, 1, { logger: m => ocrLogger?.(m) })),
+    };
     ocrSlots.set(key, slot);
   }
+  const current = slot;
   const drop = () => {
-    if (ocrSlots.get(key) === slot) ocrSlots.delete(key);
-    slot.worker.then(w => w.terminate()).catch(() => {});
+    if (ocrSlots.get(key) === current) ocrSlots.delete(key);
+    current.worker.then((w: TesseractWorker) => w.terminate()).catch(() => {});
   };
   clearTimeout(slot.timer);
   slot.pending += 1;
   const run = slot.queue.then(async () => {
-    const worker = await slot.worker;
+    const worker = await current.worker;
     await worker.setParameters(OCR_DEFAULT_PARAMS);
     return job(worker);
   });
@@ -1341,12 +1387,12 @@ async function withOcrWorker(langs, job) {
     drop(); // en trasig motor ska inte återanvändas
     throw err;
   } finally {
-    slot.pending -= 1;
-    if (slot.pending === 0 && ocrSlots.get(key) === slot) slot.timer = setTimeout(drop, OCR_IDLE_MS);
+    current.pending -= 1;
+    if (current.pending === 0 && ocrSlots.get(key) === current) current.timer = setTimeout(drop, OCR_IDLE_MS);
   }
 }
 
-async function recognizeWith(source, onProgress, { psm = null, label = 'Läser av kvitto' } = {}) {
+async function recognizeWith(source: ImageInput, onProgress?: ProgressFn | null, { psm = null, label = 'Läser av kvitto' }: { psm?: string | null; label?: string } = {}): Promise<Reading> {
   return withOcrWorker(['swe', 'eng'], async (worker) => {
     ocrLogger = (m) => {
       if (m.status === 'recognizing text') {
@@ -1367,7 +1413,7 @@ async function recognizeWith(source, onProgress, { psm = null, label = 'Läser a
       confidence: typeof data.confidence === 'number' ? data.confidence : null,
       weakTokens: weakDigitWords(data.blocks),
       digitWords: digitWordsOf(data.blocks),
-      layout: layoutLinesOf(data.blocks, source),
+      layout: layoutLinesOf(data.blocks, source as OcrCanvas),
       source,
     };
   });
@@ -1378,15 +1424,15 @@ async function recognizeWith(source, onProgress, { psm = null, label = 'Läser a
 // förväxling, och ett fel datum ser precis lika rimligt ut som ett rätt.
 const WEAK_DIGIT_CONFIDENCE = 75;
 
-function digitWordsOf(blocks) {
-  const out = [];
-  (blocks || []).forEach(b => (b.paragraphs || []).forEach(p => (p.lines || []).forEach(l => (l.words || []).forEach((w) => {
+function digitWordsOf(blocks: TextBlock[]) {
+  const out: { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } }[] = [];
+  (blocks || []).forEach((b: TextBlock) => (b.paragraphs || []).forEach((p: TextBlock) => (p.lines || []).forEach((l: TextBlock) => (l.words || []).forEach((w: TextBlock) => {
     if (/\d/.test(w.text || '')) out.push({ text: w.text, confidence: w.confidence, bbox: w.bbox });
   }))));
   return out;
 }
 
-function weakDigitWords(blocks) {
+function weakDigitWords(blocks: TextBlock[]) {
   return digitWordsOf(blocks)
     .filter(w => typeof w.confidence === 'number' && w.confidence < WEAK_DIGIT_CONFIDENCE)
     .map(w => w.text);
@@ -1399,14 +1445,14 @@ function weakDigitWords(blocks) {
  * bara siffror tillåtna) säger emot när siffrorna är tvetydiga, och då märks
  * datumet "Kontrollera". Returnerar ordet som ska räknas som osäkert, eller null.
  */
-async function rereadDate(reading) {
+async function rereadDate(reading: Reading) {
   const { source, digitWords } = reading;
   if (!source || typeof document === 'undefined' || !digitWords?.length) return null;
   const { dateText } = parseReceiptText(reading.text, { confidence: reading.confidence });
   if (!dateText) return null;
-  const digits = (t) => String(t).replace(/\D/g, '');
+  const digits = (t: unknown) => String(t).replace(/\D/g, '');
   const wanted = digits(dateText);
-  const word = digitWords.find(w => digits(w.text).length >= 4 && (wanted.includes(digits(w.text)) || digits(w.text).includes(wanted)));
+  const word = digitWords.find((w: { text: string }) => digits(w.text).length >= 4 && (wanted.includes(digits(w.text)) || digits(w.text).includes(wanted)));
   if (!word?.bbox) return null;
   const { x0, y0, x1, y1 } = word.bbox;
   const h = y1 - y0;
@@ -1419,7 +1465,7 @@ async function rereadDate(reading) {
   const crop = document.createElement('canvas');
   crop.width = Math.round(sw * scale);
   crop.height = Math.round(sh * scale);
-  const ctx = crop.getContext('2d');
+  const ctx = crop.getContext('2d')!;
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, crop.width, crop.height);
   ctx.imageSmoothingQuality = 'high';
@@ -1445,7 +1491,7 @@ async function rereadDate(reading) {
  * samma höjd bildar logotypen. Returnerar { x0, y0, x1, y1 } i bildens
  * punkter, eller null. Exporterad för testerna.
  */
-export function logoBox(gray, w, h, dark = 110) {
+export function logoBox(gray: Gray, w: number, h: number, dark = 110) {
   const seen = new Uint8Array(w * h);
   const stack = new Int32Array(w * h);
   const comps = [];
@@ -1491,14 +1537,14 @@ export function logoBox(gray, w, h, dark = 110) {
  * i lagom storlek och som en enda rad. Ett ord som inte är en känd butik
  * används bara om det är ett rent, säkert läst ord.
  */
-async function readLogo(source) {
+async function readLogo(source: HTMLCanvasElement | null | undefined) {
   if (!source || typeof document === 'undefined') return null;
   const scan = Math.min(1, 900 / source.width);
   const w = Math.max(1, Math.round(source.width * scan));
   const h = Math.max(1, Math.round(source.height * scan));
   const small = document.createElement('canvas');
   small.width = w; small.height = h;
-  small.getContext('2d').drawImage(source, 0, 0, w, h);
+  small.getContext('2d')!.drawImage(source, 0, 0, w, h);
   const box = logoBox(grayscaleOf(small), w, h);
   if (!box) return null;
   const logo = { y0: box.y0, y1: box.y1 };
@@ -1510,11 +1556,11 @@ async function readLogo(source) {
   const scale = 90 / Math.max(1, (logo.y1 - logo.y0) / scan);
   const crop = document.createElement('canvas');
   crop.width = Math.max(1, Math.round(sw * scale)); crop.height = Math.max(1, Math.round(sh * scale));
-  const ctx = crop.getContext('2d');
+  const ctx = crop.getContext('2d')!;
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, crop.width, crop.height);
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(source, sx, sy, sw, sh, 0, 0, crop.width, crop.height);
-  const readCrop = async (canvas) => {
+  const readCrop = async (canvas: HTMLCanvasElement) => {
     const data = await withOcrWorker('eng', async (worker) => {
       ocrLogger = null;
       await worker.setParameters({ tessedit_pageseg_mode: '7' });
@@ -1546,7 +1592,7 @@ async function readLogo(source) {
  * blir fel bokföring om det är fel. Tesseracts egen säkerhet får vara
  * tungan på vågen när fälten är lika.
  */
-export function readingScore({ text, confidence }) {
+export function readingScore({ text, confidence }: Reading) {
   if (isUnreadableText(text)) return -10;
   const parsed = parseReceiptText(text, { confidence });
   if (parsed.notReceipt) return -5 + (confidence || 0) / 1000;
@@ -1577,12 +1623,12 @@ export function readingScore({ text, confidence }) {
  * att appen kan säga varför det inte gick och vad användaren kan göra åt det.
  */
 /** En kopia av canvasen vriden 90, 180 eller 270 grader medurs. */
-function rotateCanvas(source, degrees) {
+function rotateCanvas(source: HTMLCanvasElement, degrees: number) {
   const quarter = degrees % 180 !== 0;
   const out = document.createElement('canvas');
   out.width = quarter ? source.height : source.width;
   out.height = quarter ? source.width : source.height;
-  const ctx = out.getContext('2d');
+  const ctx = out.getContext('2d')!;
   ctx.translate(out.width / 2, out.height / 2);
   ctx.rotate((degrees * Math.PI) / 180);
   ctx.drawImage(source, -source.width / 2, -source.height / 2);
@@ -1594,7 +1640,7 @@ function rotateCanvas(source, degrees) {
 // provläses bilden snabbt i varje vinkel, och bara den vinkel som ger ett
 // kvitto läses noggrant. Ett kvitto som läses rätt direkt kostar inget extra.
 const ROTATIONS = [90, 270, 180];
-async function readRotated(stage, onProgress) {
+async function readRotated(stage: Stage, onProgress?: ProgressFn | null): Promise<Reading | null> {
   for (const degrees of ROTATIONS) {
     onProgress?.('Kvittot verkar ligga snett, vrider bilden…');
     const turned = rotateCanvas(stage.base, degrees);
@@ -1606,7 +1652,7 @@ async function readRotated(stage, onProgress) {
   return null;
 }
 
-async function extractTextFromImage(imageSource, onProgress, { quad = null, rotationTried = false } = {}) {
+async function extractTextFromImage(imageSource: ImageInput, onProgress?: ProgressFn | null, { quad = null, rotationTried = false }: { quad?: Quad | null; rotationTried?: boolean } = {}): Promise<Reading> {
   onProgress?.('Startar OCR-motor…');
   const stage = await stageImage(imageSource, { quad });
   if (!stage) {
@@ -1620,7 +1666,7 @@ async function extractTextFromImage(imageSource, onProgress, { quad = null, rota
   // sekunder; rätt svar är värt dem.
   const first = renderStage(stage, MAX_OCR_DIMENSION);
   const a = await recognizeWith(first.source, onProgress);
-  let readings = [{ r: a, quality: first.quality }];
+  let readings: { r: Reading; quality: PhotoQuality | null; score?: number }[] = [{ r: a, quality: first.quality }];
   // Den andra läsningen behövs bara när den första inte gick ihop: ett belopp
   // som stämmer mot momsen, en momssats som stämmer och ett datum (poäng 8,
   // se readingScore) blir inte säkrare av en läsning till, bara långsammare.
@@ -1646,7 +1692,7 @@ async function extractTextFromImage(imageSource, onProgress, { quad = null, rota
     }
   }
   readings = readings.map(x => ({ ...x, score: readingScore(x.r) })).sort((x, y) => y.score - x.score);
-  if (!quad && !rotationTried && readings[0].score < 3 && stage.base) {
+  if (!quad && !rotationTried && readings[0].score! < 3 && stage.base) {
     try {
       const rotated = await readRotated(stage, onProgress);
       if (rotated) return rotated;
@@ -1661,7 +1707,7 @@ async function extractTextFromImage(imageSource, onProgress, { quad = null, rota
   let logo = null;
   try { logo = await readLogo(best.source); } catch { logo = null; }
   // Logotypen läggs först i texten, där butikens namn hade stått i text.
-  const withLogo = (text) => (logo && !String(text).toLowerCase().startsWith(logo.toLowerCase()) ? `${logo}
+  const withLogo = (text: string) => (logo && !String(text).toLowerCase().startsWith(logo.toLowerCase()) ? `${logo}
 ${text}` : text);
   const { source: _source, digitWords: _words, ...result } = best;
   // Båda läsningarnas rader: fälten kan komma från vilken som helst av dem.
@@ -1678,7 +1724,7 @@ ${text}` : text);
  * får se, efter utklippning, uträtning och förbättring. Att kunna titta på DEN
  * är skillnaden mellan att gissa varför en avläsning blev fel och att se det.
  */
-export async function __debugPrepareImage(imageSource, target = MAX_OCR_DIMENSION) {
+export async function __debugPrepareImage(imageSource: ImageInput, target = MAX_OCR_DIMENSION) {
   const stage = await stageImage(imageSource);
   return stage ? renderStage(stage, target).source : null;
 }
@@ -1697,7 +1743,7 @@ export async function __debugPrepareImage(imageSource, target = MAX_OCR_DIMENSIO
  *   Justera kanter (andelar 0–1, se prepareCornerEditor). Ersätter den
  *   automatiska utklippningen, och en PDF läses då som bild.
  */
-export async function ocrFile(input, onProgress, { quad = null } = {}) {
+export async function ocrFile(input: DocInput, onProgress?: ProgressFn | null, { quad = null }: { quad?: Quad | null } = {}): Promise<Reading> {
   const { blob, isPdf } = await loadDocumentBlob(input, onProgress);
 
   if (isPdf) {
@@ -1722,7 +1768,7 @@ export async function ocrFile(input, onProgress, { quad = null } = {}) {
         if (isUnreadableText(result.text) && digitalText) return { text: digitalText, confidence: null, quality: null };
         return result;
       } catch (err) {
-        if (err?.message?.startsWith('PDF:en är lösenordsskyddad')) throw err;
+        if ((err as Error | null)?.message?.startsWith('PDF:en är lösenordsskyddad')) throw err;
         console.warn('[OCR] Kunde inte rendera PDF till canvas:', err);
         if (digitalText) return { text: digitalText, confidence: null, quality: null };
         // Själva PDF-filen kan bildläsaren aldrig avkoda, så skicka den inte dit.
@@ -1746,7 +1792,7 @@ export async function ocrFile(input, onProgress, { quad = null } = {}) {
  * Returnerar { imageUrl, width, height, quad }, eller null om bilden inte går
  * att läsa i den här webbläsaren.
  */
-export async function prepareCornerEditor(input) {
+export async function prepareCornerEditor(input: DocInput) {
   const { blob, isPdf } = await loadDocumentBlob(input);
   const source = isPdf ? await renderPdfPageToCanvas(blob) : blob;
   const stage = await stageImage(source);
@@ -1757,7 +1803,7 @@ export async function prepareCornerEditor(input) {
   const preview = document.createElement('canvas');
   preview.width = Math.max(1, Math.round(base.width * scale));
   preview.height = Math.max(1, Math.round(base.height * scale));
-  preview.getContext('2d').drawImage(base, 0, 0, preview.width, preview.height);
+  preview.getContext('2d')!.drawImage(base, 0, 0, preview.width, preview.height);
   return {
     imageUrl: preview.toDataURL('image/jpeg', 0.85),
     width: preview.width,
@@ -1774,7 +1820,7 @@ export async function prepareCornerEditor(input) {
  * först i texten, där namnet hade stått. Står namnet redan i texten händer
  * inget.
  */
-async function withPdfLogo(blob, text, onProgress) {
+async function withPdfLogo(blob: Blob, text: string, onProgress?: ProgressFn | null) {
   if (typeof document === 'undefined') return text;
   try {
     // Ett namn ur texten duger: känd leverantör, eller en rad utan siffror.
@@ -1783,7 +1829,7 @@ async function withPdfLogo(blob, text, onProgress) {
     if (parsed.supplierMatched || (parsed.supplier && !/\d/.test(parsed.supplier))) return text;
     onProgress?.('Läser logotypen…');
     const canvas = await renderPdfPageToCanvas(blob);
-    const inText = (name) => text.toLowerCase().includes(name.toLowerCase());
+    const inText = (name: string) => text.toLowerCase().includes(name.toLowerCase());
     // Med omvända färger blir en färgad platta ljus och dess vita namn mörkt,
     // så att logotypens stora tecken hittas där också.
     const logo = (await readLogo(canvas)) || (await readLogo(invertedGrayCopy(canvas)));
@@ -1805,23 +1851,23 @@ async function withPdfLogo(blob, text, onProgress) {
  * säkert läst namn används: minst fyra bokstäver, inga siffror, inget
  * kvittoord. Annars null.
  */
-async function readPdfHeaderName(page, inText) {
+async function readPdfHeaderName(page: HTMLCanvasElement, inText: (t: string) => boolean) {
   const band = document.createElement('canvas');
   const scale = Math.min(1, 1800 / page.width);
   band.width = Math.round(page.width * scale);
   band.height = Math.round(page.height * 0.25 * scale);
-  const bctx = band.getContext('2d');
+  const bctx = band.getContext('2d')!;
   bctx.fillStyle = '#fff';
   bctx.fillRect(0, 0, band.width, band.height);
   bctx.drawImage(page, 0, 0, page.width, page.height * 0.25, 0, 0, band.width, band.height);
-  const read = async (image) => {
+  const read = async (image: HTMLCanvasElement) => {
     const data = await withOcrWorker(['swe', 'eng'], async (worker) => {
       ocrLogger = null;
       await worker.setParameters({ tessedit_pageseg_mode: '11' });
       return (await worker.recognize(image, {}, { text: true, blocks: true })).data;
     });
-    const lines = [];
-    (data.blocks || []).forEach(b => (b.paragraphs || []).forEach(p => (p.lines || []).forEach(l => lines.push(l))));
+    const lines: TextBlock[] = [];
+    (data.blocks || []).forEach((b: TextBlock) => (b.paragraphs || []).forEach((p: TextBlock) => (p.lines || []).forEach((l: TextBlock) => lines.push(l))));
     for (const line of lines) {
       const t = String(line.text || '').replace(/[^\p{L}&' -]/gu, ' ').replace(/\s+/g, ' ').trim();
       if (/\d/.test(line.text || '') || t.length < 4 || line.confidence < 80 || !/^[\p{L}&' -]+$/u.test(t)) continue;
@@ -1842,19 +1888,19 @@ async function readPdfHeaderName(page, inText) {
  * Tesseracts förbehandlade bild: Vision läser bäst på originalet.
  * Returnerar null om dokumentet inte går att skicka.
  */
-export async function documentForCloud(input, { maxEdge = 2000, quad = null } = {}) {
+export async function documentForCloud(input: DocInput, { maxEdge = 2000, quad = null }: { maxEdge?: number; quad?: Quad | null } = {}) {
   if (typeof document === 'undefined') return null;
   const { blob, isPdf } = await loadDocumentBlob(input);
-  const asJpeg = (canvas) => {
+  const asJpeg = (canvas: HTMLCanvasElement) => {
     const content = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
     return content ? { kind: 'image', content } : null;
   };
-  const scaled = (source) => {
+  const scaled = (source: HTMLCanvasElement | ImageBitmap) => {
     const scale = Math.min(1, maxEdge / Math.max(source.width, source.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(source.width * scale));
     canvas.height = Math.max(1, Math.round(source.height * scale));
-    canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+    canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height);
     return canvas;
   };
   if (isPdf) {
@@ -1862,7 +1908,7 @@ export async function documentForCloud(input, { maxEdge = 2000, quad = null } = 
     // större PDF skickas som en bild av första sidan i stället, eftersom
     // den egna läsningen inte längre tar över (beslut 2026-10-24).
     if (blob.size > 2_600_000) return asJpeg(scaled(await renderPdfPageToCanvas(blob)));
-    const dataUrl = await new Promise((resolve, reject) => {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result || ''));
       reader.onerror = () => reject(reader.error);
@@ -1891,7 +1937,7 @@ export async function documentForCloud(input, { maxEdge = 2000, quad = null } = 
  * en lång faktura står totalen och betaluppgifterna ofta sist. Tomt för
  * bilder och skannade PDF:er, och en sida utan belopp (villkor) tas inte med.
  */
-export async function laterPdfPagesText(input) {
+export async function laterPdfPagesText(input: DocInput) {
   try {
     const { blob, isPdf } = await loadDocumentBlob(input);
     if (!isPdf) return '';
@@ -1903,13 +1949,13 @@ export async function laterPdfPagesText(input) {
 }
 
 /** Hämtar dokumentet (fil, data-URL eller lagrad URL) och avgör om det är en PDF. */
-async function loadDocumentBlob(input, onProgress) {
-  let blob;
+async function loadDocumentBlob(input: DocInput, onProgress?: ProgressFn | null) {
+  let blob: Blob;
   let isPdfHint = false;
 
-  if (input instanceof Blob || input instanceof File) {
+  if (input instanceof Blob) {
     blob = input;
-    isPdfHint = blob.type === 'application/pdf' || (input.name && input.name.toLowerCase().endsWith('.pdf'));
+    isPdfHint = blob.type === 'application/pdf' || Boolean((input as File).name && (input as File).name.toLowerCase().endsWith('.pdf'));
   } else if (typeof input === 'string') {
     isPdfHint = input.toLowerCase().includes('.pdf');
     if (input.startsWith('data:')) {
@@ -1948,7 +1994,7 @@ async function loadDocumentBlob(input, onProgress) {
  */
 export const OCR_DRAFT_VERSION = 4;
 
-const round2 = (v) => Math.round(v * 100) / 100;
+const round2 = (v: number) => Math.round(v * 100) / 100;
 const VAT_RATES = [25, 12, 6];
 
 /**
@@ -1961,19 +2007,32 @@ const VAT_RATES = [25, 12, 6];
  * stämmer ingen sats flaggas det som en avvikelse som ska kontrolleras.
  * Utländsk valuta och kvitton utan momsrad kontrolleras inte.
  */
-export function crossCheckVat({ lines, amount, vatRate, vatRateGuessed, currency }) {
-  const none = { vatRate: null, vatAmount: null, verified: false, mismatch: false, equalsAmount: false };
+export interface VatCheck {
+  vatRate: number | null;
+  vatAmount: number | null;
+  verified: boolean;
+  mismatch: boolean;
+  equalsAmount: boolean;
+  candidates?: number[];
+  rates?: number[];
+  mixed?: boolean;
+}
+
+export function crossCheckVat({ lines, amount, vatRate, vatRateGuessed, currency }: {
+  lines: string[]; amount: number | null | undefined; vatRate: number | null | undefined; vatRateGuessed?: boolean; currency?: string | null;
+}): VatCheck {
+  const none: VatCheck = { vatRate: null, vatAmount: null, verified: false, mismatch: false, equalsAmount: false };
   // `amount` får vara tomt: då gick totalraden inte att läsa, och momsbeloppet
   // hämtas ändå hem så att totalen kan räknas fram ur det (totalFromVatAmount).
   // Utländsk valuta kontrolleras aldrig — då är momsen inte svensk.
   if (currency || (amount !== null && amount !== undefined && amount <= 0)) return none;
   const hasTotal = Boolean(amount);
 
-  const expected = (rate) => round2(amount - amount / (1 + rate / 100));
+  const expected = (rate: number) => round2(amount! - amount! / (1 + rate / 100));
   // Vilken svensk momssats ett momsbelopp svarar mot för kvittots totalbelopp,
   // eller undefined. Några ören i tolerans: kvitton avrundar per rad, inte på
   // totalen.
-  const rateFor = (vat, lineCount = 1) => {
+  const rateFor = (vat: number, lineCount = 1) => {
     const tolerance = Math.max(0.05, 0.005 * lineCount);
     return VAT_RATES.find(r => Math.abs(expected(r) - vat) <= tolerance);
   };
@@ -1993,7 +2052,7 @@ export function crossCheckVat({ lines, amount, vatRate, vatRateGuessed, currency
   // och för kvitton med FLERA (raderna delar upp kvittot).
   const tableRows = [];
   for (const line of lines || []) {
-    const tokens = (stripNonAmounts(line).match(MONEY_DECIMAL_RE) || []).map(parseMoneyToken).filter(v => v !== null);
+    const tokens = (stripNonAmounts(line).match(MONEY_DECIMAL_RE) || []).map(parseMoneyToken).filter((v): v is number => v !== null);
     for (let i = 0; i + 2 < tokens.length; i++) {
       const [a, b, gross] = [tokens[i], tokens[i + 1], tokens[i + 2]];
       if (a <= 0 || b <= 0 || gross <= 0) continue;
@@ -2006,7 +2065,7 @@ export function crossCheckVat({ lines, amount, vatRate, vatRateGuessed, currency
 
   if (hasTotal) {
     // En rad som gäller hela kvittot: den är facit.
-    const whole = tableRows.find(row => Math.abs(row.gross - amount) <= 0.05);
+    const whole = tableRows.find(row => Math.abs(row.gross - amount!) <= 0.05);
     if (whole) return { vatRate: whole.rate, vatAmount: whole.vat, verified: true, mismatch: false, equalsAmount: false };
 
     // Flera satser på samma kvitto (mat 12 % och hushåll 25 % i samma
@@ -2017,7 +2076,7 @@ export function crossCheckVat({ lines, amount, vatRate, vatRateGuessed, currency
     // som "momsen stämmer inte", vilket är både fel och oroande.
     if (tableRows.length >= 2) {
       const grossSum = round2(tableRows.reduce((s, r) => s + r.gross, 0));
-      if (Math.abs(grossSum - amount) <= 0.05) {
+      if (Math.abs(grossSum - amount!) <= 0.05) {
         const rates = [...new Set(tableRows.map(r => r.rate))].sort((a, b) => b - a);
         const vatSum = round2(tableRows.reduce((s, r) => s + r.vat, 0));
         if (rates.length > 1) {
@@ -2032,7 +2091,7 @@ export function crossCheckVat({ lines, amount, vatRate, vatRateGuessed, currency
   }
 
   // ── 2. Momsrader ──────────────────────────────────────────────────────────
-  const found = [];
+  const found: { value: number; isTotal: boolean; rate: number | null }[] = [];
   for (const line of lines || []) {
     if (!looksLikeMoms(line) && !/merv.rdes|\bvat\b|\bmva\b/i.test(line)) continue;
     // "Summa exkl. moms 800,00" är underlaget, inte momsen.
@@ -2047,7 +2106,7 @@ export function crossCheckVat({ lines, amount, vatRate, vatRateGuessed, currency
     // litet butikskvitto, och gav tidigare ingen momskontroll alls. Momsen får
     // vara lika stor som beloppet vi läste — då är det BELOPPET som är felläst
     // (se equalsAmount nedan), inte momsen som är orimlig.
-    const money = amountsOnLine(line).filter(v => !hasTotal || v <= amount);
+    const money = amountsOnLine(line).filter(v => !hasTotal || v <= amount!);
     if (money.length === 0) continue;
     // Sista beloppet på raden är momsbeloppet (först kan underlaget ligga).
     // Raden sparas med vad den säger om sig själv: är den kvittots SUMMERADE
@@ -2072,8 +2131,8 @@ export function crossCheckVat({ lines, amount, vatRate, vatRateGuessed, currency
   //     den som gäller, ensam,
   //   • nämner raderna OLIKA satser är det en momstabell som ska summeras,
   //   • annars är det samma moms upprepad: lika belopp räknas en gång.
-  const candidates = [];
-  const addCandidate = (v) => { if (v > 0 && !candidates.some(c => Math.abs(c - v) < 0.005)) candidates.push(v); };
+  const candidates: number[] = [];
+  const addCandidate = (v: number) => { if (v > 0 && !candidates.some(c => Math.abs(c - v) < 0.005)) candidates.push(v); };
   const totalLine = found.find(f => f.isTotal);
   const rates = new Set(found.map(f => f.rate).filter(r => r !== null));
 
@@ -2084,10 +2143,10 @@ export function crossCheckVat({ lines, amount, vatRate, vatRateGuessed, currency
   // är bara uppdelad. Utan det här såg ett helt korrekt apotekskvitto ut som
   // en avvikelse.
   if (hasTotal && rates.size > 1) {
-    const perRate = found.filter(f => f.rate && !f.isTotal);
+    const perRate = found.filter((f): f is { value: number; isTotal: boolean; rate: number } => Boolean(f.rate) && !f.isTotal);
     if (perRate.length >= 2) {
       const grossSum = round2(perRate.reduce((s, f) => s + (f.value * (100 + f.rate)) / f.rate, 0));
-      if (Math.abs(grossSum - amount) <= 0.05 * perRate.length) {
+      if (Math.abs(grossSum - amount!) <= 0.05 * perRate.length) {
         return {
           vatRate: null,
           vatAmount: round2(perRate.reduce((s, f) => s + f.value, 0)),
@@ -2102,7 +2161,7 @@ export function crossCheckVat({ lines, amount, vatRate, vatRateGuessed, currency
   } else if (rates.size > 1) {
     addCandidate(round2(found.reduce((s, f) => s + f.value, 0)));
   } else {
-    const unique = [];
+    const unique: number[] = [];
     found.forEach(f => { if (!unique.some(v => Math.abs(v - f.value) < 0.005)) unique.push(f.value); });
     addCandidate(round2(unique.reduce((s, v) => s + v, 0)));
     [...unique].sort((a, b) => b - a).forEach(addCandidate);
@@ -2114,7 +2173,7 @@ export function crossCheckVat({ lines, amount, vatRate, vatRateGuessed, currency
   if (!hasTotal) return { vatRate: null, vatAmount: candidates[0], candidates, verified: false, mismatch: false, equalsAmount: false };
 
   for (const candidate of candidates) {
-    if (candidate >= amount) continue;
+    if (candidate >= amount!) continue;
     const rate = rateFor(candidate, found.length);
     if (rate !== undefined) return { vatRate: rate, vatAmount: candidate, candidates, verified: true, mismatch: false, equalsAmount: false };
   }
@@ -2122,8 +2181,8 @@ export function crossCheckVat({ lines, amount, vatRate, vatRateGuessed, currency
   // Ingen kandidat går ihop med beloppet. Är momsen till och med lika stor som
   // "totalen" är det momsraden som lästes som totalbelopp: momsen lämnas
   // tillbaka så att den riktiga totalen kan räknas fram ur den.
-  const vatAmount = candidates.find(c => c < amount) ?? candidates[0];
-  if (vatAmount >= amount) return { vatRate: null, vatAmount, candidates, verified: false, mismatch: false, equalsAmount: true };
+  const vatAmount = candidates.find(c => c < amount!) ?? candidates[0];
+  if (vatAmount >= amount!) return { vatRate: null, vatAmount, candidates, verified: false, mismatch: false, equalsAmount: true };
   // Ingen sats stämmer. Har kvittot ändå en uttalad sats är det en avvikelse.
   return { vatRate: null, vatAmount, candidates, verified: false, mismatch: !vatRateGuessed || vatRate !== null, equalsAmount: false };
 }
@@ -2142,7 +2201,7 @@ export function crossCheckVat({ lines, amount, vatRate, vatRateGuessed, currency
  * någonstans på kvittot — kundfeedback, uttryckligt: "kvittot säger 3 kr moms
  * och appen säger 6".
  */
-export function totalFromVatAmount(vatAmount, values) {
+export function totalFromVatAmount(vatAmount: number | null | undefined, values: number[]) {
   if (!vatAmount || vatAmount <= 0 || !Array.isArray(values)) return null;
   const hits = [];
   for (const rate of VAT_RATES) {
@@ -2177,7 +2236,7 @@ const NUMBER_TOKEN = '([A-Za-z0-9#][A-Za-z0-9\\-/]{2,29})';
 // "Order 250 kr" är ett belopp, inte ett ordernummer.
 const NOT_FOLLOWED_BY_UNIT = '(?![\\w])(?!\\s*(?:kr\\b|sek\\b|st\\b|:-|%|usd\\b|eur\\b|gbp\\b))';
 
-function acceptableNumber(token) {
+function acceptableNumber(token: string | null | undefined) {
   if (!token) return null;
   const t = token.replace(/^#/, '');
   if (t.length < 3 || !/\d/.test(t)) return null;
@@ -2199,8 +2258,8 @@ function acceptableNumber(token) {
 // (minst 10 tecken) rättas, så ett vanligt ord aldrig av misstag blir en etikett.
 const FUZZY_LABEL_WORDS = ['ordernummer', 'fakturanummer', 'kvittonummer', 'beställningsnummer', 'bestallningsnummer'];
 // Tecken som OCR förväxlar: kostar ingenting att byta mot varandra.
-const OCR_LOOKALIKES = { '0': 'o', '1': 'l', 'i': 'l', '5': 's', '8': 'b', '6': 'g' };
-const fold = (ch) => OCR_LOOKALIKES[ch] || ch;
+const OCR_LOOKALIKES: Record<string, string> = { '0': 'o', '1': 'l', 'i': 'l', '5': 's', '8': 'b', '6': 'g' };
+const fold = (ch: string) => OCR_LOOKALIKES[ch] || ch;
 
 // Ord som bara en kedja skriver på sina kvitton. Matchas tåligt mot
 // felläsning (en bokstav fel per sex tecken).
@@ -2213,7 +2272,7 @@ const CHAIN_FINGERPRINTS = [
 ];
 
 /** Kedjan som kvittots egna ord pekar på, eller null. Exporterad för testerna. */
-export function chainFromFingerprint(text) {
+export function chainFromFingerprint(text: string) {
   const words = String(text || '').toLowerCase().split(/[^a-zåäö-]+/).filter(w => w.length >= 5);
   for (const { chain, words: marks } of CHAIN_FINGERPRINTS) {
     for (const mark of marks) {
@@ -2224,7 +2283,7 @@ export function chainFromFingerprint(text) {
   return null;
 }
 
-function labelDistance(word, target, limit) {
+function labelDistance(word: string, target: string, limit: number) {
   if (Math.abs(word.length - target.length) > limit) return limit + 1;
   const prev = Array.from({ length: target.length + 1 }, (_, j) => j);
   for (let i = 1; i <= word.length; i++) {
@@ -2244,7 +2303,7 @@ function labelDistance(word, target, limit) {
 }
 
 /** Rättar felstavade etiketter ("Ordermummer") till den riktiga ("Ordernummer"). */
-export function repairNumberLabels(lines) {
+export function repairNumberLabels(lines: string[]) {
   return (lines || []).map(line => String(line)
     // Den korta etiketten "Kvittonr" först på raden, följd av ett långt nummer
     // ("Keittons 100234"): två fel tecken tillåts bara just där.
@@ -2268,7 +2327,7 @@ export function repairNumberLabels(lines) {
 // starkt tecken att en lång siffersträng förekommer på minst två rader. Inte
 // telefonnummer, datum, giltiga org.-/personnummer (Luhn) eller kortterminalens
 // rader räknas.
-function luhnValid(digits) {
+function luhnValid(digits: string) {
   let sum = 0;
   for (let i = 0; i < digits.length; i++) {
     let d = Number(digits[i]);
@@ -2278,20 +2337,20 @@ function luhnValid(digits) {
   return sum % 10 === 0;
 }
 
-function findRepeatedIdentifier(lines) {
-  const seen = new Map(); // siffersträng -> antal rader
-  const order = [];
+function findRepeatedIdentifier(lines: string[]) {
+  const seen = new Map<string, number>(); // siffersträng -> antal rader
+  const order: string[] = [];
   lines.forEach((line) => {
     if (NOT_A_NUMBER_LINE_RE.test(line) || /^\s*\+/.test(line)) return;
-    const found = new Set();
+    const found = new Set<string>();
     for (const m of String(line).matchAll(/(?<![\d+.,])(\d{8,14})(?![\d.,]\d)(?!\d)/g)) found.add(m[1]);
     found.forEach((digits) => {
       if (!seen.has(digits)) { seen.set(digits, 0); order.push(digits); }
-      seen.set(digits, seen.get(digits) + 1);
+      seen.set(digits, seen.get(digits)! + 1);
     });
   });
   for (const digits of order) {
-    if (seen.get(digits) < 2) continue;
+    if (seen.get(digits)! < 2) continue;
     if (/^(?:07\d{8}|46\d{9,10})$/.test(digits)) continue;              // mobilnummer
     if (acceptableNumber(digits) === null) continue;                       // datum m.m.
     if (digits.length === 10 && luhnValid(digits)) continue;               // org.-/personnummer
@@ -2304,7 +2363,7 @@ function findRepeatedIdentifier(lines) {
 // som bara består av en lång siffersträng (med högst ett kort brusord bredvid),
 // som "2302039269" under Kvitto-rubriken. Bara de femton första raderna, och
 // aldrig telefonnummer, datum, org.-/personnummer eller kortterminalens rader.
-function findLoneHeaderNumber(lines) {
+function findLoneHeaderNumber(lines: string[]) {
   for (let i = 0; i < Math.min(15, lines.length); i++) {
     const line = String(lines[i]).replace(/^[|~[\]¥\\/\s]+|[|~[\]¥\\/\s]+$/g, '');
     if (!line || NOT_A_NUMBER_LINE_RE.test(line)) continue;
@@ -2327,7 +2386,7 @@ function findLoneHeaderNumber(lines) {
  * 250 kr" ger inget nummer. Står nyckelordet ensamt på en rad och numret på
  * raden under (som i tabeller och många PDF-fakturor) läses det därifrån.
  */
-export function findReceiptNumberDetailed(lines) {
+export function findReceiptNumberDetailed(lines: string[]): { number: string; kind: string; label: string; uncertain?: boolean } | null {
   const list = repairNumberLabels(lines || []);
   const labelled = findLabelledNumber(list);
   // Ett upprepat nummer går före ett svagt märkt (referens/transaktion): det är
@@ -2342,7 +2401,7 @@ export function findReceiptNumberDetailed(lines) {
   return labelled;
 }
 
-function findLabelledNumber(list) {
+function findLabelledNumber(list: string[]): { number: string; kind: string; label: string; uncertain?: boolean } | null {
   for (const { kind, label, re } of NUMBER_KINDS) {
     const inline = new RegExp(`\\b(?:${re.source})[\\s:#.\\-]+${NUMBER_TOKEN}${NOT_FOLLOWED_BY_UNIT}`, 'i');
     const lead = new RegExp(`\\b(?:${re.source})[\\s:#.\\-]*`, 'i');
@@ -2368,7 +2427,7 @@ function findLabelledNumber(list) {
         // Numret delat av ett mellanslag ("Kvitto 21901 384216"): OCR har
         // klyvt ett långt nummer, ofta för att en siffra lästes fel. Bitarna
         // hör ihop, men numret är inte säkert och ska kontrolleras.
-        const after = line.slice(m.index + m[0].length);
+        const after = line.slice(m!.index + m![0].length);
         const rest = after.match(/^\s+(\d{3,})\s*$/);
         if (rest && /^\d+$/.test(inlineNumber)) {
           return { number: inlineNumber + rest[1], kind, label, uncertain: true };
@@ -2420,7 +2479,7 @@ function findLabelledNumber(list) {
  * listan över kända kedjor: "Dollarstore" följt av "Org nr: 556537-1662".
  * OCR tappar ofta bindestrecket, så "556537 1662" räknas också.
  */
-export function supplierHasOrgNumber(lines, supplier) {
+export function supplierHasOrgNumber(lines: string[], supplier: string | null | undefined) {
   if (!supplier) return false;
   const name = String(supplier).toLowerCase();
   const idx = (lines || []).findIndex(l => String(l).toLowerCase().includes(name));
@@ -2429,7 +2488,7 @@ export function supplierHasOrgNumber(lines, supplier) {
 }
 
 /** Bara numret, eller null. Se {@link findReceiptNumberDetailed}. */
-export function findReceiptNumber(lines) {
+export function findReceiptNumber(lines: string[]) {
   return findReceiptNumberDetailed(lines)?.number ?? null;
 }
 
@@ -2456,7 +2515,7 @@ const CURRENCY_MARK_RE = /\b(?:kr|sek|usd|eur|gbp|nok|dkk|jpy|cny|rmb)\b|:-|[$�
  * och "det HAR ett belopp men för lite annat kändes igen" (troligen ett äkta
  * kvitto som OCR läste dåligt: för utzoomat, oskarpt eller mörkt foto).
  */
-export function classifyDocument(text, lines) {
+export function classifyDocument(text: string, lines: string[]) {
   const list = lines || String(text || '').split('\n').map(l => l.trim()).filter(Boolean);
   const body = String(text || '');
   const decimals = body.match(MONEY_DECIMAL_RE) || [];
@@ -2480,7 +2539,7 @@ export function classifyDocument(text, lines) {
 // samlad här så båda ställena delar exakt samma gräns i stället för att
 // riskera att glida isär.
 const MIN_READABLE_CHARS = 8;
-export function isUnreadableText(text) {
+export function isUnreadableText(text: string) {
   return String(text || '').replace(/\s+/g, '').length < MIN_READABLE_CHARS;
 }
 
@@ -2510,8 +2569,8 @@ const NAME_SHORT_OK_RE = /^(?:ab|hb|kb|as|a\/s|aps|oy|ltd|inc|llc|co|&|och|the|i
 // Jämförelsen är avsiktligt snål: korta namn måste stämma exakt efter vikningen
 // (annars skulle "MAX" matcha "MAT"), och bara längre namn får skilja sig med
 // ett eller två tecken.
-const ACCENT_FOLD = { 'ö': 'o', 'ä': 'a', 'å': 'a', 'é': 'e', 'è': 'e', 'ü': 'u', 'ø': 'o', 'æ': 'a' };
-const foldSupplier = (s) => String(s || '').toLowerCase()
+const ACCENT_FOLD: Record<string, string> = { 'ö': 'o', 'ä': 'a', 'å': 'a', 'é': 'e', 'è': 'e', 'ü': 'u', 'ø': 'o', 'æ': 'a' };
+const foldSupplier = (s: string | null | undefined) => String(s || '').toLowerCase()
   .split('').map(c => ACCENT_FOLD[c] || c).join('')
   .replace(/[^a-z0-9]/g, '');
 
@@ -2520,8 +2579,8 @@ const foldSupplier = (s) => String(s || '').toLowerCase()
  * dokumentets huvud, och även två ord ihop ("Clas Ohlson", "Circle K") samt
  * hela raden utan mellanslag (en logotyp som lästs i bitar).
  */
-export function matchKnownSupplierFuzzy(lines, headerLines = 8) {
-  const candidates = new Set();
+export function matchKnownSupplierFuzzy(lines: string[], headerLines = 8) {
+  const candidates = new Set<string>();
   (lines || []).slice(0, headerLines).forEach((line) => {
     const words = String(line).split(/\s+/).map(foldSupplier).filter(w => w.length >= 3);
     words.forEach((w, i) => {
@@ -2546,7 +2605,7 @@ export function matchKnownSupplierFuzzy(lines, headerLines = 8) {
 }
 
 /** Ett namn utan skräptecken: "(DOLLAR$TORE ;" blir "DOLLARSTORE". */
-export function cleanSupplierName(raw) {
+export function cleanSupplierName(raw: unknown) {
   return String(raw || '')
     // Två kolumner som lästs ihop ("Exempelföretag Ab Kundföretag Ab"): säljaren
     // står till vänster, så namnet slutar vid första bolagsformen.
@@ -2560,7 +2619,7 @@ export function cleanSupplierName(raw) {
     .trim();
 }
 
-const despace = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const despace = (s: string) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 /**
  * Leverantörens namn ur de första raderna, eller null. Se kommentaren ovan för
@@ -2580,7 +2639,7 @@ const NAME_JUNK_RE = /\b(?:tax invoice|invoice|receipt|kvittokopia|shopping hour
  * "AIK HUAT HARDWARE ENTERPRISE" / "(SETIA ALAM) SDN BHD") läses ihop. Banker
  * och köparens adressblock räknas inte. Exporterad för testerna.
  */
-export function legalNameFromLines(lines) {
+export function legalNameFromLines(lines: string[]) {
   const list = (lines || []).map(l => String(l).trim());
   const BUYER_RE = /faktur(?:a|era|eras)\s*till|fakturaadress|leveransadress|\bkund\b|customer|bill\s*to|ship\s*to|sold\s*to|mottagare|k[öo]pare/i;
   const BANK_RE = /\bbank\b|bankgiro|plusgiro|swift|\biban\b|clearing|\bbic\b/i;
@@ -2605,9 +2664,9 @@ export function legalNameFromLines(lines) {
     // Namnet började på raderna ovanför: en parentes som öppnades där
     // ("ENTERPRISE (SETIA" / "ALAM) SDN BHD"), ett & i slutet, och rena
     // namnrader ovanför det (inga siffror, inga rubriker som FAKTURA).
-    const nameOnly = (l) => l && !/\d/.test(l) && !BANK_RE.test(l) && !NAME_SKIP_RE.test(l.trim()) && !NAME_JUNK_RE.test(l)
+    const nameOnly = (l: string | undefined) => l && !/\d/.test(l) && !BANK_RE.test(l) && !NAME_SKIP_RE.test(l.trim()) && !NAME_JUNK_RE.test(l)
       && !BUYER_RE.test(l) && /^[\p{Lu}\s&.'’()-]+$/u.test(l) && l.trim().split(/\s+/).length <= 5;
-    const opens = (s) => (s.match(/\(/g) || []).length - (s.match(/\)/g) || []).length;
+    const opens = (s: string) => (s.match(/\(/g) || []).length - (s.match(/\)/g) || []).length;
     let k = i - 1;
     let joined = 0;
     while (k >= 0 && joined < 2) {
@@ -2642,7 +2701,7 @@ const WEB_GENERIC = new Set([
   'skatteverket', 'bolagsverket', 'verksamt', 'example', 'w3', 'schema', 'facebook', 'instagram', 'linkedin', 'twitter', 'x', 'tiktok', 'youtube',
 ]);
 // Namn som skrivs på ett särskilt sätt. Övriga får stor första bokstav.
-const WEB_DISPLAY = {
+const WEB_DISPLAY: Record<string, string> = {
   github: 'GitHub', shopify: 'Shopify', openai: 'OpenAI', digitalocean: 'DigitalOcean', hubspot: 'HubSpot', wordpress: 'WordPress', godaddy: 'GoDaddy',
   clasohlson: 'Clas Ohlson', netonnet: 'NetOnNet', aws: 'AWS', ikea: 'IKEA', hm: 'H&M',
 };
@@ -2656,10 +2715,10 @@ const WEB_URL_RE = new RegExp(`(?:https?:\\/\\/|www\\.)(?:[a-z0-9-]+\\.)*?([a-z0
  * En e-postadress väger tyngst (support@stripe.com), sedan www-adresser.
  * Exporterad för testerna.
  */
-export function supplierFromWeb(lines) {
+export function supplierFromWeb(lines: string[]) {
   const list = (lines || []).map(l => String(l));
   const score = new Map();
-  const add = (label, weight) => {
+  const add = (label: string, weight: number) => {
     if (label.length < 2 || WEB_GENERIC.has(label) || /^\d+$/.test(label)) return;
     score.set(label, (score.get(label) || 0) + weight);
   };
@@ -2678,8 +2737,8 @@ export function supplierFromWeb(lines) {
   return WEB_DISPLAY[label] || label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-export function pickSupplierName(lines, headerLines = 8) {
-  const candidates = [];
+export function pickSupplierName(lines: string[], headerLines = 8) {
+  const candidates: { clean: string; tokens: number; index: number; score: number; key: string }[] = [];
   const joinedIntoPrevious = new Set();
   // Första raden som ser ut som en adress: gatunummer, postnummer, "Jalan",
   // "Street", "gatan" …
@@ -2749,7 +2808,7 @@ export function pickSupplierName(lines, headerLines = 8) {
 // Ett leverantörsnamn ska vara ett helt ord: "ICA" är ICA, men "Africa" är det
 // inte — och "Lidlvägen 4" är en adress, inte ett kvitto från Lidl. Kravet
 // gäller åt båda håll, och varje förekomst prövas, inte bara den första.
-function matchesAtWordStart(re, text) {
+function matchesAtWordStart(re: RegExp, text: string) {
   const g = new RegExp(re.source, 'gi');
   let m;
   while ((m = g.exec(text))) {
@@ -2767,7 +2826,7 @@ function matchesAtWordStart(re, text) {
 // träffar "matematik"). För kvitton krävs ordbörjan, och för korta nyckelord
 // (fyra bokstäver eller färre) ett helt ord.
 const strictCache = new Map();
-function strictRule(re) {
+function strictRule(re: RegExp) {
   if (strictCache.has(re)) return strictCache.get(re);
   const alts = re.source.split('|').map(alt => {
     const letters = alt.replace(/[^\p{L}]/gu, '');
@@ -2786,11 +2845,11 @@ function strictRule(re) {
 // begränsade till de bokstäver som faktiskt förväxlas, och ordet måste börja
 // ett ord, så "Simonsson" aldrig blir en momsrad.
 const MOMS_RE = /(?<![\p{L}])[mnh][o0][mnh][s5]/iu;
-const looksLikeMoms = (line) => MOMS_RE.test(String(line));
+const looksLikeMoms = (line: string) => MOMS_RE.test(String(line));
 
 // Rader som INTE är totalen: belopp exklusive moms, momsen själv, rabatter,
 // växel. "Totalt inkl. moms" är däremot totalen, trots ordet moms.
-function isNotTotalLine(line) {
+function isNotTotalLine(line: string) {
   if (/exkl|excl|ex\.?\s*moms|utan moms|f[öo]re moms|netto|before tax|\bnet\b|rabatt|discount|avrundning|v[äa]xel|tillbaka|\bchange\b|\bsub[\s-]*total|delsumma/i.test(line)) return true;
   // En rad med ordet moms är momsen, inte totalen — ÄVEN när den heter "TOTAL
   // MOMS". Det är summan av momsen på kvittot, inte summan att betala, och
@@ -2822,10 +2881,10 @@ const PAY_CARD_RE = /\b(?:kort(?:betalning|k[öo]p|typ)?|bankkort|card|mastercar
 const CARD_TERMINAL_RE = /[*x#]{6,}\s?\d{4}\b|\bAID\b[^\n]*\bA0{4,}\d+|\bTVR\b[^\n]*\d{6,}/i;
 const PAY_CASH_RE = /\b(?:kontant|kontanter|cash)\b(?!\s*back)/i;
 
-export function detectPaymentMethod(text, { isInvoice = false } = {}) {
+export function detectPaymentMethod(text: string, { isInvoice = false } = {}) {
   const source = String(text || '');
   const lines = source.split('\n').map(l => l.trim()).filter(Boolean);
-  const classify = (s) => {
+  const classify = (s: string) => {
     if (PAY_SWISH_RE.test(s)) return 'swish';
     if (PAY_CARD_RE.test(s)) return 'card';
     if (PAY_CASH_RE.test(s)) return 'cash';
@@ -2873,7 +2932,9 @@ const REVERSE_CHARGE_TEXT_RE = /reverse\s*charge|omv[äa]nd skattskyldighet|arti
 const SERVICE_TEXT_RE = /subscription|licen[cs]e|hosting|cloud|software|saas|advertis|\bads\b|api usage|usage|workspace|domain|abonnemang|prenumeration|molntj[äa]nst|\bplan\b/i;
 const GOODS_TEXT_RE = /shipping|shipped|tracking number|versand|frakt|leverans/i;
 
-export function detectForeignPurchase(text, { knownService = false } = {}) {
+export interface ForeignPurchase { foreign: boolean; region: 'eu' | 'nonEu' | null; unclear: boolean; evidence: string | null }
+
+export function detectForeignPurchase(text: string, { knownService = false } = {}): ForeignPurchase {
   const lines = String(text || '').split('\n').map(l => l.trim()).filter(Boolean);
   let euId = null;
   let swedishVat = false;
@@ -2928,7 +2989,7 @@ export function detectForeignPurchase(text, { knownService = false } = {}) {
 const DUE_DATE_LINE_RE = /f[öo]rfall|due\b|betalas\s+senast|sista\s+betal|betala\s+senast|betalningsdag|giltig|valid|expires|utg[åa]r/i;
 
 // Siffror som OCR förväxlar med varandra på foton.
-const CONFUSABLE_DIGITS = {
+const CONFUSABLE_DIGITS: Record<string, string> = {
   0: '689', 1: '74', 2: '7', 3: '85', 4: '1', 5: '6839', 6: '580', 7: '12', 8: '03569', 9: '805',
 };
 
@@ -2936,7 +2997,7 @@ const CONFUSABLE_DIGITS = {
 const OLD_DATE_YEARS = 2;
 
 /** "2026-02-30" är inget datum, "2026-02-28" är det. */
-export function isRealDate(iso) {
+export function isRealDate(iso: string) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
   if (!m) return false;
   const y = +m[1], mo = +m[2], d = +m[3];
@@ -2944,10 +3005,10 @@ export function isRealDate(iso) {
   return d <= new Date(Date.UTC(y, mo, 0)).getUTCDate();
 }
 
-const isoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const isoLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** Två datum som bara skiljer sig i siffror OCR brukar förväxla. */
-function confusableDates(a, b) {
+function confusableDates(a: string, b: string) {
   if (a === b || a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i] && !(CONFUSABLE_DIGITS[a[i]] || '').includes(b[i])) return false;
@@ -2960,9 +3021,9 @@ function confusableDates(a, b) {
  * feltolkad: det senaste datumet som inte ligger i framtiden vinner, eftersom
  * ett kvitto man fotar oftast är nytt.
  */
-function repairFutureDate(iso, limit) {
+function repairFutureDate(iso: string, limit: string) {
   const positions = [3, 5, 6, 8, 9];
-  let best = null;
+  let best: string | null = null;
   positions.forEach((pos) => {
     for (const alt of CONFUSABLE_DIGITS[iso[pos]] || '') {
       const candidate = iso.slice(0, pos) + alt + iso.slice(pos + 1);
@@ -2976,7 +3037,7 @@ function repairFutureDate(iso, limit) {
  * Rättelser av "MMDD" där en enda siffra bytts mot en den ofta förväxlas med.
  * Sorterade med den vanligaste förväxlingen först. Exporterad för testerna.
  */
-export function repairDateDigits(mmdd) {
+export function repairDateDigits(mmdd: string) {
   const out = [];
   for (let i = 0; i < mmdd.length; i++) {
     const alts = CONFUSABLE_DIGITS[mmdd[i]] || '';
@@ -2992,7 +3053,9 @@ export function repairDateDigits(mmdd) {
  * (se recognizeWith); saknas de avgör datumen och `lowConfidence` ensamma.
  */
 
-export function pickReceiptDate(candidates, { today = new Date(), weakTokens = null, lowConfidence = false } = {}) {
+export interface DateCandidate { date: string; raw: string; due?: boolean }
+
+export function pickReceiptDate(candidates: DateCandidate[], { today = new Date(), weakTokens = null, lowConfidence = false }: { today?: Date; weakTokens?: string[] | null; lowConfidence?: boolean } = {}) {
   if (!candidates.length) return { date: null, dateGuessed: false };
   const tomorrow = new Date(today.getTime() + 24 * 3600 * 1000);
   const limit = isoLocal(tomorrow);
@@ -3007,7 +3070,7 @@ export function pickReceiptDate(candidates, { today = new Date(), weakTokens = n
   }
 
   const date = primary.date;
-  const digits = (s) => String(s).replace(/\D/g, '');
+  const digits = (s: string) => String(s).replace(/\D/g, '');
   const rawDigits = digits(primary.raw);
   // Minst fyra siffror: ett osäkert "26" i ett belopp ska inte fälla datumet.
   const weak = (weakTokens || []).map(digits).filter(t => t.length >= 4);
@@ -3026,9 +3089,9 @@ export function pickReceiptDate(candidates, { today = new Date(), weakTokens = n
  * tecken till på ett andra kvitto: avslutningen "Välkommen åter" två gånger
  * eller två olika organisationsnummer. Exporterad för testerna.
  */
-export function looksLikeTwoReceipts(text) {
+export function looksLikeTwoReceipts(text: string) {
   const flat = String(text || '').replace(/\s+/g, ' ');
-  const times = new Set();
+  const times = new Set<number>();
   const stamp = /\b(?:\d{4}-\d{2}-\d{2}|\d{2}[./-]\d{2}[./-]\d{2,4})\s+(?:kl\.?\s*)?([01]?\d|2[0-3])[:.]([0-5]\d)\b/g;
   for (const m of flat.matchAll(stamp)) times.add(Number(m[1]) * 60 + Number(m[2]));
   const sorted = [...times].sort((a, b) => a - b);
@@ -3076,7 +3139,7 @@ const LOW_OCR_CONFIDENCE = 60;
  * innehållet ensamt, som förut.
  */
 /** Två belopp som skiljer sig i EN siffra som OCR ofta förväxlar (193,78/193,75). */
-function confusableAmounts(a, b) {
+function confusableAmounts(a: number, b: number) {
   const x = a.toFixed(2); const y = b.toFixed(2);
   if (x.length !== y.length) return false;
   let diff = 0;
@@ -3096,7 +3159,7 @@ function confusableAmounts(a, b) {
  * Två tal som stämmer mot en momssats är ett mycket starkare bevis än ett
  * enskilt tal på en totalrad. Exporterad för testerna.
  */
-export function vatTableTriples(lines) {
+export function vatTableTriples(lines: string[]) {
   const out = [];
   for (const line of lines) {
     if (!/\d[.,]\d{2}/.test(line)) continue;
@@ -3122,7 +3185,7 @@ export function vatTableTriples(lines) {
  * (193,78 mot 193,75), går det inte att veta vilken som är rätt utan momsen
  * att räkna mot. Då märks beloppet Kontrollera i stället för att se säkert ut.
  */
-function flagConflictingTotals(lines, result) {
+function flagConflictingTotals(lines: string[], result: ParseResult) {
   if (!result.amount || result.amountVerified) return result;
   const totalish = lines.filter(l => /att betala|totalt?|summa|kortk[öo]p|k.rtk[öo]p|belopp\s*se[kx]|amount|debit/i.test(l));
   const conflict = totalish.flatMap(l => amountsOnLine(l)).some(v => Math.abs(v - result.amount) >= 0.005 && confusableAmounts(v, result.amount));
@@ -3133,7 +3196,7 @@ function flagConflictingTotals(lines, result) {
  * Ett heltal som belopp ("Total … 4") på ett kvitto där alla priser står med
  * ören är troligen ett felläst brottstycke. Det märks Kontrollera.
  */
-function flagSuspiciousInteger(lines, result) {
+function flagSuspiciousInteger(lines: string[], result: ParseResult) {
   if (!result.amount || result.amountVerified || result.amountGuessed || !Number.isInteger(result.amount)) return result;
   const decimals = lines.reduce((n, l) => n + (String(l).match(/\d[.,]\d{2}\b/g) || []).length, 0);
   const written = lines.some(l => String(l).includes(String(result.amount) + ',00') || String(l).includes(String(result.amount) + '.00'));
@@ -3147,9 +3210,9 @@ function flagSuspiciousInteger(lines, result) {
  * även när totalraden lästs som 89,00. Gäller bara när växel faktiskt gavs
  * och beloppen går ihop med något på kvittot. Exporterad för testerna.
  */
-export function reconcileWithCash(lines, result) {
+export function reconcileWithCash(lines: string[], result: ParseResult) {
   if (result.amountVerified || result.notReceipt) return result;
-  const firstAmount = (re) => {
+  const firstAmount = (re: RegExp) => {
     for (const l of lines) if (re.test(l)) { const v = amountsOnLine(l.replace(re, ' ')); if (v.length) return v[v.length - 1]; }
     return null;
   };
@@ -3175,7 +3238,7 @@ export function reconcileWithCash(lines, result) {
  * om kontanter och växel, och bara när momsen inte redan bevisat beloppet.
  * Exporterad för testerna.
  */
-export function reconcileByCashArithmetic(lines, result) {
+export function reconcileByCashArithmetic(lines: string[], result: ParseResult) {
   if (result.amountVerified || result.notReceipt || result.creditNote) return result;
   const text = lines.join('\n');
   const hasCash = /\b(?:cash|kontant(?:er)?|tendered|payment|betalt|paid)\b/i.test(text)
@@ -3194,8 +3257,8 @@ export function reconcileByCashArithmetic(lines, result) {
   values.forEach((v, i) => { count.set(v, (count.get(v) || 0) + 1); lastAt.set(v, i); });
   // Betalt och växel måste stå vid sina ord (på raden eller raden under),
   // annars går två varurader lätt ihop till ett påhittat par.
-  const near = (re) => {
-    const out = new Set();
+  const near = (re: RegExp) => {
+    const out = new Set<number>();
     lines.forEach((line, i) => {
       if (!re.test(line)) return;
       // Raden under bara när etiketten står ensam ("CASH" / "50,00").
@@ -3209,8 +3272,8 @@ export function reconcileByCashArithmetic(lines, result) {
     });
     return out;
   };
-  const paidValues = hasCash ? near(/\b(?:cash|kontant(?:er)?|tendered|payment|betalt|paid|pai)\b/i) : new Set();
-  const changeValues = hasCash ? near(/\b(?:change(?: due)?|v[äa]xel|tillbaka|balance)\b/i) : new Set();
+  const paidValues = hasCash ? near(/\b(?:cash|kontant(?:er)?|tendered|payment|betalt|paid|pai)\b/i) : new Set<number>();
+  const changeValues = hasCash ? near(/\b(?:change(?: due)?|v[äa]xel|tillbaka|balance)\b/i) : new Set<number>();
   let best = null;
   for (const paid of paidValues) {
     for (const change of changeValues) {
@@ -3251,9 +3314,9 @@ export function reconcileByCashArithmetic(lines, result) {
  * momsrader ("Varav moms 12% 10,38", även "Moms 12 10,38" utan procenttecken).
  * Exporterad för testerna.
  */
-export function vatRowsByRate(lines) {
+export function vatRowsByRate(lines: string[]) {
   const rows = new Map();
-  const money = (t) => parseMoneyToken(t);
+  const money = (t: string) => parseMoneyToken(t);
   for (const raw of lines) {
     const line = String(raw);
     const table = line.match(/(?:^|\s)(25|12|6)(?:[.,]00)?\s*%?\s+(\d[\d  ]*[.,]\d{2})\s+(\d[\d  ]*[.,]\d{2})\s+(\d[\d  ]*[.,]\d{2})\s*$/);
@@ -3278,7 +3341,7 @@ export function vatRowsByRate(lines) {
  * momsen är summan av raderna. Annars räknade tolkningen fram en egen total ur
  * en enda momsrad (19,90 ur tvålens moms i stället för "Att betala 116,80").
  */
-function reconcileMultiRate(lines, result) {
+function reconcileMultiRate(lines: string[], result: ParseResult) {
   if (result.notReceipt || result.currency || result.reverseCharge) return result;
   const rows = vatRowsByRate(lines);
   if (rows.size < 2) return result;
@@ -3305,7 +3368,7 @@ function reconcileMultiRate(lines, result) {
  * som 50,00. Bara när det ger jämna kronor (eller femöringar på utländska
  * kvitton) och totalen inte redan är avrundad.
  */
-function reconcileRounding(lines, result) {
+function reconcileRounding(lines: string[], result: ParseResult) {
   if (!result.amount || result.notReceipt || result.currency) return result;
   const line = lines.find(l => /(?:[öo]res)?avrundning|rounding|[öo]resutj[äa]mning/i.test(l));
   const found = line ? lastAmountOnLine(line) : null;
@@ -3313,13 +3376,13 @@ function reconcileRounding(lines, result) {
   if (r === null || r === 0 || Math.abs(r) >= 1) return result;
   const cents = Math.round(result.amount * 100);
   const after = cents + Math.round(r * 100);
-  const isRound = (c) => c % 100 === 0 || c % 5 === 0;
+  const isRound = (c: number) => c % 100 === 0 || c % 5 === 0;
   if (!isRound(after) || isRound(cents) && cents % 100 === 0) return result;
   if (cents % 5 === 0 && after % 100 !== 0) return result;
   return { ...result, amount: after / 100 };
 }
 
-function reconcileWithVatTable(lines, result) {
+function reconcileWithVatTable(lines: string[], result: ParseResult) {
   if (result.currency || result.reverseCharge || result.creditNote) return result;
   const triples = vatTableTriples(lines);
   if (!triples.length) return flagConflictingTotals(lines, result);
@@ -3388,7 +3451,7 @@ const TABLE_CELL_RE = /^-?\d{1,3}(?:[  .]\d{3})*(?:[.,]\d{1,2})?\s*%?$/;
  * totalen och momsen hittas vid sina rubriker. Exporterad för testerna.
  */
 const SUMMARY_LABELS = ['exkl. moms', 'exkl moms', 'inkl. moms', 'inkl moms', 'att betala', 'öresavrundning', 'öresavr', 'avrundning', 'delsumma', 'summa', 'netto', 'brutto', 'frakt', 'moms', 'totalt', 'total', 'betalt', 'rabatt', 'avgift'];
-export function expandSummaryRow(lines) {
+export function expandSummaryRow(lines: string[]) {
   const out = [];
   for (let i = 0; i < lines.length; i++) {
     out.push(lines[i]);
@@ -3419,7 +3482,7 @@ export function expandSummaryRow(lines) {
 /** "Moms 25% 946,43 (3 785,72) IBAN SE04 …": bankuppgifterna läggs på en egen
  * rad och underlaget inom parentes stryks från momsraden, så att momsen är
  * 946,43 och inte underlaget eller en bit av kontonumret. */
-export function splitBankDetails(lines) {
+export function splitBankDetails(lines: string[]) {
   const out = [];
   for (const raw of lines) {
     const line = String(raw);
@@ -3438,9 +3501,9 @@ export function splitBankDetails(lines) {
  * värden med siffror står direkt efter varandra inom några rader.
  * Exporterad för testerna.
  */
-export function pairLabelColumns(lines) {
-  const isColumnLabel = (l) => COLUMN_LABELS.includes(String(l).toLowerCase().replace(/[:.]/g, '').trim());
-  const isValue = (l) => /\d/.test(l) && String(l).trim().length <= 24 && !isColumnLabel(l) && !/[a-zåäö]{4,}/i.test(String(l).replace(/^[a-z]{1,3}\d/i, ''));
+export function pairLabelColumns(lines: string[]) {
+  const isColumnLabel = (l: unknown) => COLUMN_LABELS.includes(String(l).toLowerCase().replace(/[:.]/g, '').trim());
+  const isValue = (l: string) => /\d/.test(l) && String(l).trim().length <= 24 && !isColumnLabel(l) && !/[a-zåäö]{4,}/i.test(String(l).replace(/^[a-z]{1,3}\d/i, ''));
   const out = [...lines];
   const added = [];
   for (let i = 0; i < lines.length; i++) {
@@ -3464,7 +3527,7 @@ export function pairLabelColumns(lines) {
   return [...out, ...added];
 }
 
-export function joinVerticalTable(lines) {
+export function joinVerticalTable(lines: string[]) {
   const out = [];
   for (let i = 0; i < lines.length; i++) {
     let k = 0;
@@ -3484,7 +3547,7 @@ export function joinVerticalTable(lines) {
   return out;
 }
 
-export function expandColumnTables(lines) {
+export function expandColumnTables(lines: string[]) {
   const out = [];
   for (let i = 0; i < lines.length; i++) {
     out.push(lines[i]);
@@ -3517,12 +3580,12 @@ const LONE_AMOUNT_RE = /^\*?(?:(?:sek|kr|rm|usd|eur|nok|dkk|\$|€)\s*)?-?\d{1,3
  * "Att betala" + "11 500,00 kr" på två rader blir "Att betala 11 500,00 kr",
  * så att beloppsreglerna hittar beloppet vid sin etikett. Exporterad för testerna.
  */
-export function joinLoneTotalLabels(lines) {
+export function joinLoneTotalLabels(lines: string[]) {
   const out = [];
   // Google kan läsa en kolumn etiketter och sedan en kolumn belopp:
   // "SUMMA: / MOMS 1 / TOTAL MOMS / *15.00 / *3.00 / *3.00". Lika många
   // etiketter som belopp direkt efter varandra paras ihop i ordning.
-  const isLabel = (l) => LONE_TOTAL_LABEL_RE.test(String(l).trim()) || /^(?:kontant|kort|card|cash|swish|v[äa]xel|betalt?|momsbrutto\s*[1-9]?|exkl\.?\s*moms|inkl\.?\s*moms|[öo]resavr(?:undning)?|avrundning|frakt|netto|brutto|delsumma)\s*:?$/i.test(String(l).trim());
+  const isLabel = (l: unknown) => LONE_TOTAL_LABEL_RE.test(String(l).trim()) || /^(?:kontant|kort|card|cash|swish|v[äa]xel|betalt?|momsbrutto\s*[1-9]?|exkl\.?\s*moms|inkl\.?\s*moms|[öo]resavr(?:undning)?|avrundning|frakt|netto|brutto|delsumma)\s*:?$/i.test(String(l).trim());
   for (let i = 0; i < lines.length; i++) {
     let k = 0;
     while (i + k < lines.length && isLabel(lines[i + k])) k++;
@@ -3554,14 +3617,14 @@ export const READING_SEPARATOR = '\n\u001e\n';
  * två avläsningar som säger samma sak bekräftar varandra. Exporterad för
  * testerna.
  */
-export function mergeReadings(readings) {
+export function mergeReadings(readings: Reading[]) {
   const usable = readings.filter(r => !r.notReceipt);
   if (usable.length === 0) return readings[0];
   if (usable.length === 1) return usable[0];
-  const same = (key, value) => usable.filter(r => r[key] && r[key] === value).length;
+  const same = (key: string, value: unknown) => usable.filter(r => r[key] && r[key] === value).length;
 
   // Beloppet och allt som hör ihop med det (moms, valuta, retur) från samma avläsning.
-  const amountRank = (r) => (!r.amount ? 0 : r.amountVerified ? 4 : r.vatVerified ? 3 : r.amountGuessed ? 1 : 2);
+  const amountRank = (r: Reading) => (!r.amount ? 0 : r.amountVerified ? 4 : r.vatVerified ? 3 : r.amountGuessed ? 1 : 2);
   const base = [...usable].sort((a, b) => (amountRank(b) - amountRank(a)) || (same('amount', b.amount) - same('amount', a.amount)))[0];
   const out = { ...base };
   // Två läsningar av samma bild som säger samma sak bekräftar beloppet, men
@@ -3571,7 +3634,7 @@ export function mergeReadings(readings) {
   // Leverantören: en känd butik före ett namn med org.-nummer före resten.
   // Känd kedja före juridiskt namn (med bolagsform) före namn med org.-nummer
   // under före resten.
-  const supplierRank = (r) => (!r.supplier ? 0 : r.supplierMatched ? 3 : r.supplierIsLegalName ? 2.5 : r.supplierFromWebAddress ? 2.2 : r.supplierConfirmed ? 2 : 1) + same('supplier', r.supplier) * 0.1;
+  const supplierRank = (r: Reading) => (!r.supplier ? 0 : r.supplierMatched ? 3 : r.supplierIsLegalName ? 2.5 : r.supplierFromWebAddress ? 2.2 : r.supplierConfirmed ? 2 : 1) + same('supplier', r.supplier) * 0.1;
   const sup = [...usable].sort((a, b) => supplierRank(b) - supplierRank(a))[0];
   Object.assign(out, {
     supplier: sup.supplier, supplierMatched: sup.supplierMatched, supplierIsLegalName: sup.supplierIsLegalName, supplierFromWebAddress: sup.supplierFromWebAddress,
@@ -3633,7 +3696,7 @@ const NAME_WORDS = [
 ];
 const NAME_WORD_SET = new Set(NAME_WORDS);
 
-export function correctNameSpelling(name, text) {
+export function correctNameSpelling(name: string, text: string) {
   if (!name) return name;
   // Siffror mitt i bokstäver är felläsningar: "D.1.Y." är D.I.Y.
   name = name.split(/\s+/).map(w => (/\p{L}/u.test(w) && /[0158]/.test(w) && !/\d{2,}/.test(w)
@@ -3666,7 +3729,7 @@ export function correctNameSpelling(name, text) {
   }).join(' ');
 }
 
-export function parseReceiptText(text, options = {}) {
+export function parseReceiptText(text: string, options = {}) {
   if (typeof text === 'string' && text.includes('\u001e')) {
     const parts = text.split(/\r?\n\u001e\r?\n/).filter(p => p.trim());
     const merged = mergeReadings(parts.map((part, i) => parseOneReading(part, i === 0 ? options : { ...options, weakTokens: null })));
@@ -3685,7 +3748,7 @@ export function parseReceiptText(text, options = {}) {
 // Momsrader där Google läst procenttecknet som en siffra: "Varav moms 129"
 // (12 %), "Moms 254" (25 %), "Moms 69" (6 %). Bara direkt efter ordet moms och
 // bara när det inte är ett belopp med ören.
-function fixVatPercent(line) {
+function fixVatPercent(line: string) {
   return /moms|vat/i.test(line)
     ? line.replace(/(\bmoms\b[^\d\n]{0,4})(25|12|6)[49](?![\d,.%])/i, '$1$2%')
     : line;
@@ -3693,17 +3756,17 @@ function fixVatPercent(line) {
 
 // "Moms 25% 2 575 88": Google tappade decimalkommat. Ett tal i slutet av en
 // summarad med tusental och två ören efter ett mellanslag får tillbaka kommat.
-function fixLostDecimalComma(line) {
+function fixLostDecimalComma(line: string) {
   if (!/moms|belopp|summa|totalt?|att betala|exkl|netto|delsumma/i.test(line) || /\d[.,]\d{2}\s*(?:kr|sek)?\s*$/i.test(line)) return line;
   return line.replace(/(\d{1,3}(?: \d{3})+|\d{3,4}) (\d{2})(\s*(?:kr|sek)?)\s*$/i, '$1,$2$3');
 }
 
-export function fixDigitLetters(line) {
+export function fixDigitLetters(line: string) {
   return fixLostDecimalComma(fixVatPercent(String(line)))
     .replace(/([$€£])(?=\d)/g, '$1 ').replace(/(?<=\d[.,]?)[Oo](?=[\d.,]|\s|$|%)|[Oo](?=[.,]\d)|(?<=\d)[Oo](?=\d)/g, '0');
 }
 
-function parseOneReading(text, { confidence = null, weakTokens = null, today = new Date() } = {}) {
+function parseOneReading(text: string, { confidence = null, weakTokens = null, today = new Date() } = {}) {
   if (!text || typeof text !== 'string') {
     return { ...EMPTY_PARSE };
   }
@@ -3762,7 +3825,7 @@ function parseOneReading(text, { confidence = null, weakTokens = null, today = n
   // datum, tyst fel belopp i kronor — bugkritiskt eftersom hela poängen
   // med valutaomräkningen är att använda RÄTT dags kurs).
   const looksAmerican = /\$|\bUSD\b|\bCAD\b|\bAUD\b/i.test(text);
-  function resolveDayMonth(a, b) {
+  function resolveDayMonth(a: string, b: string) {
     const na = parseInt(a, 10), nb = parseInt(b, 10);
     if (na > 12 && nb <= 12) return { day: na, month: nb };
     if (nb > 12 && na <= 12) return { day: nb, month: na };
@@ -3772,9 +3835,10 @@ function parseOneReading(text, { confidence = null, weakTokens = null, today = n
   }
 
   const swedishDocument = /\bmoms\b|\bsek\b|\bkr\b|org\.?\s*n|kvitto|totalt|att betala|[åäö]/i.test(text);
-  const dateCandidates = [];
-  const repairedDates = [];
-  const compactDates = [];
+  type FoundDate = DateCandidate & { lineIndex: number; labelled?: boolean; rank?: number };
+  const dateCandidates: FoundDate[] = [];
+  const repairedDates: FoundDate[] = [];
+  const compactDates: string[] = [];
   lines.forEach((rawLine, lineIndex) => {
     // Bokstäver som OCR läser i stället för siffror inne i ett datum
     // ("2O24-O5-26", "26.0S.2024"): bara i ord som ser ut som ett datum.
@@ -3785,7 +3849,7 @@ function parseOneReading(text, { confidence = null, weakTokens = null, today = n
     // En rad med en datumetikett väger tyngre än ett datum någon annanstans
     // (en kampanjtext, en garantitid, ett utskriftsdatum).
     const labelled = /\b(?:k[öo]p|faktura|kvitto|transaktions|leverans|invoice|issue|purchase|order)?\s*(?:datum|date)\b|\bdat\b/i.test(line);
-    const push = (value, raw) => {
+    const push = (value: string, raw: string) => {
       if (isRealDate(value)) dateCandidates.push({ date: value, raw, lineIndex, due: DUE_DATE_LINE_RE.test(line), labelled });
     };
     // YYYY-MM-DD eller YYYY/MM/DD eller YYYY.MM.DD
@@ -3895,7 +3959,7 @@ function parseOneReading(text, { confidence = null, weakTokens = null, today = n
   const dateGuessed = pickedDate.dateGuessed || dateRepairedUnconfirmed;
 
   // ── 2. Totalbelopp ────────────────────────────────────────────────────────
-  let amount = null;
+  let amount: number | null = null;
   // Raden där totalbeloppet faktiskt stod — sparas separat för valutakollen
   // längre ner (## Valuta). Kollar bara DEN raden, inte hela kvittot: många
   // utländska SaaS-fakturor (Vercel, GitHub …) visar en delsumma i dollar
@@ -4060,9 +4124,9 @@ function parseOneReading(text, { confidence = null, weakTokens = null, today = n
   }
 
   // ── 3. Leverantör & Konto ────────────────────────────────────────────────
-  let supplier = null;
+  let supplier: string | null = null;
   let accountCode = null;
-  let vatRate = null;
+  let vatRate: number | null = null;
   // supplierMatched/vatRateGuessed: EXTRA, additiv information utöver
   // själva värdena — skiljer "vi kände igen det här" från "vi gissade
   // eftersom vi var tvungna att fylla i något". Ingen befintlig anropare
@@ -4208,7 +4272,7 @@ function parseOneReading(text, { confidence = null, weakTokens = null, today = n
   // Utländska molntjänster (0 %) är undantaget, där är nollan regeln.
   const supplierVat = vatRate;
   const vatLineRe = /moms|merv.rdes|vat|tax|mva/i;
-  let readVat = null;
+  let readVat: number | null = null;
   for (const line of lines) {
     const pct = line.match(/(\d{1,2})\s*%/);
     if (pct && vatLineRe.test(line)) {
@@ -4222,7 +4286,7 @@ function parseOneReading(text, { confidence = null, weakTokens = null, today = n
   // Ingen momsrad med sats, men satsen står på varuraderna ('220282 25% 899.00'):
   // är det en enda svensk sats på hela kvittot är den läst, inte gissad.
   if (readVat === null) {
-    const printed = new Set();
+    const printed = new Set<number>();
     for (const line of lines) {
       if (/rabatt|discount|r[äa]nta|\boff\b|kampanj|spara/i.test(line)) continue;
       for (const m of line.matchAll(/(?<![\d,.])(25|12|6)(?:[.,]0{1,2})?\s*%/g)) printed.add(Number(m[1]));
@@ -4232,7 +4296,7 @@ function parseOneReading(text, { confidence = null, weakTokens = null, today = n
   if (readVat !== null) vatRate = readVat;
 
   // Sant när satsen inte stod på kvittot: en förvald siffra, inte en avläst.
-  let vatRateGuessed = vatRate === null || (readVat === null && supplierVat > 0);
+  let vatRateGuessed = vatRate === null || (readVat === null && (supplierVat ?? 0) > 0);
   if (vatRate === null) {
     vatRate = isForeignService ? 0 : 25;
   }
@@ -4287,7 +4351,7 @@ function parseOneReading(text, { confidence = null, weakTokens = null, today = n
   // 4531 utanför EU) och ingen svensk moms på kvittot. Momsen redovisas av
   // köparen, se utils/reverseCharge.js. Går regionen inte att avgöra markeras
   // kontot som något att kontrollera i stället för att gissa.
-  const foreignPurchase = doc.isReceipt ? detectForeignPurchase(text, { knownService: isForeignService }) : { foreign: false };
+  const foreignPurchase: Partial<ForeignPurchase> = doc.isReceipt ? detectForeignPurchase(text, { knownService: isForeignService }) : { foreign: false };
   let reverseCharge = null;
   let reverseChargeUnclear = false;
   if (foreignPurchase.region) {

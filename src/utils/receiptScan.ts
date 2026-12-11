@@ -4,6 +4,7 @@
 // Delas av appens kvittovy (Expenses.jsx) och gratisverktyget Skanna kvitto
 // (ScanReceiptPage.jsx), så att de alltid ger samma resultat för samma kvitto.
 import { parseReceiptText, READING_SEPARATOR, looksLikeTwoReceipts, TWO_RECEIPTS_PARSE } from './ocrReceipt';
+import type { ParseResult, PhotoQuality } from './ocrReceipt';
 import { readInvoiceDetails } from './invoiceDetails';
 import { rowsFromLayout } from './visionRows';
 import { locateFieldBoxes } from './ocrFieldBoxes';
@@ -15,6 +16,23 @@ import { t as tr } from '../i18n';
 
 const REGISTRY_TIMEOUT_MS = 7000;
 
+/** En läsning av kvittot, från Google eller den egna avläsningen. */
+export interface ReceiptRead {
+  text: string;
+  confidence?: number | null;
+  weakTokens?: string[] | null;
+  quality?: PhotoQuality | null;
+  layout?: Parameters<typeof rowsFromLayout>[0] | null;
+}
+
+/** Köparens egna nummer, som aldrig ska slås upp som säljarens. */
+export interface OwnCompany { orgNr?: string; vatNr?: string }
+
+export type ReceiptAnalysis = Awaited<ReturnType<typeof analyzeReceipt>>;
+
+/** Företagets historik för leverantören. */
+export interface SupplierHistory { costAccount?: string | null; vatRate?: number | string | null }
+
 /**
  * Tolkar en läsning ({ text, confidence, weakTokens, quality, layout }).
  * `ownCompany` ({ orgNr, vatNr }) hindrar att köparens egna nummer slås upp
@@ -23,14 +41,14 @@ const REGISTRY_TIMEOUT_MS = 7000;
  * details, netAmount, readText }. `details` är fakturauppgifterna
  * (invoiceDetails.js), `readText` texten som lästes, för Visa texten som lästes.
  */
-export async function analyzeReceipt(read, { ownCompany = {}, onMessage = () => {} } = {}) {
+export async function analyzeReceipt(read: ReceiptRead, { ownCompany = {}, onMessage = () => {} }: { ownCompany?: OwnCompany | null; onMessage?: (message: string) => void } = {}) {
   const { confidence, weakTokens, quality, layout } = read;
   // Google läser kolumn för kolumn: raderna byggs om efter var de står på bilden.
   const text = (layout && rowsFromLayout(layout)) || read.text;
   // Två kvitton bredvid varandra syns bäst i Googles egen läsordning, där
   // vart kvitto står för sig; i de ombyggda raderna går de ihop.
   const first = parseReceiptText(text, { confidence, weakTokens });
-  const parsed = !first.notReceipt && text !== read.text && looksLikeTwoReceipts(String(read.text || '').split(READING_SEPARATOR)[0]) ? TWO_RECEIPTS_PARSE() : first;
+  const parsed: ParseResult = !first.notReceipt && text !== read.text && looksLikeTwoReceipts(String(read.text || '').split(READING_SEPARATOR)[0]) ? TWO_RECEIPTS_PARSE() : first;
   const boxes = layout ? locateFieldBoxes(layout, parsed) : null;
   const readText = String(text || '').split(READING_SEPARATOR)[0].trim();
   const details = parsed.notReceipt
@@ -49,7 +67,7 @@ export async function analyzeReceipt(read, { ownCompany = {}, onMessage = () => 
     for (const id of ids) {
       try {
         onMessage(tr('ui.slar_upp_leverantoren'));
-        const hit = await Promise.race([lookupVatName(id), new Promise(r => setTimeout(() => r(null), REGISTRY_TIMEOUT_MS))]);
+        const hit = await Promise.race([lookupVatName(id), new Promise<null>(r => setTimeout(() => r(null), REGISTRY_TIMEOUT_MS))]);
         if (hit?.name) { registryName = prettifyCompanyName(hit.name); break; }
       } catch { /* registret svarar inte: fortsätt utan */ }
     }
@@ -68,7 +86,7 @@ export async function analyzeReceipt(read, { ownCompany = {}, onMessage = () => 
   // inte att göra (okänd valutakod, inget nät) fylls beloppet INTE i som om
   // talet redan vore kronor — se convertToSek.
   let amountSek = parsed.currency ? null : parsed.amount;
-  let foreignInfo = null;
+  let foreignInfo: { code: string; amount: number; converted: Awaited<ReturnType<typeof convertToSek>> } | null = null;
   if (parsed.amount && parsed.currency) {
     onMessage(tr('ui.raknar_om_till_kronor', { currency: parsed.currency }));
     const converted = await convertToSek(parsed.amount, parsed.currency, parsed.date);
@@ -87,7 +105,10 @@ export async function analyzeReceipt(read, { ownCompany = {}, onMessage = () => 
  * aldrig ett ifyllt konto. `hist` är företagets historik för leverantören,
  * eller null (gratisverktyget har ingen).
  */
-export function buildReceiptPlan({ parsed, registryName, supplierName, amountSek }, history = null) {
+export function buildReceiptPlan(
+  { parsed, registryName, supplierName, amountSek }: Pick<ReceiptAnalysis, 'parsed' | 'registryName' | 'supplierName' | 'amountSek'>,
+  history: SupplierHistory | null = null,
+) {
   // I en butik som säljer allt möjligt säger förra kvittot inget om det här:
   // stod varan på kvittot gäller den, inte vad som bokfördes förra gången.
   const hist = history && parsed.accountFromItems && history.costAccount !== parsed.accountCode
@@ -113,7 +134,7 @@ export function buildReceiptPlan({ parsed, registryName, supplierName, amountSek
       state: reverse ? 'found' : (vatFromHistory ? 'history' : (vatUnread ? 'missing' : 'found')),
       patch: mixedVat
         ? { vatRate: 'mixed', vatAmount: amountToInput(parsed.vatAmount) }
-        : { vatRate: vatUnread ? '' : (vatFromHistory ? hist.vatRate : parsed.vatRate) },
+        : { vatRate: vatUnread ? '' : (vatFromHistory ? hist!.vatRate : parsed.vatRate) },
     },
     {
       // Tjänst från utlandet: kontot följer av dokumentet (4535 EU, 4531
@@ -144,12 +165,15 @@ export function buildReceiptPlan({ parsed, registryName, supplierName, amountSek
  * en leverantörsskuld, ett kvitto är redan betalt. Utan känt konto står
  * kostnadsraden utan konto, så att användaren ser att det ska väljas.
  */
-export function bookingPreview({ parsed, details, netAmount }, costAccount = null) {
+export function bookingPreview(
+  { parsed, details, netAmount }: Pick<ReceiptAnalysis, 'parsed' | 'details' | 'netAmount'>,
+  costAccount: string | null = null,
+) {
   if (parsed.notReceipt || parsed.currency || parsed.reverseCharge || parsed.creditNote) return null;
   if (!parsed.amount || netAmount === null || !parsed.vatVerified) return null;
   const unpaid = parsed.documentKind === 'invoice' && Boolean(details?.dueDate);
   const paidFrom = unpaid ? '2440' : (parsed.paymentMethod === 'cash' ? '1910' : '1930');
-  const rows = [{ account: costAccount, debit: netAmount }];
+  const rows: { account: string | null; debit?: number; credit?: number }[] = [{ account: costAccount, debit: netAmount }];
   if (parsed.vatAmount > 0) rows.push({ account: '2641', debit: parsed.vatAmount });
   rows.push({ account: paidFrom, credit: parsed.amount });
   return rows;

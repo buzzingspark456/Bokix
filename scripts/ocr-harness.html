@@ -14,7 +14,7 @@
 <body>
 <pre id="log">redo</pre>
 <script type="module">
-  import { ocrFile, parseReceiptText, photoAdvice } from '/src/utils/ocrReceipt.js';
+  import { ocrFile, parseReceiptText, photoAdvice } from '/src/utils/ocrReceipt.ts';
 
   // Ritar ett kvitto på en canvas: vitt papper, smal kolumn, kassaregisterfont.
   function drawReceipt(lines, { width = 420, lineHeight = 30 } = {}) {
@@ -94,7 +94,7 @@
   // Bilden som Tesseract faktiskt får se (utklippt, uträtad och förbättrad),
   // som data-URL. Enda vägen att se VAD motorn läser när något blir fel.
   async function debugPrepared(blob) {
-    const mod = await import('/src/utils/ocrReceipt.js?debug=1');
+    const mod = await import('/src/utils/ocrReceipt.ts?debug=1');
     if (!mod.__debugPrepareImage) return null;
     const canvas = await mod.__debugPrepareImage(blob);
     return canvas ? canvas.toDataURL('image/png') : null;

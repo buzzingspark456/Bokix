@@ -10,6 +10,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 const supabase = client as SupabaseClient;
 import { reportOcrError } from './errorReporting';
 import { rowsFromLayout } from './visionRows';
+import type { Quad } from './ocrReceipt';
 
 const CLOUD_TIMEOUT_MS = 20000;
 // Svarade servern att månadens kvot är slut skickas inget mer under besöket,
@@ -38,13 +39,12 @@ export function needsCloudReading(parsed: { unreadable?: unknown; notReceipt?: u
  * läge på fotot, för markeringarna i kvittovyn), eller null om det inte gick
  * eller kvoten är slut (då blir det "Kunde inte läsas", se ocrCache.js).
  */
-export async function readWithCloud(input: File | Blob, { quad = null }: { quad?: unknown } = {}): Promise<{ text: string; lines: unknown[] | null } | null> {
+export async function readWithCloud(input: File | Blob, { quad = null }: { quad?: Quad | null } = {}): Promise<{ text: string; lines: unknown[] | null } | null> {
   if (quotaReached) { lastCloudStatus = 'kvot slut'; return null; }
   let doc: { kind: string; content: unknown } | null = null;
   try {
     const { documentForCloud, laterPdfPagesText } = await import('./ocrReceipt');
-    // ocrReceipt.js är fortfarande JS och typar quad som null.
-    doc = await (documentForCloud as (i: File | Blob, o: { quad?: unknown }) => ReturnType<typeof documentForCloud>)(input, { quad });
+    doc = await documentForCloud(input, { quad });
     if (!doc) { lastCloudStatus = 'inte skickad (för stor eller okänd fil)'; return null; }
     const { data: { session } = { session: null } } = await supabase.auth.getSession();
     if (!session?.access_token) { lastCloudStatus = 'inte inloggad'; return null; }
