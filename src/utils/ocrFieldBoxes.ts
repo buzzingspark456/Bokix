@@ -4,8 +4,12 @@
 // markera den (Expenses.jsx). Hittas värdet inte på någon rad markeras
 // ingenting: en ruta på fel ställe vore värre än ingen ruta.
 
-const ACCENT_FOLD = { 'ö': 'o', 'ä': 'a', 'å': 'a', 'é': 'e', 'è': 'e', 'ü': 'u', 'ø': 'o', 'æ': 'a' };
-const fold = (s) => String(s || '').toLowerCase().split('').map(c => ACCENT_FOLD[c] || c).join('').replace(/[^a-z0-9]/g, '');
+type Box = { x: number; y: number; w: number; h: number };
+type LayoutLine = { text: string; box: Box };
+export type FieldBoxes = Partial<Record<'supplier' | 'date' | 'amount' | 'vatAmount' | 'receiptNumber', Box>>;
+
+const ACCENT_FOLD: Record<string, string | undefined> = { 'ö': 'o', 'ä': 'a', 'å': 'a', 'é': 'e', 'è': 'e', 'ü': 'u', 'ø': 'o', 'æ': 'a' };
+const fold = (s: unknown) => String(s || '').toLowerCase().split('').map(c => ACCENT_FOLD[c] || c).join('').replace(/[^a-z0-9]/g, '');
 
 // Ord som visar vilken rad beloppet hör till, starkast först: "Totalt" före
 // "Kort" (samma summa står ofta på betalraden också).
@@ -13,10 +17,10 @@ const TOTAL_RES = [/total|att betala|summa|amount due|grand/i, /belopp|amount|be
 const VAT_RES = [/moms|vat|mva|tax|varav/i];
 
 // Talen på en rad, i ören: "1 284,00" → 128400, "842.00" → 84200, "64" → 6400.
-function amountsOnLine(text) {
-  const out = [];
+function amountsOnLine(text: string): number[] {
+  const out: number[] = [];
   const re = /\d[\d .,']*\d|\d/g;
-  let m;
+  let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
     const raw = m[0].replace(/\s+$/, '');
     const dec = /[.,](\d{2})$/.exec(raw);
@@ -34,7 +38,7 @@ function amountsOnLine(text) {
   return out;
 }
 
-function findAmountLine(lines, value, keywordRes) {
+function findAmountLine(lines: LayoutLine[], value: unknown, keywordRes: RegExp[]): LayoutLine | null {
   if (!(Number(value) > 0)) return null;
   const target = Math.round(Number(value) * 100);
   const hits = lines.filter(l => amountsOnLine(l.text).includes(target));
@@ -51,10 +55,10 @@ function findAmountLine(lines, value, keywordRes) {
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'maj|may', 'jun', 'jul', 'aug', 'sep', 'okt|oct', 'nov', 'dec'];
 
-function datesOnLine(text) {
-  const out = new Set();
-  const pad = (n) => String(n).padStart(2, '0');
-  const add = (y, m, d) => {
+function datesOnLine(text: string): Set<string> {
+  const out = new Set<string>();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const add = (y: number | string, m: number, d: number) => {
     let year = Number(y);
     if (year < 100) year += 2000;
     if (year < 2000 || year > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return;
@@ -80,12 +84,12 @@ function datesOnLine(text) {
   return out;
 }
 
-function findDateLine(lines, date) {
+function findDateLine(lines: LayoutLine[], date: string | null | undefined): LayoutLine | null {
   if (!date) return null;
   return lines.find(l => datesOnLine(l.text).has(date)) || null;
 }
 
-function findSupplierLine(lines, supplier) {
+function findSupplierLine(lines: LayoutLine[], supplier: unknown): LayoutLine | null {
   const whole = fold(supplier);
   if (whole.length < 2) return null;
   const firstWord = fold(String(supplier).split(/\s+/)[0]);
@@ -95,7 +99,7 @@ function findSupplierLine(lines, supplier) {
     || null;
 }
 
-function findTextLine(lines, value) {
+function findTextLine(lines: LayoutLine[], value: unknown): LayoutLine | null {
   const v = fold(value);
   if (v.length < 3) return null;
   return lines.find(l => fold(l.text).includes(v)) || null;
@@ -107,8 +111,11 @@ function findTextLine(lines, value) {
  * parseReceiptText-resultatet; `amount` är beloppet SOM DET STOD på kvittot
  * (i utländsk valuta om kvittot var det).
  */
-export function locateFieldBoxes(layout, parsed) {
-  const lines = (layout || []).filter(l => l && l.box && typeof l.text === 'string');
+export function locateFieldBoxes(
+  layout: Array<Partial<LayoutLine> | null | undefined> | null | undefined,
+  parsed: { supplier?: unknown; date?: string | null; amount?: unknown; vatAmount?: unknown; receiptNumber?: unknown } | null | undefined,
+): FieldBoxes {
+  const lines = (layout || []).filter((l): l is LayoutLine => Boolean(l && l.box && typeof l.text === 'string'));
   if (lines.length === 0 || !parsed) return {};
   const found = {
     supplier: findSupplierLine(lines, parsed.supplier),
@@ -117,7 +124,7 @@ export function locateFieldBoxes(layout, parsed) {
     vatAmount: findAmountLine(lines, parsed.vatAmount, VAT_RES),
     receiptNumber: findTextLine(lines, parsed.receiptNumber),
   };
-  const boxes = {};
-  Object.entries(found).forEach(([key, line]) => { if (line) boxes[key] = line.box; });
+  const boxes: FieldBoxes = {};
+  (Object.entries(found) as Array<[keyof FieldBoxes, LayoutLine | null]>).forEach(([key, line]) => { if (line) boxes[key] = line.box; });
   return boxes;
 }

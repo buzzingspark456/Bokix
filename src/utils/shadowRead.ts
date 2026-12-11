@@ -14,6 +14,7 @@
 // allt sker i bakgrunden och varje fel sväljs.
 import { loadCompanyFromTables, compareCompany, listOrder, RECORD_KINDS } from './companyTables.js';
 import { postClientReport } from './errorReporting.js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 const ONCE_PER_MS = 24 * 60 * 60 * 1000;
 // Avstod läsningen (kontot sparades under tiden, vanligt strax efter
@@ -24,14 +25,18 @@ const MAX_COMPANIES = 5;
 // Mer än så hämtas inte i bakgrunden (ett stort företag är flera MB).
 const MAX_RECORDS = 30000;
 
-const storageKey = (userId) => `bokix_shadow_read_${userId}`;
+type ShadowSummary = { companies: Array<Record<string, unknown>>; ms: number; records: number; mismatched: number } | { skipped: string };
+type ShadowState = { companies?: Record<string, Record<string, unknown> | null | undefined> } | null | undefined;
+type ShadowClient = SupabaseClient;
+
+const storageKey = (userId: string) => `bokix_shadow_read_${userId}`;
 
 /** Är det dags för en skuggläsning? Så att anroparen bara kopierar blobben då. */
-export function shadowReadDue(userId) {
-  return Boolean(import.meta.env.PROD && userId) && dueFor(userId, Date.now());
+export function shadowReadDue(userId: string | null | undefined): boolean {
+  return Boolean(import.meta.env.PROD && userId) && dueFor(userId as string, Date.now());
 }
 
-function dueFor(userId, now) {
+function dueFor(userId: string, now: number): boolean {
   try {
     const last = Number(localStorage.getItem(storageKey(userId)) || 0);
     return !last || now - last > ONCE_PER_MS;
@@ -40,7 +45,7 @@ function dueFor(userId, now) {
   }
 }
 
-function markDone(userId, now) {
+function markDone(userId: string, now: number): void {
   try { localStorage.setItem(storageKey(userId), String(now)); } catch { /* se dueFor */ }
 }
 
@@ -49,7 +54,7 @@ function markDone(userId, now) {
  * dueFor jämför med: en rapport (lika, skillnad eller fel) ger ett dygn, en
  * läsning som avstod en timme.
  */
-export function nextMark(summary, now) {
+export function nextMark(summary: { skipped?: unknown } | null | undefined, now: number): number {
   return summary?.skipped ? now - ONCE_PER_MS + RETRY_MS : now;
 }
 
@@ -61,11 +66,11 @@ let running = false;
  * state: blobben precis som den laddades. updatedAt: user_data.updated_at då.
  * Ger en sammanfattning, eller { skipped } om blobben hann ändras.
  */
-export async function runShadowRead(supabase, { userId, state, updatedAt, maxRecords = MAX_RECORDS }) {
-  const companies = Object.entries(state?.companies || {})
-    .filter(([, c]) => c && typeof c === 'object' && !c.__shared)
+export async function runShadowRead(supabase: ShadowClient, { userId, state, updatedAt, maxRecords = MAX_RECORDS }: { userId: string; state: ShadowState; updatedAt?: string | null; maxRecords?: number }): Promise<ShadowSummary> {
+  const companies = (Object.entries(state?.companies || {})
+    .filter(([, c]) => c && typeof c === 'object' && !c.__shared) as Array<[string, Record<string, unknown>]>)
     .slice(0, MAX_COMPANIES);
-  const result = { companies: [], ms: 0, records: 0, mismatched: 0 };
+  const result: { companies: Array<Record<string, unknown>>; ms: number; records: number; mismatched: number } = { companies: [], ms: 0, records: 0, mismatched: 0 };
   const started = Date.now();
   for (const [key, blobCompany] of companies) {
     const read = await loadCompanyFromTables(supabase, { ownerUserId: userId, key, maxRecords });
@@ -75,9 +80,10 @@ export async function runShadowRead(supabase, { userId, state, updatedAt, maxRec
       continue;
     }
     const diffs = compareCompany(blobCompany, read.company);
-    const order = {};
+    const order: Record<string, unknown> = {};
     for (const kind of RECORD_KINDS) {
-      if (Array.isArray(blobCompany[kind]) && blobCompany[kind].length > 1) order[kind] = listOrder(blobCompany[kind]);
+      const list = blobCompany[kind];
+      if (Array.isArray(list) && list.length > 1) order[kind] = listOrder(list);
     }
     result.companies.push({ records: read.records, pages: read.pages, ms: read.ms, diffs, order });
     result.records += read.records;
@@ -94,12 +100,12 @@ export async function runShadowRead(supabase, { userId, state, updatedAt, maxRec
 }
 
 // Kontot tar servern ur inloggningen (postClientReport), inte ur rapporten.
-function report(summary) {
+function report(summary: { mismatched?: number; [key: string]: unknown }): void {
   postClientReport({ source: 'shadow', message: summary.mismatched ? 'skillnad' : 'ok', summary }).catch(() => {});
 }
 
 /** Anropas när inloggningen laddat klart. Gör inget om det inte är dags. */
-export function scheduleShadowRead(supabase, { userId, state, updatedAt }) {
+export function scheduleShadowRead(supabase: ShadowClient | null | undefined, { userId, state, updatedAt }: { userId?: string | null; state?: ShadowState; updatedAt?: string | null }): void {
   try {
     if (!import.meta.env.PROD || !supabase || !userId || !state || running) return;
     // Inga egna företag (bara inbjuden): inget att jämföra, och en tom
@@ -110,13 +116,14 @@ export function scheduleShadowRead(supabase, { userId, state, updatedAt }) {
     // Dagen räknas som klar först när en rapport har gått iväg (nextMark), så
     // att en läsning som avstod eller en flik som stängdes försöker igen.
     setTimeout(() => {
-      const run = () => runShadowRead(supabase, { userId, state, updatedAt })
+      const uid = userId as string;
+      const run = () => runShadowRead(supabase as ShadowClient, { userId: uid, state, updatedAt })
         .then(summary => {
-          markDone(userId, nextMark(summary, Date.now()));
-          if (!summary.skipped) report(summary);
+          markDone(uid, nextMark(summary as { skipped?: unknown }, Date.now()));
+          if (!('skipped' in summary && summary.skipped)) report(summary as { mismatched?: number });
         })
-        .catch(error => {
-          markDone(userId, Date.now());
+        .catch((error: { message?: unknown } | null) => {
+          markDone(uid, Date.now());
           report({ error: String(error?.message || error).slice(0, 200), mismatched: 0 });
         })
         .finally(() => { running = false; });

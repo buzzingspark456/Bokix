@@ -1,9 +1,13 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../supabaseClient';
+import { supabase as client } from '../supabaseClient';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+// supabaseClient.js ger en tom ersättare utan nycklar (lokalt); här används den riktiga typen.
+const supabase = client as SupabaseClient;
 import { parseStorageUrl } from './storageUrls';
 
 // In-memory cache for signed URLs: map of "bucket/path" -> { signedUrl, expiresAt }
-const signedUrlCache = new Map();
+const signedUrlCache = new Map<string, { signedUrl: string; expiresAt: number }>();
 
 /**
  * Returns a time-limited signed URL for private storage files (such as receipts and verifications in 'bokix-uploads').
@@ -11,7 +15,7 @@ const signedUrlCache = new Map();
  * it returns it as-is without overhead.
  * Caches signed URLs for 50 minutes (Supabase signed URLs are valid for 1 hour).
  */
-export async function getSignedStorageUrl(urlOrPath) {
+export async function getSignedStorageUrl<T>(urlOrPath: T): Promise<T | string> {
   if (!urlOrPath || typeof urlOrPath !== 'string') return urlOrPath;
 
   // Blob URLs (local uploads before saving) or data: URLs
@@ -24,7 +28,7 @@ export async function getSignedStorageUrl(urlOrPath) {
     return urlOrPath;
   }
 
-  const parsed = parseStorageUrl(urlOrPath);
+  const parsed = parseStorageUrl(urlOrPath) as { bucket: string; path: string } | null;
   if (!parsed) {
     return urlOrPath;
   }
@@ -96,11 +100,11 @@ export async function getSignedStorageUrl(urlOrPath) {
  * den giltiga länken hann komma. Finns en giltig länk i cachen används den
  * direkt. Allt annat (blob:, data:, publika buckets) visas som det är.
  */
-export function initialSignedUrl(url) {
+export function initialSignedUrl<T>(url: T): T | string | null {
   if (!url || typeof url !== 'string') return url;
   if (url.startsWith('blob:') || url.startsWith('data:')) return url;
   if (url.includes('/object/sign/') && url.includes('token=')) return url;
-  const parsed = parseStorageUrl(url);
+  const parsed = parseStorageUrl(url) as { bucket: string; path: string } | null;
   if (!parsed || parsed.bucket !== 'bokix-uploads') return url;
   const cached = signedUrlCache.get(`${parsed.bucket}/${parsed.path}`);
   if (cached && cached.expiresAt > Date.now() + 60000) return cached.signedUrl;
@@ -112,8 +116,8 @@ export function initialSignedUrl(url) {
  * fil signeras (se initialSignedUrl) — komponenten ska då vänta, inte
  * rendera något som kan misslyckas.
  */
-export function useSignedUrl(url) {
-  const [resolvedUrl, setResolvedUrl] = useState(() => initialSignedUrl(url));
+export function useSignedUrl<T>(url: T): T | string | null {
+  const [resolvedUrl, setResolvedUrl] = useState<T | string | null>(() => initialSignedUrl(url));
 
   useEffect(() => {
     let active = true;

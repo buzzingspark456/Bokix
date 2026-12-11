@@ -6,7 +6,9 @@
 // Rader med plus- och minusfält (3.2, 4.9, 4.13 m.fl.) har plusfältet först.
 
 /** "subRad219" → "2.19", "subRad41" → "4.1", "subRAd417" → "4.17". */
-export function rowFromFieldName(name) {
+export type SkvRow = { row: string; value: number; index?: number; split?: boolean };
+
+export function rowFromFieldName(name: string): string | null {
   const m = /subRad(\d)(\d+)\[/i.exec(name);
   return m ? `${m[1]}.${m[2]}` : null;
 }
@@ -17,16 +19,19 @@ export function rowFromFieldName(name) {
  * @param data  { orgNr, name, address, postalLine, date, rows }
  *   rows: [{ row: '4.3', index: 2 }|{ row: '3.2', sign: -1 }|{ row: '2.19' }, value]
  */
-export function buildSkvFieldValues(fieldNames, data) {
-  const byRow = new Map();
+export function buildSkvFieldValues(
+  fieldNames: string[],
+  data: { orgNr?: string; name?: string; address?: string; postalLine?: string; date?: string; rows: SkvRow[] },
+): Record<string, string> {
+  const byRow = new Map<string, string[]>();
   for (const n of fieldNames) {
     const row = rowFromFieldName(n);
     if (!row) continue;
     if (!byRow.has(row)) byRow.set(row, []);
-    byRow.get(row).push(n);
+    (byRow.get(row) as string[]).push(n);
   }
-  const out = {};
-  const num = (v) => String(Math.round(v));
+  const out: Record<string, string> = {};
+  const num = (v: number) => String(Math.round(v));
   for (const { row, index, value, split } of data.rows) {
     const fields = byRow.get(row);
     if (!fields || !Math.round(value)) continue;
@@ -46,13 +51,21 @@ export function buildSkvFieldValues(fieldNames, data) {
   return out;
 }
 
-const LETTER = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5 };
+const LETTER: Record<string, number> = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5 };
 // Rader på blanketten som har ett plus- och ett minusfält.
 const SPLIT_ROWS = new Set(['3.2', '3.12', '3.13', '3.14', '3.15', '3.23', '3.24', '4.9', '4.10', '4.13']);
 
 /** Raderna att fylla i, ur räkenskapsschemat och de skattemässiga justeringarna. */
-export function skvRowsFromBokix({ ink2r, resultRows, ink2s, extra = {} }) {
-  const rows = [];
+type Ink2sLike = { arsResultatVinst?: number; arsResultatForlust?: number; overskott?: number; underskott?: number; rows: Array<{ key: string; value: number }> };
+type SkvExtra = { info?: Record<string, unknown>; slpBase?: unknown; answers?: { consultant?: boolean; audited?: boolean } };
+
+export function skvRowsFromBokix({ ink2r, resultRows, ink2s, extra = {} }: {
+  ink2r?: { rows?: Array<{ row: string; amount: number }> } | null;
+  resultRows?: Array<{ row: string; amount: number; polarity?: string }> | null;
+  ink2s?: Ink2sLike | null;
+  extra?: SkvExtra;
+}): SkvRow[] {
+  const rows: SkvRow[] = [];
   for (const r of ink2r?.rows || []) rows.push({ row: r.row, value: r.amount });
   for (const r of resultRows || []) {
     rows.push(SPLIT_ROWS.has(r.row)
@@ -73,16 +86,19 @@ export function skvRowsFromBokix({ ink2r, resultRows, ink2s, extra = {} }) {
     if (ink2s.underskott) { rows.push({ row: '4.16', value: ink2s.underskott }); rows.push({ row: '1.2', value: ink2s.underskott }); }
   }
   // Övriga uppgifter och 1.4 Underlag för särskild löneskatt.
-  for (const key of ['4.20', '4.21']) if (Number(extra.info?.[key])) rows.push({ row: key, value: Number(extra.info[key]) });
+  for (const key of ['4.20', '4.21']) if (Number(extra.info?.[key])) rows.push({ row: key, value: Number(extra.info?.[key]) });
   if (Number(extra.slpBase) > 0) rows.push({ row: '1.4', value: Number(extra.slpBase) });
   return rows;
 }
 
 // [sidindex, x, y] för fr.o.m.-datumet, uppmätt i SKV 2002 (2026P4).
-const FROM_DATE_POSITIONS = [[0, 402.2, 749.6], [2, 121.4, 743.6], [3, 121.4, 779.6], [4, 121.4, 743.6]];
+const FROM_DATE_POSITIONS: Array<[number, number, number]> = [[0, 402.2, 749.6], [2, 121.4, 743.6], [3, 121.4, 779.6], [4, 121.4, 743.6]];
 
 /** Hämtar blanketten, fyller i den och laddar ner den. */
-export async function downloadFilledSkv2002({ company, fy, ink2r, resultRows, ink2s, extra = {} }) {
+export async function downloadFilledSkv2002({ company, fy, ink2r, resultRows, ink2s, extra = {} }: {
+  company?: { orgNr?: string; name?: string; address?: string; postalCode?: string; city?: string } | null;
+  fy: { start?: string; end: string; label?: string };
+} & Parameters<typeof skvRowsFromBokix>[0]): Promise<void> {
   const res = await fetch(`/api/skv-blankett?dattom=${fy.end}`);
   if (!res.ok) {
     let msg = 'Kunde inte hämta blanketten från Skatteverket just nu.';
@@ -99,7 +115,7 @@ export async function downloadFilledSkv2002({ company, fy, ink2r, resultRows, in
   const fields = form.getFields();
   const names = fields.map(f => f.getName());
   const today = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
+  const pad = (n: number) => String(n).padStart(2, '0');
   const values = buildSkvFieldValues(names, {
     orgNr: company?.orgNr || '',
     name: company?.name || '',
@@ -110,11 +126,13 @@ export async function downloadFilledSkv2002({ company, fy, ink2r, resultRows, in
   });
   for (const f of fields) {
     const v = values[f.getName()];
-    if (v == null || typeof f.setText !== 'function') continue;
+    // Textfälten (PDFTextField) har setText; kryssrutor och annat hoppas över.
+    const t = f as unknown as { setText?: (v: string) => void; getMaxLength?: () => number | undefined; setMaxLength?: (n?: number) => void };
+    if (v == null || typeof t.setText !== 'function') continue;
     try {
       // Fältens längdgräns får inte stoppa ett långt namn eller en adress.
-      if (typeof f.getMaxLength === 'function' && f.getMaxLength() && v.length > f.getMaxLength()) f.setMaxLength(undefined);
-      f.setText(v);
+      if (typeof t.getMaxLength === 'function' && t.getMaxLength() && v.length > (t.getMaxLength() as number)) t.setMaxLength?.(undefined);
+      t.setText(v);
     } catch { /* fält som inte går att fylla hoppas över */ }
   }
   // Frågorna om konsult och revision (kryssrutor Ja/Nej).
@@ -125,7 +143,8 @@ export async function downloadFilledSkv2002({ company, fy, ink2r, resultRows, in
       : /krsUppdragNej[0]$/.test(n) ? answers.consultant === false
         : /krsArsredovisningJa[0]$/.test(n) ? answers.audited === true
           : /krsArsredovisningNej[0]$/.test(n) ? answers.audited === false : null;
-    if (want && typeof f.check === 'function') { try { f.check(); } catch { /* hoppas över */ } }
+    const box = f as unknown as { check?: () => void };
+    if (want && typeof box.check === 'function') { try { box.check(); } catch { /* hoppas över */ } }
   }
   // Räkenskapsårets första dag. Skatteverket trycker bara slutdagen
   // (T.o.m.) och fr.o.m.-rutan är inget fält, så den skrivs på samma höjd
@@ -137,7 +156,7 @@ export async function downloadFilledSkv2002({ company, fy, ink2r, resultRows, in
     if (pages[index] && fy.start) pages[index].drawText(fy.start, { x, y, size: 11, font: mono });
   }
   const out = await pdf.save();
-  const blob = new Blob([out], { type: 'application/pdf' });
+  const blob = new Blob([out as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

@@ -22,21 +22,25 @@ import { isBooked } from './reportCalculations';
 // bokslutas här, precis som för ett år som bokförts i Bokix från början, så
 // att verifikationen alltid balanserar.
 
-export const SIE_OPENING_DESCRIPTION = 'Ingående balanser (SIE4-import)';
+export const SIE_OPENING_DESCRIPTION: string = 'Ingående balanser (SIE4-import)';
+
+type OpenRow = { account?: unknown; accountName?: string; debet?: unknown; kredit?: unknown; debit?: unknown; credit?: unknown };
+export interface SieOpeningVerification { id?: unknown; date?: string; status?: string; source?: unknown; description?: string; sieOpening?: boolean; sieOpeningTarget?: OpenRow[]; rows?: OpenRow[]; [key: string]: unknown }
+export interface SieOpeningReconcileResult { updates: Array<{ id: unknown; rows: OpenRow[]; sieOpeningTarget: OpenRow[] }>; removals: unknown[]; needsRepair?: boolean }
 
 const EPS = 0.005;
-const cents = (v) => Math.round((Number(v) || 0) * 100) / 100;
-const isBalanceAccount = (code) => /^[12]/.test(String(code || ''));
+const cents = (v: unknown) => Math.round((Number(v) || 0) * 100) / 100;
+const isBalanceAccount = (code: unknown) => /^[12]/.test(String(code || ''));
 
 /** En importerad ingående balans-verifikation (ny eller från före rättelsen). */
-export function isSieOpening(v) {
+export function isSieOpening(v: SieOpeningVerification | null | undefined): boolean {
   if (!v) return false;
   if (v.sieOpening === true) return true;
   return String(v.source || '').startsWith('sie_import') && v.description === SIE_OPENING_DESCRIPTION;
 }
 
-function netByAccount(rows) {
-  const out = new Map();
+function netByAccount(rows: OpenRow[] | null | undefined): Map<unknown, number> {
+  const out = new Map<unknown, number>();
   for (const r of rows || []) {
     const net = (getDebet(r) || 0) - (getKredit(r) || 0);
     if (!net) continue;
@@ -45,14 +49,14 @@ function netByAccount(rows) {
   return out;
 }
 
-function rowFor(account, amount, accountName) {
+function rowFor(account: unknown, amount: number, accountName: unknown): OpenRow {
   const abs = Math.abs(amount).toFixed(2);
   return amount > 0
-    ? { account, accountName, debet: abs, kredit: '0' }
-    : { account, accountName, debet: '0', kredit: abs };
+    ? { account, accountName: accountName as string, debet: abs, kredit: '0' }
+    : { account, accountName: accountName as string, debet: '0', kredit: abs };
 }
 
-function sameRows(a, b) {
+function sameRows(a: OpenRow[] | null | undefined, b: OpenRow[] | null | undefined): boolean {
   const na = netByAccount(a);
   const nb = netByAccount(b);
   const codes = new Set([...na.keys(), ...nb.keys()]);
@@ -70,24 +74,27 @@ function sameRows(a, b) {
  * Returnerar { updates: [{ id, rows, sieOpeningTarget }], removals: [id],
  * needsRepair }, där needsRepair säger om något saldo faktiskt ändras.
  */
-export function reconcileSieOpenings(verifications, { equityAccount = '2099', accountsByCode } = {}) {
-  const list = (verifications || []).filter(v => isBooked(v) && v.date);
+export function reconcileSieOpenings(
+  verifications: SieOpeningVerification[] | null | undefined,
+  { equityAccount = '2099', accountsByCode }: { equityAccount?: string; accountsByCode?: { get?: (code: unknown) => { name?: string } | undefined } | null } = {},
+): SieOpeningReconcileResult {
+  const list = (verifications || []).filter((v): v is SieOpeningVerification & { date: string } => Boolean(isBooked(v) && v.date));
   const openings = list.filter(isSieOpening).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   if (openings.length === 0) return { updates: [], removals: [] };
 
   // Arbetskopia: en tidigare ingående balans som ändras här påverkar
   // historiken för en senare.
-  const currentRows = new Map(openings.map(v => [v.id, v.rows || []]));
-  const removed = new Set();
-  const updates = [];
-  const removals = [];
+  const currentRows = new Map<unknown, OpenRow[] | undefined>(openings.map(v => [v.id, v.rows || []]));
+  const removed = new Set<unknown>();
+  const updates: SieOpeningReconcileResult['updates'] = [];
+  const removals: unknown[] = [];
   let repairs = 0;
 
   for (const opening of openings) {
     const target = opening.sieOpeningTarget || opening.rows || [];
     const nameOf = new Map(target.map(r => [r.account, r.accountName]));
 
-    const history = new Map();
+    const history = new Map<unknown, number>();
     for (const v of list) {
       if (v.id === opening.id || removed.has(v.id) || !(v.date < opening.date)) continue;
       const rows = currentRows.has(v.id) ? currentRows.get(v.id) : v.rows;
@@ -96,7 +103,7 @@ export function reconcileSieOpenings(verifications, { equityAccount = '2099', ac
       }
     }
 
-    const diff = new Map();
+    const diff = new Map<unknown, number>();
     const targetNet = netByAccount(target);
     for (const code of new Set([...targetNet.keys(), ...history.keys()])) {
       const d = cents((targetNet.get(code) || 0) - (history.get(code) || 0));
@@ -126,7 +133,7 @@ export function reconcileSieOpenings(verifications, { equityAccount = '2099', ac
     } else if (!opening.sieOpeningTarget) {
       // Raderna stämmer redan; spara bara #IB så att en senare körning vet
       // vad den ska räkna mot.
-      updates.push({ id: opening.id, rows: opening.rows, sieOpeningTarget: target });
+      updates.push({ id: opening.id, rows: opening.rows as OpenRow[], sieOpeningTarget: target });
     }
   }
 
@@ -134,7 +141,7 @@ export function reconcileSieOpenings(verifications, { equityAccount = '2099', ac
 }
 
 /** Tillämpar reconcileSieOpenings på en verifikationslista. */
-export function applySieOpeningReconcile(verifications, result) {
+export function applySieOpeningReconcile<V extends { id?: unknown }>(verifications: V[], result: SieOpeningReconcileResult | null | undefined): V[] {
   if (!result || (result.updates.length === 0 && result.removals.length === 0)) return verifications;
   const byId = new Map(result.updates.map(u => [u.id, u]));
   const removals = new Set(result.removals);

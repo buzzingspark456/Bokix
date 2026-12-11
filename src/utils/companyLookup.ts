@@ -1,4 +1,8 @@
-import { supabase } from '../supabaseClient';
+import { supabase as client } from '../supabaseClient';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+// supabaseClient.js ger en tom ersättare utan nycklar (lokalt); här används den riktiga typen.
+const supabase = client as SupabaseClient;
 
 // Hur länge ett uppslag väntar på svar innan det ger upp — se motivering
 // i requestCompanyLookup nedan. 12s är gott om tid för ett normalt svar
@@ -22,12 +26,14 @@ const LOOKUP_TIMEOUT_MS = 12000;
 // fånga. AbortController nedan sätter ett hårt tak så anropet ALLTID
 // landar i antingen ett svar eller ett kastat fel inom LOOKUP_TIMEOUT_MS —
 // aldrig i limbo.
-async function requestCompanyLookup(body) {
-  const { data: { session } = {} } = await supabase.auth.getSession();
+type LookupPayload = { companies?: Array<Record<string, unknown>>; registered?: boolean; name?: string; vatNr?: string; error?: string; [key: string]: unknown };
+
+async function requestCompanyLookup(body: Record<string, unknown>): Promise<LookupPayload> {
+  const { data: { session } = { session: null } } = await supabase.auth.getSession();
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), LOOKUP_TIMEOUT_MS);
 
-  let response;
+  let response: Response;
   try {
     response = await fetch('/api/company-access', {
       method: 'POST',
@@ -39,7 +45,7 @@ async function requestCompanyLookup(body) {
       signal: controller.signal,
     });
   } catch (error) {
-    if (error?.name === 'AbortError') {
+    if ((error as { name?: string } | null)?.name === 'AbortError') {
       throw new Error('Företagsuppslaget tog för lång tid. Försök igen, eller fyll i uppgifterna manuellt.');
     }
     throw error;
@@ -47,7 +53,7 @@ async function requestCompanyLookup(body) {
     clearTimeout(timeoutId);
   }
 
-  let payload = {};
+  let payload: LookupPayload = {};
   try {
     payload = await response.json();
   } catch {
@@ -65,7 +71,7 @@ async function requestCompanyLookup(body) {
  * (bindestreck/mellanslag tas bort automatiskt). Returnerar null om
  * numret inte är 10 siffror eller inget företag hittades — aldrig ett
  * kastat fel för "hittades inte", bara för faktiska nätverks-/serverfel. */
-export async function lookupCompanyByOrgNumber(orgNumber) {
+export async function lookupCompanyByOrgNumber(orgNumber: unknown): Promise<Record<string, unknown> | null> {
   const digits = String(orgNumber || '').replace(/\D/g, '');
   if (digits.length !== 10) return null;
   const { companies } = await requestCompanyLookup({ mode: 'orgnr', query: digits });
@@ -74,7 +80,7 @@ export async function lookupCompanyByOrgNumber(orgNumber) {
 
 /** Fritextsökning på företagsnamn (fuzzy, FöretagsAPI:s egen matchning) —
  * returnerar upp till `limit` kandidater att välja mellan i UI:t. */
-export async function searchCompaniesByName(name, limit = 5) {
+export async function searchCompaniesByName(name: unknown, limit: number = 5): Promise<Array<Record<string, unknown>>> {
   const query = String(name || '').trim();
   if (query.length < 2) return [];
   const { companies } = await requestCompanyLookup({ mode: 'name', query, limit });
@@ -84,7 +90,7 @@ export async function searchCompaniesByName(name, limit = 5) {
 /** Ber servern hämta företagets uppgifter från Bolagsverket och spara dem.
  * Svarar `{ synced, company, changed }`, där `company` ska läggas på
  * företaget i appen så att nästa autosparning inte skriver tillbaka det gamla. */
-export async function requestRegistrySync(companyId, accessToken) {
+export async function requestRegistrySync(companyId: string, accessToken?: string | null): Promise<{ synced?: boolean; company?: Record<string, unknown>; changed?: unknown; [key: string]: unknown }> {
   const response = await fetch('/api/company-access', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
@@ -100,7 +106,7 @@ export async function requestRegistrySync(companyId, accessToken) {
  * EU-land som helst ("IE3206488LH", "SE556430014201"). Returnerar
  * `{ registered, name }`; namnet är tomt när landet inte lämnar ut det.
  * Kastar om registret inte går att nå. */
-export async function lookupVatName(vatId) {
+export async function lookupVatName(vatId: string): Promise<{ registered: boolean; name: string }> {
   const { registered, name } = await requestCompanyLookup({ mode: 'vat', vatId });
   return { registered: Boolean(registered), name: name || '' };
 }
@@ -109,7 +115,7 @@ export async function lookupVatName(vatId) {
  * (se api/company-access.js, handleVatLookup). Returnerar
  * `{ registered, vatNr }`, eller null om numret inte är 10 siffror. Kastar
  * om registret inte går att nå; då ska användaren svara själv. */
-export async function checkVatRegistration(orgNumber) {
+export async function checkVatRegistration(orgNumber: unknown): Promise<{ registered: boolean; vatNr: string } | null> {
   const digits = String(orgNumber || '').replace(/\D/g, '');
   if (digits.length !== 10) return null;
   const { registered, vatNr } = await requestCompanyLookup({ mode: 'vat', query: digits });

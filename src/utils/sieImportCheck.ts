@@ -16,19 +16,26 @@
 
 const EPS = 0.005;
 const ROUNDING_LIMIT = 1; // kr
-const cents = (v) => Math.round((Number(v) || 0) * 100) / 100;
+type SieRow = { account?: unknown; accountName?: string; debet?: unknown; kredit?: unknown; [key: string]: unknown };
+type SieVer = { series?: string; sieNumber?: string | number; date?: string; description?: string; rows?: SieRow[]; [key: string]: unknown };
+export interface SieTotals { debet: number; kredit: number; diff: number }
+export interface SieOpeningProblem extends SieTotals { cause: 'result_accounts' | 'equity_missing' | 'not_closed'; resultAccounts: unknown[]; equity: { code: string; name: string } }
+export interface SieVerProblem extends SieTotals { index: number; label: string; date?: string; description: string }
+export interface SieImportCheck { opening: SieOpeningProblem | null; rounding: SieVerProblem[] | null; unbalanced: SieVerProblem[] | null }
 
-function totals(rows) {
+const cents = (v: unknown) => Math.round((Number(v) || 0) * 100) / 100;
+
+function totals(rows: SieRow[]): SieTotals {
   const debet = cents(rows.reduce((s, r) => s + (Number(r.debet) || 0), 0));
   const kredit = cents(rows.reduce((s, r) => s + (Number(r.kredit) || 0), 0));
   return { debet, kredit, diff: cents(debet - kredit) };
 }
 
-const isEquity = (code) => /^20\d\d$/.test(String(code));
-const isResultAccount = (code) => Number(code) >= 3000 && Number(code) <= 8999;
+const isEquity = (code: unknown) => /^20\d\d$/.test(String(code));
+const isResultAccount = (code: unknown) => Number(code) >= 3000 && Number(code) <= 8999;
 
 /** Kontot en skillnad i ingående balans bokas på, efter företagsformen. */
-export function equityAccountFor(companyType, accountsByCode) {
+export function equityAccountFor(companyType: string | null | undefined, accountsByCode: { has?: (code: string) => boolean } | null | undefined): { code: string; name: string } {
   // #FTYP i filen avgör. Saknas den: ett aktiekapitalkonto (2081) betyder aktiebolag.
   const ab = companyType ? /^(AB|BAB)$/i.test(companyType) : Boolean(accountsByCode?.has?.('2081'));
   return ab
@@ -43,8 +50,13 @@ export function equityAccountFor(companyType, accountsByCode) {
  * Returnerar { opening, rounding, unbalanced } där varje del är null om allt
  * stämmer.
  */
-export function checkSieImport({ opening, verifications = [], companyType = null, accountsByCode = null }) {
-  let openingProblem = null;
+export function checkSieImport({ opening, verifications = [], companyType = null, accountsByCode = null }: {
+  opening?: SieVer | null;
+  verifications?: SieVer[];
+  companyType?: string | null;
+  accountsByCode?: { has?: (code: string) => boolean } | null;
+}): SieImportCheck {
+  let openingProblem: SieOpeningProblem | null = null;
   if (opening && opening.rows?.length) {
     const t = totals(opening.rows);
     if (Math.abs(t.diff) > EPS) {
@@ -62,8 +74,8 @@ export function checkSieImport({ opening, verifications = [], companyType = null
     }
   }
 
-  const rounding = [];
-  const unbalanced = [];
+  const rounding: SieVerProblem[] = [];
+  const unbalanced: SieVerProblem[] = [];
   verifications.forEach((v, index) => {
     const t = totals(v.rows || []);
     if (Math.abs(t.diff) <= EPS) return;
@@ -80,7 +92,7 @@ export function checkSieImport({ opening, verifications = [], companyType = null
 }
 
 /** Raden som får en verifikation att gå ihop: kredit om debet är större, annars debet. */
-function balancingRow(diff, account, accountName) {
+function balancingRow(diff: number, account: string, accountName: string): SieRow {
   return diff > 0
     ? { account, accountName, debet: 0, kredit: cents(diff) }
     : { account, accountName, debet: cents(-diff), kredit: 0 };
@@ -92,13 +104,17 @@ function balancingRow(diff, account, accountName) {
  * Rättade verifikationer märks (`sieFix`) så att det syns i verifikationen
  * varifrån raden kom.
  */
-export function applySieFixes({ opening, verifications = [] }, check, choices = {}) {
+export function applySieFixes<O extends SieVer, V extends SieVer>(
+  { opening, verifications = [] }: { opening?: O | null; verifications?: V[] },
+  check: SieImportCheck,
+  choices: { bookOpeningDifference?: boolean; roundOff?: boolean; skipUnbalanced?: boolean } = {},
+): { opening: O | null | undefined; verifications: V[] } {
   let fixedOpening = opening;
   if (opening && check.opening && choices.bookOpeningDifference && check.opening.cause !== 'result_accounts') {
     const { code, name } = check.opening.equity;
     fixedOpening = {
       ...opening,
-      rows: [...opening.rows, balancingRow(check.opening.diff, code, name)],
+      rows: [...(opening.rows as SieRow[]), balancingRow(check.opening.diff, code, name)],
       balanced: true,
       sieFix: 'opening_difference',
     };
@@ -106,12 +122,12 @@ export function applySieFixes({ opening, verifications = [] }, check, choices = 
 
   const roundIdx = new Set((check.rounding || []).map(r => r.index));
   const skipIdx = new Set(choices.skipUnbalanced ? (check.unbalanced || []).map(r => r.index) : []);
-  const fixedVerifications = [];
+  const fixedVerifications: V[] = [];
   verifications.forEach((v, i) => {
     if (skipIdx.has(i)) return;
     if (roundIdx.has(i) && choices.roundOff) {
-      const diff = totals(v.rows).diff;
-      fixedVerifications.push({ ...v, rows: [...v.rows, balancingRow(diff, '3740', 'Öres- och kronutjämning')], balanced: true, sieFix: 'rounding' });
+      const diff = totals(v.rows as SieRow[]).diff;
+      fixedVerifications.push({ ...v, rows: [...(v.rows as SieRow[]), balancingRow(diff, '3740', 'Öres- och kronutjämning')], balanced: true, sieFix: 'rounding' });
       return;
     }
     fixedVerifications.push(v);
