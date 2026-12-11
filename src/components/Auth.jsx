@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   LogIn, UserPlus, Mail, Lock,
   ArrowRight, ArrowLeft, ShieldCheck, User,
-  RefreshCw, GraduationCap,
+  RefreshCw,
   BookOpen, ScanLine, Users, Landmark, Briefcase, NavUnderlagIcon,
   NavReceiptsIcon, NavCustomerInvoicesIcon, NavSupplierInvoicesIcon, NavTaxesIcon, NavPayrollIcon, NavReportsIcon,
 } from './icons';
@@ -17,7 +17,6 @@ import { BokixWordmark } from './marketing/MarketingLayout';
 import { attemptsFor, recordFailure, clearAttempts, isWrongCredentials, SHOW_FORGOT_AFTER } from '../utils/loginAttempts';
 import { createStripeSubscriptionCheckout } from '../stripeApi';
 import { planFromId } from '../utils/plans';
-import { UF_FREE_MONTHS } from '../utils/ufMode';
 import Turnstile from './Turnstile';
 import OnboardingFlow from './OnboardingFlow';
 import Recaptcha from './Recaptcha';
@@ -139,7 +138,7 @@ function AuthBackdrop() {
   );
 }
 
-export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'employer_monthly', initialUf = false }) {
+export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'employer_monthly' }) {
   // Inloggning och registrering är alltid på svenska, som resten av
   // webbplatsen. Ett sparat språkval (engelska) gäller igen inne i appen.
   useForcedLanguage('sv');
@@ -312,20 +311,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
     }
   };
 
-  // ── UF-registrering (utils/ufMode.js) ──
-  // Ett UF-företag har oftast inget organisationsnummer att slå upp, inga
-  // uppgifter i bolagsregistret och ingen prenumeration att teckna. Det får
-  // därför ett eget steg med företagsnamn + skola, och lösenordssteget
-  // skapar kontot UTAN att skicka någon vidare till Stripe. Förvalet kommer
-  // från /uf-sidans knappar (initialUf).
-  // UF togs bort 2026-11-09: inga nya UF-konton. Befintliga fungerar som förut
-  // tills de stängs (utils/ufClose.js). initialUf ignoreras därför.
-  const [isUfSignup, setIsUfSignup] = useState(false);
-  const [regCompany, setRegCompany] = useState('');
-  const [regUfSchool, setRegUfSchool] = useState('');
-
   const regSteps = hasPendingInvite ? ['personal', 'verify', 'password']
-    : isUfSignup ? ['personal', 'verify', 'uf', 'password']
     : ['personal', 'verify', 'company', 'password'];
   const curStep = regSteps[Math.min(regStep, regSteps.length - 1)];
   // Svaren från företagssteget (OnboardingFlow:s onComplete). Steget hålls
@@ -512,23 +498,12 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
 
     if (curStep === 'company') return; // företagssteget har egna knappar
 
-    if (curStep === 'uf') {
-      // UF-företag: bara namnet är obligatoriskt. Inget org.nummer krävs
-      // (de flesta UF-företag har inget), och skolan är frivillig.
-      if (!regCompany.trim()) {
-        setErrorMsg(t('ui.ange_vad_ert_uf_foretag_heter'));
-        return;
-      }
-      setRegStep(s => s + 1);
-      return;
-    }
-
     if (curStep === 'password') {
       if (regPassword.length < 8) { setErrorMsg(t('ui.losenordet_maste_vara_minst_8_tecken_2')); return; }
       if (regPassword !== regPassword2) { setErrorMsg(t('ui.losenorden_matchar_inte_2')); return; }
       if (!regAcceptTerms) { setErrorMsg(t('ui.du_behover_godkanna_anvandarvillkoren_och_person')); return; }
-      // Ett konto utan företag ska inte kunna skapas (utom inbjuden och UF).
-      if (!hasPendingInvite && !isUfSignup && !regProfile?.orgNr) { setRegStep(regSteps.indexOf('company')); return; }
+      // Ett konto utan företag ska inte kunna skapas (utom inbjuden).
+      if (!hasPendingInvite && !regProfile?.orgNr) { setRegStep(regSteps.indexOf('company')); return; }
       setLoading(true);
       // Egen flagga (inte bara "kom vi förbi signUp") — annars skulle ett
       // fel i själva Stripe-anropet felaktigt visa "kontot skapades" när
@@ -551,7 +526,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
               // företag"-grenen när delad åtkomst finns). Alla andra får ett
               // platshållarföretag som onboardingen (OnboardingFlow.jsx)
               // fyller i med org.nr, räkenskapsår, moms och F-skatt.
-              company_name: hasPendingInvite ? '' : isUfSignup ? regCompany : (regProfile?.companyName || ''),
+              company_name: hasPendingInvite ? '' : (regProfile?.companyName || ''),
               // UF-läget. Läses av App.jsx på två ställen: betalspärren
               // (uf + uf_started_at = släpps in på gratisperioden) och
               // skapandet av det första företaget (isUf/ufSchool på
@@ -559,9 +534,8 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
               // registreringen — det är den enda tidpunkt gratisperioden
               // räknas från, inte "när företaget skapades" eller "första
               // inloggningen", som båda kan glida.
-              ...((isUfSignup && !hasPendingInvite) ? { uf: true, uf_school: regUfSchool, uf_started_at: new Date().toISOString() } : {}),
-              org_nr: (!hasPendingInvite && !isUfSignup && regProfile?.orgNr) || '',
-              ...((!hasPendingInvite && !isUfSignup && regProfile) ? {
+              org_nr: (!hasPendingInvite && regProfile?.orgNr) || '',
+              ...((!hasPendingInvite && regProfile) ? {
                 company_address: regProfile.address || '',
                 company_postal_code: regProfile.postalCode || '',
                 company_city: regProfile.city || '',
@@ -639,16 +613,6 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
               setErrorMsg(`${t('ui.kontot_skapat_logga_in')} (${translateSupabaseAuthError(signInError.message)})`);
             }
           }
-          setLoading(false);
-          return;
-        }
-
-        // UF-konton har ingen prenumeration att teckna — gratis i
-        // UF_FREE_MONTHS månader, sedan samma val som alla andra. Samma väg
-        // ut som en inbjuden person: kontot finns, onAuthStateChange
-        // (App.jsx) tar över så fort sessionen är klar. Ingen Stripe
-        // Checkout, ingen betalningssida.
-        if (isUfSignup) {
           setLoading(false);
           return;
         }
@@ -1031,20 +995,12 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
               <h2 key={regStep} className="auth-step-fade" style={{ fontFamily: "'Newsreader', Georgia, serif", fontSize: 'clamp(26px, 8vw, 34px)', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px', letterSpacing: '-0.01em' }}>
                 {curStep === 'personal' && t('ui.personlig_info')}
                 {curStep === 'verify' && t('ui.bekrafta_e_post')}
-                {curStep === 'uf' && t('ui.ert_uf_foretag')}
                 {curStep === 'password' && t('ui.skapa_losenord')}
               </h2>
               <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)' }}>
                 {/* Kodsteget: kortet nedan säger redan vart koden skickades. */}
-                {/* Bugkritiskt (kundrapport: "det säger betalning/organisationsnummer
-                    fast det är ett UF-konto"): den här raden sa "Sedan skickas
-                    du vidare till betalning" OAVSETT isUfSignup — men UF-konton
-                    skickas ALDRIG till Stripe (se handleNextStep, regStep===3:
-                    isUfSignup-grenen returnerar direkt, ingen
-                    createStripeSubscriptionCheckout). Texten ljög alltså för
-                    exakt den kontotyp den handlar minst om. */}
                 {curStep === 'password' && hasPendingInvite && t('ui.inbjuden_sedan')}
-                {curStep === 'password' && !isUfSignup && !hasPendingInvite && t('ui.sedan_skickas_du_vidare_till_betalning')}
+                {curStep === 'password' && !hasPendingInvite && t('ui.sedan_skickas_du_vidare_till_betalning')}
               </p>
               </>}
               {hasPendingInvite && curStep === 'personal' && (
@@ -1057,7 +1013,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
 
             {/* Företagssteget: onboardingens frågor, utanför formuläret så att
                 Enter i dess fält inte skickar registreringen. */}
-            {companyStepReached && !hasPendingInvite && !isUfSignup && (
+            {companyStepReached && !hasPendingInvite && (
               <div style={{ display: curStep === 'company' ? 'block' : 'none' }}>
                 <OnboardingFlow
                   embedded
@@ -1158,53 +1114,6 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
                 </div>
               )}
 
-              {/* UF-företagets namn och skola (bara UF, se regSteps). Inget
-                  organisationsnummer och inget registeruppslag: det finns
-                  ingenting att slå upp för ett UF-företag. */}
-              {curStep === 'uf' && (
-                <div key="step2" className="auth-step-fade" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '13px 14px', background: BRAND.greenLight, borderRadius: '10px' }}>
-                    <GraduationCap size={16} color={BRAND.greenDark} style={{ flexShrink: 0, marginTop: 1 }} />
-                    <div style={{ fontSize: '12.5px', color: BRAND.greenDark, lineHeight: 1.6, fontWeight: 600 }}>
-                      {t('ui.ni_registrerar_ett_uf_foretag_gratis_i')} {UF_FREE_MONTHS} {t('ui.manader_inget_organisationsnummer_och_inga_betal')}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>{t('ui.uf_foretagets_namn')}</label>
-                    <input
-                      className="auth-input"
-                      type="text"
-                      style={inputStyle}
-                      placeholder={t('ui.ex_solkraft_uf')}
-                      value={regCompany}
-                      onChange={e => setRegCompany(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>{t('ui.skola')} <span style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>{t('ui.frivilligt')}</span></label>
-                    <input
-                      className="auth-input"
-                      type="text"
-                      style={inputStyle}
-                      placeholder={t('ui.ex_katedralskolan')}
-                      value={regUfSchool}
-                      onChange={e => setRegUfSchool(e.target.value)}
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsUfSignup(false)}
-                    style={{ alignSelf: 'flex-start', background: 'none', border: 'none', padding: 0, color: 'var(--text-muted)', fontWeight: 600, fontSize: '12.5px', cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'underline' }}
-                  >
-                    {t('ui.vi_ar_inte_ett_uf_foretag')}
-                  </button>
-                </div>
-              )}
-
               {/* Lösenord, sedan konto + betalning */}
               {curStep === 'password' && redirectingToPayment && (
                 <div className="auth-step-fade" style={{ padding: '32px 28px', background: 'var(--status-green-bg)', borderRadius: '16px', border: '1px solid var(--status-green-bg)', textAlign: 'center' }}>
@@ -1250,8 +1159,6 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
                     <span style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                       {hasPendingInvite
                         ? t('ui.inbjuden_ruta')
-                        : isUfSignup
-                        ? t('ui.nasta_steg_ar_appen_uf_kontot_ar_gratis_i_manade', { UF_FREE_MONTHS })
                         : <>{t('ui.nast_skickas_du_till')} <StripeBadge /> {t('ui.for_att_lagga_in_betalningsuppgifter_30_dagar_gr')} {selectedPlan ? selectedPlan.price : 179} {t('ui.kr_man_avsluta_innan_dess_sa_kostar_det_ingentin')}</>}
                     </span>
                   </div>
@@ -1282,7 +1189,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
                     const busy = loading || verifying;
                     const isDisabled = busy || codeIncomplete;
                     let label;
-                    if (curStep === 'password') label = busy ? t('ui.skapar_konto') : (hasPendingInvite ? t('ui.inbjuden_skapa_konto') : isUfSignup ? t('ui.skapa_uf_konto') : t('ui.skapa_konto_och_betalning'));
+                    if (curStep === 'password') label = busy ? t('ui.skapar_konto') : (hasPendingInvite ? t('ui.inbjuden_skapa_konto') : t('ui.skapa_konto_och_betalning'));
                     else if (curStep === 'personal') label = busy ? t('ui.skickar_kod') : t('ui.fortsatt');
                     else if (curStep === 'verify') label = verifying ? t('ui.bekraftar') : t('ui.bekrafta');
                     else label = busy ? t('ui.fortsatter') : t('ui.fortsatt');

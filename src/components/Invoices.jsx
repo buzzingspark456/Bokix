@@ -2253,7 +2253,7 @@ function PaymentLinkModal({ activeCompanyId, invoice, customer, company, onGetPa
   );
 }
 
-export default function Invoices({ activeCompanyId, ufQuota = { limited: false }, invoices, contacts, accounts = [], onAdd, onMarkPaid, onRegisterPayment, onUnmarkPaid, onRotRutRequested, onRotRutPayout, onRotRutRejected, onImportRotRutBookings, onRotRutBatchRequested, onRotRutBatchPayout, setInvoices, company, globalAction, clearGlobalAction, verifications = [], onGetPaymentLinkUrl, articles = [], setArticles, uid, projects = [], onSyncBeforeServerCall, articleSearch = false }) {
+export default function Invoices({ activeCompanyId, invoices, contacts, accounts = [], onAdd, onMarkPaid, onRegisterPayment, onUnmarkPaid, onRotRutRequested, onRotRutPayout, onRotRutRejected, onImportRotRutBookings, onRotRutBatchRequested, onRotRutBatchPayout, setInvoices, company, globalAction, clearGlobalAction, verifications = [], onGetPaymentLinkUrl, articles = [], setArticles, uid, projects = [], onSyncBeforeServerCall, articleSearch = false }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   // react-routers setSearchParams navigerar till bara "?…" och tappar
@@ -2933,21 +2933,6 @@ export default function Invoices({ activeCompanyId, ufQuota = { limited: false }
           </button>
           <button className="inv-clear-btn" onClick={() => { setSearchInput(''); setDateFrom(''); setDateTo(''); setAmountMin(''); setAmountMax(''); }} title={tr('ui.rensa_sokning')} style={{ ...listHeaderButtonStyle('secondary'), padding: '0 10px' }}><RefreshCw size={14} /></button>
           <div style={{ flex: 1 }} />
-          {ufQuota.limited && (
-            <span
-              title={tr('ui.gratiskontot_for_uf_far_skapa_fakturor_per_dygn', { limit: ufQuota.limit })}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 10px', borderRadius: '999px',
-                background: ufQuota.reached ? 'var(--status-amber-bg)' : 'var(--bg-muted)',
-                color: ufQuota.reached ? 'var(--status-amber-text)' : 'var(--text-secondary)',
-                fontSize: '12px', fontWeight: 700, whiteSpace: 'nowrap',
-              }}
-            >
-              {ufQuota.reached
-                ? tr('ui.dagens_fakturor_ar_skapade', { limit: ufQuota.limit })
-                : tr('ui.av_fakturor_kvar_idag', { remaining: ufQuota.remaining, limit: ufQuota.limit })}
-            </span>
-          )}
           {hasRotRut && (
             <button onClick={() => setShowRotRut('new')} style={listHeaderButtonStyle('secondary')} title={tr('rotRut.buttonTitle')}>
               {tr('rotRut.button')}{rotRutToRequest > 0 ? ` (${rotRutToRequest})` : ''}
@@ -2956,9 +2941,7 @@ export default function Invoices({ activeCompanyId, ufQuota = { limited: false }
           <button
             className="inv-cta page-fab" data-tour="page-invoices-cta" data-inv-tour="create-cta"
             onClick={() => { setShowForm(true); setEditingInvoice(null); setInvoicePrefill(null); }}
-            disabled={ufQuota.reached}
-            title={ufQuota.reached ? tr('ui.dygnstaket_ar_natt_fler_fakturor_gar_att_skapa_i') : undefined}
-            style={{ ...listHeaderButtonStyle('primary'), ...(ufQuota.reached ? { opacity: 0.5, cursor: 'not-allowed' } : {}) }}
+            style={listHeaderButtonStyle('primary')}
           >
             <Plus size={14} /> {tr('ui.skapa_faktura')}
           </button>

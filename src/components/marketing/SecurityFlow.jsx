@@ -15,7 +15,7 @@ import { INK, INK_SOFT, MUTED } from './marketingTokens';
 // sitt eget, eftersom regeln sitter i databasen och inte i koden som
 // råkade ställa frågan.
 //
-// Rörelsevokabulären är sajtens egen (UfYearFlow/BankFlow/MigrationFlow):
+// Rörelsevokabulären är sajtens egen (BankFlow/MigrationFlow):
 // anhalter man kan hålla kvar, paus när pekaren är i modulen, respekt för
 // prefers-reduced-motion. Inget nytt formspråk för en ny sida.
 const STEP_MS = 4600;

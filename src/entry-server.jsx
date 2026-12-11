@@ -26,7 +26,6 @@ import AboutPage from './components/marketing/AboutPage.jsx';
 import ContactPage from './components/marketing/ContactPage.jsx';
 import SwitchPage from './components/marketing/SwitchPage.jsx';
 import BankPage from './components/marketing/BankPage.jsx';
-import UfPage from './components/marketing/UfPage.jsx';
 import ToolsHubPage from './components/marketing/tools/ToolsHubPage.jsx';
 import ScanReceiptPage from './components/marketing/tools/ScanReceiptPage.jsx';
 import MomsKalkylatorPage from './components/marketing/tools/MomsKalkylatorPage.jsx';
@@ -76,7 +75,6 @@ const BASE_PAGES = {
   '/byt-bokforingsprogram': SwitchPage,
   ...Object.fromEntries([...ORG_TYPE_PAGES, ...FEATURE_PAGES].map(p => [p.path, () => <OrgTypePage path={p.path} />])),
   '/koppla-bank': BankPage,
-  '/uf': UfPage,
   '/integrationer': IntegrationsPage,
   '/sakerhet': SecurityPage,
   '/lon': PayrollPage,

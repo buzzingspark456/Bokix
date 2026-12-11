@@ -44,10 +44,6 @@ const OrgTypePage = lazy(() => import('./components/marketing/OrgTypePage'));
 // ställen som varje annan statisk marknadssida: här, i PRERENDER_ROUTES/
 // PAGES (entry-server.jsx), i vercel.json:s rewrites och i sitemap.xml.
 const BankPage = lazy(() => import('./components/marketing/BankPage'));
-// "Bokix för UF-företag" — eget erbjudande OCH en egen, mindre produkt
-// (utils/ufMode.js). Samma fyra ställen som varje annan statisk
-// marknadssida: här, i PRERENDER_ROUTES/PAGES (entry-server.jsx), i
-// vercel.json:s rewrites och i public/sitemap.xml.
 // Fria verktyg (/verktyg + räknarna), ordlistan, integrationssidan och
 // säkerhetssidan — alla publika, alla lazy av samma skäl som ovan: en
 // besökare som bara ska till startsidan ska inte hämta dem.
@@ -262,7 +258,7 @@ function RootRoute({ locale = 'sv' }) {
   return (
     <LandingPage
       locale={locale}
-      onEnterApp={(mode, plan, options) => {
+      onEnterApp={(mode, plan) => {
         // Samma state-flagga som App.jsx:s egen useEffect förväntar sig
         // (och rensar) direkt efter mount, så Auth-skärmen visas direkt
         // istället för att App.jsx skulle rendera sin EGEN LandingPage-gren
@@ -271,13 +267,9 @@ function RootRoute({ locale = 'sv' }) {
         // `plan` är abonnemanget besökaren klickade i prissektionen — utan
         // det skulle registreringen alltid anta den dyraste nivån oavsett
         // vilket kort som klickades.
-        // `options.uf` sätts av /uf-sidans knappar (marketing/UfPage.jsx) —
-        // registreringen ska då starta i UF-läge: inget organisationsnummer,
-        // inget betalsteg. Går samma väg som `plan` (location.state), inte
-        // via en egen mekanism.
         // Registrering utan valt abonnemang går via /priser (se App.jsx).
-        if (mode === 'signup' && !plan && !options?.uf) { navigate('/priser'); return; }
-        navigate('.', { state: { enterApp: true, authMode: mode, ...(plan ? { plan } : {}), ...(options?.uf ? { uf: true } : {}) } });
+        if (mode === 'signup' && !plan) { navigate('/priser'); return; }
+        navigate('.', { state: { enterApp: true, authMode: mode, ...(plan ? { plan } : {}) } });
         setWantsApp(true);
       }}
     />

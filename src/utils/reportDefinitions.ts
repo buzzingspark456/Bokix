@@ -67,10 +67,7 @@ export function visibleReportSections({ hasPayrollData, hiddenReportIds = [] }: 
   return REPORT_SECTIONS
     .map(section => ({
       ...section,
-      // `hiddenReportIds` är UF-lägets bortval (UF_HIDDEN_REPORT_IDS i
-      // utils/ufMode.js) — en lista utifrån, inte ett UF-villkor inbakat
-      // här: den här filen ska förbli en ren rapportkatalog utan att veta
-      // något om bolagsformer eller konton.
+      // `hiddenReportIds`: rapporter som anroparen vill dölja.
       reports: section.reports.filter(r =>
         (r.requires !== 'payroll' || hasPayrollData) && !hiddenReportIds.includes(r.id)
       ),

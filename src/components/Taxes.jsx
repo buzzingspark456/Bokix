@@ -22,7 +22,7 @@ import { computeYearResult, buildYearEndClosing, buildOpeningTransfer, buildResu
 import { validatePartners } from '../utils/partners';
 import { unclosedEarlierYears } from '../utils/earlierYears';
 import { detectOrgType } from '../utils/orgType';
-import { isUfCompany, UF_TAX_SECTION_IDS } from '../utils/ufMode';
+import { isUfCompany } from '../utils/ufMode';
 import { summarizeAnnualPayrollByEmployee, neededTaxTableKeysForYear, downloadKuPdf } from '../utils/kuExport';
 import { downloadAgiPdf } from '../utils/agiExport';
 import AgiYearView from './AgiYearView';
@@ -883,10 +883,6 @@ export default function Taxes({
   const getStatusBg = (status) => (status === 'Klar' ? 'var(--status-green-bg)' : status === 'Pågår' ? 'var(--status-amber-bg)' : 'var(--bg-muted)');
   const getStatusColor = (status) => (status === 'Klar' ? 'var(--status-green-text)' : status === 'Pågår' ? 'var(--status-amber-text)' : 'var(--text-secondary)');
 
-  // UF-läget: bara Viktiga datum, Moms och Årsbokslut (UF_TAX_SECTION_IDS
-  // i utils/ufMode.js — se den kommentaren för varför Moms är kvar men
-  // Kontrolluppgifter och Inkomstdeklaration inte är det). Filtret ligger
-  // sist så en flik aldrig kan smyga in genom att läggas till ovanför.
   // Lön ingår inte i Bas: ingen arbetsgivardeklaration att visa (2026-11-27).
   const hasPayroll = payrollIncluded && (employees.length > 0 || payrollRuns.length > 0);
   const hasEuCustomers = contacts.some(c => c.customerType === 'eu_company' && String(c.vatNumber || '').trim());
@@ -927,7 +923,7 @@ export default function Taxes({
     ...(orgType === 'Aktiebolag (AB)' ? [{ id: 'shares', label: 'Aktiebok' }] : []),
     // Återbäring till medlemmarna, bara ekonomisk förening. Före INK2 eftersom avdraget hamnar där.
     ...(orgType === 'Ekonomisk förening' ? [{ id: 'refund', label: tr('refund.tab') }] : []),
-  ].filter(tab => !isUfCompany(company) || UF_TAX_SECTION_IDS.includes(tab.id));
+  ];
 
   // Fyra flikar i stället för upp till åtta (2026-10-10): det som hör ihop
   // ligger under samma flik, med en rad steg under när fliken har flera

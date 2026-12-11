@@ -1,6 +1,6 @@
 // Renderar scripts/blog-art/<name>.html till public/blog/<name>.jpg, 1200x630
-// (2x deviceScaleFactor för skärpa) — samma mönster som enkel-bokforing-,
-// sie4- och uf-heroerna. Kör: node scripts/blog-art/render-hero.cjs <namn> [ut-namn]
+// (2x deviceScaleFactor för skärpa) — samma mönster som enkel-bokforing- och
+// sie4-heroerna. Kör: node scripts/blog-art/render-hero.cjs <namn> [ut-namn]
 // Kräver Playwright (redan en devDependency, npx playwright install chromium
 // vid behov).
 const { chromium } = require('@playwright/test');

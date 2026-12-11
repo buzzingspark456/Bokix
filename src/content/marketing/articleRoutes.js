@@ -14,7 +14,6 @@ export const ARTICLE_ROUTES = [
   { slug: "valja-bokforingsprogram", path: "/blogg/valja-bokforingsprogram" },
   { slug: "enkel-bokforing", path: "/enkel-bokforing" },
   { slug: "sie4-flytta-bokforing", path: "/blogg/sie4-flytta-bokforing" },
-  { slug: "bokforing-uf-foretag", path: "/blogg/bokforing-uf-foretag" },
   { slug: "moms-deklaration-steg-for-steg", path: "/blogg/moms-deklaration-steg-for-steg" },
   { slug: "spara-kvitton-bokforingslagen", path: "/blogg/spara-kvitton-bokforingslagen" },
   { slug: "bokslut-checklista", path: "/blogg/bokslut-checklista" },

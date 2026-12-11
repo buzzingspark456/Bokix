@@ -52,7 +52,7 @@ export const DEFAULT_OG_IMAGE = `${SITE_URL}/og-image.png`;
 // nyhetsartiklar har egna brödsmulor i BlogPostPage.jsx.
 const CRUMB_NAMES = {
   '/funktioner': 'Funktioner', '/priser': 'Priser', '/byt-bokforingsprogram': 'Byt bokföringsprogram',
-  '/koppla-bank': 'Koppla bank', '/uf': 'UF-företag', '/lon': 'Lön', '/om-oss': 'Om oss',
+  '/koppla-bank': 'Koppla bank', '/lon': 'Lön', '/om-oss': 'Om oss',
   '/bokix-i-korthet': 'Bokix i korthet', '/lagg-till-pa-hemskarmen': 'Lägg till på hemskärmen',
   '/kontakt': 'Kontakt', '/ordlista': 'Ordlista', '/guider': 'Videoguider', '/blogg': 'Blogg',
   '/nyheter': 'Nyheter', '/vanliga-fragor': 'Vanliga frågor', '/integrationer': 'Integrationer',
@@ -100,7 +100,7 @@ export function PageMeta({ title, description, path = '/', basePath, locale = DE
     <>
       <title>{title}</title>
       <meta name="description" content={description} />
-      {/* Dolda sidor (t.ex. /uf): nås bara via adressen, ska inte synas i Google. */}
+      {/* Dolda sidor: nås bara via adressen, ska inte synas i Google. */}
       {/* Övriga sidor: tillåt stora bilder, hela utdrag och hela videoförhandsvisningar
           i Google (bildsök, Discover och AI-översikter visar annars bara små bilder). */}
       <meta name="robots" content={noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'} />

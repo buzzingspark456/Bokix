@@ -107,30 +107,6 @@ function BalanceEquation() {
   );
 }
 
-const UF_PHASES = [
-  { n: 1, h: 'Starta', when: 'Hösten', items: ['Öppna ett bankkonto för företaget', 'Bokför pengarna ni startar med'] },
-  { n: 2, h: 'Sälja', when: 'Under året', items: ['Skriv fakturan när affären är klar', 'Fota kvittona direkt'] },
-  { n: 3, h: 'Bokföra löpande', when: 'Varje vecka', items: ['Bokför nya händelser', 'Stäm av mot kontoutdraget'] },
-  { n: 4, h: 'Avsluta', when: 'Våren', items: ['Gå igenom och rätta', 'Gör bokslutet enligt UF:s anvisningar'] },
-];
-
-function UfYear() {
-  return (
-    <div className="bxd-card">
-      <div className="bxd-year">
-        {UF_PHASES.map(p => (
-          <div className="bxd-ph" key={p.n}>
-            <div className="bxd-ph-n">{p.n}</div>
-            <h4>{p.h}</h4>
-            <div className="bxd-ph-w">{p.when}</div>
-            <ul>{p.items.map(i => <li key={i}>{i}</li>)}</ul>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function EnkelFlow() {
   return (
     <div className="bxd-card">
@@ -300,7 +276,7 @@ function EnskildFirmaFlow() {
 }
 
 const DIAGRAMS = {
-  'sie-balance': BalanceEquation, 'uf-year': UfYear, 'enkel-flow': EnkelFlow, 'review-queue': ReviewQueue,
+  'sie-balance': BalanceEquation, 'enkel-flow': EnkelFlow, 'review-queue': ReviewQueue,
   'moms-steps': MomsSteps, 'receipt-archive': ReceiptArchive, 'pay-or-dividend': PayOrDividend, 'enskild-firma-flow': EnskildFirmaFlow,
 };
 

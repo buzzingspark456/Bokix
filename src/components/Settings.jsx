@@ -46,7 +46,7 @@ import { companyFiscalYearSetting, fiscalYearBounds } from '../utils/reportCalcu
 import { planFromId, PLAN_TIERS, TRADE_TIER, PLAN_LIMITS, PLAN_FEATURES, PLAN_CONNECTIONS, invitedUserLimit, ACCOUNTANT_SEATS } from '../utils/plans';
 import { isAdminPreview } from '../utils/adminPreview';
 import { ACCESS_PAGES, ACCESS_LEVELS, defaultPageAccess, accessForPage, canWriteField, ACCOUNTANT_PRESET, accountantPageAccess } from '../utils/pageAccess';
-import { isUfCompany, ufSettingsSections, ufFreePeriod, UF_FREE_MONTHS } from '../utils/ufMode';
+import { isUfCompany, ufFreePeriod, UF_FREE_MONTHS } from '../utils/ufMode';
 import { closeUfYear } from '../utils/ufClose';
 import SieImportModal from './SieImportModal';
 import Turnstile from './Turnstile';
@@ -3145,7 +3145,7 @@ export default function Settings({
   // Etiketterna hämtas via t() istället för direkt från SETTINGS_TABS.label
   // — se src/i18n/index.js: bara flikraden är översatt hittills (Utseende →
   // Språk), resten av sidans text är fortsatt hårdkodad svenska.
-  const visibleSections = ufSettingsSections(company, SETTINGS_TABS).map(s => ({ ...s, label: t(`settings.tabs.${s.id}`) }));
+  const visibleSections = SETTINGS_TABS.map(s => ({ ...s, label: t(`settings.tabs.${s.id}`) }));
   // `null` när man står på översikten. Styr sidhuvudet, flikraden och
   // vilken vy som renderas — ETT värde, inte tre villkor som kan glida isär.
   const activeSection = visibleSections.find(t => t.id === activeTab) || null;

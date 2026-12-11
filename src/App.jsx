@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useRef, Suspense, lazy, startT
 import useFitLevel from './utils/useFitLevel';
 import { visiblePages, accessForPage, canWriteField } from './utils/pageAccess';
 import { STRIPE_BALANCE_ACCOUNT } from './utils/stripeLedger';
-import { isUfCompany, ufPageState, ufInvoiceQuota, ufFreePeriod, UF_NAV_IDS, UF_HIDDEN_REPORT_IDS } from './utils/ufMode';
+import { ufFreePeriod } from './utils/ufMode';
 import { t as tr, useTranslation } from './i18n';
 import {
   ReceiptText,
@@ -453,11 +453,6 @@ import { ConfirmDialogHost, confirmDialog } from './components/shared/ConfirmDia
 import PaymentRequiredGate from './components/PaymentRequiredGate';
 import PaymentBanner from './components/PaymentBanner';
 import { subscriptionAccess } from './utils/paymentAccess';
-// Spärrsidan för funktioner som inte ingår i UF-läget (utils/ufMode.js).
-// Statisk import av samma skäl som PaymentRequiredGate ovan: några rader
-// markup som hör till renderingen av en helt vanlig flik — en lazy-gräns
-// runt den hade bara lagt till en laddningsruta för ingenting.
-import UfLockedPage from './components/UfLockedPage';
 import { startProductTourWhenReady } from './utils/productTour';
 import { unlockNotifySound, playNotifySound, notifySoundEnabled, notifySoundChoice, previewNotifySound } from './utils/notifySound';
 import NotificationPanel from './components/NotificationPanel';
@@ -757,11 +752,9 @@ function createEmptyCompanyData(companyInfo) {
       id: companyInfo.id || `company_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       name: companyInfo.name || 'Nytt företag',
       orgNr: companyInfo.orgNr || '',
-      // ── UF-läget (utils/ufMode.js) ──
-      // Sätts vid registreringen (Auth.jsx → user_metadata.uf) och ändras
-      // aldrig efteråt: ett UF-företag är en egen sorts företag hela
-      // läsåret, inte ett läge man slår av och på. Frånvarande/false på
-      // varje annat företag, och hela UF-läget är då ett no-op.
+      // UF-företag (registrering stängd 2026-11-09; appens UF-läge borttaget
+      // 2026-12-11). Flaggan finns kvar för befintliga UF-konton: inget
+      // organisationsnummer och ingen bolagsskatt.
       isUf: Boolean(companyInfo.isUf),
       // Nytt konto: onboardingen (OnboardingFlow.jsx) visas tills den är
       // klar eller överhoppad. Bara kontots första företag får den, så
@@ -1430,10 +1423,6 @@ function App() {
   // navigeringens state (AppRouter → hit → Auth) i stället för att
   // registreringen alltid ska anta den dyraste nivån.
   const [selectedPlan, setSelectedPlan] = useState('employer_monthly');
-  // Registreringen startar i UF-läge när besökaren kom hit från /uf
-  // (AppRouter: location.state.uf). Rör bara <Auth> — själva UF-flaggan på
-  // kontot sätts i signUp-metadatan därifrån, se Auth.jsx.
-  const [signupAsUf, setSignupAsUf] = useState(false);
   // null = ingen bedömning gjord än / inte blockerad. 'blocked' = inloggad
   // Supabase-användare UTAN giltig public.subscriptions-rad (trialing/
   // active/past_due) — se PaymentRequiredGate.jsx. Satt i fetchUserData,
@@ -1528,14 +1517,13 @@ function App() {
     if (location.state?.enterApp) {
       // Registrering utan valt abonnemang går via /priser, så besökaren
       // väljer nivå själv i stället för att tyst få 179 kr-nivån.
-      if (location.state?.authMode === 'signup' && !location.state?.plan && !location.state?.uf && !location.state?.invite) {
+      if (location.state?.authMode === 'signup' && !location.state?.plan && !location.state?.invite) {
         navigate('/priser', { replace: true });
         return;
       }
       setShowLanding(false);
       setAuthMode(location.state?.authMode === 'signup' ? 'signup' : 'login');
       if (location.state?.plan) setSelectedPlan(location.state.plan);
-      if (location.state?.uf) setSignupAsUf(true);
       navigate('.', { replace: true, state: {} });
     }
   }, [location.state]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -3042,7 +3030,7 @@ function App() {
       // Tillbaka från Stripe Checkout med en giltig prenumeration: provperioden har börjat.
       if (justSubscribed && !hasSharedAccess && !stillWaiting()) captureEvent('provperiod_startad');
 
-      // UF-konton (utils/ufMode.js) har ingen Stripe-prenumeration alls —
+      // UF-konton (bara befintliga, registreringen är stängd) har ingen Stripe-prenumeration alls —
       // registreringen hoppar över betalsteget helt (Auth.jsx). De släpps
       // in på sin gratisperiod i stället, räknad från uf_started_at i
       // auth-metadatan. Metadatan är det ENDA som går att läsa så här
@@ -5003,18 +4991,6 @@ function App() {
   const handleAddInvoice = (invoice) => {
     const invType = invoice.type || 'invoice';
 
-    // UF-kontots dygnstak. Returnerar tidigt UTAN att spara — anropsstället
-    // (Invoices.jsx) döljer och låser redan knappen när taket är nått, så
-    // hit kommer man i praktiken bara via en väg som missat kollen.
-    const quota = ufInvoiceQuota(company, invoices);
-    if (quota.reached) {
-      setToast({
-        message: tr('ui.ni_har_skapat_fakturor_idag_fler_gar_att_skapa_i', { limit: quota.limit }),
-        variant: 'error',
-      });
-      return;
-    }
-
     // Slumpsuffix (se motsvarande kommentar vid company_id ovan) — invoice_id
     // skickas precis som company_id oautentiserat till create-checkout-
     // session.js via fakturans betalningslänk.
@@ -5023,9 +4999,7 @@ function App() {
       id: `inv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       type: invType,
       // NÄR fakturan skapades, till skillnad från `date` (fakturadatumet,
-      // som användaren själv sätter). Läses av ufInvoiceQuota; harmlöst
-      // för alla andra företag, men gör dygnstaket omöjligt att nolla
-      // genom att backdatera fakturan.
+      // som användaren själv sätter).
       createdAt: new Date().toISOString(),
     };
     // ROT/RUT: avdraget är en fordran på Skatteverket och bokas på 1513.
@@ -6354,15 +6328,7 @@ function App() {
   // Bara inbjuden (inget eget företag): Lägg till företag leder till en egen
   // prenumeration, så den visas inte. Inbjudningar till fler företag fungerar ändå.
   const ownsAnyCompany = Object.values(data.companies || {}).some(c => !c?.__shared);
-  // UF-läget (utils/ufMode.js) skär bort de sidor ett UF-företag aldrig
-  // ska använda — offerter, projekt och lön. Det är en EGEN begränsning
-  // vid sidan av sidbehörigheterna ovan, inte samma sak: behörigheterna
-  // säger vad en inbjuden person får se av NÅGON ANNANS företag, UF-läget
-  // vad företaget självt har för funktioner. Snittet av båda gäller när
-  // de råkar mötas (en inbjuden medlem i ett UF-företag).
-  const allowedNavIds = isUfCompany(company)
-    ? UF_NAV_IDS.filter(id => sharedNavIds === null || id === 'settings' || sharedNavIds.includes(id))
-    : sharedNavIds;
+  const allowedNavIds = sharedNavIds;
 
   // Mobile bottom nav (4 vanligaste + "Mer") — Sida 26. "Mer" öppnar en
   // bottensheet med resten av huvudpunkterna istället för att själv peka på
@@ -6506,22 +6472,6 @@ function App() {
     // 'settings_system' (Att göra: "Välj om företaget har moms") landar på Allmänt.
     const settingsInitialSection = settingsShortcutSection || (activeTab === 'company' ? 'company' : undefined);
 
-    // Kom man ändå hit — bokmärkt URL-hash, en genväg från en annan sida,
-    // produktrundturen — visas förklaringen i stället för sidan. Ligger
-    // FÖRE switchen, inte som en gren i den: annars måste varje ny sida
-    // komma ihåg att lägga till kollen, och den som glömmer släpper in
-    // funktionen tyst.
-    // resolveNavGroup, INTE resolveTab: frågan är vilken MENYPUNKT sidan
-    // hör till, och det är exakt vad resolveNavGroup svarar på.
-    // Leverantörsfakturor ('supplier_invoices') är den som gör skillnaden —
-    // den har ingen egen menypunkt utan hör till Fakturering, och med
-    // resolveTab (som lämnar id:t orört) hade den räknats som en okänd
-    // sida och spärrats för UF, mitt i ett flöde som annars fungerar.
-    const ufTab = resolveNavGroup(activeTab);
-    if (ufPageState(company, ufTab) === 'blocked') {
-      return <UfLockedPage tabId={ufTab} onNavigate={handleNavTabChange} />;
-    }
-
     switch (resolveTab(activeTab)) {
       case 'dashboard':
         return (
@@ -6648,7 +6598,6 @@ function App() {
         return (
           <Invoices
             key={company?.id || data.activeCompanyId}
-            ufQuota={ufInvoiceQuota(company, invoices)}
             invoices={invoices}
             contacts={contacts}
             accounts={accounts}
@@ -6896,7 +6845,7 @@ function App() {
               setVerificationsInitialTab(id);
               try { window.history.replaceState(window.history.state, '', `#${id}`); } catch { /* adressen är bara en bekvämlighet */ }
             }}
-            extraTabs={isUfCompany(company) ? [] : [
+            extraTabs={[
               { id: 'accruals', label: tr('ui.periodiseringar'), content: <AccrualsView company={company} accounts={accounts} verifications={verifications} employees={employees} payrollRuns={payrollRuns} onAddVerification={handleAddVerification} setCompanyInfo={setCompanyInfo} /> },
               { id: 'fixed_assets', label: tr('ui.tillgangar'), content: <FixedAssetsView company={company} accounts={accounts} verifications={verifications} onAddVerification={handleAddVerification} setCompanyInfo={setCompanyInfo} /> },
               { id: 'loans', label: 'Lån', content: <Loans company={company} accounts={accounts} verifications={verifications} onAddVerification={handleAddVerification} setCompanyInfo={setCompanyInfo} /> },
@@ -6959,7 +6908,6 @@ function App() {
       case 'reports':
         return (
           <Reports
-            hiddenReportIds={isUfCompany(company) ? UF_HIDDEN_REPORT_IDS : undefined}
             accounts={accounts}
             verifications={verifications}
             invoices={invoices}
@@ -7076,7 +7024,7 @@ function App() {
             ) : !isLoggedIn ? (
               showLanding
                 ? <LandingPage onEnterApp={(mode, plan) => { if (mode === 'signup' && !plan) { navigate('/priser'); return; } setShowLanding(false); setAuthMode(mode === 'signup' ? 'signup' : 'login'); if (plan) setSelectedPlan(plan); }} />
-                : <Auth onLogin={handleLogin} onBackToLanding={inInstalledApp ? () => {} : isAppHost() ? () => { window.location.href = SITE_ORIGIN; } : () => setShowLanding(true)} initialMode={authMode} plan={selectedPlan} initialUf={signupAsUf} />
+                : <Auth onLogin={handleLogin} onBackToLanding={inInstalledApp ? () => {} : isAppHost() ? () => { window.location.href = SITE_ORIGIN; } : () => setShowLanding(true)} initialMode={authMode} plan={selectedPlan} />
             ) : showOnboarding ? (
               // Bugkritiskt: `showOnboarding`/handleOnboardingComplete/
               // handleSkipOnboarding fanns redan helt färdigkopplade (även

@@ -703,7 +703,7 @@ export const BLOG_POSTS = [
   // I text kan [länktext](/sökväg) och **fetstil** användas.
   //
   // Absolut regel, som på övriga marknadssidor: bara sådant som stämmer
-  // med produkten (SwitchPage.jsx, UfPage.jsx, utils/ufMode.js) eller är
+  // med produkten (SwitchPage.jsx) eller är
   // allmänt etablerad fakta. Inga påhittade siffror eller löften.
   {
     slug: 'sie4-flytta-bokforing',
@@ -844,88 +844,6 @@ export const BLOG_POSTS = [
       { q: 'Vad följer inte med i en SIE-fil?', a: 'Bokföringen följer med: kontoplan, balanser och verifikationer. Kvittobilder, bifogade dokument och inställningar i det gamla programmet ingår inte, och obetalda fakturor behöver ofta stämmas av separat.' },
       { q: 'Hur länge ska jag spara SIE-filen?', a: 'Räkenskapsinformation ska enligt bokföringslagen bevaras i sju år efter utgången av det kalenderår då räkenskapsåret avslutades. Spara filen tills dess, och fråga din revisor om du är osäker.' },
       { q: 'Kan jag exportera min bokföring från Bokix?', a: 'Ja. Du kan när som helst exportera hela bokföringen som en SIE4-fil och ta den med till ett annat program.' },
-    ],
-  },
-  {
-    slug: 'bokforing-uf-foretag',
-    path: '/blogg/bokforing-uf-foretag',
-    // Dolt (2026-10-20): UF är inte i fokus. Sidan finns kvar för den som har
-    // länken men listas inte, syns inte i sitemap/llms och har noindex.
-    hidden: true,
-    category: 'UF-företag',
-    title: 'Bokföring för UF-företag',
-    seoTitle: 'Bokföring för UF-företag: så gör ni under året',
-    seoDescription: 'Vad ett UF-företag behöver bokföra, en checklista för underlag, fem vanor som gör bokslutet enkelt och de vanligaste misstagen. Med exempel från ett UF-år.',
-    excerpt: 'Vad ni ska bokföra och fem vanor som gör bokslutet enkelt.',
-    image: '/blog/uf-hero.jpg',
-    imageAlt: 'Tecknat spiralblock där ett UF-företag skrivit upp startkapital, inköp och försäljning, bredvid en hög mynt',
-    datePublished: '2026-09-20',
-    dateModified: '2026-09-20',
-    readTime: '~6 min läsning',
-    tldr: [
-      'Bokför allt som rör pengar i företaget och spara ett underlag för varje händelse: faktura, kvitto eller en rad på kontoutdraget.',
-      'Bokför löpande, till exempel en gång i veckan, i stället för allt på en gång i maj.',
-      'Bokix har ett eget UF-konto med bara de delar ett UF-företag använder. Det är gratis i tre månader och kräver inget organisationsnummer.',
-    ],
-    body: [
-      { t: 'p', x: 'Ett UF-företag finns i ett läsår, men bokföringen ska vara i ordning hela vägen. Ni behöver inte kunna mycket. Det viktiga är en vana: låt inget ligga.' },
-      { t: 'diagram', id: 'uf-year', caption: 'UF-året i fyra faser. Bokföringen följer med hela vägen, den är inget som görs först i slutet.' },
-
-      { t: 'h2', x: 'Vad behöver ett UF-företag bokföra?' },
-      { t: 'p', x: 'Allt som rör pengar: försäljning, inköp, kostnader och betalningar.' },
-      { t: 'p', x: 'Varje händelse ska ha ett **underlag** som visar vad som hänt, till exempel en faktura, ett kvitto eller en rad på kontoutdraget. Var noga med underlagen från början.' },
-      { t: 'callout', kind: 'info', title: 'Följ alltid UF:s egna riktlinjer', logo: '/logos/uf-logo.svg', logoAlt: 'Ung Företagsamhet', x: 'Ung Företagsamhet har egna riktlinjer och material för bokföring och bokslut. Följ alltid dem och fråga er UF-rådgivare om något är oklart. Den här artikeln är en allmän guide, inte en ersättning. Bokix är ett fristående bokföringsprogram och drivs inte av, och är inte i samarbete med, Ung Företagsamhet.' },
-
-      { t: 'h2', x: 'Vanliga händelser i ett UF-företag' },
-      { t: 'p', x: 'De flesta UF-företag har samma händelser hela året:' },
-      { t: 'table', caption: 'Händelser, underlag och vad ni ska tänka på', head: ['Händelse', 'Underlag', 'Att tänka på'], rows: [
-        ['Startkapital från de som går in i företaget', 'Lista över vem som betalat in vad, och kontoutdraget', 'Bokför insättningen på företagskontot så att startpengarna syns från dag ett.'],
-        ['Försäljning på mässa eller via Swish', 'Kvitto, kassalista eller Swish-rader på kontoutdraget', 'Skriv ner vad ni sålde och för hur mycket samma dag, inte veckor senare.'],
-        ['Faktura till en kund', 'Fakturan', 'Skriv den när affären är klar och bocka av när den är betald.'],
-        ['Inköp av material', 'Kvittot', 'Fota det direkt. Kvittot ska visa vad som köpts, inte bara summan.'],
-        ['Utlägg med privata pengar', 'Kvitto och en notering om vem som lagt ut', 'Ta reda på i förväg hur ni gör med återbetalning enligt UF:s riktlinjer.'],
-        ['Avgifter från banken', 'Kontoutdraget', 'Syns bara där, och är lätta att glömma tills det inte stämmer.'],
-      ] },
-
-      { t: 'h2', x: 'Fem vanor som gör bokslutet enkelt' },
-      { t: 'steps', x: [
-        { h: 'Spara varje kvitto', p: 'Fota det direkt och lägg upp det, i stället för att låta en hög växa i väskan. Ett kvitto som tappats bort går sällan att ersätta.' },
-        { h: 'Bokför löpande', p: 'En gång i veckan eller efter varje mässa är bättre än allt på en gång i maj. Det är också mycket lättare att komma ihåg vad något var för en vecka sedan än för sex månader sedan.' },
-        { h: 'Skriv fakturan när affären är klar', p: 'Håll ordning på vem som betalat och skicka en påminnelse när förfallodatumet passerat.' },
-        { h: 'Stäm av mot banken', p: 'Gå igenom kontoutdraget och se att varje rad har en motsvarighet i bokföringen. Det är så ni hittar avgifter och betalningar ni glömt.' },
-        { h: 'Kolla resultatet under året', p: 'Ser siffrorna märkliga ut är det enklare att rätta i oktober än i april.' },
-      ] },
-
-      { t: 'h2', x: 'Vanliga misstag att undvika' },
-      { t: 'ul', x: [
-        '**Privat och företag blandas.** Betala företagets saker från företagets konto. Blir det ändå ett privat utlägg, notera det direkt.',
-        '**Kvitton utan bild.** Kassakvitton bleknar. Fota dem samma dag.',
-        '**Att vänta till slutet.** Bokslutet blir då ett detektivarbete i stället för en genomgång.',
-        '**Bokföring utan underlag.** Saknas underlaget, skriv ner vad som hände och vem som kan intyga det, så fort ni märker det.',
-        '**Glömda bankavgifter.** De syns bara på kontoutdraget. Läs in det regelbundet.',
-      ] },
-
-      { t: 'h2', x: 'Det här kan ni göra i Bokix' },
-      { t: 'p', x: 'Bokix har ett eget UF-konto som bara innehåller de delar ett UF-företag använder:' },
-      { t: 'ul', x: [
-        '**Fakturor:** skicka på mejl och håll koll på vem som betalat.',
-        '**Kvitton:** fota och lägg upp, så läser Bokix av datum, belopp och moms.',
-        '**Bokföring:** BAS-kontoplanen används automatiskt, så ni behöver inte veta vilka konton som finns.',
-        '**Bank:** läs in kontoutdraget så matchas raderna mot era fakturor.',
-        '**Underlag:** fångar det som ser fel ut i stället för att gissa i tysthet.',
-        '**Rapporter och årsbokslut:** resultat och balans, och ett sätt att stänga året när ni är klara.',
-      ] },
-      { t: 'p', x: 'Menyn är kortare än i ett vanligt företag. Offerter, projekt och lön finns inte, eftersom ett UF-företag normalt inte har anställda och säljer direkt. Ni skriver fakturan när affären är klar.' },
-
-      { t: 'h2', x: 'Vad kostar det?' },
-      { t: 'p', x: 'UF-kontot är gratis i tre månader. Ni behöver inget organisationsnummer och lämnar inga betaluppgifter. Upp till fem fakturor per dygn ryms, vilket räcker gott för ett UF-företag. Alla villkor står på sidan [Bokix för UF-företag](/uf).' },
-    ],
-    faq: [
-      { q: 'Måste ett UF-företag bokföra?', a: 'Bokföring och bokslut är en viktig del av UF-året, och Ung Företagsamhet har egna riktlinjer för hur det ska göras. Följ dem och fråga er UF-rådgivare om något är oklart.' },
-      { q: 'Behöver vi ett organisationsnummer för att använda Bokix?', a: 'Nej. UF-kontot i Bokix kräver inget organisationsnummer och inga betaluppgifter, och det är gratis i tre månader.' },
-      { q: 'Vad är ett underlag?', a: 'Ett underlag är det som visar att en händelse har skett: en faktura, ett kvitto eller en rad på kontoutdraget. Varje bokförd händelse ska ha ett.' },
-      { q: 'Hur ofta ska vi bokföra?', a: 'Ju oftare desto enklare. En gång i veckan, eller efter varje mässa, är en bra vana. Då minns ni vad varje händelse var och bokslutet blir en genomgång i stället för ett detektivarbete.' },
-      { q: 'Kan vi använda ett vanligt bokföringsprogram i stället?', a: 'Ja, men ett vanligt program har många delar ett UF-företag inte använder. Har er skola eller UF-rådgivare särskilda krav på programmet, följ dem.' },
     ],
   },
   {
