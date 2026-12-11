@@ -10,7 +10,7 @@ import './index.css'
 // behövs. Se kommentaren vid App-komponentens topp i App.jsx för fulla
 // resonemanget, och AppRouter.jsx för hur/när den avgör det.
 import AppRouter, { shouldLoadAppImmediately } from './AppRouter.jsx'
-import ErrorBoundary from './components/shared/ErrorBoundary.jsx'
+import ErrorBoundary from './components/shared/ErrorBoundary'
 import { installGlobalErrorHandlers } from './utils/errorReporting.js'
 import { reloadOnceForNewBuild } from './utils/staleBuild.js'
 import { installEscapeCloses } from './utils/escapeCloses'

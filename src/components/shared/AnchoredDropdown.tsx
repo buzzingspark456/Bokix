@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { computeDropdownPlacement, layoutRect, layoutViewport } from '../../utils/dropdownPlacement';
 
+interface AnchorRect { left: number; right: number; top: number; bottom: number; width: number }
+
 // ── En förankrad lista som aldrig kan klippas ───────────────────────────
 // Kundrapport: sökrutan i tidrapporteringen ("Sök projekt…") visade bara en
 // millimeter av första träffen — resten var bortklippt.
@@ -28,8 +30,8 @@ import { computeDropdownPlacement, layoutRect, layoutViewport } from '../../util
 //
 // Se även RowActionMenu.jsx, som löser samma sak för radmenyerna.
 
-export function useAnchorRect(open, anchorRef) {
-  const [rect, setRect] = useState(null);
+export function useAnchorRect(open: boolean, anchorRef: React.RefObject<HTMLElement | null>) {
+  const [rect, setRect] = useState<AnchorRect | null>(null);
 
   useLayoutEffect(() => {
     if (!open) { setRect(null); return undefined; }
@@ -70,13 +72,23 @@ export function useAnchorRect(open, anchorRef) {
  * ligger nu över modallagret. Bekräftelsedialogen (2000) ligger fortfarande
  * över, vilket är rätt: den frågar något som måste besvaras först.
  */
+type AnchoredDropdownProps = Omit<React.HTMLAttributes<HTMLDivElement>, 'ref'> & {
+  anchorRef: React.RefObject<HTMLElement | null>;
+  open: boolean;
+  align?: 'left' | 'right';
+  minWidth?: number;
+  maxHeight?: number;
+  zIndex?: number;
+  panelRef?: React.MutableRefObject<HTMLDivElement | null>;
+};
+
 export default function AnchoredDropdown({
   anchorRef, open, align = 'left', minWidth, maxHeight = 300, zIndex = 1200,
   panelRef, style, children, ...rest
-}) {
+}: AnchoredDropdownProps) {
   const rect = useAnchorRect(open, anchorRef);
-  const innerRef = useRef();
-  const setRefs = (node) => {
+  const innerRef = useRef<HTMLDivElement | null>(null);
+  const setRefs = (node: HTMLDivElement | null) => {
     innerRef.current = node;
     if (panelRef) panelRef.current = node;
   };
@@ -121,11 +133,11 @@ export default function AnchoredDropdown({
  * `wrapper.contains(e.target)` räknar därför ett klick i listan som ett
  * klick utanför och stänger den innan valet hinner registreras.
  */
-export function useDismissOnOutsideClick(open, onDismiss, ...refs) {
+export function useDismissOnOutsideClick(open: boolean, onDismiss: () => void, ...refs: Array<React.RefObject<HTMLElement | null> | null | undefined>) {
   useEffect(() => {
     if (!open) return undefined;
-    const handler = (e) => {
-      if (refs.some(r => r?.current?.contains(e.target))) return;
+    const handler = (e: MouseEvent) => {
+      if (refs.some(r => r?.current?.contains(e.target as Node))) return;
       onDismiss();
     };
     document.addEventListener('mousedown', handler);

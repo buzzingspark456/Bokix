@@ -4,7 +4,7 @@
 // för i komponenten just för att kunna testas — det var den här logiken som
 // saknades när listorna klipptes eller hamnade utanför skärmkanten.
 //
-// Används av components/shared/AnchoredDropdown.jsx.
+// Används av components/shared/AnchoredDropdown.tsx.
 
 /** Avstånd mellan ankaret och listan. */
 export const DROPDOWN_GAP: number = 4;

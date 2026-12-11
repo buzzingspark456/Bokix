@@ -12,7 +12,17 @@ import { t } from '../../i18n';
  * steps: [{ id, title, short, done }]. short är namnet i stegraden (ett ord
  * eller två), title stegets rubrik. current: valt stegs id.
  */
-export default function StepFlow({ steps, current, onSelect, children }) {
+/** Ett steg: short är namnet i stegraden, title stegets rubrik. */
+export interface FlowStep { id: string; title?: string; short?: React.ReactNode; done?: boolean }
+
+interface StepFlowProps {
+  steps: FlowStep[];
+  current: string;
+  onSelect: (id: string) => void;
+  children?: React.ReactNode;
+}
+
+export default function StepFlow({ steps, current, onSelect, children }: StepFlowProps) {
   const index = Math.max(0, steps.findIndex(s => s.id === current));
   return (
     <div className="stepflow">
@@ -41,7 +51,7 @@ export default function StepFlow({ steps, current, onSelect, children }) {
 }
 
 /** Knappraden längst ner i ett steg: Tillbaka och Nästa steg. */
-export function StepNav({ steps, current, onSelect, nextLabel, children }) {
+export function StepNav({ steps, current, onSelect, nextLabel, children }: StepFlowProps & { nextLabel?: React.ReactNode }) {
   const i = steps.findIndex(s => s.id === current);
   const prev = steps[i - 1];
   const next = steps[i + 1];

@@ -5,7 +5,17 @@ import React from 'react';
 // med en container query vilken av de två som syns, så att verktygsraden
 // aldrig bryts på två rader.
 // items: [[id, label, count, tone?]], tone: 'low' | 'out'
-export default function ChipFilter({ items, value, onChange, label }) {
+/** [id, etikett, antal, ton] — tonen 'low' eller 'out' färgar knappen. */
+export type ChipItem = [id: string, label: React.ReactNode, count?: number | null, tone?: 'low' | 'out' | null];
+
+interface ChipFilterProps {
+  items: ChipItem[];
+  value: string;
+  onChange: (id: string) => void;
+  label?: string;
+}
+
+export default function ChipFilter({ items, value, onChange, label }: ChipFilterProps) {
   return (
     <>
       <div className="ar-chips cf-chips" role="tablist" aria-label={label}>

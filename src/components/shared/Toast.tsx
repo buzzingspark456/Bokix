@@ -28,7 +28,16 @@ const VARIANTS = {
 // visa vägen dit direkt i samma andetag som bekräftelsen, inte bara att
 // det lyckades. Klick på åtgärden stänger notisen själv (samma onClose),
 // anroparen behöver inte göra det manuellt i sin egen handler.
-export default function Toast({ message, variant = 'success', action, onClose, duration = 6000 }) {
+interface ToastProps {
+  message?: React.ReactNode;
+  variant?: string;
+  /** En genväg direkt i notisen, t.ex. Visa i Granskning. */
+  action?: { label: React.ReactNode; onClick: () => void; noArrow?: boolean } | null;
+  onClose: () => void;
+  duration?: number;
+}
+
+export default function Toast({ message, variant = 'success', action, onClose, duration = 6000 }: ToastProps) {
   // Senaste onClose i en ref: App.jsx skickar en ny funktion vid varje
   // omritning, och tidtagningen ska inte börja om för det (då kunde en
   // notis stå kvar hur länge som helst).
@@ -43,7 +52,7 @@ export default function Toast({ message, variant = 'success', action, onClose, d
   }, [message, duration]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!message) return null;
-  const { bg, color, Icon } = VARIANTS[variant] || VARIANTS.info;
+  const { bg, color, Icon } = VARIANTS[variant as keyof typeof VARIANTS] || VARIANTS.info;
 
   return (
     <div

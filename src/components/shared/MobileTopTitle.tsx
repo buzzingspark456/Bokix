@@ -10,7 +10,7 @@ import React, { useEffect, useRef, useState } from 'react';
 // sidor följer med av sig själva. Läses om vid varje skroll: sidorna laddas
 // lat (Suspense) och rubriken finns inte alltid när fältet monteras.
 export default function MobileTopTitle() {
-  const ref = useRef(null);
+  const ref = useRef<HTMLSpanElement>(null);
   const [state, setState] = useState({ title: '', show: false });
 
   useEffect(() => {

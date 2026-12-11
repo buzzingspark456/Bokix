@@ -2,18 +2,19 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from '../../i18n';
 import { numberFormat } from '../../utils/intlCache';
+import type { Article } from '../../types/domain';
 
 // Textfält med artikelregistret som förslag (2026-11-23): sök på benämning
 // eller artikelnummer, välj med pil + Enter eller klick. Fritext går också,
 // raden behöver inte vara en artikel. Listan ritas i en portal med fast
 // position, så att den inte klipps av radernas behållare.
-const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
+const fmt = (v: unknown) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
 const MAX = 8;
 
-export function matchArticles(articles, query, max = MAX) {
+export function matchArticles(articles: Article[] | null | undefined, query: unknown, max = MAX): Article[] {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return [];
-  const scored = [];
+  const scored: [number, Article][] = [];
   for (const a of articles || []) {
     const name = String(a.description || '').toLowerCase();
     const num = String(a.articleNumber || '').toLowerCase();
@@ -29,11 +30,25 @@ export function matchArticles(articles, query, max = MAX) {
   return scored.sort((x, y) => x[0] - y[0] || String(x[1].description).localeCompare(String(y[1].description), 'sv')).slice(0, max).map(([, a]) => a);
 }
 
-export default function ArticleCombobox({ articles = [], value, onChange, onPick, placeholder, style, className, required, inputProps = {}, simple = false }) {
+interface ArticleComboboxProps {
+  articles?: Article[];
+  value: string;
+  onChange: (value: string) => void;
+  onPick?: (article: Article) => void;
+  placeholder?: string;
+  style?: React.CSSProperties;
+  className?: string;
+  required?: boolean;
+  inputProps?: React.InputHTMLAttributes<HTMLInputElement>;
+  /** Valet skriver bara in benämningen (artikelsökningen inte påslagen). */
+  simple?: boolean;
+}
+
+export default function ArticleCombobox({ articles = [], value, onChange, onPick, placeholder, style, className, required, inputProps = {}, simple = false }: ArticleComboboxProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const [rect, setRect] = useState(null);
-  const inputRef = useRef(null);
+  const [rect, setRect] = useState<{ left: number; top: number; width: number } | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
   const hits = useMemo(() => (open ? matchArticles(articles, value) : []), [open, articles, value]);
   const show = open && hits.length > 0 && rect;
@@ -51,8 +66,8 @@ export default function ArticleCombobox({ articles = [], value, onChange, onPick
 
   // simple (artikelsökningen inte påslagen): samma lista, men valet skriver
   // bara in benämningen, som webbläsarens datalist gjorde förut (2026-12-06).
-  const pick = (a) => { if (simple) onChange(a.description); else onPick?.(a); setOpen(false); };
-  const onKeyDown = (e) => {
+  const pick = (a: Article) => { if (simple) onChange(a.description as string); else onPick?.(a); setOpen(false); };
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!show) { if (e.key === 'ArrowDown' && articles.length) { setOpen(true); e.preventDefault(); } return; }
     if (e.key === 'ArrowDown') { setActive(i => Math.min(i + 1, hits.length - 1)); e.preventDefault(); }
     else if (e.key === 'ArrowUp') { setActive(i => Math.max(i - 1, 0)); e.preventDefault(); }
@@ -82,7 +97,7 @@ export default function ArticleCombobox({ articles = [], value, onChange, onPick
         {...inputProps}
       />
       {show && createPortal(
-        <ul id={listId} role="listbox" className="acb-list" style={{ left: rect.left, top: rect.top, width: rect.width }}>
+        <ul id={listId} role="listbox" className="acb-list" style={{ left: rect!.left, top: rect!.top, width: rect!.width }}>
           {hits.map((a, i) => (
             <li key={a.id || `${a.description}-${i}`} role="option" aria-selected={i === active} className={i === active ? 'on' : ''}
               onMouseDown={e => { e.preventDefault(); pick(a); }} onMouseEnter={() => setActive(i)}>

@@ -26,25 +26,25 @@ function blocked() {
   });
 }
 
-export default function PullToRefresh({ onRefresh }) {
+export default function PullToRefresh({ onRefresh }: { onRefresh: () => unknown }) {
   const [pull, setPull] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
-  const startY = useRef(null);
+  const startY = useRef<number | null>(null);
   const pullRef = useRef(0);
   const armed = useRef(false);
 
   useEffect(() => {
     if (!window.matchMedia?.('(max-width: 768px)').matches) return undefined;
-    const scrollerOf = (target) => target?.closest?.('.main-wrapper');
+    const scrollerOf = (target: EventTarget | null) => (target as Element | null)?.closest?.('.main-wrapper');
 
-    const onStart = (e) => {
+    const onStart = (e: TouchEvent) => {
       if (refreshing || e.touches.length !== 1) return;
       const scroller = scrollerOf(e.target);
       if (!scroller || scroller.scrollTop > 0 || blocked()) return;
       startY.current = e.touches[0].clientY;
       armed.current = false;
     };
-    const onMove = (e) => {
+    const onMove = (e: TouchEvent) => {
       if (startY.current == null) return;
       const scroller = scrollerOf(e.target);
       const dy = e.touches[0].clientY - startY.current;

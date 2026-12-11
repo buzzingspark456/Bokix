@@ -2,14 +2,20 @@ import React from 'react';
 import { t } from '../../i18n';
 import { numberFormat } from '../../utils/intlCache';
 
-const fmt = (v) => numberFormat('sv-SE').format(v || 0);
+const fmt = (v: number | null | undefined) => numberFormat('sv-SE').format(v || 0);
 
 /**
  * Generisk beräkningsrad (label, formel, resultat) — samma mönster
  * upprepas identiskt för varje steg i en anställds lönebreakdown, så det
  * byggs en gång här istället för unik hårdkodad HTML per rad/anställd.
  */
-export default function CalculationRow({ label, formula, result }) {
+interface CalculationRowProps {
+  label: React.ReactNode;
+  formula?: React.ReactNode;
+  result?: number | null;
+}
+
+export default function CalculationRow({ label, formula, result }: CalculationRowProps) {
   return (
     <div className="calc-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, 220px) minmax(0, 1fr) auto', columnGap: '16px', alignItems: 'baseline', padding: '10px 0', borderBottom: '1px solid var(--border-light)' }}>
       <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-main)' }}>{label}</div>

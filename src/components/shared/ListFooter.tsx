@@ -8,7 +8,7 @@ import { useTranslation } from '../../i18n';
 export const FOOTER_SIZES = [25, 50, 100, 0]; // 0 = alla
 
 /** Delar upp rows i sidor. pageSize 0 = alla, undefined = ingen sidindelning. */
-export function usePaged(rows, pageSize) {
+export function usePaged<T>(rows: T[], pageSize: number | undefined) {
   const [page, setPage] = useState(0);
   const size = pageSize || 0;
   const total = rows.length;
@@ -20,7 +20,18 @@ export function usePaged(rows, pageSize) {
   return { pageRows, page: current, setPage, pages };
 }
 
-export default function ListFooter({ total, page, pages, pageSize, onPage, onPageSize, sizes = FOOTER_SIZES, className = '' }) {
+interface ListFooterProps {
+  total: number;
+  page: number;
+  pages: number;
+  pageSize?: number;
+  onPage: (page: number) => void;
+  onPageSize?: (size: number) => void;
+  sizes?: number[];
+  className?: string;
+}
+
+export default function ListFooter({ total, page, pages, pageSize, onPage, onPageSize, sizes = FOOTER_SIZES, className = '' }: ListFooterProps) {
   const { t } = useTranslation();
   // Bara när listan är längre än en sida med minsta storleken (25). I
   // demon (lokalt) syns den alltid, så att den går att titta på.

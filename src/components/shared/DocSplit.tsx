@@ -10,7 +10,18 @@ const CLOSED_KEY = 'bokix_doc_split_closed';
 // webbläsaren ihåg till nästa dokument.
 // storageKey/defaultClosed (2026-11-24): ordern har förhandsvisningen stängd
 // från början och kommer ihåg sitt eget val.
-export default function DocSplit({ onEnlarge, onPrint, printing, onDownload, downloading, children, storageKey = CLOSED_KEY, defaultClosed = false }) {
+interface DocSplitProps {
+  onEnlarge?: () => void;
+  onPrint?: () => void;
+  printing?: boolean;
+  onDownload?: () => void;
+  downloading?: boolean;
+  children?: React.ReactNode;
+  storageKey?: string;
+  defaultClosed?: boolean;
+}
+
+export default function DocSplit({ onEnlarge, onPrint, printing, onDownload, downloading, children, storageKey = CLOSED_KEY, defaultClosed = false }: DocSplitProps) {
   const [closed, setClosed] = useState(() => {
     try { const v = localStorage.getItem(storageKey); return v == null ? defaultClosed : v === '1'; } catch { return defaultClosed; }
   });

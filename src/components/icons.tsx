@@ -1,4 +1,5 @@
 import React from 'react';
+import type { IconType, IconBaseProps } from 'react-icons';
 import { SiShopify } from 'react-icons/si';
 import {
   MdOutlineDrafts, MdOutlineBarChart, MdOutlineUploadFile, MdCalendarMonth, MdCookie, MdEmail, MdAccountBalance, MdMoreHoriz, MdOutlineBadge,
@@ -45,8 +46,11 @@ import {
 // samma namn som tidigare så att resten av koden inte behöver ändras. Ikonerna
 // har ingen linjetjocklek, så `strokeWidth` ignoreras. En ikon ändras här på
 // ett ställe, på alla sidor.
-function make(Icon, name) {
-  const Component = ({ size = 24, strokeWidth: _strokeWidth, absoluteStrokeWidth: _absoluteStrokeWidth, color, className, style, ...rest }) => (
+/** Ikonens egenskaper. strokeWidth och absoluteStrokeWidth finns kvar från de gamla ikonerna och ignoreras. */
+export type IconProps = IconBaseProps & { strokeWidth?: number | string; absoluteStrokeWidth?: boolean };
+
+function make(Icon: IconType, name: string) {
+  const Component = ({ size = 24, strokeWidth: _strokeWidth, absoluteStrokeWidth: _absoluteStrokeWidth, color, className, style, ...rest }: IconProps) => (
     <Icon size={size} className={className} style={style} {...(color ? { color } : {})} {...rest} />
   );
   Component.displayName = name;

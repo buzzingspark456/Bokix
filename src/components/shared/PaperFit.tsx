@@ -17,12 +17,12 @@ const SCALE_STEP = 0.1;
 // (skalan 1) är det vanligt, oskalat innehåll.
 // `zoomControls={false}`: inga zoomknappar (förhandsvisningen bredvid
 // formuläret, där den fasta knappraden annars hamnade över formuläret).
-export default function PaperFit({ children, zoomControls = true }) {
-  const outerRef = useRef(null);
-  const innerRef = useRef(null);
-  const [fit, setFit] = useState({ scale: 1, height: null });
+export default function PaperFit({ children, zoomControls = true }: { children?: React.ReactNode; zoomControls?: boolean }) {
+  const outerRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<{ scale: number; height: number | null }>({ scale: 1, height: null });
   // null = hela sidans bredd. Annars önskad skala; aldrig lägre än passa-skalan.
-  const [wanted, setWanted] = useState(null);
+  const [wanted, setWanted] = useState<number | null>(null);
 
   useLayoutEffect(() => {
     const outer = outerRef.current;
@@ -45,10 +45,10 @@ export default function PaperFit({ children, zoomControls = true }) {
   const narrow = fit.scale < 1;
   const scale = narrow ? Math.min(MAX_SCALE, Math.max(fit.scale, wanted ?? fit.scale)) : 1;
   const zoomedIn = narrow && scale > fit.scale + 0.001;
-  const round2 = (n) => Math.round(n * 100) / 100;
-  const zoomBy = (dir) => setWanted(round2(Math.min(MAX_SCALE, Math.max(fit.scale, scale + dir * SCALE_STEP))));
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const zoomBy = (dir: number) => setWanted(round2(Math.min(MAX_SCALE, Math.max(fit.scale, scale + dir * SCALE_STEP))));
 
-  const btn = (disabled) => ({
+  const btn = (disabled: boolean): React.CSSProperties => ({
     display: 'flex', alignItems: 'center', justifyContent: 'center', width: '36px', height: '36px',
     background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '8px',
     color: disabled ? 'var(--text-muted)' : 'var(--text-main)', opacity: disabled ? 0.5 : 1,

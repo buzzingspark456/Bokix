@@ -157,6 +157,25 @@ export interface Contact {
   [key: string]: unknown;
 }
 
+// ── Artiklar ───────────────────────────────────────────────────────────────
+
+/** En artikel i artikelregistret. type 'vara' eller 'tjanst'. */
+export interface Article {
+  id?: string;
+  articleNumber?: string;
+  description?: string;
+  type?: string;
+  unit?: string;
+  unitPrice?: number | string;
+  purchasePrice?: number | string;
+  vatRate?: number | string;
+  account?: string;
+  supplier?: string;
+  ean?: string;
+  location?: string;
+  [key: string]: unknown;
+}
+
 // ── Kontoplan ──────────────────────────────────────────────────────────────
 
 /** Ett konto i företagets kontoplan (BAS). */
@@ -224,7 +243,7 @@ export interface CompanyData {
   expenses?: unknown[] | null;
   supplierInvoices?: Invoice[] | null;
   contacts?: Contact[] | null;
-  articles?: unknown[] | null;
+  articles?: Article[] | null;
   projects?: unknown[] | null;
   timeEntries?: unknown[] | null;
   billableTimeEntries?: unknown[] | null;
