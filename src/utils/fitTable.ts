@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, type DependencyList, type RefObject } from 'react';
 
 // Listor ryms i bredden (2026-11-27). Tre steg, bara så långt som behövs:
 //  1. lt-nowrap: ingen radbrytning i cellerna (inget "Stockh-olm").
@@ -11,7 +11,7 @@ import { useLayoutEffect } from 'react';
 
 // Kolumner som sidan själv döljer (display: none) finns inte i tabellens rutnät
 // och får ingen <col>, annars förskjuts bredderna ett steg (Artiklar 2026-11-27).
-const shown = (c) => c && getComputedStyle(c).display !== 'none';
+const shown = (c: Element | null | undefined): boolean => !!c && getComputedStyle(c).display !== 'none';
 
 const PRIMARY_EXTRA = 120; // mest extra luft namnkolumnen får när tabellen ryms
 const KEEP = 100; // kolumner smalare än så krymps aldrig
@@ -19,12 +19,12 @@ const MIN = 72;   // ingen textkolumn krymps under så här
 // Tal, belopp, datum och nummer: siffror med tecken och enheter, även det
 // typografiska minustecknet (−, U+2212) som beloppen använder.
 const NUMERIC_RE = /^[\s\d.,:+\-−–()/#]+$/;
-const NUMERIC = { test: (txt) => /\d/.test(txt) && NUMERIC_RE.test(String(txt).replace(/\b(kr|sek|eur|usd|gbp|nok|dkk|st|tim|h)\b/gi, '').replace(/%/g, '')) };
+const NUMERIC = { test: (txt: string): boolean => /\d/.test(txt) && NUMERIC_RE.test(String(txt).replace(/\b(kr|sek|eur|usd|gbp|nok|dkk|st|tim|h)\b/gi, '').replace(/%/g, '')) };
 
-export function fitTable(table, wrap, hide = 0) {
+export function fitTable(table: HTMLTableElement | null | undefined, wrap: HTMLElement | null | undefined, hide = 0): void {
   if (!table || !wrap) return;
   table.classList.remove('lt-nowrap', 'lt-tight', 'lt-fit');
-  table.querySelectorAll('[data-fit-hide]').forEach(el => { el.style.display = ''; el.removeAttribute('data-fit-hide'); });
+  table.querySelectorAll<HTMLElement>('[data-fit-hide]').forEach(el => { el.style.display = ''; el.removeAttribute('data-fit-hide'); });
   table.querySelectorAll('.fit-gap').forEach(el => el.classList.remove('fit-gap'));
   table.style.tableLayout = '';
   table.style.width = '100%';
@@ -39,7 +39,7 @@ export function fitTable(table, wrap, hide = 0) {
   const hideable = hideOrder(table);
   if (hide > 0) {
     hideable.slice(0, hide).forEach(i => {
-      [...table.rows].forEach(r => { const c = r.cells[i]; if (c && r.cells.length === head.cells.length) { c.style.display = 'none'; c.setAttribute('data-fit-hide', ''); } });
+      [...table.rows].forEach(r => { const c = r.cells[i]; if (c && r.cells.length === head!.cells.length) { c.style.display = 'none'; c.setAttribute('data-fit-hide', ''); } });
     });
   }
 
@@ -95,15 +95,15 @@ export function fitTable(table, wrap, hide = 0) {
 
 // Kolumner som får döljas när inget annat räcker, längst till höger först:
 // inte kryssrutan, inte ⋮ (tom rubrik) och inte första textkolumnen (namnet).
-function hideOrder(table) {
+function hideOrder(table: HTMLTableElement): number[] {
   const head = table.tHead?.rows?.[0];
   const body = table.tBodies?.[0]?.rows?.[0];
   if (!head || !body) return [];
   const cells = [...head.cells];
-  const isText = (i) => { const txt = (body.cells[i]?.textContent || '').trim(); return txt.length > 0 && !NUMERIC.test(txt); };
+  const isText = (i: number): boolean => { const txt = (body.cells[i]?.textContent || '').trim(); return txt.length > 0 && !NUMERIC.test(txt); };
   const labelled = cells.map((c, i) => (c.textContent || '').trim().length > 0 && !c.querySelector('input'));
   const primary = cells.findIndex((c, i) => labelled[i] && isText(i));
-  const out = [];
+  const out: number[] = [];
   for (let i = cells.length - 1; i >= 0; i--) if (labelled[i] && i !== primary) out.push(i);
   return out;
 }
@@ -112,7 +112,7 @@ function hideOrder(table) {
 // luft, och hela den överblivna bredden går till namnkolumnen (första
 // textkolumnen). Tidigare delades den på alla textkolumner, så att få valda
 // kolumner gav stora, ojämna luckor mellan dem.
-function spread(table, avail) {
+function spread(table: HTMLTableElement, avail: number): void {
   const head = table.tHead?.rows?.[0];
   const all = head ? [...head.cells] : [];
   const cells = all.filter(shown);
@@ -150,12 +150,12 @@ function spread(table, avail) {
 
 // En vänsterjusterad kolumn direkt efter en högerjusterad (Belopp → Status)
 // hamnar annars kant i kant: den får extra luft till vänster (2026-11-27).
-function gapAfterNumbers(table) {
+function gapAfterNumbers(table: HTMLTableElement): void {
   const head = table.tHead?.rows?.[0];
   const body = table.tBodies?.[0]?.rows?.[0];
   if (!head || !body || body.cells.length !== head.cells.length) return;
   const idx = [...head.cells].map((c, i) => i).filter(i => shown(head.cells[i]));
-  const align = (i) => getComputedStyle(body.cells[i]).textAlign;
+  const align = (i: number): string => getComputedStyle(body.cells[i]).textAlign;
   for (let k = 0; k < idx.length - 1; k++) {
     const a = idx[k], b = idx[k + 1];
     if (!/right|end/.test(align(a)) || /right|end/.test(align(b))) continue;
@@ -165,7 +165,7 @@ function gapAfterNumbers(table) {
 }
 
 /** Kör fitTable när innehållet ändras och när ytan byter bredd. */
-export function useFitTable(tableRef, wrapRef, deps = []) {
+export function useFitTable(tableRef: RefObject<HTMLTableElement | null>, wrapRef: RefObject<HTMLElement | null>, deps: DependencyList = []): void {
   useLayoutEffect(() => {
     const table = tableRef.current;
     const wrap = wrapRef.current;
@@ -186,18 +186,18 @@ export function useFitTable(tableRef, wrapRef, deps = []) {
  * anpassas automatiskt: körs när sidan ritas om och när fönstret byter storlek.
  * Installeras en gång i App.
  */
-export function installFitTables(root = document.body, selector = 'table.ar-table, table.ut-table') {
+export function installFitTables(root: ParentNode | null = document.body, selector = 'table.ar-table, table.ut-table'): () => void {
   if (typeof window === 'undefined' || !root) return () => {};
   let raf = 0;
   let busy = false;
   const runAll = () => {
     busy = true;
-    root.querySelectorAll(selector).forEach(t => { if (t.parentElement) fitTable(t, t.parentElement); });
+    root.querySelectorAll<HTMLTableElement>(selector).forEach(t => { if (t.parentElement) fitTable(t, t.parentElement); });
     requestAnimationFrame(() => { busy = false; });
   };
   const schedule = () => { if (busy) return; cancelAnimationFrame(raf); raf = requestAnimationFrame(runAll); };
   const mo = new MutationObserver(schedule);
-  mo.observe(root, { childList: true, subtree: true });
+  mo.observe(root as Node, { childList: true, subtree: true });
   window.addEventListener('resize', schedule);
   schedule();
   return () => { cancelAnimationFrame(raf); mo.disconnect(); window.removeEventListener('resize', schedule); };

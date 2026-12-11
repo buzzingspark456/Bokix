@@ -26,7 +26,37 @@ import { numberFormat } from './intlCache';
  * resultat på startsidan, så en användare som inte rör inställningen ser
  * exakt samma färger som förut.
  */
-export const CHART_COLOR_FAMILIES = {
+export interface ChartColorFamily {
+  id: string;
+  label: string;
+  base: string;
+  soft: string;
+  ramp: string[];
+  wash: string;
+  bar?: string;
+  darkBar?: string;
+  darkBase?: string;
+  darkLine?: string;
+  darkMargins?: string[];
+  card?: string[];
+  darkCard?: string[];
+  cardText?: string;
+  darkCardText?: string;
+  [key: string]: unknown;
+}
+
+export type ChartRole = 'income' | 'cost' | 'profit';
+export type ChartColorPrefs = Partial<Record<ChartRole, string>>;
+export type AmountUnit = 'auto' | 'tkr' | 'kr';
+export interface AmountFormatters {
+  unit: AmountUnit;
+  value: (n: number | null | undefined) => string;
+  axis: (n: number | null | undefined) => string;
+  exact: (n: number | null | undefined) => string;
+  axisWidth: number;
+}
+
+export const CHART_COLOR_FAMILIES: Record<string, ChartColorFamily> = {
   blue: {
     id: 'blue', label: 'Blå',
     base: '#1d6fa5', soft: '#3b93d1',
@@ -240,7 +270,7 @@ export const CHART_COLOR_FAMILIES = {
 export const CHART_COLOR_CHOICES = Object.values(CHART_COLOR_FAMILIES);
 
 /** Rollerna som går att färgsätta, i den ordning de visas i väljaren. */
-export const CHART_ROLES = [
+export const CHART_ROLES: { id: ChartRole; label: string; help: string }[] = [
   { id: 'income', label: 'Intäkter', help: 'Pengar in, och behållningen på kontot' },
   { id: 'cost', label: 'Kostnader', help: 'Pengar ut, och kostnadsfördelningen' },
   { id: 'profit', label: 'Resultat', help: 'Det som blir kvar, och marginalerna' },
@@ -251,7 +281,7 @@ export const CHART_ROLES = [
 // `logoBlue` ovan. Grått för kostnader enligt `lightblue`-kommentaren.
 // Alla tidigare förval (ljusblå/lime, kungsblå/skiffer/mint, grönt/blått/guld, korall,
 // indigo, grafit, loggans färger) finns kvar som val i rapportinställningarna.
-export const DEFAULT_CHART_COLORS = { income: 'demoBlue', cost: 'demoCoral', profit: 'demoGreen' };
+export const DEFAULT_CHART_COLORS: Record<ChartRole, string> = { income: 'demoBlue', cost: 'demoCoral', profit: 'demoGreen' };
 
 /** Förlust: rött är reserverat för det som kräver handling, så ett negativt
  * resultat får alltid den här färgen oavsett vald resultatfärg. Mjuk
@@ -270,7 +300,7 @@ export const CATEGORY_RAMP = ['#e4572e', '#f28c28', '#f5b335', '#f7d26a', '#b832
 
 /** Nyckeltalskortets gradient för en familj. En familj med egen `card`
  * använder den, och `darkCard` i mörkt läge. */
-export function kpiGradient(id, dark = false) {
+export function kpiGradient(id: string | null | undefined, dark = false): string[] {
   const f = family(id);
   if (dark && f.darkCard) return f.darkCard;
   return f.card || [f.base, f.soft];
@@ -278,7 +308,7 @@ export function kpiGradient(id, dark = false) {
 
 /** Textfärgen på nyckeltalskortet: vit, utom på ljusa kort. Följer
  * `darkCard` i mörkt läge via `darkCardText`. */
-export function kpiInk(id, dark = false) {
+export function kpiInk(id: string | null | undefined, dark = false): string {
   const f = family(id);
   if (dark && f.darkCard) return f.darkCardText || '#fff';
   return f.cardText || '#fff';
@@ -287,15 +317,15 @@ export function kpiInk(id, dark = false) {
 /** Beloppsenhet. 'auto' är det gamla beteendet (tusental för stora tal,
  * kronor för små) och förblir förvalet — det är rätt för de allra flesta,
  * och de två andra finns för den som vill ha samma enhet varje gång. */
-export const AMOUNT_UNITS = [
+export const AMOUNT_UNITS: { id: AmountUnit; label: string; help: string }[] = [
   { id: 'auto', label: 'Automatiskt', help: 'Tusental för stora belopp, kronor för små' },
   { id: 'tkr', label: 'Tusental', help: 'Alltid tkr, som i en tryckt årsredovisning' },
   { id: 'kr', label: 'Kronor', help: 'Alltid hela kronor, inget avrundat' },
 ];
-export const DEFAULT_AMOUNT_UNIT = 'auto';
+export const DEFAULT_AMOUNT_UNIT: AmountUnit = 'auto';
 
-function family(id) {
-  return CHART_COLOR_FAMILIES[id] || CHART_COLOR_FAMILIES.blue;
+function family(id: string | null | undefined): ChartColorFamily {
+  return CHART_COLOR_FAMILIES[id as string] || CHART_COLOR_FAMILIES.blue;
 }
 
 /**
@@ -304,8 +334,8 @@ function family(id) {
  * eller okända värden faller tillbaka på förvalet, så en trasig eller gammal
  * inställning aldrig kan ge en osynlig graf.
  */
-export function resolveChartPalette(prefs, options = {}) {
-  const chosen = { ...DEFAULT_CHART_COLORS, ...(prefs || {}) };
+export function resolveChartPalette(prefs: ChartColorPrefs | null | undefined, options: { dark?: boolean } = {}) {
+  const chosen: Record<ChartRole, string> = { ...DEFAULT_CHART_COLORS, ...(prefs || {}) };
   const income = family(chosen.income);
   const cost = family(chosen.cost);
   const profit = family(chosen.profit);
@@ -358,18 +388,18 @@ export function resolveChartPalette(prefs, options = {}) {
  * synas mot en mörk botten, och den ska följa med om användaren byter
  * färgfamilj — därför uträknad, inte en handplockad extra hexkod per
  * familj. `amount` 0 = oförändrad, 1 = vit. */
-export function lighten(hex, amount = 0.5) {
+export function lighten(hex: string, amount = 0.5): string {
   const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
   if (!m) return hex;
   const n = parseInt(m[1], 16);
-  const mix = (c) => Math.round(c + (255 - c) * Math.min(Math.max(amount, 0), 1));
+  const mix = (c: number): number => Math.round(c + (255 - c) * Math.min(Math.max(amount, 0), 1));
   const r = mix((n >> 16) & 255);
   const g = mix((n >> 8) & 255);
   const b = mix(n & 255);
   return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
 }
 
-const nf = (min, max) => numberFormat('sv-SE', { minimumFractionDigits: min, maximumFractionDigits: max });
+const nf = (min: number, max: number) => numberFormat('sv-SE', { minimumFractionDigits: min, maximumFractionDigits: max });
 
 /**
  * Formaterare för belopp, givet vald enhet.
@@ -382,9 +412,9 @@ const nf = (min, max) => numberFormat('sv-SE', { minimumFractionDigits: min, max
  * annars kronor. Tröskeln finns för att ett litet bolags kostnad på 295 kr
  * annars skulle visas som "0 tkr", vilket är sämre än den långa varianten.
  */
-export function makeAmountFormatters(unit = DEFAULT_AMOUNT_UNIT) {
-  const kr = (n) => `${nf(0, 0).format(Math.round(n || 0))} kr`;
-  const tkr = (n) => `${nf(0, 0).format(Math.round((n || 0) / 1000))} tkr`;
+export function makeAmountFormatters(unit: string = DEFAULT_AMOUNT_UNIT): AmountFormatters {
+  const kr = (n: number | null | undefined): string => `${nf(0, 0).format(Math.round(n || 0))} kr`;
+  const tkr = (n: number | null | undefined): string => `${nf(0, 0).format(Math.round((n || 0) / 1000))} tkr`;
 
   // Axelbredden hör ihop med enheten och måste följa med formateraren:
   // "203 400 kr" tar nästan dubbelt så mycket plats som "203 tkr", och en
@@ -397,11 +427,11 @@ export function makeAmountFormatters(unit = DEFAULT_AMOUNT_UNIT) {
   if (unit === 'tkr') {
     // Ett ensamt tal under 10 000 kr står i hela kronor: "0 tkr" för 295 kr
     // säger ingenting. Axeln behåller tkr på alla streck.
-    return { unit, value: (n) => (Math.abs(n || 0) < 10000 ? kr(n) : tkr(n)), axis: tkr, exact: kr, axisWidth: 64 };
+    return { unit, value: (n: number | null | undefined) => (Math.abs(n || 0) < 10000 ? kr(n) : tkr(n)), axis: tkr, exact: kr, axisWidth: 64 };
   }
   return {
     unit: 'auto',
-    value: (n) => (Math.abs(Math.round(n || 0)) < 100000 ? kr(n) : tkr(n)),
+    value: (n: number | null | undefined) => (Math.abs(Math.round(n || 0)) < 100000 ? kr(n) : tkr(n)),
     axis: tkr,
     exact: kr,
     axisWidth: 64,

@@ -42,7 +42,17 @@
 // Bara identifierande användning: "exportera din fil härifrån", inga
 // påståenden OM bankerna, ingen antydan om partnerskap eller godkännande.
 
-export const BANK_SOURCES = [
+export interface BankSource {
+  id: string;
+  name: string;
+  logo?: string;
+  ratio: number;
+  scale?: number;
+  radius?: string;
+  path: string;
+}
+
+export const BANK_SOURCES: BankSource[] = [
   {
     id: 'nordea',
     name: 'Nordea',
@@ -159,7 +169,7 @@ export const OTHER_BANK_HINT =
 // Marknadssidan renderar dem som brickor med pilar emellan i stället för
 // en enda textrad; den här hjälpen finns för att den uppdelningen inte
 // ska göras på två ställen med två olika separatorer.
-export function splitBankPath(path) {
+export function splitBankPath(path: string): string[] {
   return path.split('→').map(s => s.trim()).filter(Boolean);
 }
 
@@ -170,4 +180,4 @@ export function splitBankPath(path) {
 // konstant finns för att förhindra. Reglerna kontrolleras på riktigt i
 // handleFile (Bank.jsx), det här är inte bara skyltning.
 export const MAX_BANK_FILE_MB = 10;
-export const ACCEPTED_BANK_EXTENSIONS = ['.csv', '.txt', '.xlsx', '.xls'];
+export const ACCEPTED_BANK_EXTENSIONS: string[] = ['.csv', '.txt', '.xlsx', '.xls'];

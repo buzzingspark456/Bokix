@@ -32,6 +32,12 @@
 /** Hur länge ett UF-konto är gratis, i månader, räknat från registreringen. */
 export const UF_FREE_MONTHS = 3;
 
+interface UfCompany { isUf?: unknown; [key: string]: unknown }
+interface UfInvoice { id?: unknown; createdAt?: string | number | Date | null; [key: string]: unknown }
+export interface UfBlockedPage { label: string; body: string; instead: { tab: string; label: string } }
+export interface UfInvoiceQuota { limited: boolean; limit: number; used: number; remaining: number; reached: boolean }
+export interface UfFreePeriod { known: boolean; endsAt: Date | null; daysLeft: number | null; expired: boolean }
+
 /** Fakturor per dygn. Ett UF-företag som säljer på en mässa skriver några
  * fakturor i veckan — fem om dagen är rundligt tilltaget för ett verkligt
  * behov och lågt nog att kontot inte kan användas som en gratis
@@ -52,7 +58,7 @@ export const UF_INVOICE_LIMIT_PER_DAY = 5;
  * lägga in sitt namn och se sin gratisperiod — Inställningar visar i sin
  * tur färre flikar i UF-läget, se ufSettingsSections nedan.
  */
-export const UF_NAV_IDS = [
+export const UF_NAV_IDS: string[] = [
   'dashboard',
   'contacts',
   'invoices',
@@ -72,7 +78,7 @@ export const UF_NAV_IDS = [
  * sidomenyn själv. Tre kopior hade glidit isär första gången en sida
  * bytte rubrik.
  */
-export const UF_NAV_LABELS = {
+export const UF_NAV_LABELS: Record<string, string> = {
   dashboard: 'Startsida',
   contacts: 'Kunder',
   invoices: 'Fakturering',
@@ -101,7 +107,7 @@ export const UF_NAV_LABELS = {
 // raden (App.jsx frågar isNavIdAllowed('quotes'), som bygger på UF_NAV_IDS där
 // 'quotes' medvetet saknas) medan Kundfakturor, Leverantörsfakturor och
 // Artiklar följer 'invoices'.
-export const UF_BLOCKED_PAGES = {
+export const UF_BLOCKED_PAGES: Record<string, UfBlockedPage> = {
   quotes: {
     label: 'Offerter',
     body: 'Offerter hör hemma i företag som lämnar prisförslag innan jobbet börjar. Ett UF-företag säljer direkt — skriv fakturan när affären är klar.',
@@ -122,7 +128,7 @@ export const UF_BLOCKED_PAGES = {
 /** Är det här ett UF-företag? Ett enda ställe att fråga, så villkoret
  * aldrig skrivs som `company.isUf === true` på ett ställe och
  * `!!company?.isUf` på ett annat. */
-export function isUfCompany(company) {
+export function isUfCompany(company: UfCompany | null | undefined): boolean {
   return Boolean(company && company.isUf);
 }
 
@@ -135,21 +141,21 @@ export function isUfCompany(company) {
  * Icke-UF-företag får alltid 'open': hela den här filen ska vara ett
  * no-op för alla andra.
  */
-export function ufPageState(company, tabId) {
+export function ufPageState(company: UfCompany | null | undefined, tabId: string): 'open' | 'blocked' {
   if (!isUfCompany(company)) return 'open';
   return UF_NAV_IDS.includes(tabId) ? 'open' : 'blocked';
 }
 
 /** Förklaringen för en spärrad sida, eller null om sidan inte har någon
  * skriven (då visas en generell text, se UfLockedPage.jsx). */
-export function ufBlockedPage(tabId) {
+export function ufBlockedPage(tabId: string): UfBlockedPage | null {
   return UF_BLOCKED_PAGES[tabId] || null;
 }
 
 /** Lokalt datum som YYYY-MM-DD. Medvetet lokal tid, inte UTC: "fem
  * fakturor idag" ska rulla över vid midnatt där användaren sitter, inte
  * klockan 01:00 svensk sommartid. */
-function localDayKey(date) {
+function localDayKey(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
@@ -164,7 +170,7 @@ function localDayKey(date) {
  * räknas inte mot dagens tak: hellre en faktura för lite räknad än en
  * spärr som slår till på fel dag av ett datumfel.
  */
-export function invoiceCreatedAt(invoice) {
+export function invoiceCreatedAt(invoice: UfInvoice | null | undefined): Date | null {
   if (!invoice) return null;
   if (invoice.createdAt) {
     const parsed = new Date(invoice.createdAt);
@@ -188,7 +194,7 @@ export function invoiceCreatedAt(invoice) {
  * Returnerar alltid ett obegränsat läge för icke-UF-företag, så
  * anropsstället kan använda samma kod för alla.
  */
-export function ufInvoiceQuota(company, invoices = [], now = new Date()) {
+export function ufInvoiceQuota(company: UfCompany | null | undefined, invoices: UfInvoice[] | null = [], now: Date = new Date()): UfInvoiceQuota {
   if (!isUfCompany(company)) {
     return { limited: false, limit: Infinity, used: 0, remaining: Infinity, reached: false };
   }
@@ -220,7 +226,7 @@ export function ufInvoiceQuota(company, invoices = [], now = new Date()) {
  * N månader senare), inte 90 dagar: "tre månader gratis" ska betyda det
  * en människa menar med tre månader.
  */
-export function ufFreePeriod(startedAt, now = new Date()) {
+export function ufFreePeriod(startedAt: string | number | Date | null | undefined, now: Date = new Date()): UfFreePeriod {
   const start = startedAt ? new Date(startedAt) : null;
   if (!start || Number.isNaN(start.getTime())) {
     return { known: false, endsAt: null, daysLeft: null, expired: false };
@@ -229,7 +235,7 @@ export function ufFreePeriod(startedAt, now = new Date()) {
   endsAt.setMonth(endsAt.getMonth() + UF_FREE_MONTHS);
   // Dagar kvar räknas mellan kalenderdagar, inte i millisekunder: annars
   // visas "0 dagar kvar" redan under sista dygnet.
-  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const startOfDay = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const daysLeft = Math.round((startOfDay(endsAt) - startOfDay(now)) / 86400000);
   return { known: true, endsAt, daysLeft, expired: daysLeft < 0 };
 }
@@ -243,7 +249,7 @@ export function ufFreePeriod(startedAt, now = new Date()) {
  * notiser och prenumeration — den sista för att gratisperioden ska gå att
  * se, se Settings.jsx:s UF-gren.
  */
-export function ufSettingsSections(company, sections) {
+export function ufSettingsSections<S extends { id: string }>(company: UfCompany | null | undefined, sections: S[]): S[] {
   if (!isUfCompany(company)) return sections;
   const hidden = ['users'];
   return sections.filter(s => !hidden.includes(s.id));
@@ -258,7 +264,7 @@ export function ufSettingsSections(company, sections) {
  * kunna se sitt underlag. Att gissa att "UF = aldrig moms" vore ett
  * påstående om skatteregler vi inte kan garantera för varje UF-företag.
  */
-export const UF_HIDDEN_REPORT_IDS = ['payroll'];
+export const UF_HIDDEN_REPORT_IDS: string[] = ['payroll'];
 
 /**
  * Flikarna i Skatt och bokslut som gäller ett UF-företag.
@@ -269,4 +275,4 @@ export const UF_HIDDEN_REPORT_IDS = ['payroll'];
  * Inkomstdeklaration/INK2 (förutsätter aktiebolag). Båda hade visat
  * tomma blanketter som inte hör till bolagsformen.
  */
-export const UF_TAX_SECTION_IDS = ['dates', 'vat', 'yearend'];
+export const UF_TAX_SECTION_IDS: string[] = ['dates', 'vat', 'yearend'];
