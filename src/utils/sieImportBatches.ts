@@ -7,8 +7,26 @@
 
 const TAG_FROM_SOURCE_ID = /^(sie_import_.+_(?:\d{4}-\d{2}-\d{2}|okant-datum))_[^_]*_[^_]*$/;
 
+export interface SieTaggedVerification {
+  id?: unknown;
+  date?: string | null;
+  source?: unknown;
+  sourceId?: unknown;
+  sieImportTag?: string | null;
+}
+
+export interface SieImportBatch {
+  tag: string;
+  fileName: string;
+  generatedDate: string | null;
+  count: number;
+  from: string | null;
+  to: string | null;
+  ids: unknown[];
+}
+
 /** Taggen för den SIE-fil en verifikation kom ifrån, annars null. */
-export function sieImportTagOf(v) {
+export function sieImportTagOf(v: SieTaggedVerification | null | undefined): string | null {
   if (!v) return null;
   if (v.sieImportTag) return v.sieImportTag;
   const sourceId = String(v.sourceId || '');
@@ -21,7 +39,7 @@ export function sieImportTagOf(v) {
   return null;
 }
 
-function describeTag(tag) {
+function describeTag(tag: string): { fileName: string; generatedDate: string | null } {
   const m = /^sie_import_(.+)_(\d{4}-\d{2}-\d{2}|okant-datum)$/.exec(tag);
   if (!m) return { fileName: tag === 'sie_import' ? 'SIE-import' : tag.replace(/^sie_import_/, ''), generatedDate: null };
   return { fileName: m[1], generatedDate: m[2] === 'okant-datum' ? null : m[2] };
@@ -31,11 +49,11 @@ function describeTag(tag) {
  * En rad per importerad SIE-fil, nyast räkenskapsår först:
  * { tag, fileName, generatedDate, count, from, to, ids }.
  */
-export function sieImportBatches(verifications) {
-  const byTag = new Map();
+export function sieImportBatches(verifications: Array<SieTaggedVerification | null | undefined> | null | undefined): SieImportBatch[] {
+  const byTag = new Map<string, SieImportBatch>();
   for (const v of verifications || []) {
     const tag = sieImportTagOf(v);
-    if (!tag) continue;
+    if (!tag || !v) continue; // sieImportTagOf(null) är null, så !v ändrar inget
     let b = byTag.get(tag);
     if (!b) {
       b = { tag, ...describeTag(tag), count: 0, from: null, to: null, ids: [] };

@@ -15,7 +15,7 @@
 // windows-1252-varianten. Det här är den enskilt viktigaste
 // korrekthetsdetaljen i hela SIE-import/export-arbetet: fel tabell
 // korrumperar tyst varje å/ä/ö i varje importerat/exporterat namn.
-const CP437_TABLE = [
+const CP437_TABLE: readonly number[] = [
   // 0x00–0x1F: styrtecken — identitetsmappade, förekommer aldrig i
   // faktisk SIE-text (bara i radbrytningar/strukturtecken som redan
   // hanteras som \r\n innan den här tabellen någonsin används).
@@ -58,16 +58,23 @@ const CP437_TABLE = [
 
 // Omvänd tabell (Unicode-kodpunkt → byte) för kodning, byggd en gång vid
 // modulladdning istället för vid varje anrop.
-const REVERSE_CP437 = new Map();
+const REVERSE_CP437 = new Map<number, number>();
 CP437_TABLE.forEach((codePoint, byte) => {
   if (!REVERSE_CP437.has(codePoint)) REVERSE_CP437.set(codePoint, byte);
 });
+
+export type SieEncoding = 'utf-8' | 'windows-1252' | 'cp437';
+
+export interface SieChunkDecoder {
+  decode(bytes: Uint8Array): string;
+  flush(): string;
+}
 
 /** JS-sträng → CP437-bytes. Tecken som saknas i CP437 (i praktiken bara
  * möjligt om någon klistrat in emoji/CJK i ett bolagsnamn) blir "?"
  * (0x3F) hellre än att tyst korrumpera resten av filen — samma princip
  * som encodeWindows1252 i sruExport.js. */
-export function encodeCp437(str) {
+export function encodeCp437(str: string): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(str.length);
   for (let i = 0; i < str.length; i++) {
     const codePoint = str.charCodeAt(i);
@@ -78,7 +85,7 @@ export function encodeCp437(str) {
 
 /** CP437-bytes (från en uppladdad fil, t.ex. via File.arrayBuffer()) →
  * JS-sträng. Tar emot ArrayBuffer eller Uint8Array. */
-export function decodeCp437(bytes) {
+export function decodeCp437(bytes: ArrayBuffer | ArrayLike<number> | Uint8Array): string {
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   let out = '';
   for (let i = 0; i < arr.length; i++) {
@@ -108,7 +115,7 @@ export function decodeCp437(bytes) {
  *    om filen är Windows-1252 eller CP437, så att å/ä/ö aldrig blir grekiska
  *    bokstäver (σ, Σ, ÷) vid import från Visma eller Björn Lundén.
  */
-export function decodeSieBuffer(arrayBuffer) {
+export function decodeSieBuffer(arrayBuffer: ArrayBuffer | Uint8Array): string {
   const bytes = new Uint8Array(arrayBuffer);
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -150,7 +157,7 @@ export function decodeSieBuffer(arrayBuffer) {
  * kan inte läsas in hela, parseSieStream i sieImport.js). Samma regler som
  * decodeSieBuffer: strikt UTF-8 först, annars CP437 eller Windows-1252
  * efter vilka svenska tecken som förekommer. */
-export function detectSieEncoding(sampleBytes) {
+export function detectSieEncoding(sampleBytes: ArrayBuffer | ArrayLike<number> | Uint8Array): SieEncoding {
   const bytes = sampleBytes instanceof Uint8Array ? sampleBytes : new Uint8Array(sampleBytes);
   try {
     // stream: true, så att ett tecken som delas av provets slut inte räknas som fel.
@@ -170,12 +177,12 @@ export function detectSieEncoding(sampleBytes) {
 
 /** Avkodar en fil bit för bit. decode(bytes) returnerar texten för biten;
  * flerbytetecken som delas mellan två bitar hålls kvar till nästa. */
-export function createSieChunkDecoder(encoding) {
+export function createSieChunkDecoder(encoding: SieEncoding | string): SieChunkDecoder {
   if (encoding === 'cp437') {
     return {
-      decode(bytes) {
-        const parts = [];
-        const buf = new Array(8192);
+      decode(bytes: Uint8Array) {
+        const parts: string[] = [];
+        const buf: number[] = new Array(8192);
         for (let i = 0; i < bytes.length; i += 8192) {
           const n = Math.min(8192, bytes.length - i);
           buf.length = n;
@@ -187,10 +194,10 @@ export function createSieChunkDecoder(encoding) {
       flush() { return ''; },
     };
   }
-  let decoder;
+  let decoder: TextDecoder;
   try { decoder = new TextDecoder(encoding); } catch { decoder = new TextDecoder('utf-8'); }
   return {
-    decode(bytes) { return decoder.decode(bytes, { stream: true }); },
+    decode(bytes: Uint8Array) { return decoder.decode(bytes, { stream: true }); },
     flush() { return decoder.decode(); },
   };
 }

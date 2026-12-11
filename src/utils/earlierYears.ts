@@ -7,17 +7,13 @@ import { activeFiscalYear } from './fiscalYear';
 import { previousFiscalYear } from './annualReport';
 import { isBooked, isClosingEntry } from './reportCalculations';
 import { closableImportedYears } from './sieImportYears';
+import type { ClosableYear } from './sieImportYears';
 import type { ArCompany } from './annualReport';
 import type { FiscalYearRef } from './ledgerTypes';
 
-export interface ClosableYear { start: string; end: string; label: string }
+export type { ClosableYear };
 
-type EarlierYearsCompany = NonNullable<ArCompany> & {
-  orgNr?: string | null;
-  partners?: unknown;
-  lockedFiscalYears?: Record<string, unknown> | null;
-  fiscalYear?: unknown;
-};
+type EarlierYearsCompany = NonNullable<ArCompany> & NonNullable<Parameters<typeof closableImportedYears>[1]>;
 
 /**
  * Avslutade, olåsta år före innevarande räkenskapsår som har minst en bokförd
