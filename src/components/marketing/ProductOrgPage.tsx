@@ -11,19 +11,74 @@ import InvoiceDemo from './InvoiceDemo';
 import PayslipDemo from './PayslipDemo';
 import PriceRanking from './PriceRanking';
 import { Check } from '../icons';
+import type { IconProps } from '../icons';
+import type { FaqItem } from './subpageKit';
+import type { HeroData, FlowStep } from './productSignatures';
+import type { ShowcaseTab } from './productKit';
 import { BookOpen, Mail, Landmark, FileCheck, NavUnderlagIcon, NavTaxesIcon, NavReportsIcon, NavCustomerInvoicesIcon, NavSupplierInvoicesIcon, NavQuotesIcon, NavPayrollIcon, FileText, AlarmClock, Users, Calendar, Send, Tag, Percent, Package, ClipboardList } from '../icons';
 
 // Ikon per del i hoppraden (samma ikoner som appens meny).
-const slugify = (s) => String(s || '').toLowerCase().replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+type Node = React.ReactNode;
+
+/** En del av produkten: text och en bild eller ritad mockup ("mk:namn"). */
+interface ProductFeature {
+  id?: string;
+  kicker?: string;
+  title: string;
+  body: Node;
+  points?: string[];
+  shot: string;
+  alt?: string;
+  link?: { to: string; label: Node };
+}
+
+/** Produktsidans innehåll (content/marketing/featurePages.js, `product`). */
+interface ProductContent {
+  h1Tail?: Node;
+  lead?: Node;
+  hero?: HeroData & { flip?: boolean };
+  heroTabs?: ShowcaseTab[];
+  heroDemo?: string;
+  jump?: boolean;
+  how?: { title: Node; lead?: Node; steps: { title: string; body: Node; shot: string }[] };
+  signature?: { type: string; kicker?: Node; title: Node; lead?: Node; alt?: boolean; steps?: FlowStep[] };
+  plansFirst?: boolean;
+  price?: { plan?: string; only?: string[]; noBadge?: boolean };
+  invoiceDemo?: { title: Node; lead?: Node; points?: string[] };
+  reasons?: { title: string; body: Node }[];
+  reasonsTitle?: Node;
+  features?: ProductFeature[];
+  featuresTitle?: Node;
+  featuresLead?: Node;
+  featuresLayout?: 'banner' | 'cards' | 'grid' | 'numbered' | string;
+  compare?: { title: Node; lead?: Node; cols: string[]; rows: string[][] };
+  ranking?: string[];
+}
+
+/** En produktsida (Bokföring, Lön ...). */
+export interface ProductPage {
+  slug: string;
+  path: string;
+  seoTitle: string;
+  seoDescription: string;
+  eyebrow?: Node;
+  title?: Node;
+  lead?: Node;
+  product: ProductContent;
+  faq: FaqItem[];
+  related?: { to: string; label: Node }[];
+}
+
+const slugify = (s: unknown) => String(s || '').toLowerCase().replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // Ikon efter bilden när delen inte har en egen i JUMP_ICONS.
-const SHOT_ICONS = {
+const SHOT_ICONS: Record<string, React.ComponentType<IconProps>> = {
   underlag: NavUnderlagIcon, fak: NavCustomerInvoicesIcon, fakNy: NavCustomerInvoicesIcon, fakPdf: FileText, moms: NavTaxesIcon,
   ne: FileCheck, ink2: FileCheck, ink3: FileCheck, ink4: FileCheck, arsred: FileCheck, attgora: AlarmClock, attgoraEf: AlarmClock, attgoraIdeell: AlarmClock,
   lonKorning: NavPayrollIcon, delagare: Users, resultat: NavReportsIcon, rap: NavReportsIcon, bok: BookOpen, start: BookOpen,
 };
 
-const JUMP_ICONS = {
+const JUMP_ICONS: Record<string, React.ComponentType<IconProps>> = {
   verifikation: BookOpen, underlag: NavUnderlagIcon, mejl: Mail, bank: Landmark, moms: NavTaxesIcon, bokslut: FileCheck, rapporter: NavReportsIcon,
   'ny-faktura': NavCustomerInvoicesIcon, fakturan: FileText, uppfoljning: AlarmClock, offerter: NavQuotesIcon, kunder: Users, leverantorer: NavSupplierInvoicesIcon,
   artiklar: Tag, order: ClipboardList, lager: Package, prissattning: Percent,
@@ -36,9 +91,19 @@ const JUMP_ICONS = {
 // mittparti (signature), och om skäl, år och jämförelse ska visas, så att
 // sidorna inte ser likadana ut.
 
-export default function ProductOrgPage({ page, schemas, enterApp, others, subject, more }) {
+export default function ProductOrgPage({ page, schemas, enterApp, others, subject, more }: {
+  page: ProductPage;
+  schemas: (object | null | false | undefined)[];
+  enterApp: () => void;
+  /** Andra bolagsformer att länka till. */
+  others?: { path: string; short: string }[];
+  /** Skickas av sidorna men används inte längre. */
+  subject?: string;
+  /** "Mer i Bokix" visas inte längre (2026-11-30). */
+  more?: Node;
+}) {
   // Delarna får id (för hoppraden) av sin etikett om de saknar ett eget.
-  const p = { ...page.product, features: (page.product.features || []).map(f => ({ ...f, id: f.id || slugify(f.kicker || f.title) })) };
+  const p: ProductContent = { ...page.product, features: (page.product.features || []).map(f => ({ ...f, id: f.id || slugify(f.kicker || f.title) })) };
   if (!page.product.features) delete p.features;
   // Skälen på den gröna ytan (användaren 2026-11-30: finare färg); efter delarna på sidor med hopprad.
   const reasonsBlock = (p.reasons && (
@@ -77,7 +142,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
             </div>
           </Reveal>
           {/* Delarna bredvid varandra; ett klick skrollar ner till delen (användaren 2026-11-30). */}
-          {p.jump && <JumpRow features={p.features} />}
+          {p.jump && <JumpRow features={p.features!} />}
           {p.heroDemo === "payslip" && (
             <Reveal delay={120} className="pk-demo tone-green pk-hero-demo"><PayslipDemo /></Reveal>
           )}
@@ -88,7 +153,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
           )}
         </section>
       )}
-      {p.hero && p.jump && <div className="pk-jump-wrap"><JumpRow features={p.features} /></div>}
+      {p.hero && p.jump && <div className="pk-jump-wrap"><JumpRow features={p.features!} /></div>}
 
       {/* Så fungerar det, steg för steg med animation (2026-11-30). */}
       {p.how && (
@@ -122,8 +187,8 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
           <div className="pk-wrap">
             <SectionHead title={p.invoiceDemo.title} lead={p.invoiceDemo.lead} />
             <Reveal className="pk-demo tone-teal"><InvoiceDemo /></Reveal>
-            {p.invoiceDemo.points?.length > 0 && (
-              <ul className="pk-demo-points">{p.invoiceDemo.points.map(pt => <li key={pt}><Check size={14} aria-hidden="true" />{pt}</li>)}</ul>
+            {p.invoiceDemo.points?.length! > 0 && (
+              <ul className="pk-demo-points">{p.invoiceDemo.points!.map(pt => <li key={pt}><Check size={14} aria-hidden="true" />{pt}</li>)}</ul>
             )}
           </div>
         </section>
@@ -142,7 +207,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
                     <div className="pk-banner-text">
                       <h3 className="pk-h3">{f.title}</h3>
                       <p className="pk-body">{f.body}</p>
-                      {f.points?.length > 0 && <ul className="pk-points">{f.points.map(pt => <li key={pt}><Check size={17} aria-hidden="true" />{pt}</li>)}</ul>}
+                      {f.points?.length! > 0 && <ul className="pk-points">{f.points!.map(pt => <li key={pt}><Check size={17} aria-hidden="true" />{pt}</li>)}</ul>}
                     </div>
                     <div className="pk-banner-shot"><ProductShot name={f.shot} alt={f.title} /></div>
                   </Reveal>
@@ -157,7 +222,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
                       <span className="pk-card-num">{i + 1}</span>
                       <h3 className="pk-h3">{f.title}</h3>
                       <p className="pk-body">{f.body}</p>
-                      {f.points?.length > 0 && <ul className="pk-points">{f.points.map(pt => <li key={pt}><Check size={17} aria-hidden="true" />{pt}</li>)}</ul>}
+                      {f.points?.length! > 0 && <ul className="pk-points">{f.points!.map(pt => <li key={pt}><Check size={17} aria-hidden="true" />{pt}</li>)}</ul>}
                     </div>
                   </Reveal>
                 ))}
@@ -210,17 +275,17 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
 
       <KitSection title="Vanliga frågor">
         <KitFaq items={page.faq} />
-        {page.related?.length > 0 && (
+        {page.related?.length! > 0 && (
           <div className="pk-links">
-            {page.related.map(r => <Link key={r.to} to={r.to}>{r.label}</Link>)}
+            {page.related!.map(r => <Link key={r.to} to={r.to}>{r.label}</Link>)}
           </div>
         )}
       </KitSection>
 
-      {others?.length > 0 && (
+      {others?.length! > 0 && (
         <KitSection title="Andra bolagsformer" lead="Bokix fungerar för de vanligaste bolagsformerna i Sverige." alt>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-            {others.map(o => (
+            {others!.map(o => (
               <Link key={o.path} to={o.path} className="kx-btn kx-btn-ghost lp-btn-secondary">Bokföringsprogram för {o.short.toLowerCase()}</Link>
             ))}
           </div>
@@ -235,12 +300,12 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
 }
 
 /** Delarna som ikonbrickor; ett klick skrollar ner till delen (2026-11-30). */
-function JumpRow({ features }) {
+function JumpRow({ features }: { features: ProductFeature[] }) {
   return (
       <Reveal delay={80} className="pk-jump">
         {features.filter(f => f.id).map(f => (
-          <a key={f.id} href={'#' + f.id} onClick={(e) => { const el = document.getElementById(f.id); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', '#' + f.id); } }}>
-            <span className="pk-jump-ico" aria-hidden="true">{React.createElement(JUMP_ICONS[f.id] || SHOT_ICONS[String(f.shot || '').replace(/^mk:/, '')] || BookOpen, { size: 24 })}</span>
+          <a key={f.id} href={'#' + f.id} onClick={(e) => { const el = document.getElementById(f.id!); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', '#' + f.id); } }}>
+            <span className="pk-jump-ico" aria-hidden="true">{React.createElement(JUMP_ICONS[f.id!] || SHOT_ICONS[String(f.shot || '').replace(/^mk:/, '')] || BookOpen, { size: 24 })}</span>
             <span className="pk-jump-label">{f.kicker}</span>
           </a>
         ))}

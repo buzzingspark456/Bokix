@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Download, Send, Landmark, Lock } from '../icons';
+import type { IconProps } from '../icons';
 
 // ── Lönebeskedet som appen gör (2026-11-30) ─────────────────────────────
 // Användaren: visa ett riktigt lönebesked som vi gör, och att det tas ut som
@@ -11,12 +12,12 @@ import { Check, Download, Send, Landmark, Lock } from '../icons';
 // netto 335 071. Mejlade lönebesked är lösenordsskyddade (fyra sista i personnr).
 
 const T = { r1: 4, r2: 9, r3: 13, net: 17, cost: 24, dl: 32, send: 42, sent: 46, agi: 52, pay: 57, end: 100 };
-const fmt = (n) => n.toLocaleString('sv-SE');
+const fmt = (n: number) => n.toLocaleString('sv-SE');
 
-function useTimeline(end, done) {
+function useTimeline(end: number, done: number): [number, React.RefObject<HTMLDivElement | null>] {
   const [t, setT] = useState(0);
   const [run, setRun] = useState(false);
-  const ref = useRef(null);
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof window === 'undefined' || !('IntersectionObserver' in window) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setT(done); return undefined; }
@@ -32,11 +33,11 @@ function useTimeline(end, done) {
   return [t, ref];
 }
 
-const count = (to, t, start, len = 8) => Math.round(to * Math.max(0, Math.min(1, (t - start) / len)));
+const count = (to: number, t: number, start: number, len = 8) => Math.round(to * Math.max(0, Math.min(1, (t - start) / len)));
 
 export default function PayslipDemo() {
   const [t, ref] = useTimeline(T.end, T.pay + 1);
-  const on = (n) => (t >= n ? ' is-on' : '');
+  const on = (n: number) => (t >= n ? ' is-on' : '');
   return (
     <div className="psd" ref={ref} role="img" aria-label="Exempel: ett lönebesked från Bokix byggs upp och skickas som lösenordsskyddad PDF">
       <style>{PSD_CSS}</style>
@@ -92,7 +93,7 @@ export default function PayslipDemo() {
           <div className={'psd-note' + (t >= T.sent ? ' is-on' : '')}><Lock size={13} /> Mejlat till Johanna som PDF, skyddad med de fyra sista siffrorna i personnumret.</div>
         </div>
         <div className="psd-files">
-          {[[T.agi, Send, 'AGI-fil', 'Till Skatteverket senast 12 december'], [T.pay, Landmark, 'Betalfil', 'Läses in i banken till den 25:e']].map(([at, Icon, name, sub]) => (
+          {([[T.agi, Send, 'AGI-fil', 'Till Skatteverket senast 12 december'], [T.pay, Landmark, 'Betalfil', 'Läses in i banken till den 25:e']] satisfies [number, React.ComponentType<IconProps>, string, string][]).map(([at, Icon, name, sub]) => (
             <div key={name} className={'psd-file' + (t >= at ? ' is-on' : '')}>
               <span className="psd-fico"><Icon size={15} /></span>
               <span><b>{name}</b><small>{sub}</small></span>

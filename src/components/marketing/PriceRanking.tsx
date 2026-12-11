@@ -25,7 +25,15 @@ import BokixWordmark from '../shared/BokixWordmark';
 
 export const PRICES_CHECKED = '30 november 2026';
 
-export const SCENARIOS = {
+/** Ett exempel: vad samma innehåll kostar hos var och en (null = finns inte). */
+interface Scenario {
+  title: string;
+  who: string;
+  rows: Record<string, { price: number | null; how: string }>;
+  note?: string;
+}
+
+export const SCENARIOS: Record<string, Scenario> = {
   solo: {
     title: 'Samma som Solo',
     who: 'Cirka 30 kvitton och 10 fakturor i månaden, utan anställda.',
@@ -59,11 +67,11 @@ export const SCENARIOS = {
   },
 };
 
-const NAMES = { bokix: 'Bokix', fortnox: 'Fortnox', spiris: 'Spiris', bokio: 'Bokio' };
-const fmt = (n) => n.toLocaleString('sv-SE');
+const NAMES: Record<string, string> = { bokix: 'Bokix', fortnox: 'Fortnox', spiris: 'Spiris', bokio: 'Bokio' };
+const fmt = (n: number) => n.toLocaleString('sv-SE');
 
 /** `vendors`: vilka som jämförs, t.ex. ['fortnox'] eller alla tre. */
-export default function PriceRanking({ vendors = ['fortnox', 'spiris', 'bokio'], title = 'Samma innehåll, olika pris' }) {
+export default function PriceRanking({ vendors = ['fortnox', 'spiris', 'bokio'], title = 'Samma innehåll, olika pris' }: { vendors?: string[]; title?: React.ReactNode }) {
   // Alla planer visas, även Handel där någon saknar lager ("Finns inte").
   const scenarios = Object.entries(SCENARIOS);
   return (
@@ -76,10 +84,10 @@ export default function PriceRanking({ vendors = ['fortnox', 'spiris', 'bokio'],
       <div className="prk-grid">
         {scenarios.map(([key, sc], si) => {
           const list = ['bokix', ...vendors].map(v => ({ v, ...sc.rows[v] }));
-          const priced = list.filter(r => r.price != null).sort((a, b) => a.price - b.price);
+          const priced = list.filter((r): r is typeof r & { price: number } => r.price != null).sort((a, b) => a.price - b.price);
           const missing = list.filter(r => r.price == null);
           const max = Math.max(...priced.map(r => r.price));
-          const bokix = sc.rows.bokix.price;
+          const bokix = sc.rows.bokix.price!;
           return (
             <Reveal key={key} delay={si * 90} className="prk-card">
               <h3>{sc.title}</h3>

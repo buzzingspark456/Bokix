@@ -181,7 +181,7 @@ export function FeatureBlock({ id, kicker, title, body, points, shot, alt, flip 
 }
 
 /** Ärlig jämförelse i tre spalter; den sista (Bokix) markerad. */
-export function CompareColumns({ cols, rows }: { cols: string[]; rows: [label: string, ...cells: Node[]][] }) {
+export function CompareColumns({ cols, rows }: { cols: string[]; rows: string[][] }) {
   return (
     <div className="pk-cmp" role="table" style={{ '--pk-cmp-cols': cols.length }}>
       <div className="pk-cmp-row pk-cmp-head" role="row">
@@ -248,7 +248,12 @@ export function HowSteps({ steps, interval = 6000 }: { steps: { title: string; b
 }
 
 /** Rubrik för en centrerad sektion. */
-export function SectionHead({ title, lead }: { title: Node; lead?: Node }) {
+export function SectionHead({ title, lead }: {
+  /** Skickas från sidans data men visas inte längre (2026-11-29). */
+  kicker?: Node;
+  title: Node;
+  lead?: Node;
+}) {
   return (
     <Reveal className="pk-head">
       <h2 className="kx-h2 pk-h2">{title}</h2>

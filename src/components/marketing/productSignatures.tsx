@@ -6,10 +6,21 @@ import { ProductShot } from './productKit';
 // Lön: lönebeskedet (räknat med appens egen löneberäkning) och lönemånaden.
 // Övriga varianter provades och togs bort på användarens begäran.
 
-const kr = (n, dec = 0) => n.toLocaleString('sv-SE', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + ' kr';
+type Node = React.ReactNode;
+
+const kr = (n: number, dec = 0) => n.toLocaleString('sv-SE', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + ' kr';
 
 /** Hjälte med text på ena sidan och något visuellt på den andra. */
-export function SplitHero({ title, lead, actions, note, visual, flip = false }) {
+export function SplitHero({ title, lead, actions, note, visual, flip = false }: {
+  /** Skickas från sidans data men visas inte längre (versaletiketten togs bort 2026-11-29). */
+  eyebrow?: Node;
+  title: Node;
+  lead?: Node;
+  actions?: Node;
+  note?: Node;
+  visual?: Node;
+  flip?: boolean;
+}) {
   return (
     <section className={'sg-hero' + (flip ? ' is-flip' : '')}>
       <div className="sg-hero-grid">
@@ -28,7 +39,10 @@ export function SplitHero({ title, lead, actions, note, visual, flip = false }) 
 }
 
 /** Numrerade steg i en rad, med eller utan bild under varje. */
-export function FlowSteps({ steps }) {
+/** Ett steg i flödet, ev. med en bild ur appen. */
+export interface FlowStep { title: string; body: Node; shot?: string }
+
+export function FlowSteps({ steps }: { steps: FlowStep[] }) {
   return (
     <ol className={'sg-flow' + (steps.some(s => s.shot) ? ' has-shots' : '')} style={{ '--n': steps.length }}>
       {steps.map((s, i) => (
@@ -44,7 +58,17 @@ export function FlowSteps({ steps }) {
 }
 
 /** Lön: ett lönebesked, uträknat med appens egen löneberäkning. */
-export function Payslip({ name, period, rows, net, costRows, totalCost }) {
+/** Lönebeskedet i hjälten, uträknat i förväg. */
+export interface PayslipData {
+  name: Node;
+  period: Node;
+  rows: { label: string; amount: number }[];
+  net: number;
+  costRows: { label: string; amount: number }[];
+  totalCost: number;
+}
+
+export function Payslip({ name, period, rows, net, costRows, totalCost }: PayslipData) {
   return (
     <div className="sg-pay">
       <div className="sg-pay-head">
@@ -72,18 +96,21 @@ export function Payslip({ name, period, rows, net, costRows, totalCost }) {
 }
 
 /** Välj rätt mittparti utifrån sidans data. */
-export function Signature({ sig }) {
+export function Signature({ sig }: { sig: { type: string; steps?: FlowStep[] } }) {
   switch (sig.type) {
-    case 'flow': return <FlowSteps steps={sig.steps} />;
+    case 'flow': return <FlowSteps steps={sig.steps!} />;
     default: return null;
   }
 }
 
 /** Hjältens bild utifrån sidans data. */
-export function HeroVisual({ hero }) {
+/** Hjältens bild: ett lönebesked eller en bild ur appen. */
+export interface HeroData { type?: string; payslip?: PayslipData; shot?: string; alt?: string }
+
+export function HeroVisual({ hero }: { hero: HeroData }) {
   switch (hero.type) {
-    case 'payslip': return <Payslip {...hero.payslip} />;
-    default: return <ProductShot name={hero.shot} alt={hero.alt} eager />;
+    case 'payslip': return <Payslip {...hero.payslip!} />;
+    default: return <ProductShot name={hero.shot!} alt={hero.alt} eager />;
   }
 }
 
