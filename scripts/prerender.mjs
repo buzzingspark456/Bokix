@@ -74,6 +74,10 @@ function addMockupImageSchema(html, routePath) {
     creditText: 'Bokix',
     creator: { '@type': 'Organization', name: 'Bokix', url: SITE_URL },
     copyrightNotice: 'Bokix',
+    // Search Console varnar utan dessa två (2026-12-11). Bilderna är inte till
+    // salu; den som vill använda dem frågar oss via kontaktsidan.
+    license: `${SITE_URL}/kontakt`,
+    acquireLicensePage: `${SITE_URL}/kontakt`,
     representativeOfPage: false,
     isPartOf: { '@type': 'WebPage', url: `${SITE_URL}${routePath}` },
   }));
