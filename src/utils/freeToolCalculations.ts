@@ -22,13 +22,15 @@ import { dueDayForMonth, rollForwardPastWeekend, quarterToRange } from './declar
 
 /** Öresavrundning till hela kronor — samma `Math.round` som resten av
  * appen använder för presenterade belopp (vatCalculation.roundKr). */
-function kr(v) {
+type NumLike = number | string | null | undefined;
+
+function kr(v: number): number {
   return Math.round(v);
 }
 
 /** Två decimaler, för mellansteg där hela kronor skulle bli missvisande
  * (t.ex. dagsränta). Aldrig för slutbelopp som visas som "att betala". */
-function kr2(v) {
+function kr2(v: number): number {
   return Math.round(v * 100) / 100;
 }
 
@@ -39,7 +41,7 @@ function kr2(v) {
 // vatConfig.js (OUTPUT_VAT_ACCOUNT_BY_RATE m.fl.). Listan här beskriver
 // bara VILKA VAROR/TJÄNSTER varje sats gäller, vilket vatConfig medvetet
 // inte gör (den handlar om rutor och konton, inte om vad man säljer).
-export const VAT_RATE_GUIDE = [
+export const VAT_RATE_GUIDE: { rate: number; label: string; title: string; examples: string }[] = [
   { rate: 25, label: '25 %', title: 'Normalskattesatsen', examples: 'De allra flesta varor och tjänster: konsulttimmar, bygg, verkstad, kontorsmaterial, elektronik, kläder.' },
   { rate: 12, label: '12 %', title: 'Restaurang och hotell', examples: 'Mat och dryck som äts på plats på restaurang eller kafé, catering (dock inte alkohol, som är 25 %), hotellrum, camping, viss konst.' },
   { rate: 6, label: '6 %', title: 'Livsmedel, böcker, kultur, persontransport', examples: 'Livsmedel i butik och mat för avhämtning (tillfälligt 6 % från 1 april 2026 till och med 2027, annars 12 %), böcker, tidningar, e-böcker, inrikes persontransport (taxi, buss, tåg, flyg), entré till konserter och idrottsevenemang.' },
@@ -57,7 +59,7 @@ export const VAT_RATE_GUIDE = [
  * Returnerar ALLTID alla tre beloppen, oavsett riktning — det är hela
  * poängen med verktyget: du ska se hela raden, inte bara det du saknade.
  */
-export function calcVat({ amount, rate, mode = 'add' }) {
+export function calcVat({ amount, rate, mode = 'add' }: { amount: NumLike; rate: NumLike; mode?: 'add' | 'extract' | string }) {
   const value = Number(amount) || 0;
   const r = Number(rate) || 0;
   if (mode === 'extract') {
@@ -75,11 +77,11 @@ export function calcVat({ amount, rate, mode = 'add' }) {
 // Procentsatsen importeras från payrollConfig (EMPLOYER_FEE_CATEGORIES) —
 // samma 31,42 % som en riktig lönekörning i appen bokför med. Ändras den
 // där ändras verktyget automatiskt, aldrig i otakt.
-export const STANDARD_EMPLOYER_FEE_RATE = EMPLOYER_FEE_CATEGORIES.anstalld.rate;
+export const STANDARD_EMPLOYER_FEE_RATE: number = EMPLOYER_FEE_CATEGORIES.anstalld.rate;
 
 // Semesteravsättning enligt procentregeln — samma 12 % som lönemodulen
 // (VACATION_RULES) redan räknar med. Hämtad därifrån av samma skäl.
-export const VACATION_PROVISION_RATE = VACATION_RULES.find(r => r.id === 'procentregeln').rate;
+export const VACATION_PROVISION_RATE: number = VACATION_RULES.find((r: { id: string }) => r.id === 'procentregeln')!.rate as number;
 
 /**
  * Vad en anställd faktiskt KOSTAR arbetsgivaren, och ungefär vad den
@@ -96,7 +98,7 @@ export const VACATION_PROVISION_RATE = VACATION_RULES.find(r => r.id === 'procen
  * `vacation: false` stänger av semesteravsättningen (t.ex. för den som
  * betalar ut semesterersättning löpande i stället).
  */
-export function calcEmployerCost({ gross, feeRate = STANDARD_EMPLOYER_FEE_RATE, taxRate = 32, vacation = true }) {
+export function calcEmployerCost({ gross, feeRate = STANDARD_EMPLOYER_FEE_RATE, taxRate = 32, vacation = true }: { gross: NumLike; feeRate?: number; taxRate?: NumLike; vacation?: boolean }) {
   const grossSalary = Number(gross) || 0;
   const employerFee = grossSalary * feeRate;
 
@@ -140,7 +142,9 @@ export function calcEmployerCost({ gross, feeRate = STANDARD_EMPLOYER_FEE_RATE, 
 // sjukförsäkringsavgiften är MEDVETET utelämnade: de gäller ett fåtal och
 // skulle göra resultatet mindre pålitligt för alla andra. Sidan skriver
 // ut den begränsningen, den göms inte.
-export const SOLE_TRADER_FEE_CATEGORIES = [
+export interface SoleTraderFeeCategory { id: string; label: string; hint: string; feeRate: number; standardDeduction: number }
+
+export const SOLE_TRADER_FEE_CATEGORIES: SoleTraderFeeCategory[] = [
   { id: 'full', label: 'Fulla egenavgifter', hint: `Under 67 år vid årets ingång (född ${new Date().getFullYear() - 67} eller senare)`, feeRate: 0.2897, standardDeduction: 0.25 },
   { id: 'pension', label: 'Endast ålderspensionsavgift', hint: '67 år eller äldre vid årets ingång, eller hel ålderspension hela året', feeRate: 0.1021, standardDeduction: 0.10 },
 ];
@@ -153,7 +157,7 @@ export const SOLE_TRADER_FEE_CATEGORIES = [
  * därmed hela poängen med verktyget: schablonavdraget dras FÖRST, och
  * egenavgifterna räknas på det som återstår — inte på hela överskottet.
  */
-export function calcSoleTraderFees({ surplus, categoryId = 'full', municipalTaxRate = 32.41 }) {
+export function calcSoleTraderFees({ surplus, categoryId = 'full', municipalTaxRate = 32.41 }: { surplus: NumLike; categoryId?: string; municipalTaxRate?: NumLike }) {
   const gross = Math.max(Number(surplus) || 0, 0);
   const category = SOLE_TRADER_FEE_CATEGORIES.find(c => c.id === categoryId) || SOLE_TRADER_FEE_CATEGORIES[0];
 
@@ -194,7 +198,9 @@ export const LATE_INTEREST_MARKUP = 8;
 export const DEFAULT_REFERENCE_RATE = 2;
 
 // Lagstadgade fasta belopp (ändras sällan, men ligger här av samma skäl).
-export const LATE_FEES = {
+export interface LateFee { id: string; amount: number; label: string; note: string }
+
+export const LATE_FEES: Record<string, LateFee> = {
   reminder: { id: 'reminder', amount: 60, label: 'Påminnelseavgift', note: 'Får tas ut om det avtalats innan skulden uppstod, t.ex. i dina avtalsvillkor.' },
   collection: { id: 'collection', amount: 180, label: 'Inkassokrav', note: 'Kräver att ett formellt inkassokrav skickats enligt inkassolagen.' },
   compensation: { id: 'compensation', amount: 450, label: 'Förseningsersättning', note: 'Vid fakturering till företag eller myndighet. Kräver inget avtal — men kan inte kombineras med påminnelseavgift för samma faktura.' },
@@ -202,7 +208,7 @@ export const LATE_FEES = {
 
 /** Hela dagar mellan två datum (ISO-strängar eller Date). Negativt om
  * betalningen skedde före förfallodagen — anroparen klampar. */
-export function daysBetween(from, to) {
+export function daysBetween(from: string | number | Date, to: string | number | Date): number {
   const a = from instanceof Date ? from : new Date(from);
   const b = to instanceof Date ? to : new Date(to);
   if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return 0;
@@ -221,7 +227,7 @@ export function daysBetween(from, to) {
  * inte per påbörjad månad — det är den vanligaste missen när man räknar
  * för hand.
  */
-export function calcLateInterest({ amount, dueDate, paidDate, referenceRate = DEFAULT_REFERENCE_RATE, fees = [] }) {
+export function calcLateInterest({ amount, dueDate, paidDate, referenceRate = DEFAULT_REFERENCE_RATE, fees = [] }: { amount: NumLike; dueDate: string | number | Date; paidDate: string | number | Date; referenceRate?: NumLike; fees?: string[] }) {
   const principal = Math.max(Number(amount) || 0, 0);
   const rate = (Number(referenceRate) || 0) + LATE_INTEREST_MARKUP;
   const days = Math.max(daysBetween(dueDate, paidDate), 0);
@@ -262,7 +268,7 @@ export function calcLateInterest({ amount, dueDate, paidDate, referenceRate = DE
 // ändras en gång om året och som vi ansvarar för att hålla rätt.
 // Inkomstbasbeloppet för året före beskattningsåret, per beskattningsår.
 // 2027 styrs av IBB 2026 (83 400 kr). Verktyget byter år 1 januari.
-export const DIVIDEND_IBB_BY_YEAR = { 2026: 80600, 2027: 83400 };
+export const DIVIDEND_IBB_BY_YEAR: Record<number, number> = { 2026: 80600, 2027: 83400 };
 const dividendYear = (() => {
   const now = new Date().getFullYear();
   const years = Object.keys(DIVIDEND_IBB_BY_YEAR).map(Number);
@@ -328,7 +334,7 @@ export function calcDividendAllowance({
   savedAllowance = 0,
   dividend = 0,
   serviceTaxRate = 52,
-}) {
+}: { ownershipPercent?: NumLike; payroll?: NumLike; ownSalary?: NumLike; savedAllowance?: NumLike; dividend?: NumLike; serviceTaxRate?: NumLike }) {
   const share = Math.min(Math.max(Number(ownershipPercent) || 0, 0), 100) / 100;
   const totalPayroll = Math.max(Number(payroll) || 0, 0);
   const salary = Math.max(Number(ownSalary) || 0, 0);
@@ -397,7 +403,7 @@ export function calcDividendAllowance({
 // utgång för en enskild firma, men ett helt annat datum för ett
 // aktiebolag) — att räkna fram ETT datum för alla hade gissat fel för
 // de flesta som väljer det alternativet.
-export function nextVatDeadlinePublic({ vatPeriod = 'quarterly', referenceDate = new Date() } = {}) {
+export function nextVatDeadlinePublic({ vatPeriod = 'quarterly', referenceDate = new Date() }: { vatPeriod?: string; referenceDate?: string | number | Date } = {}): { vatPeriod: string; dueDate: Date | null; periodDate?: Date; quarter?: number; year?: number } {
   const today = new Date(referenceDate);
   today.setHours(0, 0, 0, 0);
 
@@ -406,7 +412,7 @@ export function nextVatDeadlinePublic({ vatPeriod = 'quarterly', referenceDate =
     const m = today.getMonth();
     const dueThisMonth = new Date(y, m, dueDayForMonth(m));
     rollForwardPastWeekend(dueThisMonth);
-    let dueDate, periodDate;
+    let dueDate: Date, periodDate: Date;
     if (today > dueThisMonth) {
       const nextMonth = (m + 1) % 12;
       const nextYear = m === 11 ? y + 1 : y;
@@ -425,7 +431,7 @@ export function nextVatDeadlinePublic({ vatPeriod = 'quarterly', referenceDate =
     // (declarationDeadlines.js) — utan den knuffar en 31:a i kvartalets
     // sista dag över i fel månad när +2 månader läggs på (det var
     // ursprungsbuggen den kommentaren beskriver).
-    const deadlineFor = (year, quarter) => {
+    const deadlineFor = (year: number, quarter: number): Date => {
       const [, periodEnd] = quarterToRange(year, quarter);
       const d = new Date(`${periodEnd}T00:00:00`);
       d.setDate(1);
@@ -472,7 +478,7 @@ export function nextVatDeadlinePublic({ vatPeriod = 'quarterly', referenceDate =
 // 20000). Rätt siffra, verifierad här på riktigt: 7 500 → 7 500 → 15 000,
 // 30 000 kr totalt, för räkenskapsår 2025 och framåt.
 export const ANNUAL_REPORT_DEADLINE_MONTHS = 7;
-export const ANNUAL_REPORT_LATE_FEES = [
+export const ANNUAL_REPORT_LATE_FEES: { id: string; amount: number; monthsAfterDeadline: number; label: string; note?: string }[] = [
   { id: 'first', amount: 7500, monthsAfterDeadline: 0, label: 'Första förseningsavgiften' },
   { id: 'second', amount: 7500, monthsAfterDeadline: 2, label: 'Andra förseningsavgiften', note: 'Om årsredovisningen fortfarande inte kommit in två månader senare.' },
   { id: 'third', amount: 15000, monthsAfterDeadline: 4, label: 'Tredje förseningsavgiften', note: 'Om den fortfarande saknas fyra månader efter deadline.' },
@@ -487,7 +493,7 @@ export const ANNUAL_REPORT_MAX_TOTAL_FEE = ANNUAL_REPORT_LATE_FEES.reduce((s, f)
  * (declarationDeadlines.js). Räkenskapsår SLUTAR alltid på en månads
  * sista dag, så det här är regeln, inte undantaget, för den här
  * funktionen. */
-function addMonthsKeepingMonthEnd(date, months) {
+function addMonthsKeepingMonthEnd(date: Date, months: number): Date {
   const isLastDayOfMonth = date.getDate() === new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
   const d = new Date(date);
   d.setDate(1);
@@ -507,7 +513,7 @@ function addMonthsKeepingMonthEnd(date, months) {
  *
  * @param fiscalYearEnd ISO-datumsträng, räkenskapsårets sista dag.
  */
-export function calcAnnualReportDeadline({ fiscalYearEnd, referenceDate = new Date() }) {
+export function calcAnnualReportDeadline({ fiscalYearEnd, referenceDate = new Date() }: { fiscalYearEnd: string; referenceDate?: string | number | Date }) {
   const end = new Date(`${fiscalYearEnd}T00:00:00`);
   if (Number.isNaN(end.getTime())) return null;
 
@@ -519,7 +525,7 @@ export function calcAnnualReportDeadline({ fiscalYearEnd, referenceDate = new Da
 
   const today = new Date(referenceDate);
   today.setHours(0, 0, 0, 0);
-  const daysLeft = Math.round((deadline - today) / 86400000);
+  const daysLeft = Math.round((deadline.getTime() - today.getTime()) / 86400000);
 
   return { deadline, feeSchedule, totalMaxFee: ANNUAL_REPORT_MAX_TOTAL_FEE, daysLeft };
 }

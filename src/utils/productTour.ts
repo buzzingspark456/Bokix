@@ -14,18 +14,35 @@
 // (HelpDrawer.jsx) kan dela exakt samma stegdefinition. Vet ingenting om
 // App.jsx:s state — får `navigate` (App.jsx:s handleNavTabChange) inskickat
 // istället för att importera hela App.jsx.
-import { driver } from 'driver.js';
+import { driver, type Driver, type DriveStep, type DriverHook } from 'driver.js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import 'driver.js/dist/driver.css';
 import '../styles/productTour.css';
-import { supabase } from '../supabaseClient';
+import { supabase as client } from '../supabaseClient';
 
 // Ökas om stegen ändras på ett sätt som gör en redan visad rundtur
 // missvisande (t.ex. ett steg pekar på ett element som flyttats/döpts om)
 // — en ny version visar rundturen igen automatiskt även för konton som
 // redan sett en äldre version, se hasSeenTour nedan.
+const supabase = client as SupabaseClient;
+
 const TOUR_VERSION = 'v4';
 
-function storageKey(uid) {
+/** Ett steg i en rundtur: driver.js-steget plus Bokix egna fält. */
+export interface TourStep extends DriveStep {
+  element?: string;
+  tab?: string;
+  when?: () => boolean;
+  optional?: boolean;
+  openSelector?: string;
+  closeSelector?: string;
+}
+
+export type TourNavigate = (tab: string) => void;
+
+interface TourUser { created_at?: string; user_metadata?: Record<string, unknown> | null }
+
+function storageKey(uid: string | null | undefined): string {
   return `bokix_tour_done_${TOUR_VERSION}_${uid}`;
 }
 
@@ -40,7 +57,7 @@ const AUTO_START_MAX_AGE_DAYS = 7;
 /** true = redan sedd (eller inget känt konto att komma ihåg det på — visas
  * då hellre INTE automatiskt än att riskera att störa en delad/utloggad
  * session). false = ska visas automatiskt vid nästa tillfälle. */
-export function hasSeenTour(uid, user = null) {
+export function hasSeenTour(uid: string | null | undefined, user: TourUser | null = null): boolean {
   if (!uid) return true;
   if (user?.user_metadata?.[META_KEY]) return true;
   try {
@@ -52,7 +69,7 @@ export function hasSeenTour(uid, user = null) {
   }
 }
 
-function markTourSeen(uid) {
+function markTourSeen(uid: string | null | undefined): void {
   if (!uid) return;
   try {
     localStorage.setItem(storageKey(uid), '1');
@@ -72,8 +89,8 @@ function markTourSeen(uid) {
  * vid en helt kall session.
  * Exporterad — utils/invoiceTour.js (Fakturor-sidans egen, kortare guide)
  * återanvänder den här istället för att hålla en andra tyst kopia. */
-export function waitForElement(selector, timeout = 3000, interval = 80) {
-  return new Promise(resolve => {
+export function waitForElement(selector: string, timeout = 3000, interval = 80): Promise<boolean> {
+  return new Promise<boolean>(resolve => {
     const start = Date.now();
     const check = () => {
       if (document.querySelector(selector)) { resolve(true); return; }
@@ -101,10 +118,10 @@ export function waitForElement(selector, timeout = 3000, interval = 80) {
 // öppna formulär. Startar aldrig av sig själv längre (Kom igång är första
 // mötet för ett nytt konto); den startas från Kom igång eller Hjälp och support.
 // `when` = steget tas bara med om villkoret stämmer när turen startar.
-const isPhone = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 768px)').matches);
-const hasGetStarted = () => Boolean(document.querySelector('.gs-card'));
+const isPhone = (): boolean => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 768px)').matches);
+const hasGetStarted = (): boolean => Boolean(document.querySelector('.gs-card'));
 
-const STEP_DEFS = [
+const STEP_DEFS: TourStep[] = [
   {
     popover: {
       title: 'Välkommen till Bokix',
@@ -184,32 +201,32 @@ const STEP_DEFS = [
  * flaggade steg (just nu bara dash-checklist) — den kollen är trygg
  * eftersom startProductTourWhenReady redan garanterat väntat in
  * Dashboard-chunken innan buildSteps() körs. */
-function buildSteps(hiddenTabs = []) {
-  return STEP_DEFS.filter(step => (!step.when || step.when()) && (!step.optional || document.querySelector(step.element)) && !(step.tab && hiddenTabs.includes(step.tab)));
+function buildSteps(hiddenTabs: string[] = []): TourStep[] {
+  return STEP_DEFS.filter(step => (!step.when || step.when()) && (!step.optional || document.querySelector(step.element as string)) && !(step.tab && hiddenTabs.includes(step.tab)));
 }
 
 /** Går in i `step`: byter flik (om satt), öppnar ev. formulär
  * (openSelector) och väntar in det slutgiltiga elementet. Anropas av
  * withNavigation innan driver.js faktiskt flyttar till steget. */
-async function enterStep(step, navigate) {
+async function enterStep(step: TourStep | undefined, navigate: TourNavigate): Promise<void> {
   if (!step) return;
   if (step.tab) navigate(step.tab);
   if (step.openSelector) {
     await waitForElement(step.openSelector, 3000);
-    document.querySelector(step.openSelector)?.click();
+    document.querySelector<HTMLElement>(step.openSelector)?.click();
   }
   if (step.element) await waitForElement(step.element, 3000);
   // Ihopfälld menygrupp: fäll ut den så att det som visas syns.
-  const el = step.element && document.querySelector(step.element);
-  if (el?.classList.contains('is-collapsed')) el.previousElementSibling?.click();
+  const el = step.element ? document.querySelector(step.element) : null;
+  if (el?.classList.contains('is-collapsed')) (el.previousElementSibling as HTMLElement | null)?.click();
 }
 
 /** Lämnar `step`: stänger ett ev. öppnat formulär (closeSelector) så det
  * inte blir kvar öppet i bakgrunden när man navigerar iväg, går bakåt in
  * i det igen, eller stänger hela rundturen mitt i. */
-function leaveStep(step) {
+function leaveStep(step: TourStep | undefined): void {
   if (!step?.closeSelector) return;
-  document.querySelector(step.closeSelector)?.click();
+  document.querySelector<HTMLElement>(step.closeSelector)?.click();
 }
 
 /** Bygger driver-nivåns onNextClick/onPrevClick/onCloseClick.  `navigate`
@@ -218,20 +235,22 @@ function leaveStep(step) {
  * precis som en riktig navigering. Anropar den alltid, även om flikens
  * redan aktiv (ofarligt no-op) — enklare än att hålla reda på "nuvarande
  * flik" separat i den här filen. */
-function withNavigation(steps, navigate) {
+function withNavigation(steps: TourStep[], navigate: TourNavigate): { onNextClick: DriverHook; onPrevClick: DriverHook; onCloseClick: DriverHook } {
   return {
     onNextClick: async (_element, _step, opts) => {
-      leaveStep(steps[opts.index]);
-      await enterStep(steps[opts.index + 1], navigate);
+      const i = opts.index as number;
+      leaveStep(steps[i]);
+      await enterStep(steps[i + 1], navigate);
       opts.driver.moveNext();
     },
     onPrevClick: async (_element, _step, opts) => {
-      leaveStep(steps[opts.index]);
-      await enterStep(steps[opts.index - 1], navigate);
+      const i = opts.index as number;
+      leaveStep(steps[i]);
+      await enterStep(steps[i - 1], navigate);
       opts.driver.movePrevious();
     },
     onCloseClick: (_element, _step, opts) => {
-      leaveStep(steps[opts.index]);
+      leaveStep(steps[opts.index as number]);
       opts.driver.destroy();
     },
   };
@@ -243,7 +262,7 @@ function withNavigation(steps, navigate) {
  * `uid` (Supabase user.id) används bara för att minnas att just det kontot
  * sett den, se hasSeenTour. `navigate` = App.jsx:s handleNavTabChange, se
  * withNavigation ovan för varför den behövs. */
-export function startProductTour({ uid, navigate, hiddenTabs = [] } = {}) {
+export function startProductTour({ uid, navigate, hiddenTabs = [] }: { uid?: string | null; navigate?: TourNavigate; hiddenTabs?: string[] } = {}): Driver | null {
   const steps = buildSteps(hiddenTabs);
   if (steps.length === 0) return null;
   const nav = withNavigation(steps, navigate || (() => {}));
@@ -284,7 +303,7 @@ export function startProductTour({ uid, navigate, hiddenTabs = [] } = {}) {
 /** Väntar in Dashboard-fliken (se waitForElement ovan) och startar sedan.
  * Delad av auto-starten (App.jsx, maybeAutoStartTour) och "Starta rundtur
  * igen" i Hjälp och support (HelpDrawer.jsx → App.jsx:s onStartTour). */
-export async function startProductTourWhenReady({ uid, navigate, hiddenTabs = [] } = {}) {
+export async function startProductTourWhenReady({ uid, navigate, hiddenTabs = [] }: { uid?: string | null; navigate?: TourNavigate; hiddenTabs?: string[] } = {}): Promise<Driver | null> {
   await waitForElement('.dash-top');
   return startProductTour({ uid, navigate, hiddenTabs });
 }
@@ -292,7 +311,7 @@ export async function startProductTourWhenReady({ uid, navigate, hiddenTabs = []
 /** Auto-start vid inloggning — bara om kontot inte redan sett den här
  * versionen. Anropas från App.jsx efter att inloggningen/betalspärrarna
  * släppt igenom till den riktiga app-vyn, se dess egen kommentar. */
-export function maybeAutoStartTour(uid, navigate, hiddenTabs = [], user = null) {
+export function maybeAutoStartTour(uid: string | null | undefined, navigate: TourNavigate, hiddenTabs: string[] = [], user: TourUser | null = null): Promise<Driver | null> | null {
   if (hasSeenTour(uid, user)) return null;
   // Bara nya konton (eller okänd ålder = hellre inte).
   const created = user?.created_at ? new Date(user.created_at).getTime() : NaN;

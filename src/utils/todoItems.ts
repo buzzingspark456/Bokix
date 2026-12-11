@@ -21,18 +21,64 @@ import { needsUnderlagWork } from './underlagStep';
 import { computeVatPeriod } from './vatCalculation';
 import { computeEmployeePayroll, summarizePayrollRun } from './payrollCalculation';
 
+/** Poster ur företagsdatan. Fälten läses löst: datan kommer från användaren och äldre versioner. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Rec = Record<string, any>;
+type Translate = (key: string, vars?: Record<string, unknown>) => string;
+
+export type TodoSeverity = 'danger' | 'warning' | 'success';
+export type TodoTarget = { tab: string; action?: { type: string; payload: Record<string, unknown> } } | { payments: string };
+
+export interface TodoItem {
+  kind: string;
+  group: string;
+  sev: TodoSeverity;
+  tone: string;
+  title: string;
+  detail?: string;
+  when?: string;
+  late?: boolean;
+  action: string;
+  target: TodoTarget;
+  daysLeft?: number;
+  primary?: boolean;
+  task?: Record<string, unknown>;
+  text?: string;
+  dismissKey?: string;
+  hideable?: boolean;
+}
+
+export interface TodoInput {
+  t: Translate;
+  company?: Rec;
+  invoices?: Rec[];
+  expenses?: Rec[];
+  contacts?: Rec[];
+  verifications?: Rec[];
+  payrollRuns?: Rec[];
+  employees?: Rec[];
+  agiReports?: Rec[];
+  bankTransactions?: Rec[];
+  documents?: Rec[];
+  vatPeriods?: Record<string, unknown>;
+  paymentSources?: Record<string, unknown>;
+  hiddenNavIds?: string[];
+  dismissedKeys?: Set<string>;
+  today?: Date;
+}
+
 // Försenat först, sedan det som närmar sig, sist det som är mindre bråttom.
-export const SEV_RANK = { danger: 0, warning: 1, success: 2 };
+export const SEV_RANK: Record<TodoSeverity, number> = { danger: 0, warning: 1, success: 2 };
 
 /** Rader som inte går att dölja: datum som Skatteverket och Bolagsverket bestämmer. */
-export const LOCKED_TODO_KINDS = new Set(['vat_deadline', 'agi_deadline', 'income_declaration', 'annual_report', 'year_end']);
+export const LOCKED_TODO_KINDS = new Set<string>(['vat_deadline', 'agi_deadline', 'income_declaration', 'annual_report', 'year_end']);
 
 /** Nyckeln i localStorage för de rader användaren dolt, per företag. */
-export function todoDismissedKey(companyId) { return `bokix_dashboard_todo_dismissed_${companyId || 'default'}`; }
+export function todoDismissedKey(companyId: string | null | undefined): string { return `bokix_dashboard_todo_dismissed_${companyId || 'default'}`; }
 
 /** De dolda radernas nycklar för företaget (tom mängd om inget går att läsa). */
-export function readDismissedTodoKeys(companyId) {
-  try { return new Set(JSON.parse(localStorage.getItem(todoDismissedKey(companyId)) || '[]')); } catch { return new Set(); }
+export function readDismissedTodoKeys(companyId: string | null | undefined): Set<string> {
+  try { return new Set<string>(JSON.parse(localStorage.getItem(todoDismissedKey(companyId)) || '[]')); } catch { return new Set<string>(); }
 }
 
 /**
@@ -42,25 +88,25 @@ export function readDismissedTodoKeys(companyId) {
  * en gång, närmast i datum först. Indexerat på belopp, så att tusentals
  * rader inte jämförs med varandra. Svarar [{ receiptId, bankId }].
  */
-export function receiptBankPairs(expenses = [], bankTransactions = []) {
+export function receiptBankPairs(expenses: Rec[] = [], bankTransactions: Rec[] = []): { receiptId: string; bankId: string }[] {
   const taken = new Set(bankTransactions.filter(b => b.matchedType === 'receipt' && b.matchedId).map(b => b.matchedId));
-  const byKrona = new Map();
+  const byKrona = new Map<number, Rec[]>();
   for (const e of expenses) {
     if (e.type === 'supplier_invoice' || e.paidBy === 'owner' || e.paidBy === 'employee' || !e.date || taken.has(e.id)) continue;
     const amount = Number(e.amount) || 0;
     if (!(amount > 0)) continue;
     const k = Math.round(amount);
     if (!byKrona.has(k)) byKrona.set(k, []);
-    byKrona.get(k).push(e);
+    byKrona.get(k)!.push(e);
   }
-  const used = new Set();
-  const out = [];
+  const used = new Set<string>();
+  const out: { receiptId: string; bankId: string }[] = [];
   const DAY = 86400000;
   for (const b of bankTransactions) {
     if ((b.status || 'unmatched') !== 'unmatched' || !(b.amount < 0) || !b.date) continue;
     const amount = Math.abs(b.amount);
     const k = Math.round(amount);
-    let best = null;
+    let best: Rec | null = null;
     let bestDays = Infinity;
     for (const key of [k - 1, k, k + 1]) {
       for (const e of byKrona.get(key) || []) {
@@ -69,13 +115,13 @@ export function receiptBankPairs(expenses = [], bankTransactions = []) {
         if (days <= 7 && days < bestDays) { best = e; bestDays = days; }
       }
     }
-    if (best) { used.add(best.id); out.push({ receiptId: best.id, bankId: b.id }); }
+    if (best) { used.add(best.id as string); out.push({ receiptId: best.id, bankId: b.id }); }
   }
   return out;
 }
 
 /** Hela kalenderdagar sedan förfallodagen (0 om den inte passerat). */
-export function calendarDaysOverdue(dueDate, today = new Date()) {
+export function calendarDaysOverdue(dueDate: string | null | undefined, today: Date = new Date()): number {
   if (!dueDate) return 0;
   const [y, m, d] = String(dueDate).slice(0, 10).split('-').map(Number);
   if (!y || !m || !d) return 0;
@@ -84,14 +130,14 @@ export function calendarDaysOverdue(dueDate, today = new Date()) {
 }
 
 /** Dagar kvar till förfallodagen (negativt om den passerat). */
-function daysUntil(dueDate, today) {
+function daysUntil(dueDate: string | null | undefined, today: Date): number | null {
   if (!dueDate) return null;
   const [y, m, d] = String(dueDate).slice(0, 10).split('-').map(Number);
   if (!y || !m || !d) return null;
   return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
 }
 
-const fmtKr = (val) => {
+const fmtKr = (val: number | null | undefined): string => {
   const rounded = Math.round(val || 0);
   return numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(rounded === 0 ? 0 : rounded);
 };
@@ -105,13 +151,13 @@ const fmtKr = (val) => {
 export function buildTodoItems({
   t, company = {}, invoices = [], expenses = [], contacts = [], verifications = [],
   payrollRuns = [], employees = [], agiReports = [], bankTransactions = [], documents = [],
-  vatPeriods = {}, paymentSources = {}, hiddenNavIds = [], dismissedKeys = new Set(), today = new Date(),
-}) {
+  vatPeriods = {}, paymentSources = {}, hiddenNavIds = [], dismissedKeys = new Set<string>(), today = new Date(),
+}: TodoInput): TodoItem[] {
   const fmt = fmtKr;
-  const shows = (tab) => !hiddenNavIds.includes(tab);
-  const daysAgoLabel = (days) => (days <= 1 ? t('dashboard.todo.whenYesterday') : t('dashboard.todo.whenDaysAgo', { days }));
-  const whenIn = (days) => (days === 0 ? t('dashboard.todos.whenToday') : days === 1 ? t('dashboard.todos.whenTomorrow') : t('dashboard.todos.whenInDays', { days }));
-  const rows = [];
+  const shows = (tab: string): boolean => !hiddenNavIds.includes(tab);
+  const daysAgoLabel = (days: number): string => (days <= 1 ? t('dashboard.todo.whenYesterday') : t('dashboard.todo.whenDaysAgo', { days }));
+  const whenIn = (days: number): string => (days === 0 ? t('dashboard.todos.whenToday') : days === 1 ? t('dashboard.todos.whenTomorrow') : t('dashboard.todos.whenInDays', { days }));
+  const rows: TodoItem[] = [];
 
   // Förfallna kundfakturor.
   // Fakturor med 0 kr kvar (tomma, eller redan betalda/krediterade) räknas inte.
@@ -138,10 +184,10 @@ export function buildTodoItems({
 
   // Leverantörsfakturor att betala: förfallna eller inom tre dagar.
   const supplierDue = shows('supplier_invoices') ? expenses.filter(e => e.type === 'supplier_invoice' && e.status !== 'paid' && e.status !== 'draft'
-    && e.dueDate && daysUntil(e.dueDate, today) <= 3) : [];
+    && e.dueDate && (daysUntil(e.dueDate, today) as number) <= 3) : [];
   if (supplierDue.length > 0) {
     const one = supplierDue.length === 1 ? supplierDue[0] : null;
-    const soonest = supplierDue.reduce((min, e) => Math.min(min, daysUntil(e.dueDate, today)), Infinity);
+    const soonest = supplierDue.reduce((min, e) => Math.min(min, daysUntil(e.dueDate, today) as number), Infinity);
     const late = soonest < 0;
     const amount = supplierDue.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
     const name = one && (contacts.find(c => c.id === one.supplierId)?.name || one.supplier || one.description);
@@ -165,7 +211,7 @@ export function buildTodoItems({
     // gäller utan att öppna momsen (2026-11-07). Som deklarationen: hela kronor.
     let vatAmount = null;
     let vatCalc = null;
-    try { vatCalc = computeVatPeriod({ verifications, periodStart: vatDeadline.start, periodEnd: vatDeadline.end }); vatAmount = Math.round(vatCalc.netToPay); } catch { vatAmount = null; }
+    try { vatCalc = computeVatPeriod({ verifications: verifications as Parameters<typeof computeVatPeriod>[0]['verifications'], periodStart: vatDeadline.start, periodEnd: vatDeadline.end }); vatAmount = Math.round(vatCalc.netToPay); } catch { vatAmount = null; }
     // Markerad som inlämnad i uppgiftspanelen eller i Skatt och bokslut
     // (company.taxFilings): kvar tills momsen är bokförd, men lugnare.
     const filed = Boolean(company?.taxFilings?.[`vat:${vatDeadline.key}`]);
@@ -199,7 +245,7 @@ export function buildTodoItems({
       try {
         totals = payrollRuns
           .filter(r => r.period === agi.periodKey && r.completedSteps?.includes('booked') && Array.isArray(r.rows))
-          .map(r => summarizePayrollRun(r.rows.map(row => computeEmployeePayroll(row.employeeSnapshot, row))))
+          .map(r => summarizePayrollRun(r.rows.map((row: Rec) => computeEmployeePayroll(row.employeeSnapshot, row))))
           .reduce((a, b) => ({ gross: a.gross + b.gross, tax: a.tax + b.tax, employerFee: a.employerFee + b.employerFee }), { gross: 0, tax: 0, employerFee: 0 });
       } catch { totals = null; }
       // Skatten och avgifterna som faktiskt bokades (2710, 273x) går före
@@ -207,7 +253,7 @@ export function buildTodoItems({
       const runIds = payrollRuns.filter(r => r.period === agi.periodKey && r.completedSteps?.includes('booked')).map(r => r.id);
       const payrollVers = verifications.filter(v => v.source === 'payroll' && runIds.some(id => String(v.sourceId || '').startsWith(`${id}_`)));
       if (payrollVers.length) {
-        const credit = (test) => payrollVers.reduce((sum, v) => sum + (v.rows || []).filter(r => test(String(r.account))).reduce((a, r) => a + (Number(r.kredit) || 0) - (Number(r.debet) || 0), 0), 0);
+        const credit = (test: (acc: string) => boolean): number => payrollVers.reduce((sum, v) => sum + (v.rows || []).filter((r: Rec) => test(String(r.account))).reduce((a: number, r: Rec) => a + (Number(r.kredit) || 0) - (Number(r.debet) || 0), 0), 0);
         totals = { gross: totals?.gross || 0, tax: credit(acc => acc === '2710'), employerFee: credit(acc => acc.startsWith('273')) };
       }
       const agiAmount = totals ? Math.round(totals.tax) + Math.round(totals.employerFee) : 0;
@@ -330,14 +376,14 @@ export function buildTodoItems({
   // Bara när Order syns i menyn (admin med artiklar, senare Handel-planen).
   if (shows('orders')) {
     const invoiceIds = new Map(invoices.map(i => [i.id, i]));
-    const orders = (company?.salesOrders || []).map(o => applyInvoiceExistence(o, invoiceIds));
-    const orderLabel = (o) => (o.customerName ? t('dashboard.todo.orderOne', { number: o.number, customer: o.customerName }) : t('dashboard.todo.orderOneNoCustomer', { number: o.number }));
-    const toDeliver = orders.filter(o => ['open', 'partial'].includes(orderStatus(o)) && (o.rows || []).some(rw => rowLeftToDeliver(rw) > 0));
+    const orders: Rec[] = (company?.salesOrders || []).map((o: Rec) => applyInvoiceExistence(o as Parameters<typeof applyInvoiceExistence>[0], invoiceIds as Parameters<typeof applyInvoiceExistence>[1]));
+    const orderLabel = (o: Rec): string => (o.customerName ? t('dashboard.todo.orderOne', { number: o.number, customer: o.customerName }) : t('dashboard.todo.orderOneNoCustomer', { number: o.number }));
+    const toDeliver = orders.filter(o => ['open', 'partial'].includes(orderStatus(o)) && (o.rows || []).some((rw: Rec) => rowLeftToDeliver(rw) > 0));
     if (toDeliver.length > 0) {
       const one = toDeliver.length === 1 ? toDeliver[0] : null;
       const dated = toDeliver.filter(o => o.deliveryDate);
-      const soonest = dated.length ? dated.reduce((min, o) => Math.min(min, daysUntil(o.deliveryDate, today)), Infinity) : null;
-      const lateCount = dated.filter(o => daysUntil(o.deliveryDate, today) < 0).length;
+      const soonest = dated.length ? dated.reduce((min, o) => Math.min(min, daysUntil(o.deliveryDate, today) as number), Infinity) : null;
+      const lateCount = dated.filter(o => (daysUntil(o.deliveryDate, today) as number) < 0).length;
       const late = lateCount > 0;
       rows.push({
         kind: 'orders_deliver', group: 'orders', sev: late ? 'danger' : soonest != null && soonest <= 2 ? 'warning' : 'success',
@@ -353,10 +399,10 @@ export function buildTodoItems({
         when: late ? t('dashboard.todo.chipOverdue') : undefined,
       });
     }
-    const toInvoice = orders.filter(o => (o.rows || []).some(rw => rowLeftToInvoice(rw) > 0));
+    const toInvoice = orders.filter(o => (o.rows || []).some((rw: Rec) => rowLeftToInvoice(rw) > 0));
     if (toInvoice.length > 0) {
       const one = toInvoice.length === 1 ? toInvoice[0] : null;
-      const amount = toInvoice.reduce((sum, o) => sum + (o.rows || []).reduce((ss, rw) => ss + rowLeftToInvoice(rw) * orderNum(rw.unitPrice) * (1 - orderNum(rw.discount) / 100) * (1 + orderNum(rw.vatRate) / 100), 0), 0);
+      const amount = toInvoice.reduce((sum, o) => sum + (o.rows || []).reduce((ss: number, rw: Rec) => ss + rowLeftToInvoice(rw) * orderNum(rw.unitPrice) * (1 - orderNum(rw.discount) / 100) * (1 + orderNum(rw.vatRate) / 100), 0), 0);
       rows.push({
         kind: 'orders_invoice', group: 'orders', sev: 'warning', tone: 'brand', primary: true,
         action: one ? t('dashboard.todo.actionInvoiceOrder') : t('dashboard.todo.actionOrders'),
@@ -402,8 +448,8 @@ export function buildTodoItems({
   // Kundönskemål 2026-10-24: förut syntes bara momsen här.
   const dayStart = new Date(today);
   dayStart.setHours(0, 0, 0, 0);
-  const daysToDue = (d) => Math.round((new Date(d) - dayStart) / 86400000);
-  const filed = (key) => Boolean(company?.taxFilings?.[key]?.at);
+  const daysToDue = (d: string | Date): number => Math.round((new Date(d).getTime() - dayStart.getTime()) / 86400000);
+  const filed = (key: string): boolean => Boolean(company?.taxFilings?.[key]?.at);
   const orgType = detectOrgType(company?.orgNr);
   if (previousHasBookkeeping) {
     const declarationDue = incomeDeclarationDueDate({ orgType, fyEnd: previous.end });
