@@ -35,7 +35,7 @@ export default function CookieBanner() {
     return () => clearInterval(id);
   }, [visible]);
 
-  const choose = (granted) => {
+  const choose = (granted: boolean) => {
     updateGtagConsent(granted);
     updateClarityConsent(granted);
     updatePosthogConsent(granted);

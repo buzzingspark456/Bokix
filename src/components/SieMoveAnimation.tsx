@@ -14,7 +14,7 @@ import { t } from '../i18n';
 
 const STAGES = ['sie_flytt_steg_las', 'sie_flytt_steg_hamta', 'sie_flytt_steg_spara'];
 
-function formatElapsed(sec) {
+function formatElapsed(sec: number) {
   if (sec < 60) return t('ui.sie_flytt_sek', { s: sec });
   return t('ui.sie_flytt_min', { m: Math.floor(sec / 60), s: sec % 60 });
 }
@@ -23,7 +23,7 @@ function formatElapsed(sec) {
  * stage: 0 läser filen, 1 hämtar konton och verifikationer, 2 sparar.
  * pct: 0–100 eller null när förloppet inte går att mäta.
  */
-export default function SieMoveAnimation({ sourceId, stage = 0, pct = null, detail = '' }) {
+export default function SieMoveAnimation({ sourceId, stage = 0, pct = null, detail = '' }: { sourceId?: string | null; stage?: number; pct?: number | null; detail?: string }) {
   const [started] = useState(() => Date.now());
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
@@ -31,7 +31,7 @@ export default function SieMoveAnimation({ sourceId, stage = 0, pct = null, deta
     return () => clearInterval(id);
   }, [started]);
 
-  const source = MIGRATION_SOURCES.find(s => s.id === sourceId) || null;
+  const source = (MIGRATION_SOURCES.find(s => s.id === sourceId) || null) as (typeof MIGRATION_SOURCES[number] & { logo?: string }) | null;
   const sourceName = source?.name || t('ui.sie_flytt_tidigare_program');
   const known = typeof pct === 'number' && Number.isFinite(pct);
   const shown = known ? Math.max(2, Math.min(100, Math.round(pct))) : null;
@@ -65,7 +65,7 @@ export default function SieMoveAnimation({ sourceId, stage = 0, pct = null, deta
 
       <div className="sie-move-title">{stage === 0 && !source ? t('ui.sie_flytt_steg_las') : t(`ui.${STAGES[stage]}_titel`, { program: sourceName })}</div>
       <div className={`sie-move-bar${known ? '' : ' is-indeterminate'}`}>
-        <span style={known ? { transform: `scaleX(${shown / 100})` } : undefined} />
+        <span style={known ? { transform: `scaleX(${shown! / 100})` } : undefined} />
       </div>
       <div className="sie-move-meta">
         <span>{known ? `${shown} %` : detail || t('ui.sie_flytt_arbetar')}</span>

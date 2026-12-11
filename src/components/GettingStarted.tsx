@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Check, ChevronRight, X, Minus, Rocket } from './icons';
+import type { IconProps } from './icons';
 import { t } from '../i18n';
 
 // Kom igång som panel (2026-11-27, efter Bokios lista som grundaren gillade).
@@ -10,22 +11,34 @@ import { t } from '../i18n';
 // Dölj i den gamla listan.
 
 const store = {
-  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
-  set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* privat läge */ } },
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string | null) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* privat läge */ } },
 };
 
-export default function GettingStarted({ companyId, steps, isDone = (s) => s.done, onGo, onClose, onTour, title }) {
+export interface StartStep { id: string; done?: boolean; icon?: React.ComponentType<IconProps>; title?: React.ReactNode; [key: string]: unknown }
+
+interface GettingStartedProps {
+  companyId?: string | null;
+  steps: StartStep[];
+  isDone?: (s: StartStep) => boolean;
+  onGo: (s: StartStep) => void;
+  onClose?: () => void;
+  onTour?: () => void;
+  title?: string;
+}
+
+export default function GettingStarted({ companyId, steps, isDone = (s) => s.done as boolean, onGo, onClose, onTour, title }: GettingStartedProps) {
   const miniKey = `bokix.komIgang.mini.${companyId || 'default'}`;
   const [mini, setMini] = useState(() => store.get(miniKey) === '1');
   const done = steps.filter(isDone).length;
   if (!steps.length || done === steps.length) return null;
-  const setMinimized = (v) => { setMini(v); store.set(miniKey, v ? '1' : null); };
+  const setMinimized = (v: boolean) => { setMini(v); store.set(miniKey, v ? '1' : null); };
   const next = steps.find(s => !isDone(s));
 
   if (mini) {
     return (
       // Liten rund knapp (2026-12-05, som Bokios): stör inte, ringen visar hur långt man kommit.
-      <button type="button" className="kig-fab" onClick={() => setMinimized(false)} aria-label={`${t('gettingStarted.open')} (${done}/${steps.length})`} title={t('gettingStarted.open')} style={{ '--p': done / steps.length }}>
+      <button type="button" className="kig-fab" onClick={() => setMinimized(false)} aria-label={`${t('gettingStarted.open')} (${done}/${steps.length})`} title={t('gettingStarted.open')} style={{ '--p': done / steps.length } as React.CSSProperties}>
         <Rocket size={22} aria-hidden="true" />
         <span className="kig-fab-badge">{done}/{steps.length}</span>
       </button>
@@ -33,7 +46,7 @@ export default function GettingStarted({ companyId, steps, isDone = (s) => s.don
   }
 
   return (
-    <section className="kig" aria-label={title}>
+    <section className="kig" aria-label={title as string}>
       <div className="kig-band">
         <header className="kig-head">
           <div>

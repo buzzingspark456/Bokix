@@ -8,13 +8,16 @@ import { downloadAuthorityPackage } from '../utils/authorityPackage';
 
 // Underlag till Skatteverket eller revisor (2026-11-23): välj år, ladda ner
 // ett paket med allt (utils/authorityPackage.js). Kunden skickar det själv.
-export default function AuthorityPackageModal({ company, accounts, verifications, documents, lookups, onClose }) {
+type PackageInput = Parameters<typeof downloadAuthorityPackage>[0];
+type PackageState = { done?: number; total?: number; result?: Awaited<ReturnType<typeof downloadAuthorityPackage>>; error?: boolean };
+
+export default function AuthorityPackageModal({ company, accounts, verifications, documents, lookups, onClose }: Pick<PackageInput, 'company' | 'accounts' | 'verifications' | 'documents' | 'lookups'> & { onClose: () => void }) {
   const years = useMemo(() => fiscalYearChoices(verifications, companyFiscalYearSetting(company), fiscalYearBounds), [verifications, company]);
   const [yearFrom, setYearFrom] = useState(years[0]?.from || 'all');
   const choice = yearFrom === 'all' ? null : years.find(y => y.from === yearFrom) || null;
   const range = choice ? { from: choice.from, to: choice.to } : null;
   const missing = useMemo(() => collectUnderlag(verifications, range).index.filter(r => r.status === 'Saknar underlag').length, [verifications, range?.from]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [state, setState] = useState(null); // null | { done, total } | { result } | { error }
+  const [state, setState] = useState<PackageState | null>(null); // null | { done, total } | { result } | { error }
   const busy = Boolean(state && !state.result && !state.error);
 
   const download = async () => {
@@ -23,7 +26,7 @@ export default function AuthorityPackageModal({ company, accounts, verifications
       const result = await downloadAuthorityPackage({
         company, accounts, verifications, documents, lookups, range,
         label: choice ? choice.label.replace('/', '-') : 'alla',
-        onProgress: (done, total) => setState({ done, total }),
+        onProgress: (done, total) => setState({ done: done as number, total: total as number }),
       });
       setState({ result });
     } catch (e) {
@@ -78,7 +81,7 @@ export default function AuthorityPackageModal({ company, accounts, verifications
             <div className="ap-foot">
               <button type="button" className="emp-btn" onClick={onClose} disabled={busy}>{state?.result ? t('ui.stang') : t('ui.avbryt')}</button>
               <button type="button" className="emp-btn primary" onClick={download} disabled={busy}>
-                <Download size={16} /> {busy ? (state.total ? t('authorityPackage.fetching', { done: state.done, total: state.total }) : t('authorityPackage.building')) : t('authorityPackage.download')}
+                <Download size={16} /> {busy ? (state!.total ? t('authorityPackage.fetching', { done: state!.done, total: state!.total }) : t('authorityPackage.building')) : t('authorityPackage.download')}
               </button>
             </div>
           </>

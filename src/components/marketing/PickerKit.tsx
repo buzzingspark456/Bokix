@@ -4,7 +4,7 @@ import React from 'react';
 // Samma upplägg på båda: välj ditt program eller din bank i rutnätet, så
 // visas vad du gör där. Numrerade steg under. Produktsidornas stil.
 
-export function PickGrid({ items, selected, onSelect, renderTile, otherLabel, otherTile }) {
+export function PickGrid<T extends { id: string; name: React.ReactNode }>({ items, selected, onSelect, renderTile, otherLabel, otherTile }: { items: T[]; selected: string | null | undefined; onSelect: (id: string) => void; renderTile: (it: T) => React.ReactNode; otherLabel: React.ReactNode; otherTile: React.ReactNode }) {
   return (
     <div className="pkr-grid" role="group">
       {items.map(it => (
@@ -21,7 +21,7 @@ export function PickGrid({ items, selected, onSelect, renderTile, otherLabel, ot
   );
 }
 
-export function NumberedSteps({ steps }) {
+export function NumberedSteps({ steps }: { steps: Array<{ title: string; body: React.ReactNode }> }) {
   return (
     <ol className="pkr-steps">
       {steps.map((s, i) => (
