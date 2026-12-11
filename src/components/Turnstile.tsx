@@ -23,7 +23,7 @@ import React, { forwardRef, useEffect, useId, useImperativeHandle, useRef } from
 //      widgeten på båda ställena i Auth.jsx, inte bara registrering.
 const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY;
 
-let scriptLoadPromise = null;
+let scriptLoadPromise: Promise<void> | null = null;
 // Sätts när Cloudflares skript inte gick att ladda (oftast en annonsblockerare).
 // Då kommer ingen token någonsin, så execute() svarar direkt i stället för att
 // låta knappen snurra i 45 sekunder.
@@ -31,7 +31,7 @@ let scriptBlocked = false;
 function loadTurnstileScript() {
   if (window.turnstile) return Promise.resolve();
   if (!scriptLoadPromise) {
-    scriptLoadPromise = new Promise((resolve, reject) => {
+    scriptLoadPromise = new Promise<void>((resolve, reject) => {
       const script = document.createElement('script');
       script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
       script.async = true;
@@ -50,11 +50,17 @@ function loadTurnstileScript() {
 // stoppades), och rutan syns bara om Cloudflare vill att besökaren kryssar.
 // ref.execute() ger den färdiga token:en, eller väntar på den. Varje token
 // gäller ett anrop, så anroparen byter `key` efter varje försök.
-const Turnstile = forwardRef(function Turnstile({ onVerify, onExpire, onDemand = false }, ref) {
+export interface CaptchaHandle { execute(): Promise<string | null>; reset(): void }
+
+interface TurnstileProps { onVerify?: (token: string) => void; onExpire?: () => void; onDemand?: boolean }
+
+interface Waiter { resolve: (token: string) => void; timer?: ReturnType<typeof setTimeout> }
+
+const Turnstile = forwardRef<CaptchaHandle, TurnstileProps>(function Turnstile({ onVerify, onExpire, onDemand = false }, ref) {
   const containerId = useId().replace(/:/g, '');
-  const widgetIdRef = useRef(null);
-  const tokenRef = useRef(null);
-  const waitersRef = useRef([]);
+  const widgetIdRef = useRef<string | null>(null);
+  const tokenRef = useRef<string | null>(null);
+  const waitersRef = useRef<Waiter[]>([]);
 
   useImperativeHandle(ref, () => ({
     execute() {
@@ -67,8 +73,8 @@ const Turnstile = forwardRef(function Turnstile({ onVerify, onExpire, onDemand =
       }
       // Inte klar än: vänta. Turnstile försöker själv igen vid tillfälliga
       // fel, så ett fel avbryter inte väntan, bara tidsgränsen gör det.
-      return new Promise((resolve, reject) => {
-        const waiter = { resolve: (t) => { clearTimeout(waiter.timer); resolve(t); } };
+      return new Promise<string>((resolve, reject) => {
+        const waiter: Waiter = { resolve: (t) => { clearTimeout(waiter.timer); resolve(t); } };
         waiter.timer = setTimeout(() => {
           waitersRef.current = waitersRef.current.filter(w => w !== waiter);
           reject(new Error('timeout'));
@@ -119,7 +125,7 @@ const Turnstile = forwardRef(function Turnstile({ onVerify, onExpire, onDemand =
           },
         });
       })
-      .catch((err) => console.error('Turnstile kunde inte laddas:', err));
+      .catch((err: unknown) => console.error('Turnstile kunde inte laddas:', err));
 
     return () => {
       cancelled = true;

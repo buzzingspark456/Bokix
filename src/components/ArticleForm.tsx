@@ -4,32 +4,45 @@ import { AccountSearch, TextSuggestInput } from './shared/SearchInputs';
 import { MobileFormMode, MobileFormBar } from './shared/MobileForm';
 import { numberFormat } from '../utils/intlCache';
 import { t } from '../i18n';
+import type { Account, Article as DomainArticle } from '../types/domain';
+
+type Article = DomainArticle & { rotRut?: string; descriptionEn?: string; notes?: string };
 
 // Artikelkortet (2026-11-24, admin): en sida i fyra delar (artikel, pris,
 // lager och bokföring) med spara uppe till höger. Täckningsgraden och
 // priset inklusive moms räknas medan man skriver. Nya artiklar får nästa
 // lediga artikelnummer förifyllt.
 const UNITS = ['st', 'tim', 'kr', 'm', 'm²', 'kg', 'dag', 'paket', 'l'];
-const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
-const num = (v) => Number(String(v ?? '').replace(/\s/g, '').replace(',', '.'));
+const fmt = (v: unknown) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
+const num = (v: unknown) => Number(String(v ?? '').replace(/\s/g, '').replace(',', '.'));
 
-export function nextArticleNumber(articles = []) {
+export function nextArticleNumber(articles: Article[] = []) {
   const nums = articles.map(a => String(a.articleNumber || '').trim()).filter(n => /^\d{1,9}$/.test(n)).map(Number);
   return nums.length ? String(Math.max(...nums) + 1) : '';
 }
 
-export default function ArticleForm({ article, setArticle, isNew, articles = [], accounts = [], onSave, onCancel }) {
-  const set = (patch) => setArticle(s => ({ ...s, ...patch }));
+interface ArticleFormProps {
+  article: Article;
+  setArticle: (update: (prev: Article) => Article) => void;
+  isNew?: boolean;
+  articles?: Article[];
+  accounts?: Account[];
+  onSave: () => void;
+  onCancel: () => void;
+}
+
+export default function ArticleForm({ article, setArticle, isNew, articles = [], accounts = [], onSave, onCancel }: ArticleFormProps) {
+  const set = (patch: Partial<Article>) => setArticle(s => ({ ...s, ...patch }));
   const price = num(article.unitPrice) || 0;
   const cost = article.purchasePrice === '' || article.purchasePrice == null ? null : num(article.purchasePrice);
   const tg = cost != null && price > 0 ? price - cost : null;
   const tgPct = tg != null ? Math.round((tg / price) * 1000) / 10 : null;
   const withVat = price * (1 + (Number(article.vatRate) || 0) / 100);
   const isGood = article.type === 'vara';
-  const suppliers = useMemo(() => [...new Set(articles.map(a => a.supplier).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'sv')), [articles]);
+  const suppliers = useMemo(() => [...new Set(articles.map(a => a.supplier).filter(Boolean) as string[])].sort((x, y) => x.localeCompare(y, 'sv')), [articles]);
   const dupNumber = article.articleNumber && articles.some(a => a.id !== article.id && String(a.articleNumber || '').trim().toLowerCase() === String(article.articleNumber).trim().toLowerCase());
   const canSave = Boolean(String(article.description || '').trim()) && !dupNumber;
-  const submit = (e) => { e.preventDefault(); if (canSave) onSave(); };
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (canSave) onSave(); };
 
   return (
     <div className="af-page">

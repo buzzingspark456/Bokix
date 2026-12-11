@@ -75,7 +75,7 @@ export default function GmailConnectCallback() {
         setTimeout(() => navigate('/', { replace: true, state: { enterApp: true } }), 1800);
       } catch (err) {
         setStatus('error');
-        setMessage(err.message || t('ui.kunde_inte_slutfora_kopplingen'));
+        setMessage((err as Error).message || t('ui.kunde_inte_slutfora_kopplingen'));
       }
     })();
   }, [navigate]);

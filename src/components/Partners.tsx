@@ -7,17 +7,26 @@ import {
 } from '../utils/partners';
 import { t } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
+import type { NewVerification } from '../utils/ledgerTypes';
+import type { CompanySettings, Verification } from '../types/domain';
 
-const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
+/** En delägare som den redigeras i formuläret. */
+type PartnerDraft = { id: string; name: string; personnummer?: string; sharePct: number | string; [key: string]: unknown };
+type PartnersCompany = Omit<CompanySettings, 'partners' | 'lockedFiscalYears'> & {
+  partners?: PartnerDraft[];
+  lockedFiscalYears?: Record<string, { result?: number; resultAccount?: string }>;
+};
+
+const fmt = (v: number | null | undefined) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
 const newId = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `partner_${Date.now()}_${Math.random().toString(36).slice(2)}`);
 
-const inp = {
+const inp: React.CSSProperties = {
   width: '100%', padding: '9px 12px', border: '1px solid var(--border)', borderRadius: '9px',
   fontSize: '14px', color: 'var(--text-main)', background: 'var(--bg-card)', outline: 'none',
   fontFamily: 'inherit', boxSizing: 'border-box',
 };
 const card = { background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '12px', padding: '20px' };
-const btn = (primary) => ({
+const btn = (primary: boolean): React.CSSProperties => ({
   display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 16px', borderRadius: '8px', fontSize: '13.5px', fontWeight: 600, cursor: 'pointer',
   border: primary ? 'none' : '1px solid var(--border)', background: primary ? 'var(--accent)' : 'var(--bg-card)', color: primary ? '#fff' : 'var(--text-main)',
 });
@@ -26,9 +35,19 @@ const btn = (primary) => ({
  * Delägare och resultatfördelning för handels- och kommanditbolag — flik i
  * Skatt och bokslut. Räkningen ligger i utils/partners.js.
  */
-export default function Partners({ company, verifications = [], year, period, yearResult, onAddVerification, setCompanyInfo }) {
+interface PartnersProps {
+  company: PartnersCompany | null | undefined;
+  verifications?: Verification[];
+  year: string;
+  period?: { start?: string; end?: string } | null;
+  yearResult: number;
+  onAddVerification: (v: NewVerification) => void;
+  setCompanyInfo: (update: (prev: PartnersCompany) => PartnersCompany) => void;
+}
+
+export default function Partners({ company, verifications = [], year, period, yearResult, onAddVerification, setCompanyInfo }: PartnersProps) {
   const saved = useMemo(() => company?.partners || [], [company?.partners]);
-  const [draft, setDraft] = useState(null);
+  const [draft, setDraft] = useState<PartnerDraft[] | null>(null);
   const [error, setError] = useState('');
   const list = draft || saved;
   const errors = validatePartners(list);
@@ -48,20 +67,20 @@ export default function Partners({ company, verifications = [], year, period, ye
     [saved, verifications, start, end, lockedResult, yearResult],
   );
 
-  const edit = (updater) => setDraft(updater(draft || saved.map(p => ({ ...p }))));
+  const edit = (updater: (list: PartnerDraft[]) => PartnerDraft[]) => setDraft(updater(draft || saved.map(p => ({ ...p }))));
   const addPartner = () => edit(l => (l.length >= MAX_PARTNERS ? l : [...l, { id: newId(), name: '', personnummer: '', sharePct: l.length === 0 ? 100 : 0 }]));
-  const patch = (id, fields) => edit(l => l.map(p => (p.id === id ? { ...p, ...fields } : p)));
-  const removePartner = (id) => edit(l => l.filter(p => p.id !== id));
+  const patch = (id: string, fields: Partial<PartnerDraft>) => edit(l => l.map(p => (p.id === id ? { ...p, ...fields } : p)));
+  const removePartner = (id: string) => edit(l => l.filter(p => p.id !== id));
 
   const savePartners = () => {
     if (errors.length) return setError(errors[0]);
-    setCompanyInfo(prev => ({ ...prev, partners: draft.map(p => ({ ...p, name: p.name.trim(), sharePct: Number(p.sharePct) || 0 })) }));
+    setCompanyInfo(prev => ({ ...prev, partners: draft!.map(p => ({ ...p, name: p.name.trim(), sharePct: Number(p.sharePct) || 0 })) }));
     setDraft(null); setError('');
   };
 
   const bookAllocation = async () => {
     if (!(await confirmDialog(t('ui.bokfor_resultatfordelning_for_resultatet_kr_ford', { year, v1: fmt(lockedResult) })))) return;
-    onAddVerification(buildAllocationVerification(year, lockedResult, saved, end));
+    onAddVerification(buildAllocationVerification(year, lockedResult!, saved, end));
   };
 
   const valid = validatePartners(saved).length === 0;

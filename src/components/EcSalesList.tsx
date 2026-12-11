@@ -3,23 +3,28 @@ import { Download, AlertTriangle, CheckCircle2, ExternalLink } from './icons';
 import { ecPeriod, ecDeadline, computeEcSalesList, generateEcSalesListFile } from '../utils/ecSalesList';
 import ListTable from './shared/ListTable';
 import { t } from '../i18n';
+import type { EcPeriod } from '../utils/ecSalesList';
+import type { CompanySettings, Contact, Invoice } from '../types/domain';
 
-const inp = {
+type EcContactPerson = { name?: string; phone?: string; email?: string };
+type EcCompany = CompanySettings & { ecSalesContact?: EcContactPerson; taxFilings?: Record<string, { at: string }> };
+
+const inp: React.CSSProperties = {
   width: '100%', padding: '9px 12px', border: '1px solid var(--border)', borderRadius: '9px',
   fontSize: '14px', color: 'var(--text-main)', background: 'var(--bg-card)', outline: 'none',
   fontFamily: 'inherit', boxSizing: 'border-box',
 };
 const lbl = { display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-main)' };
 const card = { background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '12px', padding: '20px' };
-const btn = (primary) => ({
+const btn = (primary: boolean): React.CSSProperties => ({
   display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 16px', borderRadius: '8px', fontSize: '13.5px', fontWeight: 600, cursor: 'pointer',
   border: primary ? 'none' : '1px solid var(--border)', background: primary ? 'var(--accent)' : 'var(--bg-card)', color: primary ? '#fff' : 'var(--text-main)',
 });
-const kr = (v) => `${Math.round(v || 0).toLocaleString('sv-SE')} kr`;
+const kr = (v: number | null | undefined) => `${Math.round(v || 0).toLocaleString('sv-SE')} kr`;
 
 /** De senaste perioderna, nyast först: sex kvartal eller tolv månader. */
-function recentPeriods(kind, now = new Date()) {
-  const out = [];
+function recentPeriods(kind: string, now = new Date()) {
+  const out: EcPeriod[] = [];
   if (kind === 'quarter') {
     let y = now.getFullYear();
     let q = Math.floor(now.getMonth() / 3) + 1;
@@ -33,7 +38,7 @@ function recentPeriods(kind, now = new Date()) {
 }
 
 // Samma omkodning som momsfilen: Skatteverkets filer är ISO-8859-1.
-function downloadLatin1(text, filename) {
+function downloadLatin1(text: string, filename: string) {
   const bytes = new Uint8Array(text.length);
   for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); bytes[i] = c <= 0xFF ? c : 0x3F; }
   const url = URL.createObjectURL(new Blob([bytes], { type: 'text/plain' }));
@@ -47,15 +52,15 @@ function downloadLatin1(text, filename) {
  * Periodisk sammanställning — flik under Skatt. Räkningen och filen finns i
  * utils/ecSalesList.js.
  */
-export default function EcSalesList({ company, invoices = [], contacts = [], setCompanyInfo }) {
+export default function EcSalesList({ company, invoices = [], contacts = [], setCompanyInfo }: { company: EcCompany | null | undefined; invoices?: Invoice[]; contacts?: Contact[]; setCompanyInfo?: (update: (prev: EcCompany) => EcCompany) => void }) {
   const [kind, setKind] = useState('quarter');
   const periods = useMemo(() => recentPeriods(kind), [kind]);
   // Förvalt: senast avslutade period (index 1), det är den som ska lämnas.
   const [code, setCode] = useState(() => recentPeriods('quarter')[1].code);
   const period = periods.find(p => p.code === code) || periods[1];
   const list = useMemo(() => computeEcSalesList({ invoices, contacts, period }), [invoices, contacts, period]);
-  const contact = company?.ecSalesContact || {};
-  const setContact = (field, value) => setCompanyInfo?.(prev => ({ ...prev, ecSalesContact: { ...(prev.ecSalesContact || {}), [field]: value } }));
+  const contact: EcContactPerson = company?.ecSalesContact || {};
+  const setContact = (field: keyof EcContactPerson, value: string) => setCompanyInfo?.(prev => ({ ...prev, ecSalesContact: { ...(prev.ecSalesContact || {}), [field]: value } }));
   const filedKey = `ps:${period.code}`;
   const filedAt = company?.taxFilings?.[filedKey]?.at;
   const toggleFiled = () => setCompanyInfo?.(prev => {
@@ -71,7 +76,7 @@ export default function EcSalesList({ company, invoices = [], contacts = [], set
     try {
       downloadLatin1(generateEcSalesListFile({ company, period, list, contact }), `periodisk-sammanstallning-${period.code}.txt`);
     } catch (e) {
-      setError(e.message);
+      setError((e as Error).message);
     }
   };
 

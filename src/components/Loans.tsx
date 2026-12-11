@@ -4,39 +4,54 @@ import ListTable from './shared/ListTable';
 import { confirmDialog } from './shared/ConfirmDialog';
 import { LOAN_DEFAULTS, loanSchedule, loanBalance, pendingLoanPayments, buildLoanPaymentVerification, buildLoanReceiptVerification } from '../utils/loans';
 import { numberFormat } from '../utils/intlCache';
+import type { Loan } from '../utils/loans';
+import type { NewVerification } from '../utils/ledgerTypes';
+import type { FiscalYearLock } from '../utils/fiscalYear';
+import type { Account, CompanySettings, Verification } from '../types/domain';
+
+type LoanForm = Loan & { lender: string; startDate: string; loanAccount: string; bookReceipt?: boolean };
+type LoansCompany = Omit<CompanySettings, 'loans' | 'lockedFiscalYears'> & { loans?: Loan[]; lockedFiscalYears?: Record<string, FiscalYearLock> | null };
 
 // Lån (2026-11-28), flik under Bokföring bredvid Tillgångar (slås på under
 // Inställningar → Funktioner). Sparas på företaget (company.loans). Månadens
 // ränta och amortering bokförs med ett klick (utils/loans.js).
 
-const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
-const pad = (n) => String(n).padStart(2, '0');
+const fmt = (v: number | null | undefined) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
+const pad = (n: number) => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const newId = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `loan_${Date.now()}_${Math.random().toString(36).slice(2)}`);
-const empty = () => ({ lender: '', startDate: todayIso(), principal: '', interestRate: '', monthlyAmortization: '', paymentDay: 25, loanAccount: LOAN_DEFAULTS.loanAccount, bookReceipt: true });
+const empty = (): LoanForm => ({ lender: '', startDate: todayIso(), principal: '', interestRate: '', monthlyAmortization: '', paymentDay: 25, loanAccount: LOAN_DEFAULTS.loanAccount, bookReceipt: true });
 
-export default function Loans({ company, accounts = [], verifications = [], onAddVerification, setCompanyInfo }) {
+interface LoansProps {
+  company: LoansCompany | null | undefined;
+  accounts?: Account[];
+  verifications?: Verification[];
+  onAddVerification: (v: NewVerification) => void;
+  setCompanyInfo: (company: LoansCompany) => void;
+}
+
+export default function Loans({ company, accounts = [], verifications = [], onAddVerification, setCompanyInfo }: LoansProps) {
   const loans = useMemo(() => company?.loans || [], [company?.loans]);
-  const [form, setForm] = useState(null);
+  const [form, setForm] = useState<LoanForm | null>(null);
   const [error, setError] = useState('');
-  const [open, setOpen] = useState(null);
+  const [open, setOpen] = useState<Loan['id'] | null>(null);
   const thisMonth = todayIso().slice(0, 7);
   const pending = pendingLoanPayments(loans, verifications, thisMonth, company?.lockedFiscalYears);
   const totalDebt = loans.filter(l => !l.closedAt).reduce((s, l) => s + loanBalance(l, verifications), 0);
-  const accountName = (code) => accounts.find(a => a.code === code)?.name || '';
+  const accountName = (code: string) => accounts.find(a => a.code === code)?.name || '';
 
-  const saveLoans = (next) => setCompanyInfo({ ...company, loans: next });
-  const submit = (e) => {
+  const saveLoans = (next: Loan[]) => setCompanyInfo({ ...company, loans: next });
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    const principal = Number(form.principal);
-    if (!form.lender.trim()) return setError('Ange långivaren.');
+    const principal = Number(form!.principal);
+    if (!form!.lender.trim()) return setError('Ange långivaren.');
     if (!(principal > 0)) return setError('Ange lånebeloppet.');
-    const loan = { id: form.id || newId(), lender: form.lender.trim(), startDate: form.startDate, principal, interestRate: Number(form.interestRate) || 0, monthlyAmortization: Number(form.monthlyAmortization) || 0, paymentDay: Number(form.paymentDay) || 25, loanAccount: form.loanAccount || LOAN_DEFAULTS.loanAccount };
-    if (form.id) saveLoans(loans.map(l => (l.id === form.id ? { ...l, ...loan } : l)));
+    const loan = { id: form!.id || newId(), lender: form!.lender.trim(), startDate: form!.startDate, principal, interestRate: Number(form!.interestRate) || 0, monthlyAmortization: Number(form!.monthlyAmortization) || 0, paymentDay: Number(form!.paymentDay) || 25, loanAccount: form!.loanAccount || LOAN_DEFAULTS.loanAccount };
+    if (form!.id) saveLoans(loans.map(l => (l.id === form!.id ? { ...l, ...loan } : l)));
     else {
       saveLoans([...loans, loan]);
-      if (form.bookReceipt) onAddVerification(buildLoanReceiptVerification(loan));
+      if (form!.bookReceipt) onAddVerification(buildLoanReceiptVerification(loan));
     }
     setForm(null);
   };
@@ -44,12 +59,12 @@ export default function Loans({ company, accounts = [], verifications = [], onAd
     if (!(await confirmDialog(`Bokföra ${pending.items.length} ${pending.items.length === 1 ? 'betalning' : 'betalningar'} på ${fmt(pending.total)} kr (ränta och amortering)?`))) return;
     pending.items.forEach(({ loan, row }) => onAddVerification(buildLoanPaymentVerification(loan, row)));
   };
-  const closeLoan = async (l) => {
+  const closeLoan = async (l: Loan) => {
     if (!(await confirmDialog(`Markera lånet från ${l.lender} som avslutat? Inga fler betalningar föreslås.`))) return;
     saveLoans(loans.map(x => (x.id === l.id ? { ...x, closedAt: todayIso() } : x)));
   };
-  const field = (k, label, props = {}) => (
-    <div><label className="fp-label">{label}</label><input className="fp-input" value={form[k] ?? ''} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} {...props} /></div>
+  const field = (k: keyof LoanForm & string, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <div><label className="fp-label">{label}</label><input className="fp-input" value={(form![k] as string | number) ?? ''} onChange={e => setForm(f => ({ ...f!, [k]: e.target.value }))} {...props} /></div>
   );
 
   return (
@@ -86,14 +101,14 @@ export default function Loans({ company, accounts = [], verifications = [], onAd
               {field('paymentDay', 'Betalningsdag i månaden', { type: 'number', min: 1, max: 31 })}
               <div>
                 <label className="fp-label">Lånekonto</label>
-                <select className="fp-input" value={form.loanAccount} onChange={e => setForm(f => ({ ...f, loanAccount: e.target.value }))}>
+                <select className="fp-input" value={form.loanAccount} onChange={e => setForm(f => ({ ...f!, loanAccount: e.target.value }))}>
                   {['2350', '2840', '2393'].map(c => <option key={c} value={c}>{c} {accountName(c)}</option>)}
                 </select>
               </div>
             </div>
             {!form.id && (
               <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5, color: 'var(--text-secondary)' }}>
-                <input type="checkbox" checked={form.bookReceipt} onChange={e => setForm(f => ({ ...f, bookReceipt: e.target.checked }))} />
+                <input type="checkbox" checked={form.bookReceipt} onChange={e => setForm(f => ({ ...f!, bookReceipt: e.target.checked }))} />
                 Bokför att lånet betalades ut till {LOAN_DEFAULTS.bankAccount} (stäng av om det redan är bokfört)
               </label>
             )}
@@ -138,7 +153,7 @@ export default function Loans({ company, accounts = [], verifications = [], onAd
               { key: 'balance', label: 'Skuld', align: 'right', render: l => `${fmt(loanBalance(l, verifications))} kr` },
               { key: 'act', label: '', align: 'right', render: l => (
                 <span style={{ display: 'inline-flex', gap: 6 }} onClick={e => e.stopPropagation()}>
-                  <button type="button" className="agi-btn" onClick={() => setForm({ ...empty(), ...l, bookReceipt: false })}>Ändra</button>
+                  <button type="button" className="agi-btn" onClick={() => setForm({ ...empty(), ...l, bookReceipt: false } as LoanForm)}>Ändra</button>
                   {!l.closedAt && <button type="button" className="agi-btn" onClick={() => closeLoan(l)}>Avsluta</button>}
                 </span>
               ) },

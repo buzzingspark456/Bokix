@@ -1,4 +1,5 @@
 import React, { forwardRef, useEffect, useId, useImperativeHandle, useRef } from 'react';
+import type { CaptchaHandle } from './Turnstile';
 
 // Bot-/captcha-spärr på kontaktformuläret (ContactPage.jsx) — Google
 // reCAPTCHA v2 Invisible, inte Cloudflare Turnstile (som redan skyddar
@@ -27,12 +28,12 @@ import React, { forwardRef, useEffect, useId, useImperativeHandle, useRef } from
 // I Vercel heter nyckeln VITE_RECAPTCHA_SITE (utan _KEY), så båda läses.
 const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY || import.meta.env.VITE_RECAPTCHA_SITE;
 
-let scriptLoadPromise = null;
+let scriptLoadPromise: Promise<void> | null = null;
 const BLOCKED_MESSAGE = 'Googles robotkontroll kunde inte laddas. Det beror oftast på en annonsblockerare eller ett webbläsartillägg. Pausa det för bokix.se, eller prova en annan webbläsare, och försök igen.';
 function loadRecaptchaScript() {
   if (window.grecaptcha?.render) return Promise.resolve();
   if (!scriptLoadPromise) {
-    scriptLoadPromise = new Promise((resolve, reject) => {
+    scriptLoadPromise = new Promise<void>((resolve, reject) => {
       // render=explicit: låter OSS avgöra när/var widgeten renderas
       // (grecaptcha.render nedan) istället för att biblioteket självt
       // letar efter en <div class="g-recaptcha"> och auto-renderar den —
@@ -49,12 +50,14 @@ function loadRecaptchaScript() {
   return scriptLoadPromise;
 }
 
-const Recaptcha = forwardRef(function Recaptcha({ onExpire }, ref) {
+interface Pending { resolve: (token: string) => void; reject: (err: Error) => void }
+
+const Recaptcha = forwardRef<CaptchaHandle, { onExpire?: () => void }>(function Recaptcha({ onExpire }, ref) {
   const containerId = useId().replace(/:/g, '');
-  const widgetIdRef = useRef(null);
+  const widgetIdRef = useRef<number | null>(null);
   // Den EN pågående execute()-anropets resolve/reject — invisible v2 har
   // bara en utmaning åt gången, precis som fältet här antar.
-  const pendingRef = useRef(null);
+  const pendingRef = useRef<Pending | null>(null);
 
   useEffect(() => {
     if (!siteKey) return; // inte konfigurerat — se filkommentaren ovan
@@ -65,7 +68,7 @@ const Recaptcha = forwardRef(function Recaptcha({ onExpire }, ref) {
         if (cancelled || !window.grecaptcha) return;
         window.grecaptcha.ready(() => {
           if (cancelled) return;
-          widgetIdRef.current = window.grecaptcha.render(containerId, {
+          widgetIdRef.current = window.grecaptcha!.render(containerId, {
             sitekey: siteKey,
             size: 'invisible',
             callback: (token) => {
@@ -84,7 +87,7 @@ const Recaptcha = forwardRef(function Recaptcha({ onExpire }, ref) {
           });
         });
       })
-      .catch((err) => console.error('reCAPTCHA kunde inte laddas:', err));
+      .catch((err: unknown) => console.error('reCAPTCHA kunde inte laddas:', err));
 
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -107,14 +110,14 @@ const Recaptcha = forwardRef(function Recaptcha({ onExpire }, ref) {
         if (Date.now() > loadedBy) throw new Error(BLOCKED_MESSAGE);
         await new Promise(r => setTimeout(r, 200));
       }
-      return new Promise((resolve, reject) => {
+      return new Promise<string>((resolve, reject) => {
         const timer = setTimeout(() => {
           if (pendingRef.current?.resolve === done) pendingRef.current = null;
           reject(new Error('Robotkontrollen blev inte klar. Försök igen.'));
         }, 120_000);
-        const done = (token) => { clearTimeout(timer); resolve(token); };
-        pendingRef.current = { resolve: done, reject: (err) => { clearTimeout(timer); reject(err); } };
-        window.grecaptcha.execute(widgetIdRef.current);
+        const done = (token: string) => { clearTimeout(timer); resolve(token); };
+        pendingRef.current = { resolve: done, reject: (err: Error) => { clearTimeout(timer); reject(err); } };
+        window.grecaptcha!.execute(widgetIdRef.current!);
       });
     },
     /** Måste anropas efter VARJE execute() (lyckad eller ej) innan nästa
