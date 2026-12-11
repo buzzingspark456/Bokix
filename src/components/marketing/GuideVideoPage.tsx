@@ -9,13 +9,13 @@ import { assetUrl } from '../../utils/assetUrl';
 
 const GUIDES = GUIDE_GROUPS.flatMap(group => group.guides);
 
-export default function GuideVideoPage({ slug }) {
+export default function GuideVideoPage({ slug }: { slug: string }) {
   const guide = GUIDES.find(item => item.slug === slug);
   const theme = useSiteTheme();
   if (!guide) return null;
   const file = theme === 'dark' ? `${guide.slug}-dark` : guide.slug;
 
-  const transcript = TRANSCRIPTS[guide.slug]?.join(' ') || '';
+  const transcript = (TRANSCRIPTS as Record<string, string[] | undefined>)[guide.slug]?.join(' ') || '';
   const videoUrl = `${SITE_URL}/videos/${guide.slug}.mp4`;
   const thumbnailUrl = assetUrl(`${SITE_URL}/videos/${guide.slug}.jpg`);
   const description = guide.seoDescription || `${guide.lead} Se videon och läs hela instruktionen.`;

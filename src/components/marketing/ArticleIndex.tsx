@@ -11,7 +11,22 @@ import { assetUrl } from '../../utils/assetUrl';
 // `posts` ska redan vara sorterade, senaste först. Med `filter` (bloggen,
 // 2026-11-29) kan läsaren välja kategori, som i en riktig blogg; då visas
 // bara de inläggen i rutnätet. Antal artiklar och lästid står på korten.
-function formatDate(iso) {
+/** Ett blogginlägg eller en nyhet, som listan visar det. */
+export interface ArticlePost {
+  slug: string;
+  path: string;
+  title: string;
+  category?: string;
+  excerpt?: string;
+  image: string;
+  imageAlt?: string;
+  datePublished: string;
+  dateModified?: string;
+  readTime?: string;
+  hidden?: boolean;
+}
+
+function formatDate(iso: string) {
   return new Date(`${iso}T00:00:00`).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
@@ -54,7 +69,7 @@ const CSS = `
   }
 `;
 
-function Meta({ post }) {
+function Meta({ post }: { post: ArticlePost }) {
   return (
     <div className="bxb-meta">
       <time dateTime={post.datePublished}>{formatDate(post.datePublished)}</time>
@@ -63,12 +78,18 @@ function Meta({ post }) {
   );
 }
 
-export default function ArticleIndex({ title, posts, intro, filter = false }) {
-  const [category, setCategory] = useState(null);
+export default function ArticleIndex({ title, posts, intro, filter = false }: {
+  title: React.ReactNode;
+  /** Sorterade, senaste först. */
+  posts: ArticlePost[];
+  intro?: React.ReactNode;
+  filter?: boolean;
+}) {
+  const [category, setCategory] = useState<string | null>(null);
   // Bara kategorier med minst två inlägg, så att filtret inte blir en lång rad knappar med ett inlägg var.
-  const categories = filter ? [...new Set(posts.map(p => p.category).filter(Boolean))].filter(c => posts.filter(p => p.category === c).length >= 2).sort((a, b) => a.localeCompare(b, 'sv')) : [];
+  const categories = filter ? [...new Set(posts.map(p => p.category).filter(Boolean) as string[])].filter(c => posts.filter(p => p.category === c).length >= 2).sort((a, b) => a.localeCompare(b, 'sv')) : [];
   const shown = category ? posts.filter(p => p.category === category) : posts;
-  const [featured, ...rest] = category ? [null, ...shown] : shown;
+  const [featured, ...rest] = (category ? [null, ...shown] : shown) as [ArticlePost | null, ...ArticlePost[]];
   return (
     <>
       <style>{CSS}</style>

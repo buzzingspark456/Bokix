@@ -12,10 +12,10 @@ import { Check } from '../icons';
 // så det blir rätt även i halv skärm. Ytor och text använder temats
 // variabler, så korten går att läsa i både ljust och mörkt läge.
 
-const chip = { display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: 700, color: 'var(--mkt-accent-green-fg)', background: 'var(--mkt-accent-green-soft)', borderRadius: '999px', padding: '3px 9px', whiteSpace: 'nowrap' };
-const mini = { background: 'var(--mkt-page-bg)', border: '1px solid var(--mkt-border-soft)', borderRadius: '9px' };
-const num = { fontFamily: SERIF, fontWeight: 700, color: 'var(--mkt-ink)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', lineHeight: 1.1 };
-const stack = { display: 'grid', gap: '8px', justifyItems: 'start' };
+const chip: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: 700, color: 'var(--mkt-accent-green-fg)', background: 'var(--mkt-accent-green-soft)', borderRadius: '999px', padding: '3px 9px', whiteSpace: 'nowrap' };
+const mini: React.CSSProperties = { background: 'var(--mkt-page-bg)', border: '1px solid var(--mkt-border-soft)', borderRadius: '9px' };
+const num: React.CSSProperties = { fontFamily: SERIF, fontWeight: 700, color: 'var(--mkt-ink)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', lineHeight: 1.1 };
+const stack: React.CSSProperties = { display: 'grid', gap: '8px', justifyItems: 'start' };
 
 function InvoiceMini() {
   return (
@@ -28,7 +28,7 @@ function InvoiceMini() {
 }
 
 function StockMini() {
-  const box = (c) => <i style={{ display: 'block', width: 22, height: 18, borderRadius: 4, background: c, backgroundImage: 'linear-gradient(90deg, transparent 40%, rgba(255,255,255,0.32) 40%, rgba(255,255,255,0.32) 60%, transparent 60%)' }} />;
+  const box = (c: string) => <i style={{ display: 'block', width: 22, height: 18, borderRadius: 4, background: c, backgroundImage: 'linear-gradient(90deg, transparent 40%, rgba(255,255,255,0.32) 40%, rgba(255,255,255,0.32) 60%, transparent 60%)' }} />;
   return (
     <div style={stack}>
       <div style={{ display: 'grid', justifyItems: 'center', gap: 3 }}>
@@ -96,7 +96,7 @@ function LogosMini() {
 }
 
 // Vad man faktiskt får på varje sida, i en rad (2026-11-29).
-const DESCS = {
+const DESCS: Record<string, string> = {
   '/faktureringsprogram': 'Från din egen e-post, med din logga.',
   '/bokforingsprogram-med-lager': 'Saldo och värde per vara. Ingår i Handel.',
   '/anlaggningsregister': 'Avskrivningen räknas och bokförs varje månad.',
@@ -106,7 +106,7 @@ const DESCS = {
   '/integrationer': 'Stripe, Zettle, Gmail och SIE4.',
 };
 
-const MINIS = {
+const MINIS: Record<string, () => React.JSX.Element> = {
   '/faktureringsprogram': InvoiceMini,
   '/bokforingsprogram-med-lager': StockMini,
   '/anlaggningsregister': DepreciationMini,
@@ -116,7 +116,7 @@ const MINIS = {
   '/integrationer': LogosMini,
 };
 
-export default function MoreCards({ pages }) {
+export default function MoreCards({ pages }: { pages: { path: string; linkLabel?: string; short?: string }[] }) {
   return (
     <div className="kx-more-wrap">
       <div className="kx-more-grid">

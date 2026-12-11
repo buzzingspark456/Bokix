@@ -1,6 +1,7 @@
 import React from 'react';
 import MarketingLayout from './MarketingLayout';
 import ArticleIndex from './ArticleIndex';
+import type { ArticlePost } from './ArticleIndex';
 import { PageMeta, JsonLd, SITE_URL, schemaDate } from '../../utils/seo';
 import { BLOG_POSTS } from '../../content/marketing/blog';
 import { assetUrl } from '../../utils/assetUrl';
@@ -15,7 +16,7 @@ import { assetUrl } from '../../utils/assetUrl';
 // här automatiskt, ingen ändring behövs i den här filen.
 //
 // Själva listan ritas av ArticleIndex.jsx, samma som /nyheter.
-const POSTS = BLOG_POSTS.filter(p => !p.hidden).sort((a, b) => b.datePublished.localeCompare(a.datePublished));
+const POSTS = (BLOG_POSTS as ArticlePost[]).filter(p => !p.hidden).sort((a, b) => b.datePublished.localeCompare(a.datePublished));
 
 const SCHEMA = {
   '@context': 'https://schema.org',

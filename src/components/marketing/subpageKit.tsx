@@ -5,6 +5,9 @@ import { BRAND } from '../../utils/brandColors';
 import { Reveal } from './MarketingLayout';
 import { SERIF, INK, INK_SOFT, MUTED } from './marketingTokens';
 
+type Node = React.ReactNode;
+interface SectionProps { id?: string; title: Node; lead?: Node; alt?: boolean; children?: Node }
+
 // ── Delade byggstenar för produktundersidorna (Funktioner, Integrationer,
 // Byt till Bokix, Säkerhet). Kundönskemål 2026-09-26: solida ytor, en
 // accentfärg, inga ikonrutor och inga kortrutnät där en lista räcker.
@@ -69,7 +72,7 @@ export function KitStyles() {
 // fitTitle: rubriken krymper efter textkolumnens bredd (container query), så
 // att långa ord som "Faktureringsprogram" aldrig går ut över bilden bredvid,
 // t.ex. i halv skärm. Används av sökordssidorna (OrgTypePage).
-export function SubHero({ title, lead, actions, visual, fitTitle = false }) {
+export function SubHero({ title, lead, actions, visual, fitTitle = false }: { title: Node; lead?: Node; actions?: Node; visual?: Node; fitTitle?: boolean }) {
   return (
     <section style={{ padding: '140px 24px 80px', background: 'var(--mkt-page-bg)' }}>
       <div className="kx-hero">
@@ -84,7 +87,7 @@ export function SubHero({ title, lead, actions, visual, fitTitle = false }) {
   );
 }
 
-export function PrimaryButton({ onClick, children }) {
+export function PrimaryButton({ onClick, children }: { onClick?: () => void; children?: Node }) {
   return (
     <button type="button" onClick={onClick} className="kx-btn kx-btn-primary lp-btn-primary">
       {children} <ArrowRight size={16} />
@@ -92,13 +95,13 @@ export function PrimaryButton({ onClick, children }) {
   );
 }
 
-export function GhostLink({ to, href, children }) {
+export function GhostLink({ to, href, children }: { to?: string; href?: string; children?: Node }) {
   if (href) return <a href={href} className="kx-btn kx-btn-ghost lp-btn-secondary">{children}</a>;
-  return <Link to={to} className="kx-btn kx-btn-ghost lp-btn-secondary">{children}</Link>;
+  return <Link to={to!} className="kx-btn kx-btn-ghost lp-btn-secondary">{children}</Link>;
 }
 
 /** Tvåspaltig sektion: rubriken står kvar (sticky) medan innehållet skrollar. */
-export function KitSection({ id, title, lead, alt = false, children }) {
+export function KitSection({ id, title, lead, alt = false, children }: SectionProps) {
   return (
     <section id={id} className="kx-section" style={{ background: alt ? 'var(--mkt-ivory)' : 'var(--mkt-page-bg)', scrollMarginTop: '84px' }}>
       <div className="kx-split">
@@ -113,7 +116,7 @@ export function KitSection({ id, title, lead, alt = false, children }) {
 }
 
 /** Centrerad sektion: rubrik och ingress i mitten, innehållet under. */
-export function CenterSection({ id, title, lead, alt = false, children }) {
+export function CenterSection({ id, title, lead, alt = false, children }: SectionProps) {
   return (
     <section id={id} className="kx-section" style={{ background: alt ? 'var(--mkt-ivory)' : 'var(--mkt-page-bg)', scrollMarginTop: '84px' }}>
       <Reveal style={{ textAlign: 'center', maxWidth: '640px', margin: '0 auto 40px' }}>
@@ -126,7 +129,7 @@ export function CenterSection({ id, title, lead, alt = false, children }) {
 }
 
 /** Rader med tunna linjer: titel (och ev. metarad) till vänster, text till höger. */
-export function SpecList({ items }) {
+export function SpecList({ items }: { items: { title: string; meta?: Node; body: Node }[] }) {
   return (
     <div className="kx-list">
       {items.map(it => (
@@ -143,7 +146,7 @@ export function SpecList({ items }) {
 }
 
 /** Enkla rader utan rubrik, för punktlistor (en mening per rad). */
-export function PointList({ items }) {
+export function PointList({ items }: { items: string[] }) {
   return (
     <div className="kx-list">
       {items.map(p => (
@@ -153,7 +156,7 @@ export function PointList({ items }) {
   );
 }
 
-export function StepList({ items }) {
+export function StepList({ items }: { items: { title: string; body: Node }[] }) {
   return (
     <div className="kx-steps">
       {items.map((s, i) => (
@@ -169,7 +172,10 @@ export function StepList({ items }) {
   );
 }
 
-function FaqRow({ q, a }) {
+/** En fråga med svar; frågan är också nyckeln i listan. */
+export interface FaqItem { q: string; a: Node }
+
+function FaqRow({ q, a }: FaqItem) {
   const [open, setOpen] = useState(false);
   return (
     <div className={open ? 'kx-faq-open' : undefined} style={{ borderBottom: '1px solid var(--mkt-border-soft)' }}>
@@ -186,7 +192,7 @@ function FaqRow({ q, a }) {
   );
 }
 
-export function KitFaq({ items }) {
+export function KitFaq({ items }: { items: FaqItem[] }) {
   return (
     <div style={{ borderTop: '1px solid var(--mkt-border-soft)' }}>
       {items.map(it => <FaqRow key={it.q} {...it} />)}
@@ -194,7 +200,7 @@ export function KitFaq({ items }) {
   );
 }
 
-export function KitCta({ title, lead, children }) {
+export function KitCta({ title, lead, children }: { title: Node; lead?: Node; children?: Node }) {
   return (
     <section className="kx-cta" style={{ background: 'var(--mkt-page-bg)' }}>
       <Reveal style={{ maxWidth: '600px', margin: '0 auto' }}>

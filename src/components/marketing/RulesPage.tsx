@@ -10,7 +10,7 @@ import { RULES, RULE_AREAS } from '../../utils/rulesRegistry';
 // Regler (src/utils/rulesRegistry.js), så sidan visar alltid det appen
 // faktiskt använder.
 
-const fmt = (iso) => new Date(iso).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric' });
+const fmt = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric' });
 
 export default function RulesPage() {
   const latest = RULES.map(r => r.verifiedAt).sort().at(-1);
@@ -42,7 +42,7 @@ export default function RulesPage() {
       <section className="rp-hero">
         <Reveal>
           <h1 className="rp-h1">Belopp och regler som Bokix räknar med</h1>
-          <p className="rp-lead">Här ser du vilka satser och regler Bokix använder, var de kommer ifrån och när vi senast kontrollerade dem. Senast uppdaterad {fmt(latest)}.</p>
+          <p className="rp-lead">Här ser du vilka satser och regler Bokix använder, var de kommer ifrån och när vi senast kontrollerade dem. Senast uppdaterad {fmt(latest!)}.</p>
         </Reveal>
       </section>
       <div className="rp-wrap">

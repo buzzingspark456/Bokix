@@ -4,10 +4,14 @@ import { BookOpen, FileText, ScanLine, Inbox, Landmark, Percent, FileCheck, BarC
 import { Reveal } from './MarketingLayout';
 import { PLAN_TIERS, TRADE_TIER } from '../../utils/plans';
 import TradeInterestModal from './TradeInterestModal';
+import type { IconProps } from '../icons';
+
+/** En plans rader på kortet: ikon och text, och ev. en inledning ("Allt i Solo, och"). */
+interface CardList { intro: string | null; items: [React.ComponentType<IconProps>, string][] }
 
 // Planernas innehåll på korten. En källa för prissidan och plankorten på
 // produktsidorna (2026-11-30), så att de aldrig säger olika saker.
-export const CARD_LISTS = {
+export const CARD_LISTS: Record<string, CardList> = {
   solo: { intro: null, items: [[BookOpen, 'Verifikationer, kontoplan och huvudbok'], [FileText, 'Fakturor och offerter med din logga'], [ScanLine, 'Avläsning av kvitton och fakturor'], [Inbox, 'Leverantörsfakturor med förfallopåminnelse'], [Landmark, 'Bank: import och avstämning'], [Percent, 'Momsdeklaration, fil till Skatteverket'], [FileCheck, 'Bokslut och inkomstdeklaration'], [BarChart3, 'Resultat, balans och SIE-export']] },
   employer: { intro: 'Allt i Solo, och', items: [[Wallet, 'Lönekörning med skatteavdrag'], [Mail, 'Lönebesked som PDF och mejl'], [Send, 'Arbetsgivardeklaration till Skatteverket'], [Calendar, 'Semester och utlägg i lönen'], [Banknote, 'Betalfil till banken']] },
   trade: { intro: 'Allt i Team, och', items: [[ClipboardList, 'Order, delleverans och restorder'], [Package, 'Artikelregister och lager som dras automatiskt'], [Truck, 'Inköpsorder till leverantörer'], [Tag, 'Prissättning med marginalmål'], [FileText, 'Orderbekräftelse och följesedel']] },
@@ -17,10 +21,18 @@ const PLANS = [...PLAN_TIERS, TRADE_TIER];
 
 /** Alla planer som kort, i stället för en "Från 129 kr"-ruta. `featured` är
  * planen som passar sidan bäst (t.ex. Team på lönesidan). */
-export default function PlanCards({ featured = 'solo', only, badge = true, title = 'Välj det som passar ditt företag', lead = '30 dagar gratis. Ingen moms tillkommer och ingen bindningstid på månadsplanen.' }) {
+export default function PlanCards({ featured = 'solo', only, badge = true, title = 'Välj det som passar ditt företag', lead = '30 dagar gratis. Ingen moms tillkommer och ingen bindningstid på månadsplanen.' }: {
+  /** Planen som passar sidan bäst. */
+  featured?: string;
+  /** Bara dessa planer, annars alla. */
+  only?: string[];
+  badge?: boolean;
+  title?: React.ReactNode;
+  lead?: React.ReactNode;
+}) {
   const navigate = useNavigate();
   const [interestOpen, setInterestOpen] = useState(false);
-  const start = (id) => navigate('/', { state: { enterApp: true, authMode: 'signup', plan: `${id}_monthly` } });
+  const start = (id: string) => navigate('/', { state: { enterApp: true, authMode: 'signup', plan: `${id}_monthly` } });
   return (
     <>
       <style>{PLAN_CARDS_CSS}</style>

@@ -12,7 +12,7 @@ import { Check } from '../icons';
 // än en som handlar om något annat.
 const SKATT = { steps: SKATT_DEMO, title: 'Momsen och bokslutet i appen', lead: 'Bokix kontrollerar perioden och fyller i momsdeklarationen ur bokföringen. Du lämnar in själv.' };
 const BOKFORING = { steps: BOKFORING_DEMO, title: 'Den löpande bokföringen i appen', lead: 'Kvittot läses av, verifikationen skrivs och det som är osäkert markeras i Underlag.' };
-export const DEMO_BY_SLUG = {
+export const DEMO_BY_SLUG: Record<string, { steps: typeof SKATT_DEMO | typeof BOKFORING_DEMO | typeof FAKTURERING_DEMO; title: string; lead: string }> = {
   'enskild-firma': SKATT,
   aktiebolag: SKATT,
   handelsbolag: SKATT,
@@ -24,7 +24,7 @@ export const DEMO_BY_SLUG = {
 };
 
 /** Raden under hjälten: sidans viktigaste punkter, utan siffror och kort. */
-export function HighlightStrip({ items }) {
+export function HighlightStrip({ items }: { items?: string[] | null }) {
   if (!items?.length) return null;
   return (
     <div className="ot-strip" role="list">
@@ -36,7 +36,7 @@ export function HighlightStrip({ items }) {
 }
 
 /** Appdemon för sidan, eller inget om ingen scen passar. */
-export function DemoSection({ slug }) {
+export function DemoSection({ slug }: { slug: string }) {
   const demo = DEMO_BY_SLUG[slug];
   if (!demo) return null;
   return (
@@ -57,7 +57,7 @@ export function DemoSection({ slug }) {
  * den riktiga appen i ett fönster direkt under (spelar direkt). Används när
  * sidan har en demo; annars står den vanliga SubHero kvar.
  */
-export function ProductHero({ slug, title, lead, actions }) {
+export function ProductHero({ slug, title, lead, actions }: { slug: string; title: React.ReactNode; lead?: React.ReactNode; actions?: React.ReactNode }) {
   const demo = DEMO_BY_SLUG[slug];
   return (
     <section className="ot-hero">
@@ -67,14 +67,14 @@ export function ProductHero({ slug, title, lead, actions }) {
         {actions && <div className="kx-actions ot-hero-actions">{actions}</div>}
       </Reveal>
       <Reveal delay={120} className="ot-hero-demo">
-        <DemoPlayer steps={demo.steps} stepMs={7000} label={'Demo: ' + demo.title} />
+        <DemoPlayer steps={demo!.steps} stepMs={7000} label={'Demo: ' + demo!.title} />
       </Reveal>
     </section>
   );
 }
 
 /** Filmen om sidan (VideoObject i sökresultaten), i en egen lugn sektion. */
-export function VideoSection({ title, children }) {
+export function VideoSection({ title, children }: { title: React.ReactNode; children?: React.ReactNode }) {
   return (
     <section className="kx-section" style={{ background: 'var(--mkt-page-bg)' }}>
       <Reveal style={{ textAlign: 'center', maxWidth: '640px', margin: '0 auto 28px' }}>
