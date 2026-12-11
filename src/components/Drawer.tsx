@@ -1,9 +1,9 @@
 import React, { useEffect } from 'react';
 import { X } from './icons';
 
-const Drawer = ({ isOpen, onClose, title, children, width = '420px' }) => {
+const Drawer = ({ isOpen, onClose, title, children, width = '420px' }: { isOpen: boolean; onClose: () => void; title?: React.ReactNode; children?: React.ReactNode; width?: string }) => {
   useEffect(() => {
-    const handleEsc = (e) => {
+    const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) onClose();
     };
     window.addEventListener('keydown', handleEsc);

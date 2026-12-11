@@ -22,7 +22,7 @@ export const GRAD = {
   tealLime: ['#14b8a6', '#84cc16'],    // Loggans andra hälft
   limeGreen: ['#84cc16', BRAND.green],
 };
-export const grad = (c, deg = 135) => `linear-gradient(${deg}deg, ${c[0]}, ${c[1]})`;
+export const grad = (c: readonly string[], deg = 135) => `linear-gradient(${deg}deg, ${c[0]}, ${c[1]})`;
 
 /** `stops` bygger vågen som lagrade radial-gradients direkt i sektionens
  * bakgrund (billigare än filter:blur över hela ytan); `blob` lägger till EN

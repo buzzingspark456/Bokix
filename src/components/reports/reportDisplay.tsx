@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { resolveChartPalette, makeAmountFormatters } from '../../utils/chartPalette';
+import type { ChartColorPrefs } from '../../utils/chartPalette';
 import { useIsDarkTheme } from '../../hooks/useIsDarkTheme';
 import { dateLocale } from '../../i18n';
 import { dateTimeFormat } from '../../utils/intlCache';
@@ -20,7 +21,7 @@ export const ReportDisplayContext = React.createContext({
   amount: makeAmountFormatters(),
 });
 
-export function ReportDisplayProvider({ colors, unit, children }) {
+export function ReportDisplayProvider({ colors, unit, children }: { colors?: ChartColorPrefs | null; unit?: string; children?: React.ReactNode }) {
   // Temat läses här, EN gång, så alla paneler under providern byter
   // samtidigt när användaren växlar mellan ljust och mörkt.
   const isDark = useIsDarkTheme();
@@ -35,11 +36,11 @@ export function useReportDisplay() {
   return React.useContext(ReportDisplayContext);
 }
 
-export const fmtDateRange = (start, end) => dateTimeFormat(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }).formatRange(start, end);
+export const fmtDateRange = (start: Date | number, end: Date | number) => dateTimeFormat(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }).formatRange(start, end);
 
 /** Periodens namn och dess första och sista dag i klartext. Används av
  * både Företagsöversikten och Startsidan. */
-export function PeriodHeading({ label, start, end }) {
+export function PeriodHeading({ label, start, end }: { label: React.ReactNode; start: Date | number; end: Date | number }) {
   return (
     <div>
       <div style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.01em' }}>{label}</div>

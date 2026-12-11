@@ -391,7 +391,7 @@
 
   /* De numrerade --gray-N-stegen (från :root) skrivs INTE om som helhet —
      se filkommentaren högst upp. Men 50/100/200/300 används på flera
-     ställen (Projects.jsx, Expenses.jsx, Drawer.jsx, SupplierInvoices.jsx)
+     ställen (Projects.jsx, Expenses.jsx, Drawer.tsx, SupplierInvoices.jsx)
      rakt av som bakgrund/kant för avatar-cirklar, badges, tomt-lägen,
      progress-spår och streckade kanter — ALDRIG som text (kontrollerat) —
      och stod annars kvar på sina ljusa värden från :root, vilket var
@@ -7435,7 +7435,7 @@ html[data-hide-scrollbar="true"] *::-webkit-scrollbar {
   .settings-row-ctl textarea { width: 100% !important; max-width: none !important; box-sizing: border-box; font-size: 16px; }
 }
 
-/* ── Face ID: knappen i Säkerhet och låsskärmen (AppLock.jsx) ── */
+/* ── Face ID: knappen i Säkerhet och låsskärmen (AppLock.tsx) ── */
 .passkey-add-btn {
   display: flex; align-items: center; justify-content: center; gap: 10px;
   width: 100%; max-width: 420px; min-height: 52px; margin-top: 14px; padding: 12px 18px;
@@ -9399,7 +9399,7 @@ input:disabled, textarea:disabled, select:disabled, button:disabled { cursor: no
 img.hc-player { object-fit: cover; }
 .hc-videos, .hc-vm-more, .hc-vm-box { scrollbar-width: none; -ms-overflow-style: none; }
 .hc-videos::-webkit-scrollbar, .hc-vm-more::-webkit-scrollbar, .hc-vm-box::-webkit-scrollbar { display: none; }
-/* Panelerna (Drawer.jsx) skrollar utan synlig rullningslist. */
+/* Panelerna (Drawer.tsx) skrollar utan synlig rullningslist. */
 .drawer-body { scrollbar-width: none; -ms-overflow-style: none; }
 .drawer-body::-webkit-scrollbar { display: none; }
 /* Pilar på filmraden i hjälpen. */

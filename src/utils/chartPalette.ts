@@ -334,7 +334,7 @@ function family(id: string | null | undefined): ChartColorFamily {
  * eller okända värden faller tillbaka på förvalet, så en trasig eller gammal
  * inställning aldrig kan ge en osynlig graf.
  */
-export function resolveChartPalette(prefs: ChartColorPrefs | null | undefined, options: { dark?: boolean } = {}) {
+export function resolveChartPalette(prefs?: ChartColorPrefs | null, options: { dark?: boolean } = {}) {
   const chosen: Record<ChartRole, string> = { ...DEFAULT_CHART_COLORS, ...(prefs || {}) };
   const income = family(chosen.income);
   const cost = family(chosen.cost);

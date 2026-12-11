@@ -438,7 +438,7 @@ export default function AppRouter() {
         <Route path="/cookies" element={<Suspense fallback={<AppLoadingFallback />}><CookiesPolicy /></Suspense>} />
         <Route path="/pub" element={<Suspense fallback={<AppLoadingFallback />}><PersonuppgiftsBitradesAvtal /></Suspense>} />
         {/* Länken i inbjudningsmejlet (max 3 användare/företag, se
-            supabase-setup.sql: company_members) — se InviteRedeem.jsx för
+            supabase-setup.sql: company_members) — se InviteRedeem.tsx för
             varför den inte gör något RLS-uppslag själv, bara sparar tokenet
             och skickar vidare till inloggning/registrering. */}
         <Route path="/invite" element={<Suspense fallback={<AppLoadingFallback />}><InviteRedeem /></Suspense>} />

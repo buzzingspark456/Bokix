@@ -5,7 +5,7 @@ import { t } from '../i18n';
 // "Se hur": filmen från /guider som hör till sidan man står på, i en ruta
 // i appen i stället för att skicka iväg en till webbplatsen. Samma filer
 // som GuidesPage.jsx (public/videos/<slug>[-dark].mp4), i appens tema.
-export default function GuideModal({ guides, onClose }) {
+export default function GuideModal({ guides, onClose }: { guides: Array<{ slug: string; title: string; lead?: string }>; onClose: () => void }) {
   const [slug, setSlug] = useState(guides[0]?.slug);
   const current = guides.find(g => g.slug === slug) || guides[0];
   if (!current) return null;

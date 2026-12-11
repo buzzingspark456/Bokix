@@ -11,7 +11,7 @@ import { t } from '../i18n';
  * den öppnas från knappen, inte av sig själv. "Logga in med lösenord" loggar
  * ut, så ingen kommer förbi spärren utan Face ID eller lösenordet.
  */
-export default function AppLock({ firstName, onUnlock, onUsePassword }) {
+export default function AppLock({ firstName, onUnlock, onUsePassword }: { firstName?: string; onUnlock: () => void; onUsePassword: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 

@@ -5,14 +5,16 @@ import { subscriptionCardAction } from '../stripeApi';
 // (2026-11-28; X av N använda sedan 2026-12-05). Planens gräns
 // (Solo 100, Team 300, Handel 1 000) plus det som köpts den här månaden.
 // Köpet läggs på nästa faktura och gäller direkt (api/stripe/_ocrTopups.js).
-export default function OcrTopupCard({ companyKey = '' }) {
-  const [info, setInfo] = useState(null);
+interface OcrUsage { plan?: string | null; planName?: string; limit?: number; extra?: number; used?: number; reads?: number; price?: number }
+
+export default function OcrTopupCard({ companyKey = '' }: { companyKey?: string }) {
+  const [info, setInfo] = useState<OcrUsage | null>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     let alive = true;
-    subscriptionCardAction('ocr-usage', companyKey || null).then(r => alive && setInfo(r)).catch(() => alive && setInfo({ plan: null }));
+    subscriptionCardAction('ocr-usage', (companyKey || null) as null).then(r => alive && setInfo(r)).catch(() => alive && setInfo({ plan: null }));
     return () => { alive = false; };
   }, [companyKey]);
 
@@ -32,11 +34,11 @@ export default function OcrTopupCard({ companyKey = '' }) {
     setBusy(true);
     setNote(null);
     try {
-      const r = await subscriptionCardAction('ocr-topup', companyKey || null);
-      setInfo(i => ({ ...i, extra: r.extra }));
+      const r = await subscriptionCardAction('ocr-topup', (companyKey || null) as null);
+      setInfo(i => ({ ...i, extra: (r as OcrUsage).extra }));
       setNote({ ok: true, text: `Klart. ${info.reads} extra avläsningar gäller nu, ${info.price} kr läggs på nästa faktura.` });
     } catch (err) {
-      setNote({ ok: false, text: err.message });
+      setNote({ ok: false, text: (err as Error).message });
     } finally {
       setBusy(false);
     }
