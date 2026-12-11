@@ -184,10 +184,11 @@ export function buildSpreadUndo(spread: Spread, verifications: Verification[] | 
  * kredit), som i Bokio där man väljer vilka konton som ska periodiseras.
  */
 export function spreadCandidates(verification: Verification | null | undefined, getDebet: (r: LedgerRow) => number, getKredit: (r: LedgerRow) => number) {
-  const byAccount = new Map<unknown, number>();
+  // Bara resultatkonton kommer med, så kontot finns alltid här.
+  const byAccount = new Map<string, number>();
   (verification?.rows || []).forEach(r => {
     if (!isResultAccount(r.account)) return;
-    byAccount.set(r.account, round2((byAccount.get(r.account) || 0) + getDebet(r) - getKredit(r)));
+    byAccount.set(r.account as string, round2((byAccount.get(r.account as string) || 0) + getDebet(r) - getKredit(r)));
   });
   return [...byAccount].filter(([, net]) => Math.abs(net) >= 0.01).map(([account, net]) => {
     const side = sideForAccount(account, net >= 0 ? 1 : -1);

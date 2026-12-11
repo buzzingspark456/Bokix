@@ -13,10 +13,22 @@ import { t as tr } from '../../i18n';
 // dra en ny prop genom varje mellanliggande komponent. Modul-nivå
 // "brevlåda" (_dispatch) sätts av <ConfirmDialogHost/>, som monteras EN
 // gång i App.jsx (samma plats som Toast/HelpDrawer).
-let _dispatch = null;
+/** Det som kan ändras i dialogen: rubrik, knapptexter, röd knapp, förifylld text. */
+export interface DialogOptions {
+  title?: React.ReactNode;
+  confirmLabel?: React.ReactNode;
+  cancelLabel?: React.ReactNode;
+  danger?: boolean;
+  placeholder?: string;
+  defaultValue?: string;
+}
+interface DialogConfig extends DialogOptions { kind: 'confirm' | 'prompt'; message: string }
+interface OpenDialog extends DialogConfig { resolve: (result: unknown) => void }
 
-function openDialog(config) {
-  return new Promise((resolve) => {
+let _dispatch: ((config: OpenDialog) => void) | null = null;
+
+function openDialog(config: DialogConfig) {
+  return new Promise<unknown>((resolve) => {
     if (!_dispatch) {
       // Host inte monterad än (t.ex. anrop innan första render hunnit klart)
       // — hellre en fungerande native dialog än en tyst no-op som blockerar
@@ -29,19 +41,19 @@ function openDialog(config) {
 }
 
 /** Ersätter window.confirm(message). Resolvear till true/false. */
-export function confirmDialog(message, options = {}) {
-  return openDialog({ kind: 'confirm', message, ...options });
+export function confirmDialog(message: string, options: DialogOptions = {}) {
+  return openDialog({ kind: 'confirm', message, ...options }) as Promise<boolean>;
 }
 
 /** Ersätter window.prompt(message, defaultValue). Resolvear till text eller null (Avbryt). */
-export function promptDialog(message, options = {}) {
-  return openDialog({ kind: 'prompt', message, ...options });
+export function promptDialog(message: string, options: DialogOptions = {}) {
+  return openDialog({ kind: 'prompt', message, ...options }) as Promise<string | null>;
 }
 
 export function ConfirmDialogHost() {
-  const [state, setState] = useState(null);
+  const [state, setState] = useState<OpenDialog | null>(null);
   const [inputValue, setInputValue] = useState('');
-  const inputRef = useRef(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     _dispatch = (config) => {
@@ -64,7 +76,7 @@ export function ConfirmDialogHost() {
   const isPrompt = state.kind === 'prompt';
   const cancelValue = isPrompt ? null : false;
 
-  const close = (result) => {
+  const close = (result: unknown) => {
     state.resolve(result);
     setState(null);
   };

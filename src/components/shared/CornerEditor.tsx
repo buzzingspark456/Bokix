@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { prepareCornerEditor } from '../../utils/ocrReceipt';
+import { prepareCornerEditor, type DocInput, type Quad } from '../../utils/ocrReceipt';
 import { t as tr } from '../../i18n';
 
 // ── Justera kanter ───────────────────────────────────────────────────────
@@ -13,12 +13,12 @@ import { t as tr } from '../../i18n';
 // så ett hörn på skärmen och ett hörn i avläsningen är samma punkt, även för
 // ett foto som telefonen sparat liggande.
 
-const FULL = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const FULL: Quad = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /** Ordnar hörnen medurs från det övre vänstra, så att ett hörn som dragits
  *  förbi ett annat inte ger en fyrhörning som korsar sig själv. */
-function orderQuad(points) {
+function orderQuad(points: Quad): Quad {
   const cx = points.reduce((s, p) => s + p.x, 0) / 4;
   const cy = points.reduce((s, p) => s + p.y, 0) / 4;
   const sorted = [...points].sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
@@ -27,18 +27,25 @@ function orderQuad(points) {
   return [...sorted.slice(start), ...sorted.slice(0, start)];
 }
 
-function quadArea(q) {
+function quadArea(q: Quad) {
   let sum = 0;
   for (let i = 0; i < 4; i++) sum += q[i].x * q[(i + 1) % 4].y - q[(i + 1) % 4].x * q[i].y;
   return Math.abs(sum) / 2;
 }
 
-export default function CornerEditor({ input, onCancel, onConfirm }) {
-  const [image, setImage] = useState(null);
+interface CornerEditorProps {
+  input: DocInput;
+  onCancel: () => void;
+  /** Får hörnen som andelar (0–1), att skicka till ocrFile(…, { quad }). */
+  onConfirm: (quad: Quad) => void;
+}
+
+export default function CornerEditor({ input, onCancel, onConfirm }: CornerEditorProps) {
+  const [image, setImage] = useState<NonNullable<Awaited<ReturnType<typeof prepareCornerEditor>>> | null>(null);
   const [status, setStatus] = useState('loading');
-  const [quad, setQuad] = useState(null);
-  const [active, setActive] = useState(null);
-  const frameRef = useRef(null);
+  const [quad, setQuad] = useState<Quad | null>(null);
+  const [active, setActive] = useState<number | null>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let alive = true;
@@ -60,7 +67,7 @@ export default function CornerEditor({ input, onCancel, onConfirm }) {
   useEffect(() => {
     // Fångas före alla andra Esc-lyssnare och stoppas här, så att Esc bara
     // stänger den här rutan och inte kvittovyn (eller demon) under den.
-    const onKey = (e) => {
+    const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopImmediatePropagation();
       onCancel();
@@ -69,21 +76,21 @@ export default function CornerEditor({ input, onCancel, onConfirm }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onCancel]);
 
-  const moveCorner = (index, x, y) => {
-    setQuad((q) => q.map((p, i) => (i === index ? { x: clamp01(x), y: clamp01(y) } : p)));
+  const moveCorner = (index: number, x: number, y: number) => {
+    setQuad((q) => q!.map((p, i) => (i === index ? { x: clamp01(x), y: clamp01(y) } : p)));
   };
 
-  const pointFromEvent = (e) => {
-    const rect = frameRef.current.getBoundingClientRect();
+  const pointFromEvent = (e: React.PointerEvent) => {
+    const rect = frameRef.current!.getBoundingClientRect();
     return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height };
   };
 
-  const onPointerDown = (index) => (e) => {
+  const onPointerDown = (index: number) => (e: React.PointerEvent<HTMLElement>) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     setActive(index);
   };
-  const onPointerMove = (index) => (e) => {
+  const onPointerMove = (index: number) => (e: React.PointerEvent<HTMLElement>) => {
     if (active !== index) return;
     const p = pointFromEvent(e);
     moveCorner(index, p.x, p.y);
@@ -91,12 +98,12 @@ export default function CornerEditor({ input, onCancel, onConfirm }) {
   const onPointerUp = () => setActive(null);
 
   // Piltangenterna flyttar ett markerat hörn, Skift för större steg.
-  const onHandleKey = (index) => (e) => {
+  const onHandleKey = (index: number) => (e: React.KeyboardEvent<HTMLElement>) => {
     const step = e.shiftKey ? 0.05 : 0.01;
-    const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    const d = ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<string, number[]>)[e.key];
     if (!d) return;
     e.preventDefault();
-    moveCorner(index, quad[index].x + d[0], quad[index].y + d[1]);
+    moveCorner(index, quad![index].x + d[0], quad![index].y + d[1]);
   };
 
   const ordered = quad ? orderQuad(quad) : null;
@@ -123,7 +130,7 @@ export default function CornerEditor({ input, onCancel, onConfirm }) {
                 <path d={`M0,0H1V1H0Z M${polygon.replace(/ /g, ' L')}Z`} fillRule="evenodd" className="corner-editor-shade" />
                 <polygon points={polygon} className="corner-editor-edge" />
               </svg>
-              {quad.map((p, i) => (
+              {quad!.map((p, i) => (
                 <button
                   key={i}
                   type="button"
@@ -153,7 +160,7 @@ export default function CornerEditor({ input, onCancel, onConfirm }) {
             type="button"
             className="corner-editor-btn corner-editor-btn-primary"
             disabled={status !== 'ready' || tooSmall}
-            onClick={() => onConfirm(ordered)}
+            onClick={() => onConfirm(ordered!)}
           >
             {tr('ui.las_av_med_de_har_kanterna')}
           </button>

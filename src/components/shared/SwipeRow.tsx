@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { haptic } from '../../utils/haptics';
+import type { IconProps } from '../icons';
 
 // Svep åt vänster på en listrad för att få fram dess åtgärder, som i iPhones
 // Mail (Ta bort, Skapa faktura …). Ersätter knappar som annars låg på varje
@@ -8,12 +9,23 @@ import { haptic } from '../../utils/haptics';
 //
 // actions: [{ key, label, icon?, tone?: 'danger' | 'accent', onClick }]
 const ACTION_W = 84;
-let closeOpenRow = null;
+let closeOpenRow: (() => void) | null = null;
 
-export default function SwipeRow({ actions, children, className, ...rest }) {
+/** En åtgärd bakom raden. */
+export interface SwipeAction {
+  key?: string;
+  label?: string;
+  icon?: React.ComponentType<IconProps>;
+  tone?: 'danger' | 'accent';
+  onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+}
+
+type SwipeRowProps = React.HTMLAttributes<HTMLDivElement> & { actions: SwipeAction[] };
+
+export default function SwipeRow({ actions, children, className, ...rest }: SwipeRowProps) {
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
-  const g = useRef(null);
+  const g = useRef<{ x: number; y: number; base: number; locked: 'x' | 'y' | null } | null>(null);
   const max = actions.length * ACTION_W;
   const open = offset !== 0;
 
@@ -21,11 +33,11 @@ export default function SwipeRow({ actions, children, className, ...rest }) {
   const close = useRef(() => setOffset(0)).current;
   useEffect(() => () => { if (closeOpenRow === close) closeOpenRow = null; }, [close]);
 
-  const onTouchStart = (e) => {
+  const onTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     const t = e.touches[0];
     g.current = { x: t.clientX, y: t.clientY, base: offset, locked: null };
   };
-  const onTouchMove = (e) => {
+  const onTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
     const s = g.current;
     if (!s) return;
     const t = e.touches[0];
@@ -46,7 +58,8 @@ export default function SwipeRow({ actions, children, className, ...rest }) {
     if (next < -max) next = -max - (-max - next) * 0.25;
     setOffset(next);
   };
-  const onTouchEnd = () => {
+  // Tar emot händelsen från JSX:en men läser den inte.
+  const onTouchEnd: (e?: React.TouchEvent<HTMLDivElement>) => void = () => {
     const s = g.current;
     g.current = null;
     if (!s || s.locked !== 'x') return;
@@ -61,7 +74,7 @@ export default function SwipeRow({ actions, children, className, ...rest }) {
 
   // Ett tryck på en öppen rad stänger den; capture så radens egen onClick
   // (öppna posten) aldrig körs.
-  const onClickCapture = (e) => {
+  const onClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
     if (open) { e.stopPropagation(); e.preventDefault(); close(); }
   };
 

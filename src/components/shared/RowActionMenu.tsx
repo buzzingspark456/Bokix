@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MoreVertical } from '../icons';
+import { MoreVertical, type IconProps } from '../icons';
 import { t } from '../../i18n';
 import { layoutRect, layoutViewport } from '../../utils/dropdownPlacement';
 
@@ -26,11 +26,30 @@ import { layoutRect, layoutViewport } from '../../utils/dropdownPlacement';
 // `data-inv-tour`, se utils/invoiceTour.js) så en sidas egen produktguide
 // kan peka ut/klicka menyn utan att den här delade komponenten behöver
 // veta något om vem som frågar.
-export default function RowActionMenu({ items, ariaLabel = t('ui.fler_atgarder'), triggerProps = {} }) {
+/** En rad i menyn, eller en avdelare ({ divider: true }). */
+export interface RowAction {
+  key?: string;
+  label?: string;
+  /** En ikonkomponent ur components/icons. */
+  icon?: React.ComponentType<IconProps>;
+  onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  disabled?: boolean;
+  title?: string;
+  variant?: string;
+  divider?: boolean;
+}
+
+interface RowActionMenuProps {
+  items: RowAction[];
+  ariaLabel?: string;
+  triggerProps?: React.ButtonHTMLAttributes<HTMLButtonElement> & Record<string, unknown>;
+}
+
+export default function RowActionMenu({ items, ariaLabel = t('ui.fler_atgarder'), triggerProps = {} }: RowActionMenuProps) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState(null); // { left/right, top/bottom }
-  const btnRef = useRef(null);
-  const panelRef = useRef(null);
+  const [pos, setPos] = useState<{ right: number; top?: number; bottom?: number } | null>(null); // { left/right, top/bottom }
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const computePosition = () => {
     const btn = btnRef.current;
@@ -58,12 +77,12 @@ export default function RowActionMenu({ items, ariaLabel = t('ui.fler_atgarder')
   // positionen kontinuerligt medan man skrollar.
   useEffect(() => {
     if (!open) return;
-    const onDocClick = (e) => {
-      if (btnRef.current?.contains(e.target)) return;
-      if (panelRef.current?.contains(e.target)) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (btnRef.current?.contains(e.target as Node)) return;
+      if (panelRef.current?.contains(e.target as Node)) return;
       setOpen(false);
     };
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     const onScroll = () => setOpen(false);
     document.addEventListener('mousedown', onDocClick);
     document.addEventListener('keydown', onKey);

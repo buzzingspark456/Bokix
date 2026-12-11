@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useIsDarkTheme } from '../../hooks/useIsDarkTheme';
-import { resolveChartPalette } from '../../utils/chartPalette';
+import { resolveChartPalette, type ChartColorPrefs } from '../../utils/chartPalette';
+import type { IconProps } from '../icons';
 
 /**
  * Startsidans stil för arbetsytorna (Projekt, Tidrapportering, Lager,
@@ -9,7 +10,9 @@ import { resolveChartPalette } from '../../utils/chartPalette';
  * etiketten (.dash-kpi-card i index.css, samma som Resultat/Intäkter/
  * Kostnader på startsidan). Färgerna är desamma som i startsidans diagram.
  */
-export function Panel({ title, sub, actions, children, className = '' }) {
+interface PanelProps { title?: React.ReactNode; sub?: React.ReactNode; actions?: React.ReactNode; children?: React.ReactNode; className?: string }
+
+export function Panel({ title, sub, actions, children, className = '' }: PanelProps) {
   return (
     <section className={`wsp ${className}`}>
       {(title || actions) && (
@@ -26,7 +29,9 @@ export function Panel({ title, sub, actions, children, className = '' }) {
   );
 }
 
-export function Kpi({ dot, label, value, sub, negative = false, children }) {
+interface KpiProps { dot?: string; label?: React.ReactNode; value?: React.ReactNode; sub?: React.ReactNode; negative?: boolean; children?: React.ReactNode }
+
+export function Kpi({ dot, label, value, sub, negative = false, children }: KpiProps) {
   return (
     <div className={`dash-kpi-card${negative ? ' is-negative' : ''}`}>
       <span className="dash-kpi-card-label">{dot && <i className="dash-kpi-dot" style={{ background: dot }} aria-hidden="true" />}{label}</span>
@@ -37,12 +42,12 @@ export function Kpi({ dot, label, value, sub, negative = false, children }) {
   );
 }
 
-export function KpiGrid({ children }) {
+export function KpiGrid({ children }: { children?: React.ReactNode }) {
   return <div className="wsp-kpis">{children}</div>;
 }
 
 /** Startsidans färger (intäkt blå, kostnad korall, resultat grönt), följer temat och företagets val. */
-export function usePalette(company) {
+export function usePalette(company: { reportDisplay?: { colors?: ChartColorPrefs | null } | null } | null | undefined) {
   const dark = useIsDarkTheme();
   return useMemo(() => resolveChartPalette(company?.reportDisplay?.colors, { dark }), [company?.reportDisplay?.colors, dark]);
 }
@@ -52,7 +57,16 @@ export function usePalette(company) {
  * kort detalj och knappen till höger. Ersätter de stora Att göra-korten på
  * Periodiseringar och Tillgångar.
  */
-export function TaskRow({ icon: Icon, title, detail, tone = 'warn', onClick, children }) {
+interface TaskRowProps {
+  icon?: React.ComponentType<IconProps>;
+  title?: React.ReactNode;
+  detail?: React.ReactNode;
+  tone?: string;
+  onClick?: () => void;
+  children?: React.ReactNode;
+}
+
+export function TaskRow({ icon: Icon, title, detail, tone = 'warn', onClick, children }: TaskRowProps) {
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag type={onClick ? 'button' : undefined} className={`ws-task ws-task--${tone}`} onClick={onClick}>
@@ -67,7 +81,7 @@ export function TaskRow({ icon: Icon, title, detail, tone = 'warn', onClick, chi
 }
 
 /** Rubrikrad ovanför en lista inne i en panel: antal till vänster, filter till höger. */
-export function ListBar({ title, children }) {
+export function ListBar({ title, children }: { title?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div className="ws-listbar">
       <span className="ws-listbar-title">{title}</span>
@@ -82,10 +96,22 @@ export function ListBar({ title, children }) {
  * ok) och kan vara klickbar (filtrerar listan under). Samma på Projekt,
  * Lager, Periodiseringar och Tillgångar.
  */
-export function Overview({ items }) {
-  const list = items.filter(Boolean);
+/** En siffra i översikten. meter 0–1, tone 'warn', 'bad' eller 'ok'. */
+export interface OverviewItem {
+  key?: string;
+  label?: React.ReactNode;
+  value?: React.ReactNode;
+  sub?: React.ReactNode;
+  meter?: number | null;
+  tone?: string;
+  active?: boolean;
+  onClick?: () => void;
+}
+
+export function Overview({ items }: { items: Array<OverviewItem | null | false | undefined> }) {
+  const list = items.filter(Boolean) as OverviewItem[];
   return (
-    <div className="ov" style={{ '--ov-n': list.length }}>
+    <div className="ov" style={{ '--ov-n': list.length } as React.CSSProperties}>
       {list.map((it, i) => {
         const Tag = it.onClick ? 'button' : 'div';
         return (

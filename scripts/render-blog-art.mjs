@@ -11,9 +11,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const artDir = path.join(root, 'scripts', 'blog-art');
 const outDir = path.join(root, 'public', 'blog');
 
-const wordmarkSrc = fs.readFileSync(path.join(root, 'src/components/shared/BokixWordmark.jsx'), 'utf8');
+const wordmarkSrc = fs.readFileSync(path.join(root, 'src/components/shared/BokixWordmark.tsx'), 'utf8');
 const wordmarkPath = wordmarkSrc.match(/const PATH_D = "([^"]+)"/)?.[1];
-if (!wordmarkPath) throw new Error('Hittade inte PATH_D i BokixWordmark.jsx');
+if (!wordmarkPath) throw new Error('Hittade inte PATH_D i BokixWordmark.tsx');
 
 // Bokix ordmärke i nedre högra hörnet på varje omslag (2026-11-29), så att
 // man ser att bilden kommer från Bokix när den delas. Diskret och litet.

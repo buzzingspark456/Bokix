@@ -40,7 +40,7 @@ export function MobileFormMode() {
 // Spara-raden längst ned på telefon. Ligger i body (portal) så att den står
 // fast mot skärmen oavsett vad formuläret ligger inuti; på datorn döljs den
 // helt och formulärets egna knappar gäller som förut.
-export function MobileFormBar({ children }) {
+export function MobileFormBar({ children }: { children?: React.ReactNode }) {
   if (typeof document === 'undefined') return null;
   return createPortal(<div className="mform-bar">{children}</div>, document.body);
 }
@@ -50,7 +50,8 @@ export function MobileFormBar({ children }) {
 // släpp en bit in så stängs den (samma knapp som Avbryt). Släpp tidigt så
 // glider den tillbaka. Bara på telefon och bara när ett formulär är öppet.
 const EDGE = 24;
-let drag = null;
+interface Drag { el: HTMLElement; back: HTMLElement; x: number; y: number; dx: number; t: number; locked: boolean }
+let drag: Drag | null = null;
 
 function topForm() {
   const heads = document.querySelectorAll('.mform-head');
@@ -58,16 +59,16 @@ function topForm() {
   return head ? { el: head.parentElement, back: head.querySelector('.mform-back') } : null;
 }
 
-function onStart(e) {
+function onStart(e: TouchEvent) {
   if (e.touches.length !== 1 || !window.matchMedia('(max-width: 768px)').matches) return;
   const t = e.touches[0];
   if (t.clientX > EDGE) return;
   const form = topForm();
   if (!form?.el || !form.back) return;
-  drag = { ...form, x: t.clientX, y: t.clientY, dx: 0, t: Date.now(), locked: false };
+  drag = { ...form, x: t.clientX, y: t.clientY, dx: 0, t: Date.now(), locked: false } as Drag;
 }
 
-function onMove(e) {
+function onMove(e: TouchEvent) {
   if (!drag) return;
   const t = e.touches[0];
   const dx = t.clientX - drag.x;

@@ -19,8 +19,8 @@ if (!fs.existsSync(ffmpeg)) throw new Error(`Hittade inte ffmpeg i ${ffmpeg} (s√
 fs.mkdirSync(outDir, { recursive: true });
 
 // Bokix-loggan fylls i d√§r scenen har {{WORDMARK_PATH}}, som i bloggomslagen.
-const wordmarkPath = fs.readFileSync(path.join(root, 'src/components/shared/BokixWordmark.jsx'), 'utf8').match(/const PATH_D = "([^"]+)"/)?.[1];
-if (!wordmarkPath) throw new Error('Hittade inte PATH_D i BokixWordmark.jsx');
+const wordmarkPath = fs.readFileSync(path.join(root, 'src/components/shared/BokixWordmark.tsx'), 'utf8').match(/const PATH_D = "([^"]+)"/)?.[1];
+if (!wordmarkPath) throw new Error('Hittade inte PATH_D i BokixWordmark.tsx');
 
 const FPS = 30;
 const DURATION_MS = 10000;

@@ -13,9 +13,9 @@ const outDir = path.join(root, 'public', 'og');
 fs.mkdirSync(outDir, { recursive: true });
 const { OG_PAGES } = await import(pathToFileURL(path.join(root, 'src/content/marketing/ogImages.js')).href);
 
-const wordmarkSrc = fs.readFileSync(path.join(root, 'src/components/shared/BokixWordmark.jsx'), 'utf8');
+const wordmarkSrc = fs.readFileSync(path.join(root, 'src/components/shared/BokixWordmark.tsx'), 'utf8');
 const wordmarkPath = wordmarkSrc.match(/const PATH_D = "([^"]+)"/)?.[1];
-if (!wordmarkPath) throw new Error('Hittade inte PATH_D i BokixWordmark.jsx');
+if (!wordmarkPath) throw new Error('Hittade inte PATH_D i BokixWordmark.tsx');
 
 const motifStyle = (a) => `
 .left { width: 520px; }

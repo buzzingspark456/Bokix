@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Settings2 } from '../icons';
+import { X, Settings2, type IconProps } from '../icons';
 import { t } from '../../i18n';
 
 // Listans inställningar (2026-11-24), samma panel som artikellistan: knappar
@@ -14,7 +14,9 @@ export const PAGE_SIZES = [25, 50, 100, 0];
 export const PAGE_WIDTH_KEY = 'bokix.pageWidth';
 // defaultWidth: Artiklar och lager är breda som standard (2026-12-09), många
 // kolumner. Ett eget sparat val (Smal eller Bred) gäller alltid före.
-export function readPageWidth(fallback, defaultWidth = 'narrow') {
+export type PageWidth = 'narrow' | 'wide';
+
+export function readPageWidth(fallback?: unknown, defaultWidth = 'narrow'): PageWidth {
   try {
     const v = localStorage.getItem(PAGE_WIDTH_KEY);
     if (v === 'narrow' || v === 'wide') return v;
@@ -24,7 +26,7 @@ export function readPageWidth(fallback, defaultWidth = 'narrow') {
   void fallback;
   return defaultWidth === 'wide' ? 'wide' : 'narrow';
 }
-export function writePageWidth(w) {
+export function writePageWidth(w: string) {
   try { localStorage.setItem(PAGE_WIDTH_KEY, w === 'narrow' ? 'narrow' : 'wide'); } catch { /* privat läge */ }
   try { window.dispatchEvent(new CustomEvent('bokix:pagewidth', { detail: w })); } catch { /* gammal webbläsare */ }
 }
@@ -32,16 +34,25 @@ export function writePageWidth(w) {
 export function usePageWidth() {
   const [w, setW] = useState(() => readPageWidth());
   useEffect(() => {
-    const on = (e) => setW(e.detail === 'narrow' ? 'narrow' : 'wide');
+    const on = (e: Event) => setW((e as CustomEvent).detail === 'narrow' ? 'narrow' : 'wide');
     window.addEventListener('bokix:pagewidth', on);
     return () => window.removeEventListener('bokix:pagewidth', on);
   }, []);
   return w;
 }
 
-export function useListPrefs(storageKey, defaultCols) {
-  const load = () => {
-    const base = { cols: { ...defaultCols }, density: 'normal', width: readPageWidth(), pageSize: 50 };
+/** En listas sparade val: synliga kolumner, täthet, sidbredd och rader per sida. */
+export interface ListPrefs {
+  cols: Record<string, boolean>;
+  density: 'normal' | 'compact';
+  width: PageWidth;
+  pageSize: number;
+}
+export type ListPrefsPatch = Partial<Omit<ListPrefs, 'cols'>> & { cols?: Record<string, boolean> };
+
+export function useListPrefs(storageKey: string, defaultCols: Record<string, boolean>) {
+  const load = (): ListPrefs => {
+    const base: ListPrefs = { cols: { ...defaultCols }, density: 'normal', width: readPageWidth(), pageSize: 50 };
     try {
       const v = JSON.parse(localStorage.getItem(storageKey) || 'null');
       if (v && typeof v === 'object') {
@@ -56,16 +67,16 @@ export function useListPrefs(storageKey, defaultCols) {
     return base;
   };
   const [prefs, setPrefs] = useState(load);
-  const update = (patch) => setPrefs(prev => {
+  const update = (patch: ListPrefsPatch) => setPrefs(prev => {
     const next = { ...prev, ...patch, cols: { ...prev.cols, ...(patch.cols || {}) } };
     try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* privat läge */ }
     if (patch.width) writePageWidth(patch.width);
     return next;
   });
-  return [prefs, update];
+  return [prefs, update] as const;
 }
 
-export function ListSettingsButton({ onClick, className = '' }) {
+export function ListSettingsButton({ onClick, className = '' }: { onClick: () => void; className?: string }) {
   return (
     <button type="button" className={`ar-gear ${className}`} onClick={onClick} title={t('artSet.title')} aria-label={t('artSet.title')}>
       <Settings2 size={16} />
@@ -82,7 +93,28 @@ export function ListSettingsButton({ onClick, className = '' }) {
  * sections: [{ key, title, options: [[value, label]], value, onChange }] egna val
  *   i samma knappstil som radstorleken (t.ex. Lista/Grupperat i Bokföring).
  */
-export default function ListSettings({ open, onClose, actions = [], columns = [], prefs, onChange, showWidth = true, listOptions = true, showPerPage = true, note = null, sections = [] }) {
+/** En knapp överst i panelen (import, export, ny). */
+export interface ListSettingsAction { key: string; label: React.ReactNode; icon?: React.ComponentType<IconProps>; onClick: () => void; disabled?: boolean }
+/** En kolumn som kan slås av och på. */
+export interface ListSettingsColumn { key: string; label: React.ReactNode; icon?: React.ComponentType<IconProps> }
+/** En egen sektion med knappar att välja mellan. */
+export interface ListSettingsSection { key: string; title: React.ReactNode; options: [unknown, React.ReactNode][]; value: unknown; onChange: (value: unknown) => void }
+
+interface ListSettingsProps {
+  open: boolean;
+  onClose: () => void;
+  actions?: ListSettingsAction[];
+  columns?: ListSettingsColumn[];
+  prefs: ListPrefs;
+  onChange: (patch: ListPrefsPatch) => void;
+  showWidth?: boolean;
+  listOptions?: boolean;
+  showPerPage?: boolean;
+  note?: React.ReactNode;
+  sections?: ListSettingsSection[];
+}
+
+export default function ListSettings({ open, onClose, actions = [], columns = [], prefs, onChange, showWidth = true, listOptions = true, showPerPage = true, note = null, sections = [] }: ListSettingsProps) {
   if (!open) return null;
   // I en portal (2026-11-25): Smal sidbredd centrerade annars panelen med sidan.
   return createPortal(

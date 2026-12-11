@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, AlertCircle, Minus, ScanLine } from '../icons';
 import { t as tr } from '../../i18n';
+import type { InvoiceDetails } from '../../utils/invoiceDetails';
 
 // Avläsningsupplevelsen som kvitton och verifikationer delar: skannerlinjen
 // över dokumentet och checklistan över vad som hittades. Här ligger också
@@ -35,15 +36,15 @@ export const SCAN_MESSAGES = [
 // bilden kvittot är). Ett konkret råd — vad som är fel och vad man gör åt det —
 // i stället för "kunde inte läsas": det är enda sättet användaren kan få en
 // bättre avläsning på nästa försök.
-export const PHOTO_HINTS = {
+export const PHOTO_HINTS: Record<string, string> = {
   blurry: tr('ui.foto_suddig'),
   dark: tr('ui.foto_mork'),
   far: tr('ui.foto_langt'),
   multiple: tr('ui.foto_flera_kvitton'),
 };
 
-export function photoHintText(code) {
-  return PHOTO_HINTS[code] || null;
+export function photoHintText(code: string | null | undefined) {
+  return PHOTO_HINTS[code as string] || null;
 }
 
 // Fälten som avläsningen försöker fylla i, i den ordning de visas upp.
@@ -57,7 +58,7 @@ export const OCR_ITEMS = [
 ];
 
 /** Texten dokumentet lästes som, hopfälld. Så ser man varför ett fält blev som det blev. */
-export function ReadText({ text }) {
+export function ReadText({ text }: { text?: string | null }) {
   if (!text) return null;
   return (
     <details className="rc-read-text">
@@ -68,7 +69,7 @@ export function ReadText({ text }) {
 }
 
 /** Uppgifterna från fakturan som inte bokförs: vart pengarna ska och när. */
-export function ReadDetails({ details }) {
+export function ReadDetails({ details }: { details?: Partial<InvoiceDetails> | null }) {
   if (!details) return null;
   const rows = [
     { label: tr('ui.org_nr_kort'), value: details.orgNr, guess: details.orgNrGuessed },
@@ -90,7 +91,7 @@ export function ReadDetails({ details }) {
 }
 
 /** Skannerlinjen som sveper uppifrån och ned över dokumentet medan det läses. */
-export function ScanOverlay({ detail, flush = false }) {
+export function ScanOverlay({ detail, flush = false }: { detail?: React.ReactNode; flush?: boolean }) {
   const [i, setI] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setI(n => (n + 1) % SCAN_MESSAGES.length), 1100);
@@ -116,7 +117,10 @@ export function ScanOverlay({ detail, flush = false }) {
 }
 
 /** Checklistan över vad som hittades, som fylls i medan fälten visas upp. */
-export function OcrChecklist({ scanning, revealed, items = OCR_ITEMS }) {
+/** Fältets läge: 'found', 'history', 'guess', 'suggest' eller 'missing'. */
+export type OcrFieldState = string | null | undefined;
+
+export function OcrChecklist({ scanning, revealed, items = OCR_ITEMS }: { scanning?: boolean; revealed: Record<string, OcrFieldState>; items?: { key: string; label: string }[] }) {
   return (
     <div className="rc-ocr-list" aria-live="polite">
       {items.map(item => {

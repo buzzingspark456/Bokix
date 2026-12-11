@@ -7,19 +7,33 @@ import { getDebet, getKredit } from '../../utils/verificationAmounts';
 import { lockedPeriodFor } from '../../utils/fiscalYear';
 import { t, dateLocale } from '../../i18n';
 import { numberFormat } from '../../utils/intlCache';
+import type { Spread } from '../../utils/accrualSpread';
+import type { FiscalYearLock } from '../../utils/fiscalYear';
+import type { Account, Verification } from '../../types/domain';
 
 // Fälten för en månadsperiodisering (2026-11-22, som Bokio): från en
 // verifikation (konto och belopp föreslås) eller fristående. Används i
 // Periodiseringar och på den öppnade verifikationen.
 
-const fmtKr = (v) => `${numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0)} kr`;
-const pad = (n) => String(n).padStart(2, '0');
+const fmtKr = (v: unknown) => `${numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0)} kr`;
+const pad = (n: number) => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const monthLabel = (ym) => new Date(`${ym}-01T12:00:00`).toLocaleDateString(dateLocale(), { month: 'short', year: 'numeric' });
+const monthLabel = (ym: string) => new Date(`${ym}-01T12:00:00`).toLocaleDateString(dateLocale(), { month: 'short', year: 'numeric' });
 const newId = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `spread_${Date.now()}_${Math.random().toString(36).slice(2)}`);
 const MONTH_CHOICES = [3, 6, 12, 24, 36];
 
-export default function SpreadFields({ accounts = [], verification = null, lockedFiscalYears, existing = [], onSave, onCancel }) {
+interface SpreadFieldsProps {
+  accounts?: Account[];
+  /** Verifikationen periodiseringen görs från, eller null för en fristående. */
+  verification?: Verification | null;
+  lockedFiscalYears?: Record<string, FiscalYearLock> | null;
+  /** Företagets periodiseringar, för att inte periodisera samma belopp två gånger. */
+  existing?: Spread[];
+  onSave: (spread: Spread) => void;
+  onCancel: () => void;
+}
+
+export default function SpreadFields({ accounts = [], verification = null, lockedFiscalYears, existing = [], onSave, onCancel }: SpreadFieldsProps) {
   const candidates = useMemo(() => (verification ? spreadCandidates(verification, getDebet, getKredit) : []), [verification]);
   const [account, setAccount] = useState(candidates[0]?.account || '');
   const [amount, setAmount] = useState(candidates[0] ? String(candidates[0].amount) : '');
@@ -32,13 +46,13 @@ export default function SpreadFields({ accounts = [], verification = null, locke
   const candidate = candidates.find(c => c.account === account);
   const side = candidate?.side || sideForAccount(account);
   const balanceAccount = candidate?.balanceAccount || balanceAccountFor(side, account);
-  const name = (code) => accounts.find(a => a.code === code)?.name || '';
+  const name = (code: string) => accounts.find(a => a.code === code)?.name || '';
   const value = Number(String(amount).replace(',', '.')) || 0;
   const spread = { id: 'preview', description: description.trim() || verification?.description || '', account, side, balanceAccount, amount: value, startMonth, months, date };
   const plan = value > 0 && account ? spreadPlan(spread) : [];
   const start = value > 0 && account ? buildSpreadStart(spread) : null;
   const alreadyFrom = verification ? existing.filter(s => s.sourceVerificationId === verification.id) : [];
-  const usedOnAccount = alreadyFrom.filter(s => s.account === account).reduce((s, x) => s + Math.abs(x.amount), 0);
+  const usedOnAccount = alreadyFrom.filter(s => s.account === account).reduce((s, x) => s + Math.abs(x.amount as number), 0);
   const max = candidate ? Math.round((candidate.amount - usedOnAccount) * 100) / 100 : null;
 
   const save = () => {
@@ -123,7 +137,7 @@ export default function SpreadFields({ accounts = [], verification = null, locke
       {error && <p className="ws-hint" style={{ color: 'var(--status-red-text)' }}>{error}</p>}
       <div className="ws-card-actions" style={{ justifyContent: 'flex-end' }}>
         <button type="button" className="agi-btn" onClick={onCancel}>{t('ui.avbryt')}</button>
-        <button type="button" className="agi-btn primary" onClick={save} disabled={verification && candidates.length === 0}>{t('spread.save')}</button>
+        <button type="button" className="agi-btn primary" onClick={save} disabled={(verification && candidates.length === 0) as boolean}>{t('spread.save')}</button>
       </div>
     </div>
   );
