@@ -29,7 +29,7 @@ dotenv.config();
 //      Använder ett EGET, engångs-testkonto (skapas/städas i testet) —
 //      rör aldrig en riktig kunds konto.
 
-test.describe('Begär återställning (Auth.jsx, mockat nätverk)', () => {
+test.describe('Begär återställning (Auth.tsx, mockat nätverk)', () => {
   test.beforeEach(async ({ context }) => {
     await context.addCookies([{
       name: 'bokix_cookie_consent', value: 'denied', url: 'http://localhost:5173',

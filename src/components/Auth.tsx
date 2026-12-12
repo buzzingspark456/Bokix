@@ -23,6 +23,14 @@ import Recaptcha from './Recaptcha';
 import { TERMS_VERSION } from '../utils/legalVersion';
 import { t, useForcedLanguage } from '../i18n';
 import { markLoginStart, markLoginStep, cancelLoginTiming } from '../utils/loginTiming';
+import type { CaptchaHandle } from './Turnstile';
+import type { OnboardingResult } from './OnboardingFlow';
+import type { IconProps } from './icons';
+
+/** Det Supabase-anropen bakom captchan svarar med: bara felet läses här. */
+type CaptchaResult = { error?: { message?: string } | null };
+/** Webbläsarens PasswordCredential (Chrome, Edge), saknas i TypeScripts DOM-typer. */
+type WindowWithCredential = Window & { PasswordCredential?: new (init: { id: string; password: string; name?: string }) => Credential };
 
 // ── Litet Stripe-märke — se motsvarande kommentar i PaymentRequiredGate.jsx
 // (samma lokala-kopia-mönster). ──
@@ -37,13 +45,13 @@ function StripeBadge() {
   );
 }
 
-const inputStyle = {
+const inputStyle: React.CSSProperties = {
   width: '100%', padding: '16px 18px', border: '1px solid var(--border)', borderRadius: '11px',
   fontSize: '17px', color: 'var(--text-main)', background: 'var(--bg-muted)', outline: 'none',
   fontFamily: 'inherit', boxSizing: 'border-box', transition: 'all 0.2s',
 };
 
-const labelStyle = {
+const labelStyle: React.CSSProperties = {
   display: 'block', fontSize: '13px', fontWeight: 700, color: 'var(--text-secondary)',
   marginBottom: '7px', textTransform: 'uppercase', letterSpacing: '0.04em',
 };
@@ -54,7 +62,7 @@ const labelStyle = {
 // betalning. Företagssteget är onboardingen (OnboardingFlow.jsx, inbäddad):
 // org.nr, räkenskapsår, moms, momsperiod och F-skatt, så att appen öppnas med
 // företaget färdigt. UF har ett eget enkelt steg, en inbjuden person inget.
-const STEP_LABELS = { personal: 'ui.personlig_info', verify: 'ui.bekrafta_e_post', company: 'ui.foretag', uf: 'ui.foretag', password: 'ui.losenord' };
+const STEP_LABELS: Record<string, string> = { personal: 'ui.personlig_info', verify: 'ui.bekrafta_e_post', company: 'ui.foretag', uf: 'ui.foretag', password: 'ui.losenord' };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Säkerhetsgranskningen: bara en längdgräns (8 tecken) fanns tidigare,
@@ -67,7 +75,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Authentication → Policies → "Leaked password protection" — går inte att
 // koda fram här, måste slås på där (verifierar server-side vid signup,
 // mer robust än något klienten skulle kunna göra ändå).
-function passwordStrength(pw) {
+function passwordStrength(pw: string) {
   if (!pw) return null;
   let score = 0;
   if (pw.length >= 8) score++;
@@ -93,10 +101,10 @@ const PENDING_INVITE_KEY = 'bokix_pending_invite_token';
 // registreringen tar e-post och lösenord i olika steg, så webbläsarens egen
 // "Spara lösenord?"-ruta kom inte alltid. Safari saknar API:t men läser
 // autocomplete-attributen på fälten. Ett fel här får aldrig stoppa inloggningen.
-function offerToSavePassword(email, password, name) {
+function offerToSavePassword(email: string, password: string, name?: string) {
   try {
-    if (!email || !password || typeof window === 'undefined' || !window.PasswordCredential || !navigator.credentials?.store) return;
-    navigator.credentials.store(new window.PasswordCredential({ id: email, password, name: name || email })).catch(() => {});
+    if (!email || !password || typeof window === 'undefined' || !(window as WindowWithCredential).PasswordCredential || !navigator.credentials?.store) return;
+    navigator.credentials.store(new (window as WindowWithCredential).PasswordCredential!({ id: email, password, name: name || email })).catch(() => {});
   } catch { /* ignoreras */ }
 }
 
@@ -113,14 +121,14 @@ function offerToSavePassword(email, password, name) {
 // startsidans första sektion, vita brickor med svart ikon. De ligger på
 // sidorna om kortet, aldrig bakom det. Dolda på smal skärm.
 // [ikon, x 0–30 vänster / 70–100 höger, topp %, storlek, lutning, tid s]
-const AUTH_FLOATERS = [
+const AUTH_FLOATERS: [React.ComponentType<IconProps>, number, number, number, number, number, string][] = [
   [BookOpen, 6, 12, 58, -8, 11.9, 'b'], [NavTaxesIcon, 22, 26, 44, 9, 14.4, 'g'], [Users, 10, 44, 48, 12, 15.3, 't'],
   [NavReceiptsIcon, 26, 60, 44, -6, 12.8, 'b'], [NavPayrollIcon, 8, 76, 50, 6, 13.6, 'g'], [Briefcase, 22, 92, 40, -12, 16.1, 't'],
   [NavCustomerInvoicesIcon, 94, 12, 56, 7, 12.2, 'g'], [NavReportsIcon, 78, 26, 44, -9, 15, 'b'], [Landmark, 90, 44, 48, -6, 15.6, 'g'],
   [NavUnderlagIcon, 74, 60, 44, 8, 14.9, 't'], [ScanLine, 92, 76, 52, 4, 13.3, 'b'], [NavSupplierInvoicesIcon, 78, 92, 42, -10, 14.1, 'g'],
 ];
 // Sidled räknat från kortets kant (kortet är 640 px brett), som på startsidan.
-const authSideLeft = (x) => {
+const authSideLeft = (x: number) => {
   const f = x < 50 ? x / 30 : (100 - x) / 30;
   return x < 50 ? `calc(28px + (50% - 400px) * ${f})` : `calc(100% - 28px - (50% - 400px) * ${f})`;
 };
@@ -138,7 +146,7 @@ function AuthBackdrop() {
   );
 }
 
-export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'employer_monthly' }) {
+export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'employer_monthly' }: { onBackToLanding?: () => void; initialMode?: string; plan?: string }) {
   // Inloggning och registrering är alltid på svenska, som resten av
   // webbplatsen. Ett sparat språkval (engelska) gäller igen inne i appen.
   useForcedLanguage('sv');
@@ -198,19 +206,19 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
   // kollen körs när man trycker på knappen och rutan visas bara om
   // Cloudflare vill att man kryssar. En token gäller ETT anrop, så
   // `captchaRound` byter `key` på widgetarna efter varje försök.
-  const loginCaptchaRef = useRef(null);
-  const regCaptchaRef = useRef(null);
-  const forgotCaptchaRef = useRef(null);
+  const loginCaptchaRef = useRef<CaptchaHandle>(null);
+  const regCaptchaRef = useRef<CaptchaHandle>(null);
+  const forgotCaptchaRef = useRef<CaptchaHandle>(null);
   const [captchaRound, setCaptchaRound] = useState(0);
   const newCaptchaRound = () => setCaptchaRound(n => n + 1);
-  const runCaptcha = async (ref) => {
+  const runCaptcha = async (ref: React.RefObject<CaptchaHandle | null>) => {
     try {
       return await ref.current?.execute();
     } catch (e) {
-      if (e?.message === 'blocked') throw new Error(t('ui.robotkontroll_blockerad'));
+      if ((e as Error)?.message === 'blocked') throw new Error(t('ui.robotkontroll_blockerad'));
       // Orsaken i parentes ("timeout" = Cloudflare gav aldrig någon token),
       // så att ett fel går att felsöka utifrån en skärmbild.
-      throw new Error(`${translateSupabaseAuthError('captcha verification process failed')} (cloudflare: ${e?.message || 'okänt'})`);
+      throw new Error(`${translateSupabaseAuthError('captcha verification process failed')} (cloudflare: ${(e as Error)?.message || 'okänt'})`);
     }
   };
   // Captcha är påslagen i Supabase igen sedan 2026-11-28 (Cloudflare
@@ -219,18 +227,18 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
   // först göra ett försök som Supabase ändå nekar. Kommer ingen token inom
   // `firstWaitMs` provar vi utan (fungerar om captchan stängs av igen) och
   // väntar annars in den som är på väg (högst `waitMs`).
-  const withCaptcha = async (ref, call, waitMs = 45000, firstWaitMs = 6000) => {
+  const withCaptcha = async <R extends CaptchaResult>(ref: React.RefObject<CaptchaHandle | null>, call: (token: string | null | undefined) => Promise<R>, waitMs = 45000, firstWaitMs = 6000): Promise<R> => {
     const pending = Promise.race([
       runCaptcha(ref),
-      new Promise((_, reject) => setTimeout(() => reject(new Error(`${translateSupabaseAuthError('captcha verification process failed')} (cloudflare: timeout)`)), waitMs)),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${translateSupabaseAuthError('captcha verification process failed')} (cloudflare: timeout)`)), waitMs)),
     ]);
     pending.catch(() => {});
-    const ready = await Promise.race([pending.catch(() => null), new Promise(r => setTimeout(() => r(null), firstWaitMs))]);
+    const ready = await Promise.race([pending.catch(() => null), new Promise<null>(r => setTimeout(() => r(null), firstWaitMs))]);
     const res = await call(ready);
     if (!res?.error || ready || !/captcha/i.test(res.error.message || '')) return res;
     return call(await pending);
   };
-  const signupRecaptchaRef = useRef(null);
+  const signupRecaptchaRef = useRef<CaptchaHandle>(null);
 
   // Step 0 – Personal info
   const [regFirstName, setRegFirstName] = useState('');
@@ -291,7 +299,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
   const sendCode = async () => {
     setOtpStatus('sending');
     try {
-      let recaptchaToken = null;
+      let recaptchaToken: string | null | undefined = null;
       try {
         recaptchaToken = await signupRecaptchaRef.current?.execute();
       } finally {
@@ -300,12 +308,12 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
       let inviteToken = null;
       try { inviteToken = sessionStorage.getItem(PENDING_INVITE_KEY); } catch { /* privat läge */ }
       const token = await sendSignupCode(regEmail, recaptchaToken, inviteToken);
-      setOtpToken(token);
+      setOtpToken(token!);
       setRegVerifyCode('');
       setResendCooldown(30);
       return null;
     } catch (err) {
-      return err?.message || t('ui.kunde_inte_skicka_koden_just_nu_forsok_igen_om_e');
+      return (err as Error)?.message || t('ui.kunde_inte_skicka_koden_just_nu_forsok_igen_om_e');
     } finally {
       setOtpStatus('idle');
     }
@@ -316,12 +324,12 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
   const curStep = regSteps[Math.min(regStep, regSteps.length - 1)];
   // Svaren från företagssteget (OnboardingFlow:s onComplete). Steget hålls
   // monterat när man väl nått det, så Tillbaka från lösenordet visar svaren.
-  const [regProfile, setRegProfile] = useState(null);
+  const [regProfile, setRegProfile] = useState<OnboardingResult | null>(null);
   const [companyStepReached, setCompanyStepReached] = useState(false);
   useEffect(() => { if (curStep === 'company') setCompanyStepReached(true); }, [curStep]);
 
   // Switch between login/register and reset step
-  const switchMode = (login) => {
+  const switchMode = (login: boolean) => {
     setIsLogin(login);
     setRegStep(0);
     setErrorMsg('');
@@ -339,7 +347,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
   // låg här (bugkritiskt: window.location.origin vs Supabases
   // Redirect URLs-allowlist) — samma logik, bara flyttad server-side.
   // App.jsx (onAuthStateChange, PASSWORD_RECOVERY-eventet) är oförändrad.
-  const handleForgotPassword = async (e) => {
+  const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (forgotLoading) return;
     setErrorMsg('');
@@ -368,8 +376,8 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
       // rakt av som text i rutan. Ett äkta, läsbart meddelande visas
       // fortfarande om det finns — annars en generisk text istället för
       // att någonsin visa den råa felrepresentationen för användaren.
-      const readable = typeof err?.message === 'string' && err.message.trim() && err.message.trim() !== '{}'
-        ? err.message
+      const readable = typeof (err as Error)?.message === 'string' && (err as Error).message.trim() && (err as Error).message.trim() !== '{}'
+        ? (err as Error).message
         : t('ui.nagot_gick_fel_forsok_igen_om_en_stund_eller_kon');
       setErrorMsg(readable);
     } finally {
@@ -378,7 +386,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
     }
   };
 
-  const handleLogin = async (e) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
     setLoading(true);
@@ -402,10 +410,10 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
       offerToSavePassword(loginEmail, loginPassword);
     } catch (err) {
       cancelLoginTiming();
-      const rec = isWrongCredentials(err?.message) ? recordFailure(loginEmail) : null;
+      const rec = isWrongCredentials((err as Error)?.message) ? recordFailure(loginEmail) : null;
       if (rec) { setAttempts(attemptsFor(loginEmail)); setNowTick(Date.now()); }
       // Spärrad: rutan säger redan vad som hänt, inget rött fel ovanpå.
-      setErrorMsg(rec?.lockedUntil ? '' : translateSupabaseAuthError(err.message));
+      setErrorMsg(rec?.lockedUntil ? '' : translateSupabaseAuthError((err as Error).message));
       newCaptchaRound();
     } finally {
       setLoading(false);
@@ -428,7 +436,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
           return supabase.auth.signInWithPasskey(captchaToken ? { options: { captchaToken } } : undefined);
         });
       } catch (captchaErr) {
-        if (/cloudflare|robot/i.test(captchaErr?.message || '')) { setErrorMsg(captchaErr.message); newCaptchaRound(); return; }
+        if (/cloudflare|robot/i.test((captchaErr as Error)?.message || '')) { setErrorMsg((captchaErr as Error).message); newCaptchaRound(); return; }
         throw captchaErr;
       }
       const { data, error } = res;
@@ -440,7 +448,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
     } catch (err) {
       cancelLoginTiming();
       if (!isPasskeyCancel(err)) {
-        console.error('signInWithPasskey:', err?.code || err?.name, err?.message);
+        console.error('signInWithPasskey:', (err as { code?: string })?.code || (err as Error)?.name, (err as Error)?.message);
         setErrorMsg(t('ui.passkey_inloggning_misslyckades'));
       }
       newCaptchaRound();
@@ -453,7 +461,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
   // e-postadress som helst obekräftad — se filkommentaren vid
   // emailVerified/otpToken ovan. Körs av sig själv när sjätte siffran är
   // ifylld (effekten nedan), och av Bekräfta-knappen.
-  const verifyCode = async (code) => {
+  const verifyCode = async (code: string) => {
     if (!/^\d{6}$/.test(code)) { setErrorMsg(t('ui.ange_den_sexsiffriga_koden_fran_mejlet')); return; }
     setErrorMsg('');
     setOtpStatus('verifying');
@@ -462,7 +470,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
       setEmailVerified(true);
       setRegStep(s => s + 1);
     } catch (err) {
-      setErrorMsg(err?.message || t('ui.fel_kod_forsok_igen'));
+      setErrorMsg((err as Error)?.message || t('ui.fel_kod_forsok_igen'));
     } finally {
       setOtpStatus('idle');
     }
@@ -475,7 +483,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
     verifyCode(regVerifyCode);
   }, [regVerifyCode, curStep]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleNextStep = async (e) => {
+  const handleNextStep = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
 
@@ -513,8 +521,8 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
       try {
         // Token bara om den redan är klar (withCaptcha). Kom ingen alls och
         // Supabase ändå kräver en, visas robotkontroll_blockerad.
-        let regCaptchaToken = null;
-        const doSignUp = (captchaToken) => supabase.auth.signUp({
+        let regCaptchaToken: string | null | undefined = null;
+        const doSignUp = (captchaToken: string | null | undefined) => supabase.auth.signUp({
           email: regEmail,
           password: regPassword,
           options: {
@@ -569,7 +577,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
           try {
             const retryToken = await Promise.race([
               runCaptcha(regCaptchaRef),
-              new Promise((_, reject) => setTimeout(() => reject(new Error('retry-timeout')), 5000)),
+              new Promise<never>((_, reject) => setTimeout(() => reject(new Error('retry-timeout')), 5000)),
             ]);
             ({ data, error } = await doSignUp(retryToken));
           } catch {
@@ -625,7 +633,7 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
         // sköts parallellt via länken i mejlet, blockerar inte det här.
         setRedirectingToPayment(true);
         const { session } = await createStripeSubscriptionCheckout({
-          user_id: data.user.id,
+          user_id: data!.user!.id,
           customer_email: regEmail,
           plan,
         });
@@ -638,19 +646,19 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
         // innan den ger upp — ett kvarstående "Stripe API error (xxx)" är
         // troligen infrastrukturellt (Vercels edge/bot-skydd), inte något
         // fel i det användaren skrev in.
-        const stripeIssue = /^Stripe API error \(\d+\)$/.test(err.message)
+        const stripeIssue = /^Stripe API error \(\d+\)$/.test((err as Error).message)
           ? t('ui.kunde_inte_na_betalningstjansten_just_nu')
-          : err.message;
+          : (err as Error).message;
         setErrorMsg(
           accountCreated
             ? t('ui.kontot_skapades_men_vi_kunde_inte_skicka_dig_vid', { stripeIssue })
-            : captchaMissing && /captcha/i.test(err.message || '')
+            : captchaMissing && /captcha/i.test((err as Error).message || '')
               // Ingen token kom alls (blockerad eller för långsam): säg varför.
               ? t('ui.robotkontroll_blockerad')
-              : (/captcha/i.test(err.message || '') && !/\(cloudflare:/.test(err.message || '')
+              : (/captcha/i.test((err as Error).message || '') && !/\(cloudflare:/.test((err as Error).message || '')
                 // Supabase avvisade token:en: visa Supabases egna ord också.
-                ? `${translateSupabaseAuthError(err.message)} (supabase: ${err.message})`
-                : translateSupabaseAuthError(err.message))
+                ? `${translateSupabaseAuthError((err as Error).message)} (supabase: ${(err as Error).message})`
+                : translateSupabaseAuthError((err as Error).message))
         );
         console.error('Registreringen misslyckades:', err);
         if (!accountCreated) newCaptchaRound();
@@ -1137,9 +1145,9 @@ export default function Auth({ onBackToLanding, initialMode = 'login', plan = 'e
                     {passwordStrength(regPassword) && (
                       <div style={{ marginTop: '6px' }}>
                         <div style={{ height: '4px', borderRadius: '2px', background: 'var(--border)', overflow: 'hidden' }}>
-                          <div style={{ height: '100%', width: `${passwordStrength(regPassword).pct}%`, background: passwordStrength(regPassword).color, transition: 'all 0.2s' }} />
+                          <div style={{ height: '100%', width: `${passwordStrength(regPassword)!.pct}%`, background: passwordStrength(regPassword)!.color, transition: 'all 0.2s' }} />
                         </div>
-                        <span style={{ fontSize: '11.5px', fontWeight: 600, color: passwordStrength(regPassword).color }}>{passwordStrength(regPassword).label}</span>
+                        <span style={{ fontSize: '11.5px', fontWeight: 600, color: passwordStrength(regPassword)!.color }}>{passwordStrength(regPassword)!.label}</span>
                       </div>
                     )}
                   </div>
