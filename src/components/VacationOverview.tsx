@@ -5,6 +5,11 @@ import { summarizeVacationLiability, VACATION_MODEL_NOTES, VACATION_DAYS_BEFORE_
 import { EMPLOYER_FEE_CATEGORIES } from '../utils/payrollConfig';
 import { t } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
+import type { PayLine, PayrollRunRow } from '../utils/payrollTypes';
+
+/** De fält i en lönekörning som semesteröversikten läser. */
+type VacationRun = { period: string; completedSteps?: string[]; rows?: (PayrollRunRow & { lines?: PayLine[] })[]; [key: string]: unknown };
+type VacationEmployee = { id: string; firstName?: string; lastName?: string; active?: boolean; [key: string]: unknown };
 
 // Semesteröversikten (Anställda och lön → Semester): hur många dagar varje
 // anställd har kvar och vad de kostar. Allt är härlett, inget är en sparad
@@ -18,20 +23,20 @@ import { numberFormat } from '../utils/intlCache';
 // slut om dagar som kan sparas. Semester TAS UT i lönekörningen (där lönen
 // betalas), därför leder raden dit.
 
-const fmt = (v) => numberFormat('sv-SE').format(Math.round(v || 0));
+const fmt = (v: number) => numberFormat('sv-SE').format(Math.round(v || 0));
 
 // Vad regeln betyder, inte vilken anställningsform den brukar höra till (en
 // månadsavlönad kan ha procentregeln, då stod det fel 'Timlön' förut).
-const RULE_LABEL = {
+const RULE_LABEL: Record<string, { primary: string; formal: string }> = {
   sammaloneregeln: { primary: t('vacationUi.ruleSamma'), formal: 'Sammalöneregeln' },
   procentregeln: { primary: t('vacationUi.ruleProcent'), formal: 'Procentregeln' },
 };
 
 /** '1 dag', '5 dagar'. */
-const daysText = (n) => `${fmt(n)} ${Math.round(n) === 1 ? t('vacationUi.day') : t('vacationUi.days')}`;
+const daysText = (n: number) => `${fmt(n)} ${Math.round(n) === 1 ? t('vacationUi.day') : t('vacationUi.days')}`;
 
 /** Uttagna semesterdagar per lönekörning för en anställd, nyast först. */
-function takenByRun(employeeId, payrollRuns) {
+function takenByRun(employeeId: string, payrollRuns: VacationRun[]) {
   return payrollRuns
     .filter(run => run.completedSteps?.includes('calculated'))
     .map(run => ({
@@ -46,13 +51,20 @@ function takenByRun(employeeId, payrollRuns) {
     .sort((a, b) => b.period.localeCompare(a.period));
 }
 
-export default function VacationOverview({ employees = [], payrollRuns = [], onSelectEmployee, onOpenRuns }) {
+interface VacationOverviewProps {
+  employees?: VacationEmployee[];
+  payrollRuns?: VacationRun[];
+  onSelectEmployee?: (employee: VacationEmployee) => void;
+  onOpenRuns: () => void;
+}
+
+export default function VacationOverview({ employees = [], payrollRuns = [], onSelectEmployee, onOpenRuns }: VacationOverviewProps) {
   const feeRate = EMPLOYER_FEE_CATEGORIES.anstalld.rate;
   const summary = useMemo(
     () => summarizeVacationLiability({ employees, payrollRuns, feeRate }),
     [employees, payrollRuns, feeRate]
   );
-  const [openId, setOpenId] = useState(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [showRules, setShowRules] = useState(false);
 
   if (!employees.length) {
@@ -70,7 +82,8 @@ export default function VacationOverview({ employees = [], payrollRuns = [], onS
   }
 
   const end = summary.vacationYear.end;
-  const daysToYearEnd = Math.ceil((end - new Date()) / 86400000);
+  // Date minus Date ger millisekunder.
+  const daysToYearEnd = Math.ceil(((end as unknown as number) - (new Date() as unknown as number)) / 86400000);
   const savable = summary.rows.reduce((s, r) => s + r.savableAtYearEnd, 0);
   const cost = summary.totalLiability + summary.totalLiabilityFee;
   const cells = [

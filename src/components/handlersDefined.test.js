@@ -12,7 +12,8 @@ const dir = dirname(fileURLToPath(import.meta.url))
 // Alla komponenter (.jsx och .tsx) och App.jsx.
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap(f => (f.isDirectory() ? walk(join(d, f.name)) : /\.(jsx|tsx)$/.test(f.name) ? [join(d, f.name)] : []))
 const files = [...walk(dir), join(dir, '..', 'App.jsx')]
-const GLOBALS = new Set(['if', 'return', 'await', 'typeof', 'new', 'void', 'setTimeout', 'clearTimeout', 'confirm', 'alert', 'requestAnimationFrame', 'fetch', 'open', 'print'])
+// 'as' är TypeScript (onClick={fn as (() => void) | undefined}), inget anrop.
+const GLOBALS = new Set(['if', 'return', 'await', 'typeof', 'new', 'void', 'as', 'setTimeout', 'clearTimeout', 'confirm', 'alert', 'requestAnimationFrame', 'fetch', 'open', 'print'])
 
 function undefinedHandlers(src) {
   const called = new Set()

@@ -11,10 +11,35 @@ import {
 import { rollForwardPastWeekend, daysFromToday } from '../utils/declarationDeadlines';
 import { t, dateLocale } from '../i18n';
 import { numberFormat, dateTimeFormat } from '../utils/intlCache';
+import type { Dividend as DividendRecord } from '../utils/dividend';
+import type { FiscalYearLock } from '../utils/fiscalYear';
+import type { NewVerification } from '../utils/ledgerTypes';
+import type { Account, SetCompany, Verification } from '../types/domain';
 
-const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
-const fmtDate = (d) => dateTimeFormat(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(d instanceof Date ? d : new Date(`${d}T12:00:00`));
-const pad = (n) => String(n).padStart(2, '0');
+/** En sparad utdelning (company.dividends). */
+type SavedDividend = DividendRecord & { id: string; amount: number; shares?: number; note?: string };
+type DividendForm = { date: string; amount: string; sourceAccount: string; shares: string; note: string };
+type DividendCompany = {
+  dividends?: SavedDividend[];
+  lockedFiscalYears?: Record<string, FiscalYearLock> | null;
+  annualReports?: Record<string, { dividend?: unknown; agmDate?: string }>;
+  firstFiscalYear?: { start?: string; end?: string } | null;
+  fiscalYear?: unknown;
+  [key: string]: unknown;
+};
+
+interface DividendProps {
+  company: DividendCompany | null | undefined;
+  accounts?: Account[];
+  verifications?: Verification[];
+  onAddVerification: (v: NewVerification) => void;
+  setAccounts?: (update: (prev: Account[]) => Account[]) => void;
+  setCompanyInfo: SetCompany<DividendCompany>;
+}
+
+const fmt = (v: unknown) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
+const fmtDate = (d: Date | string) => dateTimeFormat(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(d instanceof Date ? d : new Date(`${d}T12:00:00`));
+const pad = (n: number) => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const newId = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `div_${Date.now()}_${Math.random().toString(36).slice(2)}`);
 
@@ -27,17 +52,17 @@ const newId = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto
  * beslutet), minus det som redan beslutats sedan dess. Årets pågående
  * resultat räknas inte. Försiktighetsregeln bedömer styrelsen själv.
  */
-export default function Dividend({ company, accounts = [], verifications = [], onAddVerification, setAccounts, setCompanyInfo }) {
+export default function Dividend({ company, accounts = [], verifications = [], onAddVerification, setAccounts, setCompanyInfo }: DividendProps) {
   const dividends = useMemo(() => company?.dividends || [], [company?.dividends]);
-  const lockedFor = (date) => lockedPeriodFor(date, company?.lockedFiscalYears);
-  const [form, setForm] = useState(null);
+  const lockedFor = (date: string) => lockedPeriodFor(date, company?.lockedFiscalYears);
+  const [form, setForm] = useState<DividendForm | null>(null);
   const [error, setError] = useState('');
-  const [paying, setPaying] = useState(null);
+  const [paying, setPaying] = useState<SavedDividend | null>(null);
   const today = todayIso();
 
   // Räkenskapsåret före det år datumet ligger i: det är dess balansräkning
   // som stämman fastställer och som utdelningen räknas på.
-  const balanceYearFor = (date) => {
+  const balanceYearFor = (date: string) => {
     let fy = activeFiscalYear(company);
     for (let i = 0; i < 20 && date < fy.start; i++) fy = previousFiscalYear(fy, company);
     return previousFiscalYear(fy, company);
@@ -52,7 +77,7 @@ export default function Dividend({ company, accounts = [], verifications = [], o
   const hasBaseYear = verifications.some(v => v.date && v.date <= baseYear.end);
 
   const formYear = form ? balanceYearFor(form.date || today) : null;
-  const check = form ? dividendLimit({ verifications, accounts, dividends, balanceDate: formYear.end, date: form.date || today, amount: form.amount }) : null;
+  const check = form ? dividendLimit({ verifications, accounts, dividends, balanceDate: formYear!.end, date: form.date || today, amount: form.amount }) : null;
 
   const ensureLiabilityAccount = () => {
     if (setAccounts && !accounts.some(a => a.code === DIVIDEND_LIABILITY_ACCOUNT)) {
@@ -73,21 +98,21 @@ export default function Dividend({ company, accounts = [], verifications = [], o
     setError('');
   };
 
-  const save = (e) => {
+  const save = (e: React.FormEvent) => {
     e.preventDefault();
-    const amount = Number(form.amount);
+    const amount = Number(form!.amount);
     if (!(amount > 0)) return setError(t('ui.ange_ett_belopp_storre_an_0'));
-    if (!form.date) return setError(t('ui.ange_datum_for_stammobeslutet'));
-    if (lockedFor(form.date)) return setError(t('ui.rakenskapsaret_ar_last', { v0: lockedFor(form.date) }));
-    if (!check.withinLimit) return setError(t('ui.utdelningen_far_inte_overstiga_det_fria_egna_kap', { v0: fmt(check.maxDividend) }));
+    if (!form!.date) return setError(t('ui.ange_datum_for_stammobeslutet'));
+    if (lockedFor(form!.date)) return setError(t('ui.rakenskapsaret_ar_last', { v0: lockedFor(form!.date) }));
+    if (!check!.withinLimit) return setError(t('ui.utdelningen_far_inte_overstiga_det_fria_egna_kap', { v0: fmt(check!.maxDividend) }));
     ensureLiabilityAccount();
-    const dividend = { id: newId(), date: form.date, amount, sourceAccount: form.sourceAccount, shares: Number(form.shares) || 0, note: form.note.trim() };
+    const dividend: SavedDividend = { id: newId(), date: form!.date, amount, sourceAccount: form!.sourceAccount, shares: Number(form!.shares) || 0, note: form!.note.trim() };
     setCompanyInfo(prev => ({ ...prev, dividends: [...(prev.dividends || []), dividend] }));
     onAddVerification(buildDividendDecision(dividend));
     setForm(null); setError('');
   };
 
-  const pay = async (dividend, date) => {
+  const pay = async (dividend: SavedDividend, date: string) => {
     if (lockedFor(date)) return setError(t('ui.rakenskapsaret_ar_last', { v0: lockedFor(date) }));
     if (date < dividend.date) return setError(t('ui.utbetalningen_kan_inte_vara_fore_beslutet'));
     if (!(await confirmDialog(t('ui.bokfor_utbetalning_av_kr_den', { v0: fmt(dividend.amount), date })))) return;
@@ -98,7 +123,7 @@ export default function Dividend({ company, accounts = [], verifications = [], o
   // KU31: utdelning till privatpersoner redovisas av bolaget senast den 31
   // januari året efter utbetalningen. Visas tills en månad efter fristen.
   const ku31 = useMemo(() => {
-    const years = new Set(dividends.map(d => dividendPaymentDate(d, verifications)).filter(Boolean).map(d => Number(d.slice(0, 4))));
+    const years = new Set(dividends.map(d => dividendPaymentDate(d, verifications)).filter(Boolean).map(d => Number(d!.slice(0, 4))));
     return [...years].sort().map(year => ({ year, due: rollForwardPastWeekend(new Date(year + 1, 0, 31)) }))
       .filter(k => daysFromToday(k.due) >= -30);
   }, [dividends, verifications]);
@@ -138,23 +163,23 @@ export default function Dividend({ company, accounts = [], verifications = [], o
           <h3 className="fp-title">{t('yearEndUi.newDecision')}</h3>
           <div className="fp-fields">
             <div className="fp-grid-2">
-              <div><label className="fp-label">{t('yearEndUi.decisionDate')}</label><input type="date" className="fp-input" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} /></div>
-              <div><label className="fp-label">{t('yearEndUi.amount')}</label><input type="number" step="0.01" min="0" className="fp-input" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} /></div>
+              <div><label className="fp-label">{t('yearEndUi.decisionDate')}</label><input type="date" className="fp-input" value={form.date} onChange={e => setForm(f => ({ ...f!, date: e.target.value }))} /></div>
+              <div><label className="fp-label">{t('yearEndUi.amount')}</label><input type="number" step="0.01" min="0" className="fp-input" value={form.amount} onChange={e => setForm(f => ({ ...f!, amount: e.target.value }))} /></div>
               <div>
                 <label className="fp-label">{t('yearEndUi.from')}</label>
-                <select className="fp-input" value={form.sourceAccount} onChange={e => setForm(f => ({ ...f, sourceAccount: e.target.value }))}>
+                <select className="fp-input" value={form.sourceAccount} onChange={e => setForm(f => ({ ...f!, sourceAccount: e.target.value }))}>
                   {DIVIDEND_SOURCE_ACCOUNTS.map(code => <option key={code} value={code}>{code} {accounts.find(a => a.code === code)?.name || ''}</option>)}
                 </select>
               </div>
-              <div><label className="fp-label">{t('yearEndUi.shares')}</label><input type="number" min="0" className="fp-input" value={form.shares} onChange={e => setForm(f => ({ ...f, shares: e.target.value }))} /></div>
+              <div><label className="fp-label">{t('yearEndUi.shares')}</label><input type="number" min="0" className="fp-input" value={form.shares} onChange={e => setForm(f => ({ ...f!, shares: e.target.value }))} /></div>
             </div>
-            <div><label className="fp-label">{t('yearEndUi.note')}</label><input className="fp-input" value={form.note} onChange={e => setForm(f => ({ ...f, note: e.target.value }))} placeholder={t('yearEndUi.notePh')} /></div>
-            <div className={`fp-hint ${check.withinLimit ? 'good' : 'bad'}`} style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '13px' }}>
-              {check.withinLimit ? <CheckCircle2 size={16} style={{ flexShrink: 0 }} /> : <AlertTriangle size={16} style={{ flexShrink: 0 }} />}
+            <div><label className="fp-label">{t('yearEndUi.note')}</label><input className="fp-input" value={form.note} onChange={e => setForm(f => ({ ...f!, note: e.target.value }))} placeholder={t('yearEndUi.notePh')} /></div>
+            <div className={`fp-hint ${check!.withinLimit ? 'good' : 'bad'}`} style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '13px' }}>
+              {check!.withinLimit ? <CheckCircle2 size={16} style={{ flexShrink: 0 }} /> : <AlertTriangle size={16} style={{ flexShrink: 0 }} />}
               <span>
-                {check.withinLimit
-                  ? t('yearEndUi.within', { amount: fmt(check.maxDividend) })
-                  : t('ui.utdelningen_far_inte_overstiga_det_fria_egna_kap', { v0: fmt(check.maxDividend) })}
+                {check!.withinLimit
+                  ? t('yearEndUi.within', { amount: fmt(check!.maxDividend) })
+                  : t('ui.utdelningen_far_inte_overstiga_det_fria_egna_kap', { v0: fmt(check!.maxDividend) })}
                 {dividendPerShare(form.amount, form.shares) != null && t('yearEndUi.perShare', { amount: fmt(dividendPerShare(form.amount, form.shares)) })}
               </span>
             </div>
@@ -170,7 +195,7 @@ export default function Dividend({ company, accounts = [], verifications = [], o
       {!form && error && <div className="fp-section"><div className="fp-hint bad">{error}</div></div>}
 
       {paying && (
-        <PayPanel dividend={paying} onCancel={() => setPaying(null)} onConfirm={(date) => pay(paying, date)} />
+        <PayPanel dividend={paying} onCancel={() => setPaying(null)} onConfirm={(date: string) => pay(paying, date)} />
       )}
 
       <ListTable
@@ -218,7 +243,7 @@ export default function Dividend({ company, accounts = [], verifications = [], o
   );
 }
 
-function PayPanel({ dividend, onCancel, onConfirm }) {
+function PayPanel({ dividend, onCancel, onConfirm }: { dividend: SavedDividend; onCancel: () => void; onConfirm: (date: string) => void }) {
   const [date, setDate] = useState(todayIso());
   return (
     <section className="fp-section">

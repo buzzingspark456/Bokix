@@ -8,6 +8,17 @@ import { supabase } from '../supabaseClient';
 import { loadFromTables } from '../utils/tableStore';
 import { closeUfYear, ufClosedInfo, ufAutoCloseLabel } from '../utils/ufClose';
 import { t } from '../i18n';
+import type { User } from '@supabase/supabase-js';
+import type { CompanyData } from '../types/domain';
+
+interface PaymentRequiredGateProps {
+  user: User;
+  /** Satt när det är ett visst företags eget abonnemang som är obetalt. */
+  company?: { id?: string; name?: string; requiresOwnPayment?: boolean } | null;
+  onSignedOut?: () => void;
+  ownerUnpaid?: boolean;
+  onSwitchCompany?: () => void;
+}
 
 // ── Litet Stripe-märke — inte loggans exakta glyf (för riskabelt att
 // pixel-återskapa träffsäkert som SVG-path), utan samma konvention som
@@ -35,7 +46,7 @@ function StripeBadge() {
 // betalningsuppgifter lades in, eller om webhooken (customer.subscription.*)
 // av någon anledning inte hunnit skriva statusen än. Aldrig ett silent-block:
 // alltid en tydlig väg vidare till Stripe, eller ut igen. ──
-export default function PaymentRequiredGate({ user, company, onSignedOut, ownerUnpaid = false, onSwitchCompany }) {
+export default function PaymentRequiredGate({ user, company, onSignedOut, ownerUnpaid = false, onSwitchCompany }: PaymentRequiredGateProps) {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   // Inbjuden medlem vars företagsägare slutat betala. Medlemmen kan inte
@@ -48,7 +59,7 @@ export default function PaymentRequiredGate({ user, company, onSignedOut, ownerU
   // tre månader och stängs sedan; bokföringen sparas i sju år i arkivet (se
   // utils/ufClose.js och api/_ufAccount.js).
   const isUf = !forCompany && !memberLocked && Boolean(user?.app_metadata?.uf);
-  const [ufClosed, setUfClosed] = useState(() => ufClosedInfo(user));
+  const [ufClosed, setUfClosed] = useState<{ deleteAfter: string; deleteLabel: string; closedAt?: string } | null>(() => ufClosedInfo(user));
   const [closing, setClosing] = useState(false);
   const handleCloseUf = async () => {
     setErrorMsg('');
@@ -57,7 +68,7 @@ export default function PaymentRequiredGate({ user, company, onSignedOut, ownerU
       const result = await closeUfYear();
       if (result) setUfClosed(result);
     } catch (err) {
-      setErrorMsg(err.message);
+      setErrorMsg((err as Error).message);
     } finally {
       setClosing(false);
     }
@@ -66,7 +77,7 @@ export default function PaymentRequiredGate({ user, company, onSignedOut, ownerU
   // bokföringslagen kunna visa upp den i sju år. Betalspärren får därför
   // aldrig stänga ute någon från sina egna räkenskaper: har kontot bokföring
   // visas en nedladdning här, utan att man behöver betala först.
-  const [ownCompanies, setOwnCompanies] = useState([]);
+  const [ownCompanies, setOwnCompanies] = useState<CompanyData[]>([]);
   useEffect(() => {
     if (!user?.id) return undefined;
     let cancelled = false;
@@ -77,7 +88,7 @@ export default function PaymentRequiredGate({ user, company, onSignedOut, ownerU
       .catch(() => supabase.from('user_data').select('state').eq('user_id', user.id).maybeSingle())
       .then(({ data }) => {
       if (cancelled) return;
-      const list = Object.values(data?.state?.companies || {}).filter(c => (
+      const list = Object.values((data as { state?: { companies?: Record<string, CompanyData> } } | null)?.state?.companies || {}).filter(c => (
         (c?.verifications?.length || 0) + (c?.invoices?.length || 0) + (c?.expenses?.length || 0)
       ) > 0);
       setOwnCompanies(list);
@@ -88,7 +99,7 @@ export default function PaymentRequiredGate({ user, company, onSignedOut, ownerU
   // Har kontot bokföring är det en tidigare kund, inte en ny registrering.
   const returning = !forCompany && ownCompanies.length > 0;
 
-  const downloadBackup = (c) => {
+  const downloadBackup = (c: CompanyData) => {
     const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), ...c }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -107,7 +118,7 @@ export default function PaymentRequiredGate({ user, company, onSignedOut, ownerU
       const { session } = await createStripeSubscriptionCheckout({
         user_id: user.id,
         customer_email: user.email,
-        company_id: forCompany ? company.id : undefined,
+        company_id: forCompany ? company!.id : undefined,
       });
       if (!session?.url) throw new Error(t('ui.ingen_betalningslank_mottogs_fran_stripe'));
       window.location.href = session.url;
@@ -117,9 +128,9 @@ export default function PaymentRequiredGate({ user, company, onSignedOut, ownerU
       // edge/bot-skydd), inte något användaren kan rätta till genom att
       // skriva rätt. Ett tekniskt "Stripe API error (404)" hjälper ingen,
       // så en generisk statuskod-formad text bytes ut mot vanligt språk.
-      const friendly = /^Stripe API error \(\d+\)$/.test(err.message)
+      const friendly = /^Stripe API error \(\d+\)$/.test((err as Error).message)
         ? t('ui.kunde_inte_na_betalningstjansten_just_nu_vanta_e')
-        : (err.message || t('ui.nagot_gick_fel_forsok_igen_om_en_stund'));
+        : ((err as Error).message || t('ui.nagot_gick_fel_forsok_igen_om_en_stund'));
       setErrorMsg(friendly);
       setLoading(false);
     }
@@ -223,7 +234,7 @@ export default function PaymentRequiredGate({ user, company, onSignedOut, ownerU
               <div key={c.company?.id || c.company?.name} style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '8px 0' }}>
                 <span style={{ flex: '1 1 140px', fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>{c.company?.name || t('ui.foretag')}</span>
                 <span style={{ display: 'flex', gap: '8px' }}>
-                <button type="button" onClick={() => downloadSie4(c.company, c.accounts, c.verifications)} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 11px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-main)', cursor: 'pointer', fontFamily: 'inherit' }}>
+                <button type="button" onClick={() => downloadSie4(c.company, c.accounts!, c.verifications!)} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 11px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-main)', cursor: 'pointer', fontFamily: 'inherit' }}>
                   <Download size={13} /> {t('ui.sie4')}
                 </button>
                 <button type="button" onClick={() => downloadBackup(c)} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 11px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-main)', cursor: 'pointer', fontFamily: 'inherit' }}>

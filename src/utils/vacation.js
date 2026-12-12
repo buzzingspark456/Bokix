@@ -220,7 +220,10 @@ export function summarizeVacation({ employee, payrollRuns = [], asOf = new Date(
 }
 
 /** Summering för hela företaget — semesterskulden är en balanspost och ska
- * kunna stämmas av mot 2920 utan att man öppnar varje anställd. */
+ * kunna stämmas av mot 2920 utan att man öppnar varje anställd.
+ * @template {{ active?: boolean }} E
+ * @param {{ employees?: E[], payrollRuns?: object[], asOf?: Date, feeRate?: number }} args
+ */
 export function summarizeVacationLiability({ employees = [], payrollRuns = [], asOf = new Date(), feeRate = 0.3142 }) {
   const rows = employees
     .filter(e => e.active !== false)

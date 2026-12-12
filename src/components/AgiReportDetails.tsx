@@ -12,11 +12,14 @@ import type { ComputedPayroll, ComputedRow, EmployeeSnapshot, PayrollCompany, Pa
 
 /** Anställdas uppgifter i körningen, med skattetabellen som förinläses. */
 type AgiSnapshot = EmployeeSnapshot & { secondaryIncome?: boolean; taxTable?: { year?: string | number; tabellnr?: string | number } };
-type AgiRunRow = PayrollRunRow & { employeeSnapshot: AgiSnapshot };
+export type AgiRunRow = PayrollRunRow & { employeeSnapshot: AgiSnapshot };
 
 /** En månads AGI-uppgift, som AgiYearView bygger den. */
 export interface AgiReport {
+  id?: string;
   period: string;
+  status?: string;
+  submittedAt?: string | null;
   isZero?: boolean;
   totals?: { gross: number; tax: number; employerFee: number } | null;
 }

@@ -231,6 +231,12 @@ export interface CompanySettings {
 }
 
 /**
+ * setCompanyInfo i App.jsx: ett nytt företag, eller en funktion som får det
+ * senaste läget och returnerar nästa. C är den del av företaget sidan rör.
+ */
+export type SetCompany<C = CompanySettings> = (next: C | ((prev: C) => C)) => void;
+
+/**
  * Ett helt företag som appen har det i minnet: inställningarna under
  * `company` och en lista per sorts post (utils/companyTables.js RECORD_KINDS).
  */

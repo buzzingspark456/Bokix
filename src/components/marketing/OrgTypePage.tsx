@@ -9,12 +9,13 @@ import { FEATURE_BY_PATH, FEATURE_PAGES, PAYROLL_CARD, INTEGRATIONS_CARD, HERO_V
 import MoreCards from './MoreCards';
 import { DemoStyles } from './DemoPlayer';
 import ProductOrgPage from './ProductOrgPage';
+import type { ProductPage } from './ProductOrgPage';
 import { HighlightStrip, ProductHero, VideoSection, DEMO_BY_SLUG, ORG_EXTRAS_CSS } from './OrgTypeExtras';
 import { assetUrl } from '../../utils/assetUrl';
 
 // Jämförelsetabell (bara på sidor med `compare`, t.ex. alternativ till
 // Fortnox). På telefon blir varje rad ett eget kort.
-function CompareTable({ cols, rows }) {
+function CompareTable({ cols, rows }: { cols: string[]; rows: string[][] }) {
   return (
     <div className="kx-cmp" role="table">
       <div className="kx-cmp-row kx-cmp-head" role="row">
@@ -50,8 +51,34 @@ function CompareTable({ cols, rows }) {
 // rubriker (factsTitle, includedTitle) och länkar till varandra i stället
 // för till bolagsformerna.
 
-export default function OrgTypePage({ path }) {
-  const page = ORG_TYPE_BY_PATH[path] || FEATURE_BY_PATH[path];
+/** En bolagsforms- eller funktionssida (content/marketing/orgTypes.js och featurePages.js). */
+export interface OrgTypeContent {
+  slug: string;
+  path: string;
+  short: string;
+  seoTitle: string;
+  seoDescription: string;
+  eyebrow?: string;
+  title: string;
+  lead: string;
+  video?: { title: string; description: string; date?: string };
+  highlights?: string[];
+  // Sidor utan product (bolagsformerna och de äldre funktionssidorna) har alltid included, steps och facts.
+  included?: string[];
+  includedTitle?: string;
+  steps?: { title: string; body: string }[];
+  facts?: { title: string; body: string }[];
+  factsTitle?: string;
+  factsLead?: string;
+  compare?: { title: string; lead?: string; cols: string[]; rows: string[][] };
+  ctaTitle?: string;
+  faq: { q: string; a: string }[];
+  related: { to: string; label: string }[];
+  product?: ProductPage['product'];
+}
+
+export default function OrgTypePage({ path }: { path: string }) {
+  const page: OrgTypeContent | undefined = ORG_TYPE_BY_PATH[path] || FEATURE_BY_PATH[path];
   const isFeature = Boolean(FEATURE_BY_PATH[path]);
   const navigate = useNavigate();
   const enterApp = () => navigate('/', { state: { enterApp: true, authMode: 'signup' } });
@@ -117,7 +144,7 @@ export default function OrgTypePage({ path }) {
         <Link to="/funktioner" style={{ display: 'inline-block', marginTop: '20px', color: 'var(--mkt-accent-green-fg)', fontWeight: 600, fontSize: '15px' }}>Se alla funktioner</Link>
       </KitSection>
     ) : null;
-    return <ProductOrgPage page={page} schemas={[productSchema, faqSchema]} enterApp={enterApp} others={isFeature ? null : others} subject={subject} more={more} />;
+    return <ProductOrgPage page={page as ProductPage} schemas={[productSchema, faqSchema]} enterApp={enterApp} others={isFeature ? null : others} subject={subject} more={more} />;
   }
 
   // Bolagsformssidorna (2026-10-17): samma upplägg på alla fem, men egen
@@ -145,17 +172,17 @@ export default function OrgTypePage({ path }) {
         <HighlightStrip items={page.highlights} />
 
         <KitSection title="Det här ingår" lead="Det här ingår i planen. Lön ingår i Team för 179 kr/mån." alt>
-          <PointList items={page.included} />
+          <PointList items={page.included!} />
         </KitSection>
 
         <KitSection title="Så kommer du igång" lead="De flesta är igång samma dag.">
-          <StepList items={page.steps} />
+          <StepList items={page.steps!} />
         </KitSection>
 
         {videoBlock}
 
         <KitSection title={`Bra att veta om ${subject}`} alt>
-          <SpecList items={page.facts} />
+          <SpecList items={page.facts!} />
         </KitSection>
 
         <KitSection title="Vanliga frågor">
@@ -194,15 +221,15 @@ export default function OrgTypePage({ path }) {
       )}
 
       <KitSection title={page.factsTitle || `Bra att veta om ${subject}`} lead={page.factsLead || 'Det som skiljer bokföringen för just den här bolagsformen från de andra.'} alt>
-        <SpecList items={page.facts} />
+        <SpecList items={page.facts!} />
       </KitSection>
 
       <KitSection title={page.includedTitle || `Det här ingår för ${subject}`} lead="Det här ingår i planen. Lön ingår i Team för 179 kr/mån.">
-        <PointList items={page.included} />
+        <PointList items={page.included!} />
       </KitSection>
 
       <KitSection title="Så kommer du igång" lead="De flesta är igång samma dag." alt>
-        <StepList items={page.steps} />
+        <StepList items={page.steps!} />
       </KitSection>
 
       {videoBlock}

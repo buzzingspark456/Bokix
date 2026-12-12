@@ -75,14 +75,14 @@ export default function InternalApp() {
       await adminGet({ resource: 'overview' });
       setStatus('authorized');
     } catch (err) {
-      const message = String(err.message || '');
+      const message = String((err as Error).message || '');
       if (message.includes('kräver Face ID')) {
         // Ingen utloggning: signOut() loggar som standard ut överallt, även
         // appen på telefonen. Face ID-inloggningen ersätter sessionen ändå.
         setLoginNotice(message);
         setStatus('needs-login');
       } else if (message.includes('behörighet')) setStatus('unauthorized');
-      else { setErrorMsg(err.message); setStatus('error'); }
+      else { setErrorMsg((err as Error).message); setStatus('error'); }
     }
   };
 
@@ -134,7 +134,9 @@ export default function InternalApp() {
 // Panelen när inloggningen är klar. Översiktens siffror hämtas här så att
 // menyn kan visa antal (olästa meddelanden, fel, betalningar att följa upp),
 // och samma svar används av Översikten.
-function Shell({ adminEmail, onSignOut }) {
+type NavItem = typeof NAV_ITEMS[number];
+
+function Shell({ adminEmail, onSignOut }: { adminEmail: string; onSignOut: () => void }) {
   const [activeTab, setActiveTab] = useState(tabFromHash);
   const overview = useAdminData({ resource: 'overview' });
   const o = overview.data?.accounts ? overview.data : null;
@@ -145,7 +147,7 @@ function Shell({ adminEmail, onSignOut }) {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  const openTab = useCallback((id) => {
+  const openTab = useCallback((id: string) => {
     const item = NAV_ITEMS.find(i => i.id === id);
     if (!item) return;
     if (window.location.hash !== `#${item.slug}`) window.location.hash = item.slug;
@@ -154,13 +156,13 @@ function Shell({ adminEmail, onSignOut }) {
   }, []);
 
   // [antal, larm?] per flik.
-  const counts = {
+  const counts: Record<string, [number, boolean] | null> = {
     inbox: o ? [o.unhandledMessages, o.unhandledMessages > 0] : null,
     payments: o?.subscriptions.atRisk ? [o.subscriptions.atRisk, true] : null,
     system: o?.errorsLastDay.total ? [o.errorsLastDay.total, true] : null,
   };
 
-  const navButton = (item, iconSize) => {
+  const navButton = (item: NavItem, iconSize: number) => {
     const [n, alert] = counts[item.id] || [];
     return (
       <button
@@ -172,7 +174,7 @@ function Shell({ adminEmail, onSignOut }) {
       >
         <item.icon size={iconSize} />
         <span className="ix-nav-text">{item.label}</span>
-        {n > 0 && <span className={`ix-count${alert ? ' alert' : ''}`} aria-label={`${n} att hantera`}>{n}</span>}
+        {n! > 0 && <span className={`ix-count${alert ? ' alert' : ''}`} aria-label={`${n} att hantera`}>{n}</span>}
       </button>
     );
   };

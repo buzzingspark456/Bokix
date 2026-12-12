@@ -7,6 +7,28 @@ import { downloadInk4Sru } from '../utils/sruExport';
 import { validatePartners } from '../utils/partners';
 import { formatKr } from '../utils/annualReportPdf';
 import { t } from '../i18n';
+import type { Partner } from '../utils/partners';
+import type { FiscalYearRef } from '../utils/ledgerTypes';
+import type { SruCompany } from '../utils/sruExport';
+import type { Account, SetCompany, Verification } from '../types/domain';
+
+/** Det användaren fyllt i för ett år (company.ink4[fyKey]). */
+type Ink4Saved = { values?: Record<string, number | ''>; info?: Record<string, number | ''>; answers?: Record<string, boolean> };
+type Ink4Company = SruCompany & {
+  ink4?: Record<string, Ink4Saved>;
+  partners?: Partner[];
+  taxFilings?: Record<string, { at: string }>;
+};
+
+interface Ink4ViewProps {
+  company: Ink4Company | null | undefined;
+  fy: FiscalYearRef;
+  verifications?: Verification[];
+  accounts?: Account[];
+  setCompanyInfo?: SetCompany<Ink4Company>;
+  sruMissing?: string[];
+  onOpenPartners: () => void;
+}
 
 /**
  * Inkomstdeklaration 4 för handels- och kommanditbolag, flik i Skatt och
@@ -14,9 +36,9 @@ import { t } from '../i18n';
  * laddas ned som SRU-fil; själva INK4 fylls i Skatteverkets e-tjänst. Det
  * användaren fyller i sparas per räkenskapsår i company.ink4[fyKey].
  */
-export default function Ink4View({ company, fy, verifications = [], accounts = [], setCompanyInfo, sruMissing = [], onOpenPartners }) {
-  const saved = company?.ink4?.[fy.key] || {};
-  const setPart = (part, key, value) => setCompanyInfo?.(prev => {
+export default function Ink4View({ company, fy, verifications = [], accounts = [], setCompanyInfo, sruMissing = [], onOpenPartners }: Ink4ViewProps) {
+  const saved: Ink4Saved = company?.ink4?.[fy.key] || {};
+  const setPart = (part: keyof Ink4Saved, key: string, value: number | boolean | '') => setCompanyInfo?.(prev => {
     const year = prev.ink4?.[fy.key] || {};
     return { ...prev, ink4: { ...(prev.ink4 || {}), [fy.key]: { ...year, [part]: { ...(year[part] || {}), [key]: value } } } };
   });
@@ -28,12 +50,12 @@ export default function Ink4View({ company, fy, verifications = [], accounts = [
   const res = useMemo(() => computeInk4rResultat(verifications, period), [verifications, period]);
   // Förslag ur bokföringen: ej avdragsgilla kostnader och skattefria intäkter
   // (samma konton som INK2S, där raderna heter 4.3c och 4.5c).
-  const suggestions = useMemo(() => {
+  const suggestions = useMemo((): Record<string, number> => {
     const s = suggestInk2s({ verifications, fy: period }).suggestions;
     return { ...(s['4.3c'] ? { '4.3b': s['4.3c'] } : {}), ...(s['4.5c'] ? { '4.5b': s['4.5c'] } : {}) };
   }, [verifications, period]);
   const values = useMemo(() => {
-    const out = {};
+    const out: Record<string, number> = {};
     for (const def of INK4S_ROWS) {
       const v = saved.values?.[def.key];
       out[def.key] = v !== undefined && v !== null && v !== '' ? Number(v) || 0 : (suggestions[def.key] || 0);
@@ -76,7 +98,7 @@ export default function Ink4View({ company, fy, verifications = [], accounts = [
   const [step, setStep] = useState(() => flow.find(s => !s.done)?.id || 'send');
   const groups = [...new Set(INK4S_ROWS.map(r => r.group))];
 
-  const Table = ({ rows, signed = false }) => (
+  const Table = ({ rows, signed = false }: { rows: { row: string; label: string; amount: number; polarity?: string }[]; signed?: boolean }) => (
     <div className="ink4-table">
       {rows.map(r => (
         <div key={r.row} className="ink4-tr">
@@ -209,8 +231,8 @@ export default function Ink4View({ company, fy, verifications = [], accounts = [
               <div className="ink4-table">
                 <div className="ink4-du head"><span>{t('ink4.partner')}</span><span>{t('ink4.surplus')}</span><span>{t('ink4.deficit')}</span><span>{t('ink4.contributions')}</span><span>{t('ink4.withdrawals')}</span></div>
                 {delagare.map(d => (
-                  <div key={d.partner.id} className="ink4-du">
-                    <span><strong>{d.partner.name}</strong> · {Number(d.partner.sharePct) || 0} %<br /><small style={{ color: 'var(--text-muted)' }}>{d.personnummer || t('ink4.noPnr')}</small></span>
+                  <div key={d.partner.id as string} className="ink4-du">
+                    <span><strong>{d.partner.name as string}</strong> · {Number(d.partner.sharePct) || 0} %<br /><small style={{ color: 'var(--text-muted)' }}>{d.personnummer || t('ink4.noPnr')}</small></span>
                     <span>{formatKr(d.overskott)}</span><span>{formatKr(d.underskott)}</span><span>{formatKr(d.tillskott)}</span><span>{formatKr(d.uttag)}</span>
                   </div>
                 ))}

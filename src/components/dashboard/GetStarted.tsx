@@ -2,6 +2,42 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../i18n';
 import { Check, ChevronRight, Upload, FileText, Receipt, Users, Landmark, Building2, UsersRound, Mail, Percent, Package, Image as ImageIcon } from '../icons';
 import { detectOrgType } from '../../utils/orgType';
+import type { IconProps } from '../icons';
+import type { CompanySettings, Contact, Invoice, Verification } from '../../types/domain';
+
+/** Valet och framstegen, per företag (webbläsaren och kontot). */
+export type GetStartedState = { path?: 'new' | 'move'; skipped?: string[]; dismissed?: boolean; dismissedAt?: number };
+type Translate = (key: string, vars?: Record<string, unknown>) => string;
+
+/** Ett kort i Kom igång. Klart när datan finns (done), aldrig för hand. */
+export interface GetStartedStep {
+  id: string;
+  icon: React.ComponentType<IconProps>;
+  tone: keyof typeof TONES;
+  title: string;
+  detail?: string;
+  done: boolean;
+  /** Fliken knappen öppnar. */
+  tab?: string;
+  action?: 'sie';
+  openAction?: { type: string };
+  /** Ungefär hur många minuter steget tar. */
+  min?: number;
+}
+
+/** Det stegen räknas fram ur. */
+export interface GetStartedData {
+  company?: (CompanySettings & { ownSenderEmail?: string }) | null;
+  verifications: Verification[];
+  expenses: unknown[];
+  invoices: Invoice[];
+  contacts: Contact[];
+  employees: unknown[];
+  bankTransactions: unknown[];
+  hiddenNavIds: string[];
+  payrollIncluded?: boolean;
+  articleCount?: number;
+}
 
 // Kom igång för ett nytt konto (2026-11-10). Ersätter tre saker som
 // tidigare låg om varandra på startsidan: Kom igång-raderna i Att göra, den
@@ -18,17 +54,17 @@ import { detectOrgType } from '../../utils/orgType';
 // - Valet sparas per företag i webbläsaren och på kontot (Dashboard.jsx).
 const STORE_PREFIX = 'bokix_getstarted_';
 
-export function readGetStarted(companyId) {
+export function readGetStarted(companyId: string): GetStartedState {
   try { return JSON.parse(localStorage.getItem(STORE_PREFIX + companyId) || 'null') || {}; } catch { return {}; }
 }
-export function writeGetStarted(companyId, state) {
+export function writeGetStarted(companyId: string, state: GetStartedState) {
   try { localStorage.setItem(STORE_PREFIX + companyId, JSON.stringify(state)); } catch { /* privat läge, inte kritiskt */ }
 }
 
 // Ska ytan synas? Bara för konton som svarat på steget Start i registreringen
 // (OnboardingFlow), alltså nya konton. Konton som fanns innan får den aldrig.
 // eslint-disable-next-line no-unused-vars
-export function shouldShowGetStarted(state, _opts) {
+export function shouldShowGetStarted(state: GetStartedState, _opts?: unknown) {
   return Boolean(state.path) && !state.dismissed;
 }
 
@@ -40,13 +76,13 @@ const TONES = {
   pink: { bg: 'var(--status-pink-bg)', fg: 'var(--status-pink-text)' },
 };
 
-export function buildSteps(path, { t, company, verifications, expenses, invoices, contacts, employees, bankTransactions, hiddenNavIds, payrollIncluded = true, articleCount = 0 }) {
-  const s = (k, v) => t(`dashboard.getStarted.${k}`, v);
-  const account = { id: 'account', icon: Check, tone: 'green', title: s('stepAccount'), detail: company?.name || '', done: true };
+export function buildSteps(path: string, { t, company, verifications, expenses, invoices, contacts, employees, bankTransactions, hiddenNavIds, payrollIncluded = true, articleCount = 0 }: GetStartedData & { t: Translate }): GetStartedStep[] {
+  const s = (k: string, v?: Record<string, unknown>) => t(`dashboard.getStarted.${k}`, v);
+  const account: GetStartedStep = { id: 'account', icon: Check, tone: 'green', title: s('stepAccount'), detail: company?.name || '', done: true };
   // Fakturor från kundens egen adress (Gmail eller företagets mejl) i stället
   // för Bokix avsändare. Klar när Inställningar → Kopplingar har sett en
   // kopplad avsändare (company.ownSenderEmail, se Settings.jsx).
-  const emailStep = { id: 'email', icon: Mail, tone: 'blue', title: s('stepEmail'), detail: company?.ownSenderEmail ? s('stepEmailDone', { email: company.ownSenderEmail }) : s('stepEmailDetail'), done: Boolean(company?.ownSenderEmail), tab: 'settings_integrations', min: 2 };
+  const emailStep: GetStartedStep = { id: 'email', icon: Mail, tone: 'blue', title: s('stepEmail'), detail: company?.ownSenderEmail ? s('stepEmailDone', { email: company.ownSenderEmail }) : s('stepEmailDetail'), done: Boolean(company?.ownSenderEmail), tab: 'settings_integrations', min: 2 };
   if (path === 'move') {
     return [
       account,
@@ -57,7 +93,7 @@ export function buildSteps(path, { t, company, verifications, expenses, invoices
       payrollIncluded && !hiddenNavIds.includes('payroll') && { id: 'employees', icon: UsersRound, tone: 'pink', title: s('moveEmployees'), detail: s('moveEmployeesDetail'), done: employees.length > 0, tab: 'payroll', min: 5 },
       !hiddenNavIds.includes('bank') && { id: 'bank', icon: Landmark, tone: 'amber', title: s('moveBank'), detail: s('moveBankDetail'), done: bankTransactions.length > 0, tab: 'bank', min: 3 },
       { id: 'invoices', icon: FileText, tone: 'blue', title: s('moveInvoices'), detail: s('moveInvoicesDetail'), done: invoices.length > 0, tab: 'invoices', min: 2 },
-    ].filter(Boolean);
+    ].filter(Boolean) as GetStartedStep[];
   }
   // Stegen följer bolagsform och plan (2026-12-05): det viktigaste för just
   // det företaget, i den ordning det behövs.
@@ -79,22 +115,33 @@ export function buildSteps(path, { t, company, verifications, expenses, invoices
     payrollIncluded && !hiddenNavIds.includes('payroll') && { id: 'employee', icon: UsersRound, tone: 'pink', title: s('newEmployee'), detail: s('newEmployeeDetail'), done: employees.length > 0, tab: 'payroll', min: 3 },
     // Bara i Handel, där artiklarna finns.
     !hiddenNavIds.includes('articles') && { id: 'article', icon: Package, tone: 'green', title: s('newArticle'), done: articleCount > 0, tab: 'articles', min: 2 },
-  ].filter(Boolean);
+  ].filter(Boolean) as GetStartedStep[];
 }
 
 const reducedMotion = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-export default function GetStarted({ companyId, state, onChange, data, onOpenTab, onOpenAction, onImportSie, onStartTour }) {
+interface GetStartedProps {
+  companyId: string;
+  state: GetStartedState;
+  onChange: (state: GetStartedState) => void;
+  data: GetStartedData;
+  onOpenTab: (tab: string) => void;
+  onOpenAction?: (action: { type: string }, tab?: string) => void;
+  onImportSie: () => void;
+  onStartTour?: () => void;
+}
+
+export default function GetStarted({ companyId, state, onChange, data, onOpenTab, onOpenAction, onImportSie, onStartTour }: GetStartedProps) {
   const { t } = useTranslation();
-  const s = (k, v) => t(`dashboard.getStarted.${k}`, v);
-  const save = (next) => { writeGetStarted(companyId, next); onChange(next); };
+  const s = (k: string, v?: Record<string, unknown>) => t(`dashboard.getStarted.${k}`, v);
+  const save = (next: GetStartedState) => { writeGetStarted(companyId, next); onChange(next); };
 
   // Utan svar från registreringen (äldre konton) blir det Kom igång; länken
   // längst ner byter till Flytta in.
   const path = state.path || 'new';
   const skipped = state.skipped || [];
   const steps = path ? buildSteps(path, { t, ...data }) : [];
-  const isDone = (st) => st.done || skipped.includes(st.id);
+  const isDone = (st: GetStartedStep) => st.done || skipped.includes(st.id);
   const doneCount = steps.filter(isDone).length;
   const total = steps.length;
   const next = steps.find(st => !isDone(st));
@@ -121,7 +168,7 @@ export default function GetStarted({ companyId, state, onChange, data, onOpenTab
   }, [doneCount, path, seenKey]);
 
   const isMove = path === 'move';
-  const open = (st) => {
+  const open = (st: GetStartedStep) => {
     if (st.action === 'sie') onImportSie();
     else if (st.openAction && onOpenAction) onOpenAction(st.openAction, st.tab);
     else if (st.tab) onOpenTab(st.tab);

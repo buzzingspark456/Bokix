@@ -43,7 +43,8 @@ interface ProductContent {
   how?: { title: Node; lead?: Node; steps: { title: string; body: Node; shot: string }[] };
   signature?: { type: string; kicker?: Node; title: Node; lead?: Node; alt?: boolean; steps?: FlowStep[] };
   plansFirst?: boolean;
-  price?: { plan?: string; only?: string[]; noBadge?: boolean };
+  // amount/unit/text finns kvar i några sidor men visas inte längre (planerna visas med PlanCards).
+  price?: { plan?: string; only?: string[]; noBadge?: boolean; amount?: string; unit?: string; text?: string };
   invoiceDemo?: { title: Node; lead?: Node; points?: string[] };
   reasons?: { title: string; body: Node }[];
   reasonsTitle?: Node;
@@ -96,7 +97,7 @@ export default function ProductOrgPage({ page, schemas, enterApp, others, subjec
   schemas: (object | null | false | undefined)[];
   enterApp: () => void;
   /** Andra bolagsformer att länka till. */
-  others?: { path: string; short: string }[];
+  others?: { path: string; short: string }[] | null;
   /** Skickas av sidorna men används inte längre. */
   subject?: string;
   /** "Mer i Bokix" visas inte längre (2026-11-30). */

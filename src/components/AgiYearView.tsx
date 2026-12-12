@@ -6,9 +6,25 @@ import { agiDueDate, daysFromToday } from '../utils/declarationDeadlines';
 import { confirmDialog } from './shared/ConfirmDialog';
 import { t, dateLocale } from '../i18n';
 import { numberFormat, dateTimeFormat } from '../utils/intlCache';
+import type { AgiReport, AgiRunRow } from './AgiReportDetails';
+import type { PayrollCompany } from '../utils/payrollTypes';
 
-const fmt = (v) => numberFormat('sv-SE').format(Math.round(v || 0));
-const pad = (n) => String(n).padStart(2, '0');
+/** De fält i en lönekörning som AGI-året läser. */
+type AgiRun = { id?: string; period: string; completedSteps?: string[]; rows: AgiRunRow[] };
+type AgiState = 'submitted' | 'draft' | 'todo' | 'missing' | 'none';
+
+interface AgiYearViewProps {
+  agiReports?: AgiReport[];
+  payrollRuns?: AgiRun[];
+  company: PayrollCompany | null | undefined;
+  /** Skapar månadens AGI och returnerar dess id. */
+  onCreateAgiReport?: (period: string) => string | undefined;
+  onMarkAgiSubmitted?: (reportId: string) => void;
+  onDeleteAgiReport?: (reportId: string) => void;
+}
+
+const fmt = (v: number) => numberFormat('sv-SE').format(Math.round(v || 0));
+const pad = (n: number) => String(n).padStart(2, '0');
 
 // Arbetsgivardeklarationen som ett år: en rad per månad med lön, skatt,
 // avgift, vad som ska betalas och sista dag, som Lönekörningar-fliken.
@@ -17,11 +33,11 @@ const pad = (n) => String(n).padStart(2, '0');
 //
 // Bokix räknar en månad som saknad från den första lönekörningen eller
 // AGI:n som gjorts här. Månader före det kan ha lämnats någon annanstans.
-export default function AgiYearView({ agiReports = [], payrollRuns = [], company, onCreateAgiReport, onMarkAgiSubmitted, onDeleteAgiReport }) {
+export default function AgiYearView({ agiReports = [], payrollRuns = [], company, onCreateAgiReport, onMarkAgiSubmitted, onDeleteAgiReport }: AgiYearViewProps) {
   const now = new Date();
   const thisYear = now.getFullYear();
   const thisPeriod = `${thisYear}-${pad(now.getMonth() + 1)}`;
-  const [openPeriod, setOpenPeriod] = useState(null);
+  const [openPeriod, setOpenPeriod] = useState<string | null>(null);
   const [year, setYear] = useState(thisYear);
 
   const firstPeriod = useMemo(() => {
@@ -29,20 +45,20 @@ export default function AgiYearView({ agiReports = [], payrollRuns = [], company
     return all[0] || null;
   }, [payrollRuns, agiReports]);
 
-  const runFor = (period) => {
+  const runFor = (period: string) => {
     const runs = payrollRuns.filter(r => r.period === period);
     return runs.find(r => r.completedSteps?.includes('booked')) || runs[0] || null;
   };
 
-  const rowFor = (period) => {
+  const rowFor = (period: string) => {
     const report = agiReports.find(r => r.period === period) || null;
     const run = runFor(period);
-    let totals = report?.totals || null;
+    let totals: AgiReport['totals'] = report?.totals || null;
     if (!totals && run) {
       try { totals = summarizePayrollRun(run.rows.map(row => computeEmployeePayroll(row.employeeSnapshot || {}, row))); } catch { totals = null; }
     }
     const ended = period < thisPeriod;
-    let state = 'none';
+    let state: AgiState = 'none';
     if (report?.status === 'submitted') state = 'submitted';
     else if (report) state = 'draft';
     else if (run) state = 'todo';
@@ -62,7 +78,7 @@ export default function AgiYearView({ agiReports = [], payrollRuns = [], company
   // Månaderna som visas: avslutade månader (och innevarande om den har
   // lön) i valt år, från den första lönen här. Tidigare år visar hela året.
   const rows = useMemo(() => {
-    const list = [];
+    const list: ReturnType<typeof rowFor>[] = [];
     for (let m = 12; m >= 1; m--) {
       const period = `${shownYear}-${pad(m)}`;
       const hasData = payrollRuns.some(r => r.period === period) || agiReports.some(r => r.period === period);
@@ -77,7 +93,7 @@ export default function AgiYearView({ agiReports = [], payrollRuns = [], company
   // Nästa sak att göra, över alla år: den äldsta månaden som inte är inlämnad.
   const allActionable = useMemo(() => {
     if (!firstPeriod) return [];
-    const out = [];
+    const out: ReturnType<typeof rowFor>[] = [];
     const [fy, fm] = firstPeriod.split('-').map(Number);
     for (let d = new Date(fy, fm - 1, 1); ; d.setMonth(d.getMonth() + 1)) {
       const period = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
@@ -91,25 +107,25 @@ export default function AgiYearView({ agiReports = [], payrollRuns = [], company
   const next = allActionable[0] || null;
   const missingZero = allActionable.filter(r => r.state === 'missing');
 
-  const monthName = (period, withYear = false) => {
+  const monthName = (period: string, withYear = false) => {
     const s = dateTimeFormat(dateLocale(), withYear ? { month: 'long', year: 'numeric' } : { month: 'long' }).format(new Date(`${period}-01T12:00:00`));
     return s.charAt(0).toUpperCase() + s.slice(1);
   };
-  const fmtDue = (d) => dateTimeFormat(dateLocale(), { day: 'numeric', month: 'short' }).format(d);
-  const daysText = (n) => (n < 0 ? t('ui.forsenad') : n === 0 ? t('ui.idag_2') : n === 1 ? t('ui.imorgon') : t('ui.om_dagar', { daysLeft: n }));
+  const fmtDue = (d: Date) => dateTimeFormat(dateLocale(), { day: 'numeric', month: 'short' }).format(d);
+  const daysText = (n: number) => (n < 0 ? t('ui.forsenad') : n === 0 ? t('ui.idag_2') : n === 1 ? t('ui.imorgon') : t('ui.om_dagar', { daysLeft: n }));
 
-  const create = (period) => {
+  const create = (period: string) => {
     const id = onCreateAgiReport?.(period);
     setOpenPeriod(period);
     return id;
   };
-  const openRow = (r) => {
+  const openRow = (r: ReturnType<typeof rowFor>) => {
     if (r.state === 'none') return;
     if (!r.report) { create(r.period); return; }
     setOpenPeriod(p => (p === r.period ? null : r.period));
   };
 
-  const STATUS = {
+  const STATUS: Record<AgiState, { label: string; cls: string }> = {
     submitted: { label: t('agiYear.submitted'), cls: 'ok' },
     draft: { label: t('agiYear.draft'), cls: 'warn' },
     todo: { label: t('agiYear.todo'), cls: 'warn' },
@@ -197,24 +213,24 @@ export default function AgiYearView({ agiReports = [], payrollRuns = [], company
                 {open && (
                   <div className="agi-detail">
                     <div className="agi-detail-actions">
-                      {r.report.status !== 'submitted' ? (
-                        <button type="button" className="agi-btn primary" onClick={() => onMarkAgiSubmitted?.(r.report.id)}>
+                      {r.report!.status !== 'submitted' ? (
+                        <button type="button" className="agi-btn primary" onClick={() => onMarkAgiSubmitted?.(r.report!.id!)}>
                           <CheckCircle2 size={15} /> {t('agiYear.markSubmitted')}
                         </button>
                       ) : (
                         <span className="agi-submitted-at">
-                          <CheckCircle2 size={15} /> {r.report.submittedAt ? t('agiYear.submittedOn', { date: new Date(r.report.submittedAt).toLocaleDateString('sv-SE') }) : t('agiYear.submitted')}
+                          <CheckCircle2 size={15} /> {r.report!.submittedAt ? t('agiYear.submittedOn', { date: new Date(r.report!.submittedAt).toLocaleDateString('sv-SE') }) : t('agiYear.submitted')}
                         </span>
                       )}
                       {onDeleteAgiReport && (
                         <button type="button" className="agi-btn danger" onClick={async () => {
-                          if (await confirmDialog(t('ui.ta_bort_agi_rapporten_for', { v0: monthName(r.period, true) }), { danger: true })) { onDeleteAgiReport(r.report.id); setOpenPeriod(null); }
+                          if (await confirmDialog(t('ui.ta_bort_agi_rapporten_for', { v0: monthName(r.period, true) }), { danger: true })) { onDeleteAgiReport(r.report!.id!); setOpenPeriod(null); }
                         }}>
                           <Trash2 size={14} /> {t('ui.ta_bort')}
                         </button>
                       )}
                     </div>
-                    <AgiReportDetails report={r.report} run={r.run} company={company} />
+                    <AgiReportDetails report={r.report!} run={r.run} company={company} />
                   </div>
                 )}
               </div>

@@ -8,23 +8,47 @@ import { getDebet, getKredit } from '../utils/verificationAmounts';
 import { describeVerification } from '../utils/plainBooking';
 import { t } from '../i18n';
 import { dateTimeFormat } from '../utils/intlCache';
+import type { Spread } from '../utils/accrualSpread';
+import type { FiscalYearLock } from '../utils/fiscalYear';
+import type { Account, Contact, Verification, VerificationRow } from '../types/domain';
+import type { IconProps } from './icons';
+
+/** Ett underlag på verifikationen. */
+type VerFile = { url: string; name?: string; type?: string };
+
+interface VerificationViewerProps {
+  ver: Verification & { attachmentName?: string; attachmentType?: string; extraAttachments?: VerFile[]; counterpartyId?: string; originalLocation?: string };
+  accounts?: Account[];
+  contacts?: Contact[];
+  fmt: (n: number) => string;
+  onClose: () => void;
+  onCorrect: (ver: Verification) => void;
+  onContinueDraft: (ver: Verification) => void;
+  onDeleteDraft: (ver: Verification) => void;
+  onAttach?: (ver: Verification, file: File) => Promise<unknown>;
+  onPrev?: (() => void) | null;
+  onNext?: (() => void) | null;
+  spreads?: Spread[] | null;
+  onPeriodize?: ((spread: Spread) => void) | null;
+  lockedFiscalYears?: Record<string, FiscalYearLock> | null;
+}
 
 // En verifikation öppnad som egen sida (2026-11-21), som leverantörsfakturan
 // och underlagen: Tillbaka, rubrik med status, underlaget och uppgifterna.
 // Förut fälldes raden ut i listan. Bokförda verifikationer ändras inte här,
 // Rätta skapar en rättelse. Underlag går att lägga till i efterhand.
 
-const label = { color: 'var(--text-muted)' };
-const value = { fontWeight: 600, color: 'var(--text-main)' };
-const section = { padding: '24px 32px', borderBottom: '1px solid var(--border-light)' };
-const h3 = { fontSize: '14px', fontWeight: 600, margin: '0 0 12px' };
+const label: React.CSSProperties = { color: 'var(--text-muted)' };
+const value: React.CSSProperties = { fontWeight: 600, color: 'var(--text-main)' };
+const section: React.CSSProperties = { padding: '24px 32px', borderBottom: '1px solid var(--border-light)' };
+const h3: React.CSSProperties = { fontSize: '14px', fontWeight: 600, margin: '0 0 12px' };
 
-export default function VerificationViewer({ ver, accounts = [], contacts = [], fmt, onClose, onCorrect, onContinueDraft, onDeleteDraft, onAttach, onPrev, onNext, spreads = null, onPeriodize = null, lockedFiscalYears }) {
+export default function VerificationViewer({ ver, accounts = [], contacts = [], fmt, onClose, onCorrect, onContinueDraft, onDeleteDraft, onAttach, onPrev, onNext, spreads = null, onPeriodize = null, lockedFiscalYears }: VerificationViewerProps) {
   const isDraft = (ver.status || 'booked') === 'draft';
-  const rows = (ver.rows || []).map(r => ({ ...r, debet: getDebet(r), kredit: getKredit(r) }));
+  const rows = (ver.rows as (VerificationRow & { accountName?: string; desc?: string })[] || []).map(r => ({ ...r, debet: getDebet(r), kredit: getKredit(r) }));
   const totalD = rows.reduce((s, r) => s + r.debet, 0);
   const totalK = rows.reduce((s, r) => s + r.kredit, 0);
-  const files = [ver.attachmentUrl && { url: ver.attachmentUrl, name: ver.attachmentName, type: ver.attachmentType }, ...(ver.extraAttachments || []), ...(Array.isArray(ver.attachments) ? ver.attachments : [])].filter(f => f && f.url);
+  const files = [ver.attachmentUrl && { url: ver.attachmentUrl, name: ver.attachmentName, type: ver.attachmentType }, ...(ver.extraAttachments || []), ...(Array.isArray(ver.attachments) ? ver.attachments as VerFile[] : [])].filter(f => f && f.url) as VerFile[];
   const [fileIdx, setFileIdx] = useState(0);
   const file = files[Math.min(fileIdx, files.length - 1)] || null;
   const counterparty = contacts.find(c => c.id === ver.counterpartyId)?.name;
@@ -35,12 +59,12 @@ export default function VerificationViewer({ ver, accounts = [], contacts = [], 
   const canSpread = Boolean(onPeriodize) && !isDraft && ver.source !== 'accrual_spread' && spreadCandidates(ver, getDebet, getKredit).length > 0;
   const spreadsFromVer = (spreads || []).filter(sp => sp.sourceVerificationId === ver.id);
   const [error, setError] = useState('');
-  const inputRef = useRef(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { setFileIdx(0); setError(''); }, [ver.id]);
   useEffect(() => {
-    const onKey = (e) => {
-      if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target && /input|textarea|select/i.test((e.target as HTMLElement).tagName)) return;
       if (e.key === 'Escape') onClose();
       if (e.key === 'ArrowLeft' && onPrev) onPrev();
       if (e.key === 'ArrowRight' && onNext) onNext();
@@ -49,14 +73,14 @@ export default function VerificationViewer({ ver, accounts = [], contacts = [], 
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, onPrev, onNext]);
 
-  const pickFile = async (f) => {
+  const pickFile = async (f: File | undefined) => {
     if (!f || !onAttach) return;
     setBusy(true); setError('');
     try { await onAttach(ver, f); } catch { setError(t('ui.si_underlag_fel')); } finally { setBusy(false); }
   };
 
-  const navBtn = (onClick, Icon, title) => (
-    <button type="button" onClick={onClick} disabled={!onClick} title={title} aria-label={title}
+  const navBtn = (onClick: (() => void) | null | undefined, Icon: React.ComponentType<IconProps>, title: string) => (
+    <button type="button" onClick={onClick as (() => void) | undefined} disabled={!onClick} title={title} aria-label={title}
       style={{ width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg-card)', color: onClick ? 'var(--text-main)' : 'var(--text-muted)', cursor: onClick ? 'pointer' : 'default', opacity: onClick ? 1 : 0.5 }}>
       <Icon size={16} />
     </button>
@@ -210,7 +234,7 @@ export default function VerificationViewer({ ver, accounts = [], contacts = [], 
               <button type="button" className="modal-close" onClick={() => setSpreadOpen(false)} aria-label={t('ui.stang')}><X size={18} /></button>
             </div>
             <SpreadFields accounts={accounts} verification={ver} lockedFiscalYears={lockedFiscalYears} existing={spreads || []}
-              onSave={(sp) => { onPeriodize(sp); setSpreadOpen(false); }} onCancel={() => setSpreadOpen(false)} />
+              onSave={(sp) => { onPeriodize!(sp); setSpreadOpen(false); }} onCancel={() => setSpreadOpen(false)} />
           </div>
         </div>
       )}

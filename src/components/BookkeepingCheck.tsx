@@ -5,24 +5,38 @@ import { runBookkeepingCheck } from '../utils/bookkeepingCheck';
 import { t } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
 import './workspace.css';
+import type { CheckLevel, CheckResult } from '../utils/bookkeepingCheck';
+import type { IconProps } from './icons';
+
+type CheckArgs = NonNullable<Parameters<typeof runBookkeepingCheck>[0]>;
+interface BookkeepingCheckProps {
+  verifications?: CheckArgs['verifications'];
+  invoices?: CheckArgs['invoices'];
+  expenses?: CheckArgs['expenses'];
+  vatPeriods?: CheckArgs['vatPeriods'];
+  bankTransactions?: CheckArgs['bankTransactions'];
+  vatExempt?: boolean;
+  onOpenVerification?: (verificationId: string) => void;
+  onNavigate?: (tab: string) => void;
+}
 
 // Kontrollera bokföringen (2026-11-21), raden överst i Verifikationer. Logiken och
 // vad varje kontroll tittar på står i utils/bookkeepingCheck.js. Rättar inget
 // själv, varje fynd har en förklaring och en väg dit det rättas.
 
-const fmtKr = (v) => `${numberFormat('sv-SE', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(v) || 0)} kr`;
+const fmtKr = (v: unknown) => `${numberFormat('sv-SE', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(v) || 0)} kr`;
 
-const LEVEL = {
+const LEVEL: Record<CheckLevel, { Icon: React.ComponentType<IconProps>; color: string; bg: string }> = {
   error: { Icon: AlertCircle, color: 'var(--danger, #c0392b)', bg: 'color-mix(in srgb, var(--danger, #c0392b) 12%, transparent)' },
   warn: { Icon: AlertTriangle, color: '#b7791f', bg: 'color-mix(in srgb, #d69e2e 14%, transparent)' },
   ok: { Icon: CheckCircle2, color: 'var(--primary, #15803d)', bg: 'color-mix(in srgb, var(--primary, #15803d) 12%, transparent)' },
 };
 
 // Vart knappen leder för varje kontroll.
-const TARGET = { receivables: 'invoices', payables: 'supplier_invoices', old_bank: 'bank' };
+const TARGET: Record<string, string> = { receivables: 'invoices', payables: 'supplier_invoices', old_bank: 'bank' };
 
-function describe(c) {
-  const k = (key, p) => t(`ui.bk_${c.id}_${key}`, p);
+function describe(c: CheckResult) {
+  const k = (key: string, p?: Record<string, unknown>) => t(`ui.bk_${c.id}_${key}`, p);
   if (c.level === 'ok') return { title: k('ok_title'), text: '' };
   switch (c.id) {
     case 'receivables':
@@ -38,20 +52,20 @@ function describe(c) {
 
 // Bokfört, obetalda fakturor och skillnaden som tre rutor (2026-11-22),
 // i stället för en lång mening med tre belopp.
-function Figures({ check }) {
+function Figures({ check }: { check: CheckResult }) {
   const account = check.id === 'receivables' ? '1510' : '2440';
   return (
     <dl className="bkc-figs2">
       <div><dt>{t('ui.bk_fig_booked', { account })}</dt><dd>{fmtKr(check.booked)}</dd></div>
       <div><dt>{t('ui.bk_fig_open', { n: check.openCount })}</dt><dd>{fmtKr(check.expected)}</dd></div>
-      <div className="is-diff"><dt>{t('ui.bk_fig_diff')}</dt><dd><span>{fmtKr(Math.abs(check.diff))}</span></dd></div>
+      <div className="is-diff"><dt>{t('ui.bk_fig_diff')}</dt><dd><span>{fmtKr(Math.abs(check.diff!))}</span></dd></div>
     </dl>
   );
 }
 
 // Ringen överst (2026-11-22, idé från grundarens Lovable-skiss): hur många av
 // kontrollerna som stämmer.
-function Ring({ ok, total, level }) {
+function Ring({ ok, total, level }: { ok: number; total: number; level: CheckLevel }) {
   const r = 26; const c = 2 * Math.PI * r; const pct = total ? ok / total : 1;
   return (
     <span className={`bkc-ring is-${level}`} aria-hidden="true">
@@ -64,7 +78,7 @@ function Ring({ ok, total, level }) {
   );
 }
 
-function FineList({ fine }) {
+function FineList({ fine }: { fine: CheckResult[] }) {
   const [open, setOpen] = useState(false);
   return (
     <section className={`bkc-fine2${open ? ' is-open' : ''}`}>
@@ -82,7 +96,7 @@ function FineList({ fine }) {
   );
 }
 
-function IssueCard({ check, onOpenVerification, onNavigate }) {
+function IssueCard({ check, onOpenVerification, onNavigate }: { check: CheckResult } & Pick<BookkeepingCheckProps, 'onOpenVerification' | 'onNavigate'>) {
   const [open, setOpen] = useState(check.level === 'error');
   const { Icon } = LEVEL[check.level];
   const { title, text } = describe(check);
@@ -132,7 +146,7 @@ function IssueCard({ check, onOpenVerification, onNavigate }) {
 }
 
 // Samma innehåll i panelen från höger (dator) och i raden på telefon.
-export default function BookkeepingCheck({ verifications, invoices, expenses, vatPeriods, bankTransactions, vatExempt, onOpenVerification, onNavigate }) {
+export default function BookkeepingCheck({ verifications, invoices, expenses, vatPeriods, bankTransactions, vatExempt, onOpenVerification, onNavigate }: BookkeepingCheckProps) {
   const result = useMemo(
     () => runBookkeepingCheck({ verifications, invoices, expenses, vatPeriods, bankTransactions, vatExempt }),
     [verifications, invoices, expenses, vatPeriods, bankTransactions, vatExempt],
@@ -162,7 +176,7 @@ export default function BookkeepingCheck({ verifications, invoices, expenses, va
 
 // Raden överst i Verifikationer (2026-11-21). Kontroll är ingen egen flik,
 // den visar läget på en rad och fäller ut kontrollen när man vill se mer.
-export function BookkeepingCheckBar(props) {
+export function BookkeepingCheckBar(props: BookkeepingCheckProps) {
   const { verifications, invoices, expenses, vatPeriods, bankTransactions, vatExempt } = props;
   const [open, setOpen] = useState(false);
   const result = useMemo(
@@ -202,7 +216,7 @@ export function BookkeepingCheckBar(props) {
 // Datorn (2026-11-21): en liten knapp i sidhuvudet bredvid Nästa, och
 // kontrollen öppnas i en panel från höger. Listan flyttas inte ner. På
 // telefonen används raden ovan (BookkeepingCheckBar) i stället.
-export function BookkeepingCheckButton(props) {
+export function BookkeepingCheckButton(props: BookkeepingCheckProps) {
   const { verifications, invoices, expenses, vatPeriods, bankTransactions, vatExempt, onOpenVerification, onNavigate } = props;
   const [open, setOpen] = useState(false);
   const result = useMemo(

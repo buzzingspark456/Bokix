@@ -20,7 +20,19 @@ export interface CheckExpense { type?: string; status?: string; paidByOwnerPriva
 export interface VatPeriodMark { periodStart?: string; periodEnd?: string; bookedAt?: string }
 export interface CheckBankTransaction { status?: string; date?: string; description?: string; text?: string; amount?: unknown }
 export type CheckLevel = 'error' | 'warn' | 'ok';
-export interface CheckItem { [key: string]: unknown }
+/** Ett fynd i en kontroll: en verifikation, en banktransaktion eller ett konto. */
+export interface CheckItem {
+  verificationId?: string;
+  /** Serie och nummer, t.ex. 'A12'. */
+  ver?: string;
+  date?: string;
+  text?: string;
+  amount?: number;
+  account?: string;
+  period?: string;
+  /** Andra verifikationer med samma underlag (dubbletter). */
+  others?: string[];
+}
 export interface CheckResult {
   id: string;
   level: CheckLevel;
