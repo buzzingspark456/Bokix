@@ -1,5 +1,5 @@
 // Kör: npx vite --port 5199, sedan node scripts/app-harness-onboarding.mjs
-// Onboardingen för ett nytt konto (OnboardingFlow.jsx, en fråga per skärm):
+// Onboardingen för ett nytt konto (OnboardingFlow.tsx, en fråga per skärm):
 // söker fram ett företag, bekräftar räkenskapsåret, momsen och F-skatten i
 // ljust och mörkt, och kollar vad som sparas. WIDTH=390 för telefon.
 // Företagsuppslaget och EU:s momsregister är låtsade (/api/company-access).

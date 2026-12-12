@@ -26,7 +26,7 @@ const LOOKUP_TIMEOUT_MS = 12000;
 // fånga. AbortController nedan sätter ett hårt tak så anropet ALLTID
 // landar i antingen ett svar eller ett kastat fel inom LOOKUP_TIMEOUT_MS —
 // aldrig i limbo.
-type LookupPayload = { companies?: Array<Record<string, unknown>>; registered?: boolean; name?: string; vatNr?: string; error?: string; [key: string]: unknown };
+type LookupPayload = { companies?: RegistryCompany[]; registered?: boolean; name?: string; vatNr?: string; error?: string; [key: string]: unknown };
 
 async function requestCompanyLookup(body: Record<string, unknown>): Promise<LookupPayload> {
   const { data: { session } = { session: null } } = await supabase.auth.getSession();
@@ -71,7 +71,23 @@ async function requestCompanyLookup(body: Record<string, unknown>): Promise<Look
  * (bindestreck/mellanslag tas bort automatiskt). Returnerar null om
  * numret inte är 10 siffror eller inget företag hittades — aldrig ett
  * kastat fel för "hittades inte", bara för faktiska nätverks-/serverfel. */
-export async function lookupCompanyByOrgNumber(orgNumber: unknown): Promise<Record<string, unknown> | null> {
+/** Ett företag ur bolagsregistret, som servern skickar det (toCompanySummary i api/company-access.js). */
+export interface RegistryCompany {
+  name: string;
+  orgNumber: string;
+  legalForm: string;
+  street: string;
+  postalCode: string;
+  city: string;
+  active: boolean;
+  registrationDate: string;
+  fiscalYearStart: string;
+  fiscalYearEnd: string;
+  /** Skickas inte av servern i dag; läses ändå av registreringen (bransch). */
+  sni?: { code?: string; text?: string }[];
+}
+
+export async function lookupCompanyByOrgNumber(orgNumber: unknown): Promise<RegistryCompany | null> {
   const digits = String(orgNumber || '').replace(/\D/g, '');
   if (digits.length !== 10) return null;
   const { companies } = await requestCompanyLookup({ mode: 'orgnr', query: digits });
@@ -80,7 +96,7 @@ export async function lookupCompanyByOrgNumber(orgNumber: unknown): Promise<Reco
 
 /** Fritextsökning på företagsnamn (fuzzy, FöretagsAPI:s egen matchning) —
  * returnerar upp till `limit` kandidater att välja mellan i UI:t. */
-export async function searchCompaniesByName(name: unknown, limit: number = 5): Promise<Array<Record<string, unknown>>> {
+export async function searchCompaniesByName(name: unknown, limit: number = 5): Promise<RegistryCompany[]> {
   const query = String(name || '').trim();
   if (query.length < 2) return [];
   const { companies } = await requestCompanyLookup({ mode: 'name', query, limit });

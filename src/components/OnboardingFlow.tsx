@@ -12,6 +12,8 @@ import { isValidSwedishOrgNr } from '../utils/personnummer';
 import { keyDatesForSetup } from '../utils/setupDates';
 import { dateTimeFormat } from '../utils/intlCache';
 import { t, dateLocale } from '../i18n';
+import type { RegistryCompany } from '../utils/companyLookup';
+import type { CompanySettings } from '../types/domain';
 
 // Onboardingen för ett nytt konto (omgjord 2026-10-24): en fråga per skärm
 // i samma kort och färger som inloggningen, en stegrad överst med svaret
@@ -25,9 +27,34 @@ import { t, dateLocale } from '../i18n';
 // Visas av App.jsx när företaget har `needsSetup` (sätts när kontot skapas),
 // så befintliga kunder ser den aldrig.
 
+/** Det registreringen lämnar över när frågorna är klara. */
+export interface OnboardingResult {
+  companyName: string; orgNr: string; address: string; postalCode: string; city: string; email: string; phone: string;
+  fiscalYear: ReturnType<typeof companySetupToCompany>['fiscalYear'];
+  setup: ReturnType<typeof companySetupToCompany>;
+  vatPeriod?: string;
+  fSkatt: string;
+  startPath?: 'new' | 'move';
+  registryVerified?: boolean;
+}
+
+/** Lägg till företag på ett konto som redan finns (se kommentaren vid komponenten). */
+export interface AddCompanyMode { existingOrgNrs?: string[]; defaultEmail?: string; submitting?: boolean; onCancel?: () => void }
+
+interface OnboardingFlowProps {
+  onComplete: (result: OnboardingResult) => void;
+  initialCompanyData?: { company?: CompanySettings | null } | null;
+  firstName?: string;
+  embedded?: boolean;
+  onExit?: () => void;
+  finishLabel?: string;
+  addMode?: AddCompanyMode | null;
+}
+type Screen = keyof typeof STEP_OF_SCREEN;
+
 const F_TAX_TEXT = 'Godkänd för F-skatt';
 
-const STEPS = [
+const STEPS: { id: string; label: string; screen: Screen }[] = [
   { id: 'company', label: t('ui.onb_steg_foretaget'), screen: 'company' },
   { id: 'fiscal', label: t('ui.onb2_steg_rakenskapsar'), screen: 'fiscal' },
   { id: 'vat', label: t('ui.onb2_steg_momsen'), screen: 'vatReg' },
@@ -48,14 +75,14 @@ const VAT_PERIODS = [
 // Hur länge ett valt svar syns intryckt innan nästa fråga glider in.
 const ADVANCE_MS = 200;
 
-const digitsOf = (v) => String(v || '').replace(/\D/g, '');
-const monthName = (m, month = 'long') => dateTimeFormat(dateLocale(), { month }).format(new Date(2026, m - 1, 1)).replace(/\.$/, '');
-const fmtIso = (iso) => (iso ? dateTimeFormat(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${iso}T12:00:00`)) : '');
-const fmtDate = (d) => dateTimeFormat(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
-const fmtOrg = (n) => (/^\d{10}$/.test(n || '') ? `${n.slice(0, 6)}-${n.slice(6)}` : (n || ''));
+const digitsOf = (v: unknown) => String(v || '').replace(/\D/g, '');
+const monthName = (m: number, month: 'long' | 'short' = 'long') => dateTimeFormat(dateLocale(), { month }).format(new Date(2026, m - 1, 1)).replace(/\.$/, '');
+const fmtIso = (iso: string | null | undefined) => (iso ? dateTimeFormat(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${iso}T12:00:00`)) : '');
+const fmtDate = (d: Date) => dateTimeFormat(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+const fmtOrg = (n: string | null | undefined) => (/^\d{10}$/.test(n || '') ? `${n!.slice(0, 6)}-${n!.slice(6)}` : (n || ''));
 
 /** Första och sista månaden i ett räkenskapsår som börjar `startMonth`. */
-const yearSpan = (startMonth) => [startMonth, startMonth === 1 ? 12 : startMonth - 1];
+const yearSpan = (startMonth: number) => [startMonth, startMonth === 1 ? 12 : startMonth - 1];
 
 // `addMode`: Lägg till företag på ett konto som redan finns. Samma frågor, men
 // strängare: företaget måste hittas hos Bolagsverket och vara aktivt, får inte
@@ -67,13 +94,13 @@ const yearSpan = (startMonth) => [startMonth, startMonth === 1 ? 12 : startMonth
 // `embedded`: inne i registreringens kort (Auth.jsx), som har egen
 // bakgrund och stegrad. Tillbaka från första frågan anropar då `onExit`, och
 // sista knappen heter `finishLabel` (till lösenordet i stället för appen).
-export default function OnboardingFlow({ onComplete, initialCompanyData, firstName, embedded = false, onExit, finishLabel, addMode = null }) {
-  const saved = initialCompanyData?.company || {};
+export default function OnboardingFlow({ onComplete, initialCompanyData, firstName, embedded = false, onExit, finishLabel, addMode = null }: OnboardingFlowProps) {
+  const saved: CompanySettings = initialCompanyData?.company || {};
   // Platshållarföretaget från registreringen ("Mitt Företag AB", inget
   // org.nr) ska inte stå förifyllt som om det vore ett riktigt svar.
   const startsKnown = Boolean(digitsOf(saved.orgNr).length === 10 || (saved.isUf && saved.name));
-  const [screen, setScreen] = useState('company');
-  const [history, setHistory] = useState([]);
+  const [screen, setScreen] = useState<Screen>('company');
+  const [history, setHistory] = useState<Screen[]>([]);
   const [helpOpen, setHelpOpen] = useState(false);
 
   const [companyName, setCompanyName] = useState(startsKnown ? saved.name || '' : '');
@@ -93,8 +120,8 @@ export default function OnboardingFlow({ onComplete, initialCompanyData, firstNa
   // Ingen förvald period och ingen förvald F-skatt: båda avgör skatten och
   // ska komma från användaren, inte från oss.
   const [vatPeriod, setVatPeriod] = useState('');
-  const [fTax, setFTax] = useState(null); // true | false | null
-  const [startPath, setStartPath] = useState(null); // 'new' | 'move' | null
+  const [fTax, setFTax] = useState<boolean | null>(null); // true | false | null
+  const [startPath, setStartPath] = useState<'new' | 'move' | null>(null); // 'new' | 'move' | null
   const [email, setEmail] = useState(addMode?.defaultEmail || '');
   const [attested, setAttested] = useState(false);
 
@@ -123,7 +150,7 @@ export default function OnboardingFlow({ onComplete, initialCompanyData, firstNa
   const isAdding = Boolean(addMode);
   const inRegistry = orgLookup.status === 'done' && digitsOf(lastCompany?.orgNumber).slice(-10) === orgDigits;
   const registryDown = orgLookup.status === 'error' && !orgLookup.notFound;
-  const duplicate = isAdding && orgDigits.length === 10 && (addMode.existingOrgNrs || []).some(n => digitsOf(n).slice(-10) === orgDigits);
+  const duplicate = isAdding && orgDigits.length === 10 && (addMode!.existingOrgNrs || []).some(n => digitsOf(n).slice(-10) === orgDigits);
   const canContinue = companyValid && !(isAdding && (duplicate || deregistered)) && (!isAdding || firma || inRegistry || registryDown);
   const industry = lastCompany?.sni?.[0]?.text || '';
   const vatRegistered = companySetup.vatRegistered === true;
@@ -167,7 +194,7 @@ export default function OnboardingFlow({ onComplete, initialCompanyData, firstNa
     if (soleTrader && companySetup.mode === 'other') setCompanySetup(cur => ({ ...cur, mode: 'calendar' }));
   }, [soleTrader, companySetup.mode]);
 
-  const go = (next) => {
+  const go = (next: Screen) => {
     setHistory(h => [...h, screen]);
     setScreen(next);
     setHelpOpen(false);
@@ -180,7 +207,7 @@ export default function OnboardingFlow({ onComplete, initialCompanyData, firstNa
     setHelpOpen(false);
     setFyEdit('');
   };
-  const advanceSoon = (next) => setTimeout(() => go(next), ADVANCE_MS);
+  const advanceSoon = (next: Screen) => setTimeout(() => go(next), ADVANCE_MS);
   const afterFiscal = () => (companySetup.vatSource === 'vies' && vatRegistered ? 'vatPeriod' : 'vatReg');
 
   // Vald träff eller uppslaget org.nr: vänta in uppslaget, sedan nästa fråga.
@@ -219,7 +246,7 @@ export default function OnboardingFlow({ onComplete, initialCompanyData, firstNa
     setVatCheck('idle');
   };
 
-  const onQueryChange = (value) => {
+  const onQueryChange = (value: string) => {
     setQuery(value);
     setHighlight(0);
     setFirma(false);
@@ -238,7 +265,7 @@ export default function OnboardingFlow({ onComplete, initialCompanyData, firstNa
     companyLookup.queueNameSearch(value);
   };
 
-  const pick = (c) => {
+  const pick = (c: RegistryCompany) => {
     companyLookup.applyCompany(c);
     setPendingAdvance(true);
     // Hela posten (räkenskapsår, registreringsdatum) kommer bara med
@@ -246,7 +273,7 @@ export default function OnboardingFlow({ onComplete, initialCompanyData, firstNa
     if (digitsOf(c.orgNumber).length === 10) companyLookup.lookupByOrgNr(c.orgNumber);
   };
 
-  const onQueryKey = (e) => {
+  const onQueryKey = (e: React.KeyboardEvent) => {
     if (nameResults.length) {
       if (e.key === 'ArrowDown') { e.preventDefault(); setHighlight(i => Math.min(i + 1, nameResults.length - 1)); return; }
       if (e.key === 'ArrowUp') { e.preventDefault(); setHighlight(i => Math.max(i - 1, 0)); return; }
@@ -290,14 +317,14 @@ export default function OnboardingFlow({ onComplete, initialCompanyData, firstNa
   const legalFormLabel = (legalForm && formatLegalForm(legalForm)) || detectOrgType(orgNr) || '';
 
   // ── Skärmarna ──
-  const Help = ({ text }) => (
+  const Help = ({ text }: { text: React.ReactNode }) => (
     <>
       <button type="button" className="onb-help" aria-expanded={helpOpen} aria-label={t('ui.onb2_vad_betyder')} title={t('ui.onb2_vad_betyder')} onClick={() => setHelpOpen(o => !o)}>?</button>
       {helpOpen && <span className="onb-help-text">{text}</span>}
     </>
   );
 
-  const Option = ({ active, onClick, children }) => (
+  const Option = ({ active, onClick, children }: { active?: boolean; onClick: () => void; children?: React.ReactNode }) => (
     <button type="button" className="onb-opt" aria-pressed={Boolean(active)} onClick={onClick}>{children}</button>
   );
 
@@ -398,7 +425,7 @@ export default function OnboardingFlow({ onComplete, initialCompanyData, firstNa
 
   const renderAddress = () => {
     const ok = Boolean(address.trim() && postalCode.trim() && city.trim());
-    const onEnter = (e) => { if (e.key === 'Enter' && ok) go('fiscal'); };
+    const onEnter = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && ok) go('fiscal'); };
     return (
       <>
         <h1 className="onb-q">{soleTrader ? t('ui.onb2_adress_q') : t('ui.onb2_adress_q_foretag')}</h1>
@@ -555,7 +582,7 @@ export default function OnboardingFlow({ onComplete, initialCompanyData, firstNa
     if (vatCheck === 'checking') lead = t('ui.onb2_kollar_vies');
     else if (vatCheck === 'done' && companySetup.vatSource === 'vies') lead = vatRegistered ? t(soleTrader ? 'ui.onb2_vies_ja_du' : 'ui.onb2_vies_ja', { vatNr: companySetup.vatNr }) : t(soleTrader ? 'ui.onb2_vies_nej_du' : 'ui.onb2_vies_nej');
     else if (vatCheck === 'error') lead = t('ui.onb2_vies_fel');
-    const answer = (val) => {
+    const answer = (val: boolean) => {
       setCompanySetup(cur => ({ ...cur, vatRegistered: val, vatNr: val ? (cur.vatNr || (orgDigits.length === 10 ? `SE${orgDigits}01` : '')) : '', vatSource: 'user' }));
       if (!val) setVatPeriod('');
       advanceSoon(val ? 'vatPeriod' : 'tax');
@@ -663,7 +690,7 @@ export default function OnboardingFlow({ onComplete, initialCompanyData, firstNa
             </label>
             <p className="onb-sub" style={{ margin: 0 }}>{t('ui.du_betalar_separat_for_det_har_foretaget_precis')}</p>
             <div className="onb-row">
-              <button type="button" className="onb-primary" disabled={!attested || addMode.submitting} onClick={finish}>{addMode.submitting ? t('ui.skapar') : t('ui.skapa_och_fortsatt_till_betalning')} <ArrowRight size={18} /></button>
+              <button type="button" className="onb-primary" disabled={!attested || addMode!.submitting} onClick={finish}>{addMode!.submitting ? t('ui.skapar') : t('ui.skapa_och_fortsatt_till_betalning')} <ArrowRight size={18} /></button>
             </div>
           </div>
         ) : (
@@ -680,8 +707,8 @@ export default function OnboardingFlow({ onComplete, initialCompanyData, firstNa
 
   const body = { company: renderCompany, firma: renderFirma, address: renderAddress, fiscal: renderFiscal, vatReg: renderVatReg, vatPeriod: renderVatPeriod, tax: renderTax, start: renderStart, done: renderDone }[screen]();
 
-  const stepReachable = (i) => i < currentStep || (i === 5 && currentStep === 5);
-  const openStep = (i) => {
+  const stepReachable = (i: number) => i < currentStep || (i === 5 && currentStep === 5);
+  const openStep = (i: number) => {
     if (i === currentStep || !stepReachable(i)) return;
     go(i === 2 && companySetup.vatSource === 'vies' && vatRegistered ? 'vatPeriod' : STEPS[i].screen);
   };
@@ -716,7 +743,7 @@ export default function OnboardingFlow({ onComplete, initialCompanyData, firstNa
         {(history.length > 0 || isAdding || (embedded && onExit)) && (
           <div className="onb-foot">
             {(history.length > 0 || !isAdding) && <button type="button" className="onb-back" onClick={history.length ? back : onExit}><ArrowLeft size={15} /> {t('ui.tillbaka_2')}</button>}
-            {isAdding && <button type="button" className="onb-back onb-cancel" onClick={addMode.onCancel}>{t('ui.avbryt')}</button>}
+            {isAdding && <button type="button" className="onb-back onb-cancel" onClick={addMode!.onCancel}>{t('ui.avbryt')}</button>}
           </div>
         )}
       </div>

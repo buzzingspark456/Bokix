@@ -21,7 +21,7 @@ export interface OnslipSummary {
   change?: unknown;
   vat?: OnslipVatLine[];
   giftcards?: unknown;
-  review?: unknown[];
+  review?: string[];
   live?: boolean;
   fee?: unknown;
   net?: unknown;
@@ -29,8 +29,15 @@ export interface OnslipSummary {
   order?: string;
   part?: number;
   receipts?: number;
+  // Shopify: utbetalning, tvist och valuta.
+  gross?: unknown;
+  adjustments?: unknown;
+  reason?: string;
+  currency?: string;
+  fxRate?: number | null;
+  returns?: unknown;
 }
-export interface OnslipItem { id?: string; report_date?: string; till_name?: string | null; source?: string; summary?: OnslipSummary | null }
+export interface OnslipItem { id?: string; report_date?: string; till_name?: string | null; source?: string; summary?: OnslipSummary | null; /** Dagens summa när raden lästes (Shopify fylls på under dagen). */ total?: unknown }
 export interface OnslipPayment { method?: string; name: string | null; amount: number }
 export type OnslipVat = OnslipVatLine & { rate: number };
 export interface OnslipDaySummary { vat: OnslipVat[]; payments: OnslipPayment[]; sales: number; paid: number; giftcards: number; diff: number }

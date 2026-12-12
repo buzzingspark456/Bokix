@@ -30,6 +30,8 @@ export interface ZettleItem {
   vat_amount?: unknown;
   giftcard_amount?: unknown;
   created_at_zettle?: string | null;
+  purchase_number?: string | number;
+  currency?: string;
 }
 export type ZettleCategory = 'fee' | 'payout' | 'refund' | 'split' | 'sale';
 export type ZettlePayKind = 'card' | 'cash' | 'other';

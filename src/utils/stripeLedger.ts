@@ -25,7 +25,7 @@ export interface StripeItem {
   created_at_stripe?: string | null;
 }
 export type StripeCategory = 'platform_fee' | 'invoice_fee' | 'invoice_paid' | 'sale' | 'refund' | 'payout' | 'dispute' | 'fee' | 'manual';
-export interface StripeChoice { feeAccount?: string; bankAccount?: string; lossAccount?: string; account?: string; vatRate?: unknown; vatAccount?: string }
+export interface StripeChoice { feeAccount?: string; bankAccount?: string; lossAccount?: string; account?: string; vatRate?: unknown; vatAccount?: string | null }
 export interface StripeRow { account: string; debet: number; kredit: number }
 export interface StripeVerification { date: string; source: 'stripe_ledger'; sourceId?: string; description: string; rows: StripeRow[] }
 

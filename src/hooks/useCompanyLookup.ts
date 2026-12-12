@@ -2,6 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { lookupCompanyByOrgNumber, searchCompaniesByName } from '../utils/companyLookup';
 import { detectOrgType } from '../utils/orgType';
 import { niceCase, formatPostalCode } from '../utils/registryText';
+import type { RegistryCompany } from '../utils/companyLookup';
+
+/** Fälten uppslaget fyller i. */
+export type LookupField = 'name' | 'orgNr' | 'address' | 'postalCode' | 'city' | 'legalForm';
+/** Läget för uppslaget på org.nr; notFound när numret inte finns i registret. */
+export type OrgLookupState = { status: 'idle' | 'loading' | 'done' | 'error' | 'firma'; message: string; notFound?: boolean };
+type NameSearchState = { status: 'idle' | 'loading' | 'error'; message: string };
 
 const NAME_DEBOUNCE_MS = 500;
 const NAME_MIN_CHARS = 3;
@@ -26,14 +33,14 @@ const NAME_MIN_CHARS = 3;
 // och "krediterna slut för månaden" (402, se api/company-access.js) visas
 // bara som en kort, icke-blockerande textrad — formuläret fungerar exakt
 // som innan uppslaget fanns om något går fel.
-export function useCompanyLookup(set) {
-  const [orgLookup, setOrgLookup] = useState({ status: 'idle', message: '' }); // idle|loading|done|error|firma
-  const [nameResults, setNameResults] = useState([]);
-  const [nameSearch, setNameSearch] = useState({ status: 'idle', message: '' });
+export function useCompanyLookup(set: (key: LookupField, value: string) => void) {
+  const [orgLookup, setOrgLookup] = useState<OrgLookupState>({ status: 'idle', message: '' }); // idle|loading|done|error|firma
+  const [nameResults, setNameResults] = useState<RegistryCompany[]>([]);
+  const [nameSearch, setNameSearch] = useState<NameSearchState>({ status: 'idle', message: '' });
   // Hela träffen som senast fylldes i (registreringsdatum, senaste
   // årsredovisningens räkenskapsår m.m.), för formulär som vill mer än
   // namn och adress, se FiscalYearVatFields.jsx.
-  const [lastCompany, setLastCompany] = useState(null);
+  const [lastCompany, setLastCompany] = useState<RegistryCompany | null>(null);
 
   // nameRequestSeq förhindrar en kapplöpning utan extra state-omrenderingar:
   // ignorerar ett SVAR som hinner komma tillbaka efter ett senare, mer
@@ -42,14 +49,14 @@ export function useCompanyLookup(set) {
   // (org.nummer-uppslaget hade tidigare en motsvarande lastOrgNrQueried-ref
   // för att stoppa dubbletter — borttagen, se handleOrgNrChange nedan för
   // varför den var både obehövlig och orsaken till en riktig bugg.)
-  const nameDebounceRef = useRef(null);
+  const nameDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const nameRequestSeq = useRef(0);
 
   useEffect(() => () => {
     if (nameDebounceRef.current) clearTimeout(nameDebounceRef.current);
   }, []);
 
-  const applyCompany = useCallback((company) => {
+  const applyCompany = useCallback((company: RegistryCompany | null | undefined) => {
     if (!company) return;
     setLastCompany(company);
     set('name', company.name || '');
@@ -74,7 +81,7 @@ export function useCompanyLookup(set) {
     setNameSearch({ status: 'idle', message: '' });
   }, [set]);
 
-  const lookupByOrgNr = useCallback(async (rawOrgNr) => {
+  const lookupByOrgNr = useCallback(async (rawOrgNr: unknown) => {
     const digits = String(rawOrgNr || '').replace(/\D/g, '');
     if (digits.length !== 10) return;
     // Enskild firma har inget eget organisationsnummer att slå upp —
@@ -108,7 +115,7 @@ export function useCompanyLookup(set) {
       applyCompany(company);
       setOrgLookup({ status: 'done', message: `Uppgifter hämtade: ${company.name}` });
     } catch (error) {
-      setOrgLookup({ status: 'error', message: error?.message || 'Kunde inte slå upp organisationsnumret just nu.' });
+      setOrgLookup({ status: 'error', message: (error as Error | null)?.message || 'Kunde inte slå upp organisationsnumret just nu.' });
     }
   }, [applyCompany]);
 
@@ -128,13 +135,13 @@ export function useCompanyLookup(set) {
   // en mellanliggande <10-siffror-onChange, så refen nollställdes aldrig
   // och guarden blockerade det medvetna omförsöket. Bortplockad helt —
   // finns inget kvar att skydda mot.
-  const handleOrgNrChange = useCallback((rawValue) => {
+  const handleOrgNrChange = useCallback((rawValue: unknown) => {
     const digits = String(rawValue || '').replace(/\D/g, '');
     if (digits.length !== 10) return;
     lookupByOrgNr(digits);
   }, [lookupByOrgNr]);
 
-  const searchByName = useCallback(async (name) => {
+  const searchByName = useCallback(async (name: unknown) => {
     const query = String(name || '').trim();
     if (query.length < 2) return;
     const requestId = ++nameRequestSeq.current;
@@ -149,7 +156,7 @@ export function useCompanyLookup(set) {
     } catch (error) {
       if (requestId !== nameRequestSeq.current) return;
       setNameResults([]);
-      setNameSearch({ status: 'error', message: error?.message || 'Kunde inte söka just nu.' });
+      setNameSearch({ status: 'error', message: (error as Error | null)?.message || 'Kunde inte söka just nu.' });
     }
   }, []);
 
@@ -157,7 +164,7 @@ export function useCompanyLookup(set) {
   // efter senaste tangenttryck (avbryter en tidigare väntande sökning om
   // användaren hinner skriva mer under tiden) innan den faktiskt söker,
   // så det inte går ett API-anrop per bokstav.
-  const queueNameSearch = useCallback((name) => {
+  const queueNameSearch = useCallback((name: unknown) => {
     if (nameDebounceRef.current) clearTimeout(nameDebounceRef.current);
     const query = String(name || '').trim();
     if (query.length < NAME_MIN_CHARS) {

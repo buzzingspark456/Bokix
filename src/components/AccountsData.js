@@ -1595,12 +1595,14 @@ export const DEFAULT_ACCOUNTS = [
 // OUTPUT_VAT_ACCOUNT_BY_RATE (vatConfig.js) i stället för en egen kopia av
 // mappningen — samma fix som handleBookVatPeriod (App.jsx) redan fick, så
 // den här sortens fel inte kan smyga sig in igen på ett tredje ställe.
+/** @type {Record<number, string | null>} */
 export const VAT_ACCOUNTS = {
   ...OUTPUT_VAT_ACCOUNT_BY_RATE,
   0: null,
 };
 
 // Map VAT rate to the correct revenue account
+/** @type {Record<number, string>} */
 export const REVENUE_ACCOUNTS = {
   25: "3001",
   12: "3002",

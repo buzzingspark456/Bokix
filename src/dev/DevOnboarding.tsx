@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import OnboardingFlow from '../components/OnboardingFlow';
+import type { OnboardingResult } from '../components/OnboardingFlow';
 
 // Bara lokalt (AppRouter: /dev/onboarding när import.meta.env.DEV): visar
 // registreringens företagsfrågor fristående, utan konto eller e-postkod.
 // Inget sparas; svaren visas i slutet.
 export default function DevOnboarding() {
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState<OnboardingResult | null>(null);
   const [round, setRound] = useState(0);
   if (result) {
     return (

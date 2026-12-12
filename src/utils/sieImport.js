@@ -154,6 +154,7 @@ export function parseSieFile(arrayBuffer) {
  * verifikationer som sparas (stora filer läser bara de senaste åren);
  * countOnly räknar verifikationer per månad utan att spara dem. */
 function createSieBuilder({ keepVerification = null, countOnly = false } = {}) {
+  /** @type {{ program: string | null, format: string | null, sieType: string | null, companyName: string | null, orgNr: string | null, generatedDate: string | null, companyType: string | null }} */
   const meta = { program: null, format: null, sieType: null, companyName: null, orgNr: null, generatedDate: null, companyType: null };
   const fiscalYears = [];
   const accountsByCode = new Map();
@@ -336,6 +337,11 @@ function createSieBuilder({ keepVerification = null, countOnly = false } = {}) {
  * Taxes.jsx:s bokslutsverifikation: en riktig, daterad, balanserad
  * verifikation som SÄTTER startsaldot genom att bokföra det, istället för
  * en särskild balanspost. */
+/**
+ * @param {{ fiscalYearIndex: number, account: string, amount: number }[]} openingBalances
+ * @param {string} fiscalYearStart
+ * @param {{ series?: string, accountsByCode?: Map<string, { name?: string }> }} [opts]
+ */
 export function buildOpeningVerification(openingBalances, fiscalYearStart, { series = 'A', accountsByCode } = {}) {
   // Bara innevarande räkenskapsår (index 0) blir en verifikation — äldre
   // års #IB (index -1, -2, …) visas bara som sammanhang i förhandsgranskningen,
@@ -409,6 +415,10 @@ async function streamLines(blob, encoding, onLine, onProgress, phase, chunkBytes
 /** Läser en SIE4-fil (File eller Blob) i bitar. Samma resultat som
  * parseSieFile för vanliga filer; för stora filer bara de senaste åren
  * (se ovan). onProgress({ phase: 'count'|'read', done, total }). */
+/**
+ * @param {Blob} blob
+ * @param {{ onProgress?: (p: { phase: 'count' | 'read', done: number, total: number }) => void, maxVerifications?: number, largeFileBytes?: number, chunkBytes?: number }} [opts]
+ */
 export async function parseSieStream(blob, { onProgress, maxVerifications = SIE_MAX_VERIFICATIONS, largeFileBytes = SIE_LARGE_FILE_BYTES, chunkBytes = SIE_CHUNK_BYTES } = {}) {
   const sample = new Uint8Array(await blob.slice(0, Math.min(blob.size, 4 * 1024 * 1024)).arrayBuffer());
   const encoding = detectSieEncoding(sample);

@@ -11,6 +11,40 @@ import { fiscalYearLabel } from '../utils/sieAttachments';
 import { numberFormat } from '../utils/intlCache';
 import DateField from './shared/DateField';
 import SieMoveAnimation from './SieMoveAnimation';
+import type { Account, Verification } from '../types/domain';
+
+type SieModule = typeof import('../utils/sieImport.js');
+type SieParsed = Awaited<ReturnType<SieModule['parseSieStream']>>;
+type SieFile = { name: string; parsed: SieParsed };
+/** En rad i kontomappningen: det importerade kontot mot företagets kontoplan. */
+type AccountRow = { code: string; importedName: string; existingName: string | null | undefined; status: 'new' | 'match' | 'name-conflict'; add: boolean; remapTo: string };
+type SieFixes = NonNullable<Parameters<typeof applySieFixes>[2]>;
+type ClosableYear = ReturnType<typeof closableImportedYears>[number];
+type ImportedVerification = Record<string, unknown> & { date: string; series?: string; description?: string; rows: { account: string; [key: string]: unknown }[] };
+/** En fil som den ska importeras: verifikationerna efter rättelserna, och det som stoppar. */
+type ImportPreview = {
+  accountsToAdd: { code: string; name: string }[];
+  verificationsToImport: ImportedVerification[];
+  openingVerification: ImportedVerification | null | undefined;
+  check: ReturnType<typeof checkSieImport>;
+  blocking: { opening: boolean; rounding: boolean; unbalanced: boolean };
+  blocked: boolean;
+  warnings: string[];
+  alreadyImported: boolean;
+  sourceTag: string;
+  fiscalYear: ReturnType<typeof fileFiscalYear>;
+};
+
+interface SieImportModalProps {
+  accounts?: Account[];
+  verifications?: Verification[];
+  company?: Parameters<typeof closableImportedYears>[1] | null;
+  /** Sparar en fils verifikationer; nya konton läggs till med den första filen. */
+  onImport: (verifications: ImportedVerification[], newAccounts: { code: string; name: string }[], sourceTag: string) => void;
+  onCloseYears?: (years: ClosableYear[]) => void;
+  onOpenAttachments?: () => void;
+  onClose: () => void;
+}
 
 // ── SIE4-import — ladda upp fil → kontomappning → förhandsgranskning →
 // commit. Samma fyrstegsstruktur (modal-overlay/-content/-footer, steg-
@@ -33,7 +67,7 @@ const STEP_LABELS = [t('ui.steg_program'), t('ui.steg_fil'), t('ui.steg_kontomap
 // den aldrig påverkar tolkningslogiken (SIE4 är samma filstandard oavsett
 // avsändarprogram).
 
-function fingerprintFile(file, meta) {
+function fingerprintFile(file: { name?: string } | null | undefined, meta: SieParsed['meta'] | null | undefined) {
   // Enkel, deterministisk "har den här filen redan importerats?"-nyckel
   // — filnamn + filens EGET #GEN-datum (inte dagens datum) räcker för att
   // fånga en oavsiktlig dubbelimport av samma fil utan att kräva en
@@ -42,27 +76,27 @@ function fingerprintFile(file, meta) {
   return `sie_import_${safeName}_${meta?.generatedDate || 'okant-datum'}`;
 }
 
-export default function SieImportModal({ accounts = [], verifications = [], company = null, onImport, onCloseYears, onOpenAttachments, onClose }) {
+export default function SieImportModal({ accounts = [], verifications = [], company = null, onImport, onCloseYears, onOpenAttachments, onClose }: SieImportModalProps) {
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   // Förlopp för stora filer, som läses i bitar (parseSieStream, 2026-12-05).
-  const [progress, setProgress] = useState(null);
+  const [progress, setProgress] = useState<{ phase: 'count' | 'read'; done: number; total: number; name: string; sawCount: boolean } | null>(null);
   // Programmet kunden flyttar från (steg 1) och sparförloppet, för
   // flyttanimationen (SieMoveAnimation, 2026-12-05).
-  const [sourceId, setSourceId] = useState(null);
-  const [saving, setSaving] = useState(null); // { done, total } medan verifikationerna sparas
+  const [sourceId, setSourceId] = useState<string | null>(null);
+  const [saving, setSaving] = useState<{ done: number; total: number } | null>(null); // { done, total } medan verifikationerna sparas
   const [error, setError] = useState('');
   const [isDragging, setIsDragging] = useState(false);
-  const [sieMod, setSieMod] = useState(null); // lazy-laddad src/utils/sieImport.js
+  const [sieMod, setSieMod] = useState<SieModule | null>(null); // lazy-laddad src/utils/sieImport.js
   // Inlästa filer, äldst räkenskapsår först: [{ name, parsed }], där parsed
   // är parseSieFile()-resultatet. Flera filer = flytt i ett steg, en per år.
-  const [files, setFiles] = useState([]);
-  const [accountRows, setAccountRows] = useState([]); // kontomappningens arbetsstate
+  const [files, setFiles] = useState<SieFile[]>([]);
+  const [accountRows, setAccountRows] = useState<AccountRow[]>([]); // kontomappningens arbetsstate
   // Rättelser användaren valt i förhandsgranskningen (sieImportCheck.js),
   // per fil: { [index]: { bookOpeningDifference, roundOff, skipUnbalanced } }.
-  const [fixesByFile, setFixesByFile] = useState({});
+  const [fixesByFile, setFixesByFile] = useState<Record<number, SieFixes>>({});
   // Avslutade år som kan stängas direkt efter importen (sista steget).
-  const [closableYears, setClosableYears] = useState([]);
+  const [closableYears, setClosableYears] = useState<ClosableYear[]>([]);
   // Vilka verifikationer som importeras: allt, ett räkenskapsår eller egna
   // datum (2026-11-05: många vill bara ha 2025 ur en fil som också har 2026).
   const [period, setPeriod] = useState('all');
@@ -78,13 +112,13 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
 
   const existingByCode = useMemo(() => new Map(accounts.map(a => [a.code, a])), [accounts]);
 
-  const handleFiles = async (fileList) => {
+  const handleFiles = async (fileList: FileList | File[] | null) => {
     const picked = [...(fileList || [])];
     if (picked.length === 0) return;
     setBusy(true); setError('');
     try {
       const mod = await loadSieModule();
-      const read = [];
+      const read: SieFile[] = [];
       for (const file of picked) {
         const result = await mod.parseSieStream(file, { onProgress: (p) => setProgress(prev => ({ ...p, name: file.name, sawCount: Boolean(prev?.sawCount) || p.phase === 'count' })) });
         setProgress(null);
@@ -104,7 +138,7 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
       // explicit för steg 2.
       const byCode = new Map();
       for (const f of sorted) for (const a of f.parsed.accounts) byCode.set(a.code, a);
-      const rows = [...byCode.values()].map(a => {
+      const rows = [...byCode.values()].map((a): AccountRow => {
         const existing = existingByCode.get(a.code);
         if (!existing) return { code: a.code, importedName: a.name, existingName: null, status: 'new', add: true, remapTo: '' };
         if (existing.name === a.name) return { code: a.code, importedName: a.name, existingName: existing.name, status: 'match', add: false, remapTo: '' };
@@ -113,7 +147,7 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
       setAccountRows(rows);
       setStep(2);
     } catch (e) {
-      setError(e.message || t('ui.kunde_inte_lasa_eller_tolka_filen'));
+      setError((e as Error).message || t('ui.kunde_inte_lasa_eller_tolka_filen'));
     } finally {
       setBusy(false);
       setProgress(null);
@@ -124,8 +158,8 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
   // — vilka nya konton som faktiskt ska läggas till, och vilken kodmappning
   // (importerad kod → målkod) verifikationsraderna ska skrivas om med.
   const mappingResult = useMemo(() => {
-    const accountsToAdd = [];
-    const codeRemap = {};
+    const accountsToAdd: { code: string; name: string }[] = [];
+    const codeRemap: Record<string, string> = {};
     for (const row of accountRows) {
       if (row.remapTo) {
         codeRemap[row.code] = row.remapTo;
@@ -153,25 +187,25 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
     const fy = yearOptions.find(y => `${y.start}|${y.end}` === period);
     return fy ? { from: fy.start, to: fy.end } : { from: '', to: '' };
   }, [period, customFrom, customTo, yearOptions]);
-  const inRange = (date) => (!range.from || date >= range.from) && (!range.to || date <= range.to);
+  const inRange = (date: string) => (!range.from || date >= range.from) && (!range.to || date <= range.to);
 
-  const previews = useMemo(() => files.map(({ name: fileName, parsed }, index) => {
+  const previews = useMemo(() => files.map(({ name: fileName, parsed }, index): ImportPreview => {
     const fixes = fixesByFile[index] || {};
     const { accountsToAdd, codeRemap } = mappingResult;
-    const remapAccount = (code) => codeRemap[code] || code;
+    const remapAccount = (code: string) => codeRemap[code] || code;
     const accountsByCode = new Map([...accounts, ...accountsToAdd].map(a => [a.code, a]));
 
     // Räkenskapsåret sparas per verifikation: det gamla programmets
     // verifikatnummer börjar om varje år, så underlagskopplingen
     // (SieAttachmentsModal) måste veta vilket år "A31" hör till.
-    const fiscalYearOf = (date) => parsed.fiscalYears.find(fy => fy.start <= date && date <= fy.end);
+    const fiscalYearOf = (date: string) => parsed.fiscalYears.find(fy => fy.start <= date && date <= fy.end);
     const importVerifications = parsed.verifications.filter(v => inRange(v.date)).map(v => ({
       series: v.series,
       date: v.date,
       description: v.description,
       sieNumber: v.sieNumber,
       ...(fiscalYearOf(v.date) ? { sieFiscalYearStart: fiscalYearOf(v.date).start, sieFiscalYearEnd: fiscalYearOf(v.date).end } : {}),
-      rows: v.rows.map(r => ({ ...r, account: remapAccount(r.account), accountName: accountsByCode.get(remapAccount(r.account))?.name || r.account })),
+      rows: v.rows.map((r: { account: string; [key: string]: unknown }) => ({ ...r, account: remapAccount(r.account), accountName: accountsByCode.get(remapAccount(r.account))?.name || r.account })),
     }));
 
     const fiscalYearZero = fileFiscalYear(parsed);
@@ -196,7 +230,7 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
     const dupTag = fingerprintFile({ name: fileName }, parsed.meta);
     // Samma fil kan importeras i omgångar (2025 nu, 2026 sedan): bara samma
     // period räknas som en dubblett.
-    const alreadyImported = verifications.some(v => (v.sourceId || '').startsWith(dupTag) && inRange(v.date));
+    const alreadyImported = verifications.some(v => (v.sourceId || '').startsWith(dupTag) && inRange(v.date!));
 
     return {
       accountsToAdd,
@@ -213,11 +247,11 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [files, mappingResult, accounts, sieMod, verifications, fixesByFile, range]);
 
-  const setFixesFor = (index) => (updater) => setFixesByFile(prev => ({
+  const setFixesFor = (index: number) => (updater: SieFixes | ((prev: SieFixes) => SieFixes)) => setFixesByFile(prev => ({
     ...prev,
     [index]: typeof updater === 'function' ? updater(prev[index] || {}) : updater,
   }));
-  const countOf = (p) => p.verificationsToImport.length + (p.openingVerification ? 1 : 0);
+  const countOf = (p: typeof previews[number]) => p.verificationsToImport.length + (p.openingVerification ? 1 : 0);
   const totalCount = previews.reduce((s, p) => s + countOf(p), 0);
 
   const handleCommit = async () => {
@@ -260,12 +294,12 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
   // sedan ('read'); andra filer har bara läsningen.
   const share = progress?.total ? progress.done / progress.total : null;
   const readPctShown = share == null ? null
-    : progress.phase === 'count' ? share * 50
-      : progress.sawCount ? 50 + share * 50 : share * 100;
+    : progress!.phase === 'count' ? share * 50
+      : progress!.sawCount ? 50 + share * 50 : share * 100;
 
   const hasIncompleteMapping = accountRows.some(r => !r.add && r.status === 'new' && !r.remapTo);
   const canCommit = previews.length > 0 && totalCount > 0 && previews.every(p => !p.blocked) && !hasIncompleteMapping;
-  const yearLabelOf = (p, i) => (p.fiscalYear ? fiscalYearLabel(p.fiscalYear.start, p.fiscalYear.end) : files[i]?.name);
+  const yearLabelOf = (p: typeof previews[number], i: number) => (p.fiscalYear ? fiscalYearLabel(p.fiscalYear.start, p.fiscalYear.end) : files[i]?.name);
   const closableLabel = joinYears(closableYears.map(y => y.label));
 
   return (
@@ -310,7 +344,7 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
             onDragOver={e => { e.preventDefault(); setIsDragging(true); }}
             onDragLeave={() => setIsDragging(false)}
             onDrop={e => { e.preventDefault(); setIsDragging(false); handleFiles(e.dataTransfer.files); }}
-            onClick={() => document.getElementById('sie-import-file').click()}
+            onClick={() => document.getElementById('sie-import-file')!.click()}
             style={{
               border: `1.5px dashed ${isDragging ? BRAND.green : 'var(--gray-300)'}`,
               background: isDragging ? 'rgba(234,243,222,0.4)' : 'var(--bg-card)',
@@ -413,7 +447,7 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
             </button>
           )}
           {step === 4 && closableYears.length > 0 && (
-            <button onClick={() => { onCloseYears(closableYears); onClose(); }} style={{ padding: '9px 18px', background: BRAND.green, color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}>
+            <button onClick={() => { onCloseYears!(closableYears); onClose(); }} style={{ padding: '9px 18px', background: BRAND.green, color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}>
               {t('ui.sie_stang_ar_knapp', { years: closableLabel })}
             </button>
           )}
@@ -424,13 +458,13 @@ export default function SieImportModal({ accounts = [], verifications = [], comp
 }
 
 // "2024", "2024 och 2025", "2023, 2024 och 2025".
-function joinYears(labels) {
+function joinYears(labels: string[]) {
   if (labels.length <= 1) return labels[0] || '';
   return `${labels.slice(0, -1).join(', ')} ${t('ui.sie_och')} ${labels[labels.length - 1]}`;
 }
 
-function ProgramStep({ onContinue }) {
-  const [selected, setSelected] = useState(null);
+function ProgramStep({ onContinue }: { onContinue: (id: string | null) => void }) {
+  const [selected, setSelected] = useState<string | null>(null);
   return (
     <div>
       <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', margin: '0 0 14px' }}>
@@ -470,7 +504,7 @@ function ProgramStep({ onContinue }) {
             }}
           >
             <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, borderRadius: '9px', background: '#fff', border: '1px solid var(--border-light)' }}>
-              <ProgramLogo src={p.logo} alt={p.name} size={26} />
+              <ProgramLogo alt={p.name} size={26} />
             </span>
             {p.name}
           </button>
@@ -495,7 +529,7 @@ function ProgramStep({ onContinue }) {
       {selected && selected !== 'other' && (
         <div style={{ background: 'var(--bg-muted)', border: '1px solid var(--border)', borderRadius: '10px', padding: '14px 16px', marginBottom: '14px' }}>
           <ol style={{ margin: 0, paddingLeft: '18px', fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.7 }}>
-            {MIGRATION_SOURCES.find(p => p.id === selected).steps.map((s, i) => <li key={i}>{s}</li>)}
+            {MIGRATION_SOURCES.find(p => p.id === selected)!.steps.map((s, i) => <li key={i}>{s}</li>)}
           </ol>
           <p style={{ margin: '10px 0 0', fontSize: '11.5px', color: 'var(--text-muted)', display: 'flex', gap: '6px', alignItems: 'flex-start' }}>
             <HelpCircle size={13} style={{ flexShrink: 0, marginTop: 1 }} />
@@ -519,7 +553,7 @@ function ProgramStep({ onContinue }) {
   );
 }
 
-function AccountMappingStep({ rows, setRows, existingAccounts }) {
+function AccountMappingStep({ rows, setRows, existingAccounts }: { rows: AccountRow[]; setRows: React.Dispatch<React.SetStateAction<AccountRow[]>>; existingAccounts: Account[] }) {
   const matched = rows.filter(r => r.status === 'match');
   const flagged = rows.filter(r => r.status !== 'match');
   // Momskonton (BAS 26xx) som behöver ett beslut här är den klassiska
@@ -530,7 +564,7 @@ function AccountMappingStep({ rows, setRows, existingAccounts }) {
   // saldot hamnar.
   const hasVatAccounts = flagged.some(r => r.code.startsWith('26'));
 
-  const update = (code, patch) => setRows(prev => prev.map(r => r.code === code ? { ...r, ...patch } : r));
+  const update = (code: string, patch: Partial<AccountRow>) => setRows(prev => prev.map(r => r.code === code ? { ...r, ...patch } : r));
 
   return (
     <div>
@@ -590,10 +624,10 @@ function AccountMappingStep({ rows, setRows, existingAccounts }) {
   );
 }
 
-const fmtKr = (v) => `${numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(Number(v) || 0))} kr`;
+const fmtKr = (v: unknown) => `${numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(Number(v) || 0))} kr`;
 
 // Ett problem i filen: vad, varför, siffrorna, vad man gör, och knapparna.
-function ProblemCard({ tone = 'red', title, children, steps, actions }) {
+function ProblemCard({ tone = 'red', title, children, steps, actions }: { tone?: string; title: React.ReactNode; children?: React.ReactNode; steps?: React.ReactNode[]; actions?: React.ReactNode }) {
   const bg = tone === 'red' ? 'var(--status-red-bg)' : 'var(--status-amber-bg)';
   const fg = tone === 'red' ? 'var(--status-red-text)' : 'var(--status-amber-text)';
   return (
@@ -604,11 +638,11 @@ function ProblemCard({ tone = 'red', title, children, steps, actions }) {
       </div>
       <div style={{ paddingLeft: '23px' }}>
         {children}
-        {steps?.length > 0 && (
+        {steps?.length! > 0 && (
           <>
             <div style={{ fontWeight: 700, marginTop: '10px' }}>{t('ui.sie_sa_rattar_du')}</div>
             <ol style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
-              {steps.map((st, i) => <li key={i}>{st}</li>)}
+              {steps!.map((st, i) => <li key={i}>{st}</li>)}
             </ol>
           </>
         )}
@@ -618,11 +652,11 @@ function ProblemCard({ tone = 'red', title, children, steps, actions }) {
   );
 }
 
-const primaryBtn = { padding: '8px 14px', background: 'var(--text-main)', color: 'var(--bg-card)', border: 'none', borderRadius: '8px', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' };
-const secondaryBtn = { padding: '8px 14px', background: 'var(--bg-card)', color: 'var(--text-main)', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' };
+const primaryBtn: React.CSSProperties = { padding: '8px 14px', background: 'var(--text-main)', color: 'var(--bg-card)', border: 'none', borderRadius: '8px', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' };
+const secondaryBtn: React.CSSProperties = { padding: '8px 14px', background: 'var(--bg-card)', color: 'var(--text-main)', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' };
 
 // Ett val som är gjort: grön rad med möjlighet att ångra.
-function ChosenFix({ text, onUndo }) {
+function ChosenFix({ text, onUndo }: { text: React.ReactNode; onUndo: () => void }) {
   return (
     <div style={{ display: 'flex', gap: '8px', alignItems: 'center', background: 'var(--status-green-bg)', color: 'var(--status-green-text)', borderRadius: '10px', padding: '10px 14px', marginBottom: '12px', fontSize: '12.5px' }}>
       <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
@@ -632,14 +666,14 @@ function ChosenFix({ text, onUndo }) {
   );
 }
 
-function SiePreviewStep({ preview, meta, fixes = {}, setFixes, onReupload }) {
+function SiePreviewStep({ preview, meta, fixes = {}, setFixes, onReupload }: { preview: ImportPreview; meta: SieParsed['meta'] | null | undefined; fixes?: SieFixes; setFixes?: (update: (prev: SieFixes) => SieFixes) => void; onReupload: () => void }) {
   const { accountsToAdd, verificationsToImport, openingVerification, check, warnings, alreadyImported } = preview;
   // "Visma eEkonomi 2025.3" → "Visma eEkonomi": versionen säger inget i en instruktion.
   const program = (meta?.program || '').replace(/\s+v?\d[\d.]*$/i, '').trim() || t('ui.sie_ditt_gamla_program');
-  const plural = (n, one, many) => t(n === 1 ? one : many, { n });
+  const plural = (n: number, one: string, many: string) => t(n === 1 ? one : many, { n });
   // Parserns rader om verifikationer som inte balanserar visas i korten ovan.
   const otherWarnings = warnings.filter(w => !/balanserar inte/.test(w));
-  const setFix = (key, value) => setFixes?.(f => ({ ...f, [key]: value }));
+  const setFix = (key: keyof SieFixes, value: boolean) => setFixes?.(f => ({ ...f, [key]: value }));
   const reupload = <button type="button" onClick={onReupload} style={primaryBtn}>{t('ui.sie_ladda_upp_ny_fil')}</button>;
   const allRows = openingVerification ? [...verificationsToImport, openingVerification] : verificationsToImport;
 
