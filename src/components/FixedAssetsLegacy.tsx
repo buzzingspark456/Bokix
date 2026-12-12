@@ -15,18 +15,23 @@ import {
 import { t, dateLocale } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
 import './workspace.css';
+import type { Asset } from '../utils/fixedAssets';
+import type { AssetRow, AssetState, FixedAssetsProps, SavedAsset } from './FixedAssets';
+import type { Account } from '../types/domain';
 
-const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
-const fmtKr = (v) => `${numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(Math.round(v || 0))} kr`;
-const pad = (n) => String(n).padStart(2, '0');
-const monthKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+type Palette = ReturnType<typeof usePalette>;
+
+const fmt = (v: number) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
+const fmtKr = (v: unknown) => `${numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(Math.round((v || 0) as number))} kr`;
+const pad = (n: number) => String(n).padStart(2, '0');
+const monthKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const lastCompletedMonth = () => { const d = new Date(); return monthKey(new Date(d.getFullYear(), d.getMonth() - 1, 1)); };
-const fmtDay = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '');
-const fmtMonth = (ym) => (ym ? new Date(`${ym}-01T00:00:00`).toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' }) : '');
+const fmtDay = (iso: string | null | undefined) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const fmtMonth = (ym: string | null | undefined) => (ym ? new Date(`${ym}-01T00:00:00`).toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' }) : '');
 const newId = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `asset_${Date.now()}_${Math.random().toString(36).slice(2)}`);
 
-const emptyAsset = () => {
+const emptyAsset = (): SavedAsset => {
   const cat = categoryById('inventarier');
   return {
     id: newId(), name: '', category: cat.id, acquisitionDate: todayIso(), cost: '', residualValue: 0,
@@ -36,7 +41,7 @@ const emptyAsset = () => {
 };
 
 // Var tillgången står just nu: avskrivs, fullt avskriven eller avyttrad.
-function assetState(asset, ym) {
+function assetState(asset: Asset, ym: string): AssetState {
   if (asset.disposedDate) return 'disposed';
   const base = (Number(asset.cost) || 0) - (Number(asset.residualValue) || 0);
   return accumulatedThrough(asset, ym) >= base - 0.005 ? 'done' : 'active';
@@ -48,23 +53,23 @@ function assetState(asset, ym) {
  * arbetsytornas (workspace.css): kant i kant, startsidans grå rutor, och
  * varje tillgång på en egen sida från höger som en vara i Lager.
  */
-export default function FixedAssets({ company, accounts = [], verifications = [], onAddVerification, setCompanyInfo }) {
+export default function FixedAssets({ company, accounts = [], verifications = [], onAddVerification, setCompanyInfo }: FixedAssetsProps) {
   const palette = usePalette(company);
   const assets = useMemo(() => company?.fixedAssets || [], [company?.fixedAssets]);
   // Vilket låst räkenskapsår datumet ligger i (null om inget), se utils/fiscalYear.js.
-  const lockedFor = (date) => lockedPeriodFor(date, company?.lockedFiscalYears);
-  const [editing, setEditing] = useState(null);
+  const lockedFor = (date: string) => lockedPeriodFor(date, company?.lockedFiscalYears);
+  const [editing, setEditing] = useState<SavedAsset | null>(null);
   const [isNew, setIsNew] = useState(false);
-  const [openId, setOpenId] = useState(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [disposing, setDisposing] = useState(false);
   const [untilMonth, setUntilMonth] = useState(lastCompletedMonth());
   const [filter, setFilter] = useState('inUse');
   const [error, setError] = useState('');
 
-  const saveAssets = (next) => setCompanyInfo(prev => ({ ...prev, fixedAssets: next }));
+  const saveAssets = (next: SavedAsset[]) => setCompanyInfo(prev => ({ ...prev, fixedAssets: next }));
   const bookedMap = useMemo(() => bookedDepreciationMap(verifications), [verifications]);
-  const hasBooked = (assetId) => [...bookedMap.values()].some(set => set.has(assetId));
-  const accountName = (code) => accounts.find(a => a.code === code)?.name || '';
+  const hasBooked = (assetId: unknown) => [...bookedMap.values()].some(set => set.has(assetId));
+  const accountName = (code: string) => accounts.find(a => a.code === code)?.name || '';
 
   const thisMonth = monthKey(new Date());
   const pending = useMemo(() => pendingDepreciation(assets, verifications, untilMonth, company?.lockedFiscalYears), [assets, verifications, untilMonth, company?.lockedFiscalYears]);
@@ -76,10 +81,10 @@ export default function FixedAssets({ company, accounts = [], verifications = []
   const inUse = rows.filter(r => r.state !== 'disposed');
   const perMonth = round2(inUse.filter(r => r.state === 'active').reduce((s, r) => s + monthlyAmount(r), 0));
   const shown = rows.filter(r => filter === 'all' || (filter === 'disposed' ? r.state === 'disposed' : r.state !== 'disposed'));
-  const count = (id) => rows.filter(r => id === 'all' || (id === 'disposed' ? r.state === 'disposed' : r.state !== 'disposed')).length;
+  const count = (id: string) => rows.filter(r => id === 'all' || (id === 'disposed' ? r.state === 'disposed' : r.state !== 'disposed')).length;
   const open = openId ? rows.find(r => r.id === openId) : null;
 
-  const startNew = (prefill = {}) => {
+  const startNew = (prefill: Partial<SavedAsset> = {}) => {
     const base = emptyAsset();
     const cat = categoryById(prefill.category || base.category);
     setEditing({
@@ -89,34 +94,34 @@ export default function FixedAssets({ company, accounts = [], verifications = []
     });
     setIsNew(true); setError('');
   };
-  const startEdit = (asset) => {
+  const startEdit = (asset: AssetRow) => {
     const { state: _s, accumulated: _a, bookValue: _b, ...clean } = asset;
     setEditing({ ...clean }); setIsNew(false); setError('');
   };
 
-  const changeCategory = (id) => {
+  const changeCategory = (id: string) => {
     const cat = categoryById(id);
     setEditing(e => ({
-      ...e, category: id, usefulLifeMonths: cat.lifeMonths,
+      ...e!, category: id, usefulLifeMonths: cat.lifeMonths,
       assetAccount: cat.assetAccount, accumulatedAccount: cat.accumulatedAccount, expenseAccount: cat.expenseAccount,
     }));
   };
 
-  const handleSave = (e) => {
+  const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    const cost = Number(editing.cost);
-    const life = Math.round(Number(editing.usefulLifeMonths));
-    if (!editing.name.trim()) return setError(t('ui.ange_ett_namn_pa_tillgangen'));
+    const cost = Number(editing!.cost);
+    const life = Math.round(Number(editing!.usefulLifeMonths));
+    if (!editing!.name.trim()) return setError(t('ui.ange_ett_namn_pa_tillgangen'));
     if (!(cost > 0)) return setError(t('ui.anskaffningsvardet_maste_vara_storre_an_0'));
     if (!(life >= 1)) return setError(t('ui.livslangden_maste_vara_minst_1_manad'));
-    if (Number(editing.residualValue) >= cost) return setError(t('ui.restvardet_maste_vara_lagre_an_anskaffningsvarde'));
-    if (!editing.acquisitionDate) return setError(t('ui.ange_anskaffningsdatum'));
-    const clean = { ...editing, name: editing.name.trim(), cost, usefulLifeMonths: life, residualValue: Number(editing.residualValue) || 0 };
+    if (Number(editing!.residualValue) >= cost) return setError(t('ui.restvardet_maste_vara_lagre_an_anskaffningsvarde'));
+    if (!editing!.acquisitionDate) return setError(t('ui.ange_anskaffningsdatum'));
+    const clean: SavedAsset = { ...editing!, name: editing!.name.trim(), cost, usefulLifeMonths: life, residualValue: Number(editing!.residualValue) || 0 };
     saveAssets(isNew ? [...assets, clean] : assets.map(a => (a.id === clean.id ? clean : a)));
     setEditing(null); setError('');
   };
 
-  const handleDelete = async (asset) => {
+  const handleDelete = async (asset: AssetRow) => {
     if (hasBooked(asset.id)) return;
     if (!(await confirmDialog(t('ui.ta_bort_ur_registret', { name: asset.name })))) return;
     saveAssets(assets.filter(a => a.id !== asset.id));
@@ -130,7 +135,7 @@ export default function FixedAssets({ company, accounts = [], verifications = []
     pending.months.forEach(m => onAddVerification(buildDepreciationVerification(m.month, m.items)));
   };
 
-  const handleDispose = async (asset, { date, proceeds }) => {
+  const handleDispose = async (asset: AssetRow, { date, proceeds }: { date: string; proceeds: string }) => {
     const disposalMonth = date.slice(0, 7);
     const conflict = [...bookedMap.entries()].some(([month, ids]) => ids.has(asset.id) && month >= disposalMonth);
     if (conflict) return setError(t('ui.avskrivningar_ar_redan_bokforda_for_manaden_da_t'));
@@ -142,14 +147,14 @@ export default function FixedAssets({ company, accounts = [], verifications = []
     setDisposing(false); setError('');
   };
 
-  const statusPill = (r) => (r.state === 'disposed' ? <span className="agi-pill mute">{t('fa.pillDisposed')}</span>
+  const statusPill = (r: AssetRow) => (r.state === 'disposed' ? <span className="agi-pill mute">{t('fa.pillDisposed')}</span>
     : r.state === 'done' ? <span className="agi-pill ok">{t('fa.pillDone')}</span>
       : <span className="agi-pill mute">{t('fa.pillActive')}</span>);
-  const depreciatedPct = (r) => {
+  const depreciatedPct = (r: AssetRow) => {
     const base = (Number(r.cost) || 0) - (Number(r.residualValue) || 0);
     return base > 0 ? Math.max(0, Math.min(100, Math.round((r.accumulated / base) * 100))) : 0;
   };
-  const catColor = (r) => (r.state === 'disposed' ? 'var(--text-muted)' : r.state === 'done' ? palette.profit : palette.income);
+  const catColor = (r: AssetRow) => (r.state === 'disposed' ? 'var(--text-muted)' : r.state === 'done' ? palette.profit : palette.income);
   const hasTodo = (assets.length > 0 && pending.months.length > 0) || suggestions.length > 0;
 
   return (
@@ -302,8 +307,8 @@ export default function FixedAssets({ company, accounts = [], verifications = []
 }
 
 // Avskrivningsplanen per år som staplar; innevarande år markerat.
-function YearPlan({ asset, color }) {
-  const yearly = {};
+function YearPlan({ asset, color }: { asset: Asset; color: string }) {
+  const yearly: Record<string, number> = {};
   scheduleOf(asset).forEach(r => { const y = r.month.slice(0, 4); yearly[y] = round2((yearly[y] || 0) + r.amount); });
   const entries = Object.entries(yearly);
   if (entries.length === 0) return null;
@@ -322,11 +327,16 @@ function YearPlan({ asset, color }) {
   );
 }
 
-function AssetDrawer({ asset, palette, thisMonth, accountName, statusPill, canDelete, disposing, error, onClose, onEdit, onDelete, onStartDispose, onCancelDispose, onDispose }) {
+function AssetDrawer({ asset, palette, thisMonth, accountName, statusPill, canDelete, disposing, error, onClose, onEdit, onDelete, onStartDispose, onCancelDispose, onDispose }: {
+  asset: AssetRow; palette: Palette; thisMonth: string; accountName: (code: string) => string; statusPill: (r: AssetRow) => React.ReactNode;
+  canDelete: boolean; disposing: boolean; error: string;
+  onClose: () => void; onEdit: () => void; onDelete: () => void; onStartDispose: () => void; onCancelDispose: () => void;
+  onDispose: (v: { date: string; proceeds: string }) => void;
+}) {
   const schedule = scheduleOf(asset);
   const lastMonth = schedule.length ? schedule[schedule.length - 1].month : null;
   const life = Number(asset.usefulLifeMonths) || 0;
-  const account = (code) => `${code} ${accountName(code)}`.trim();
+  const account = (code: string) => `${code} ${accountName(code)}`.trim();
   return (
     <div className="lg-drawer-overlay" onClick={onClose}>
       <aside className="lg-drawer" onClick={e => e.stopPropagation()} aria-label={asset.name}>
@@ -375,10 +385,14 @@ function AssetDrawer({ asset, palette, thisMonth, accountName, statusPill, canDe
   );
 }
 
-function AssetForm({ editing, setEditing, isNew, locked, accounts, palette, error, onCategory, onSubmit, onClose }) {
+function AssetForm({ editing, setEditing, isNew, locked, accounts, palette, error, onCategory, onSubmit, onClose }: {
+  editing: SavedAsset; setEditing: React.Dispatch<React.SetStateAction<SavedAsset | null>>; isNew: boolean; locked: boolean;
+  accounts: Account[]; palette: Palette; error: string;
+  onCategory: (id: string) => void; onSubmit: (e: React.FormEvent) => void; onClose: () => void;
+}) {
   const cost = Number(editing.cost) || 0;
   const preview = { ...editing, cost, usefulLifeMonths: Number(editing.usefulLifeMonths) || 0, residualValue: Number(editing.residualValue) || 0 };
-  const set = (k) => (e) => setEditing(s => ({ ...s, [k]: e.target.value }));
+  const set = (k: keyof SavedAsset & string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setEditing(s => ({ ...s!, [k]: e.target.value }));
   return (
     <div className="modal-overlay" onClick={onClose}>
       <form className="modal-content" style={{ maxWidth: '680px' }} onClick={ev => ev.stopPropagation()} onSubmit={onSubmit}>
@@ -431,10 +445,10 @@ function AssetForm({ editing, setEditing, isNew, locked, accounts, palette, erro
           <details className="fa-accounts">
             <summary>{t('ui.bokforingskonton')}</summary>
             <div className="ws-form" style={{ marginTop: '12px' }}>
-              <div><label className="ws-label">{t('ui.tillgangskonto')}</label><AccountSearch value={editing.assetAccount} onChange={c => setEditing(s => ({ ...s, assetAccount: c }))} accounts={accounts} placeholder={t('ui.sok_konto')} /></div>
+              <div><label className="ws-label">{t('ui.tillgangskonto')}</label><AccountSearch value={editing.assetAccount} onChange={c => setEditing(s => ({ ...s!, assetAccount: c }))} accounts={accounts} placeholder={t('ui.sok_konto')} /></div>
               <div className="ws-grid2">
-                <div><label className="ws-label">{t('ui.ackumulerade_avskrivningar')}</label><AccountSearch value={editing.accumulatedAccount} onChange={c => setEditing(s => ({ ...s, accumulatedAccount: c }))} accounts={accounts} placeholder={t('ui.sok_konto')} /></div>
-                <div><label className="ws-label">{t('ui.avskrivningskostnad')}</label><AccountSearch value={editing.expenseAccount} onChange={c => setEditing(s => ({ ...s, expenseAccount: c }))} accounts={accounts} placeholder={t('ui.sok_konto')} /></div>
+                <div><label className="ws-label">{t('ui.ackumulerade_avskrivningar')}</label><AccountSearch value={editing.accumulatedAccount} onChange={c => setEditing(s => ({ ...s!, accumulatedAccount: c }))} accounts={accounts} placeholder={t('ui.sok_konto')} /></div>
+                <div><label className="ws-label">{t('ui.avskrivningskostnad')}</label><AccountSearch value={editing.expenseAccount} onChange={c => setEditing(s => ({ ...s!, expenseAccount: c }))} accounts={accounts} placeholder={t('ui.sok_konto')} /></div>
               </div>
             </div>
           </details>
@@ -455,7 +469,7 @@ function AssetForm({ editing, setEditing, isNew, locked, accounts, palette, erro
   );
 }
 
-function DisposePanel({ asset, error, onCancel, onConfirm }) {
+function DisposePanel({ asset, error, onCancel, onConfirm }: { asset: AssetRow; error: string; onCancel: () => void; onConfirm: (v: { date: string; proceeds: string }) => void }) {
   const [date, setDate] = useState(todayIso());
   const [proceeds, setProceeds] = useState('');
   const preview = buildDisposalVerification(asset, { date, proceeds: Number(proceeds) || 0 });

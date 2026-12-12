@@ -297,7 +297,7 @@ export function buildYearDepreciationVerification(year: DepreciationYear) {
  * Omföring när ett köp bokförts som kostnad (5410) men är en tillgång:
  * D tillgångskontot, K kostnadskontot.
  */
-export function buildReclassVerification(asset: Asset, fromAccount: string, date: string) {
+export function buildReclassVerification(asset: Asset & { assetAccount: string }, fromAccount: string, date: string) {
   const amount = round2(num(asset.cost));
   return {
     date,

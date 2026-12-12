@@ -101,7 +101,8 @@ function formatOrgNrForEskd(orgNr: string | null | undefined): string | null {
 export interface VatDeclarationXmlArgs {
   company: EskdCompany | null | undefined;
   year: number;
-  quarter: number;
+  /** null för månads- och årsmoms, som alltid har eskdPeriod. */
+  quarter: number | null;
   rounded: EskdRounded;
   /** ÅÅÅÅMM när perioden inte är ett vanligt kvartal (t.ex. månads- eller årsmoms). */
   eskdPeriod?: string | null;
@@ -118,7 +119,7 @@ export function generateVatDeclarationXml({ company, year, quarter, rounded, esk
     '<eSKDUpload Version="6.0">',
     `<OrgNr>${orgNr}</OrgNr>`,
     '<Moms>',
-    `<Period>${periodOverride || eskdPeriod(year, quarter)}</Period>`,
+    `<Period>${periodOverride || eskdPeriod(year, quarter!)}</Period>`,
   ];
   // Rutor med värdet 0 utelämnas; ruta 49 skrivs alltid.
   for (const [tag, ruta] of ESKD_TAGS) {

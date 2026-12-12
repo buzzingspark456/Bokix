@@ -19,15 +19,46 @@ const VERIFIED_RUTOR = new Set(['05', '10', '11', '12', '48', '49']);
 import { downloadVatDeclarationPdf, downloadVatDeclarationXml } from '../utils/vatDeclarationExport';
 import { REVERSE_CHARGE_ESKD_VERIFIED } from '../utils/featureFlags';
 import { numberFormat } from '../utils/intlCache';
+import type { VatPeriodInfo } from '../utils/declarationDeadlines';
+import type { VatSourceDocument, VatVerification } from '../utils/vatCalculation';
+import type { EskdCompany } from '../utils/vatDeclarationExport';
+import type { FiscalYearRef } from '../utils/ledgerTypes';
 
-const fmt = (v) => numberFormat('sv-SE').format(v || 0);
+/** Det App.jsx bokför när en period bokförs (onBookVatPeriod). */
+export interface VatBookRequest {
+  periodKey: string; periodStart: string; periodEnd: string; quarter: number | null; year: number;
+  periodType: string; label: string; rounded: ReturnType<typeof roundedVatPeriod>;
+  outputVatByRate: ReturnType<typeof roundedVatPeriod>['outputVatByRate']; inputVat: number; netToPay: number;
+}
+
+interface VatDeclarationProps {
+  verifications?: VatVerification[];
+  invoices?: VatSourceDocument[];
+  expenses?: VatSourceDocument[];
+  company?: (EskdCompany & { vatPeriod?: string }) | null;
+  /** Bokade perioder per nyckel (company.vatPeriods). */
+  vatPeriods?: Record<string, { bookedAt?: string; [key: string]: unknown }>;
+  onBookPeriod?: (request: VatBookRequest) => void;
+  onNavigateToVerification?: (verificationId: string | number) => void;
+  filings?: Record<string, { at: string } | undefined>;
+  onToggleFiled?: (key: string) => void;
+  focusPeriod?: { key?: string; quarter?: number; year?: number } | null;
+  fiscalYears?: { current?: FiscalYearRef | null; previous?: FiscalYearRef | null } | null;
+  orgType?: string | null;
+  euTrade?: boolean;
+  largeTurnover?: boolean;
+  periodRules?: { problem?: string | null } | null;
+  onOpenSettings?: (() => void) | null;
+}
+
+const fmt = (v: number | null | undefined) => numberFormat('sv-SE').format(v || 0);
 
 // Kundfeedback ("du ska förklara va det ä, asså datum"): "Kvartal 1/2/3/4"
 // själva siffran säger ingenting om man inte redan har kalendern i huvudet
 // — vilka månader är kvartal 3? Korta månadsintervall direkt i väljarens
 // egna alternativ, inte bara i sidhuvudets löptext ovanför (som man lätt
 // missar/glömmer när man väl öppnat dropdownen).
-const QUARTER_MONTH_LABEL = { 1: 'jan–mar', 2: 'apr–jun', 3: 'jul–sep', 4: 'okt–dec' };
+const QUARTER_MONTH_LABEL: Record<number, string> = { 1: 'jan–mar', 2: 'apr–jun', 3: 'jul–sep', 4: 'okt–dec' };
 
 const STEPS = [
   { id: 1, label: t('ui.kontrollera') },
@@ -36,7 +67,7 @@ const STEPS = [
   { id: 4, label: t('ui.lamna_in') },
 ];
 
-function Stepper({ current, maxReached, isBooked, onSelect }) {
+function Stepper({ current, maxReached, isBooked, onSelect }: { current: number; maxReached: number; isBooked: boolean; onSelect?: (step: number) => void }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', marginBottom: '28px' }}>
       {STEPS.map((step, i) => {
@@ -74,13 +105,13 @@ export default function VatDeclaration({
   verifications = [], invoices = [], expenses = [], company = {},
   vatPeriods = {}, onBookPeriod, onNavigateToVerification, filings = {}, onToggleFiled, focusPeriod,
   fiscalYears = null, orgType = null, euTrade = false, largeTurnover = false, periodRules = null, onOpenSettings = null,
-}) {
+}: VatDeclarationProps) {
   const today = new Date();
   // Perioden följer företagets redovisningssätt (månad, kvartal eller helår).
   // Förvald är den period som ska lämnas härnäst.
   const type = vatPeriodType(company);
   const opts = { fiscalYears, orgType, euTrade, largeTurnover };
-  const infoFor = (key) => {
+  const infoFor = (key: string): VatPeriodInfo | null => {
     if (type === 'yearly') {
       const fy = [fiscalYears?.current, fiscalYears?.previous].find(f => f?.key === key) || fiscalYears?.current;
       return fy ? yearlyVatPeriodInfo(fy, opts) : null;
@@ -89,7 +120,7 @@ export default function VatDeclaration({
   };
   const defaultKey = () => nextVatDeadlineFor(company, vatPeriods, opts)?.key
     || (type === 'yearly' ? fiscalYears?.current?.key : vatPeriodKeyFor(type, today));
-  const [periodKey, setPeriodKey] = useState(defaultKey);
+  const [periodKey, setPeriodKey] = useState<string>(defaultKey);
   const [step, setStep] = useState(1);
   const [booking, setBooking] = useState(false);
   const [xmlError, setXmlError] = useState('');
@@ -97,7 +128,7 @@ export default function VatDeclaration({
   // innan React hunnit rendera om (useState-uppdateringar batchas).
   const bookingRef = useRef(false);
   // Perioder där Kontrollera redan hoppats över (se effekten längre ned).
-  const skippedCheckRef = useRef(new Set());
+  const skippedCheckRef = useRef(new Set<string>());
 
   // Översikten kan skicka hit en bestämd period: öppna den, och gå direkt
   // till "Lämna in" om den redan är bokförd.
@@ -123,14 +154,14 @@ export default function VatDeclaration({
 
   // Perioderna att välja bland: de senaste och den pågående, men inga
   // perioder från innan företaget hade någon bokföring.
-  const firstBooking = useMemo(() => verifications.reduce((min, v) => (v.date && (!min || v.date < min) ? v.date : min), null), [verifications]);
+  const firstBooking = useMemo(() => verifications.reduce((min: string | null, v) => (v.date && (!min || v.date < min) ? v.date : min), null), [verifications]);
   const periodOptions = useMemo(() => {
-    const keep = (p) => p.key === periodKey || !firstBooking || p.end >= firstBooking;
-    if (type === 'yearly') return [fiscalYears?.current, fiscalYears?.previous].filter(Boolean).map(fy => yearlyVatPeriodInfo(fy, opts)).filter(keep);
-    const list = [];
+    const keep = (p: VatPeriodInfo) => p.key === periodKey || !firstBooking || p.end >= firstBooking;
+    if (type === 'yearly') return ([fiscalYears?.current, fiscalYears?.previous].filter(Boolean) as FiscalYearRef[]).map(fy => yearlyVatPeriodInfo(fy, opts)).filter(keep);
+    const list: VatPeriodInfo[] = [];
     let key = vatPeriodKeyFor(type, today);
-    for (let i = 0; i < (type === 'monthly' ? 15 : 6); i++) { list.push(infoFor(key)); key = previousVatPeriodKey(key); }
-    if (!list.some(p => p.key === periodKey) && infoFor(periodKey)) list.unshift(infoFor(periodKey));
+    for (let i = 0; i < (type === 'monthly' ? 15 : 6); i++) { list.push(infoFor(key)!); key = previousVatPeriodKey(key); }
+    if (!list.some(p => p.key === periodKey) && infoFor(periodKey)) list.unshift(infoFor(periodKey)!);
     return list.filter(keep);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, fiscalYears, periodKey, firstBooking]);
@@ -141,10 +172,10 @@ export default function VatDeclaration({
 
   const [prevStart, prevEnd] = useMemo(() => {
     if (type === 'yearly') {
-      const shift = (d) => `${Number(d.slice(0, 4)) - 1}${d.slice(4)}`;
+      const shift = (d: string) => `${Number(d.slice(0, 4)) - 1}${d.slice(4)}`;
       return [shift(periodStart), shift(periodEnd)];
     }
-    const prev = infoFor(previousVatPeriodKey(info.key));
+    const prev = infoFor(previousVatPeriodKey(info.key))!;
     return [prev.start, prev.end];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [info.key, type]);
@@ -199,7 +230,7 @@ export default function VatDeclaration({
     try {
       downloadVatDeclarationXml({ company, year, quarter, rounded, eskdPeriod: info.eskdPeriod }, `momsdeklaration-${info.key.replace('/', '-')}.xml`);
     } catch (e) {
-      setXmlError(e.message);
+      setXmlError((e as Error).message);
     }
   };
 
@@ -207,7 +238,7 @@ export default function VatDeclaration({
   // Läsbart datumspann istället för råa ISO-datum (2026-07-01) i sidhuvudet
   // — samma "förklara vad det är, datumet"-feedback som dropdownens
   // månadsintervall ovan löser, bara för den redan valda perioden.
-  const fmtPeriodDate = (iso) => new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long' });
+  const fmtPeriodDate = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long' });
   const periodDateRange = `${fmtPeriodDate(periodStart)} – ${fmtPeriodDate(periodEnd)} ${year}`;
 
   // borderRadius top-hörn fyrkantiga (inte 12px runt om): sitter numera
@@ -216,11 +247,11 @@ export default function VatDeclaration({
   // flikrad lämnade en böjd glipa i hörnen.
   const daysLeft = info.dueDate ? daysFromToday(info.dueDate) : null;
   const fmtDue = info.dueDate ? info.dueDate.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' }) : '';
-  const daysText = (n) => (n < 0 ? t('ui.forsenad') : n === 0 ? t('ui.idag_2') : n === 1 ? t('ui.imorgon') : t('ui.om_dagar', { daysLeft: n }));
+  const daysText = (n: number) => (n < 0 ? t('ui.forsenad') : n === 0 ? t('ui.idag_2') : n === 1 ? t('ui.imorgon') : t('ui.om_dagar', { daysLeft: n }));
   const filedAt = filings[`vat:${periodKey}`]?.at;
   const tone = filedAt ? 'done' : daysLeft != null && daysLeft < 0 ? 'late' : daysLeft != null && daysLeft <= 14 ? 'warn' : '';
-  const optionLabel = (p) => {
-    const name = p.type === 'quarterly' ? `${t('ui.kvartal')} ${p.quarter} ${p.year} (${QUARTER_MONTH_LABEL[p.quarter]})` : p.label.charAt(0).toUpperCase() + p.label.slice(1);
+  const optionLabel = (p: VatPeriodInfo) => {
+    const name = p.type === 'quarterly' ? `${t('ui.kvartal')} ${p.quarter} ${p.year} (${QUARTER_MONTH_LABEL[p.quarter!]})` : p.label.charAt(0).toUpperCase() + p.label.slice(1);
     const mark = filings[`vat:${p.key}`]?.at ? ` · ${t('vatUi.filed')}` : vatPeriods[p.key] ? ` · ${t('ui.bokford')}` : '';
     return name + mark;
   };
@@ -235,7 +266,7 @@ export default function VatDeclaration({
           <div className="fp-strip-sub">
             {filedAt
               ? t('vatUi.filedOn', { date: new Date(filedAt).toLocaleDateString('sv-SE') })
-              : info.dueDate ? <>{t('vatUi.due', { date: fmtDue })} · <strong>{daysText(daysLeft)}</strong></> : null}
+              : info.dueDate ? <>{t('vatUi.due', { date: fmtDue })} · <strong>{daysText(daysLeft!)}</strong></> : null}
           </div>
           <div className="fp-hint" style={{ marginTop: '6px' }}>
             {periodDateRange} · {transactionCount} {transactionCount === 1 ? t('ui.underliggande_transaktion') : t('ui.underliggande_transaktioner')} · {t('vatUi.type_' + type)}
@@ -277,7 +308,7 @@ export default function VatDeclaration({
                     <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
                     <span style={{ flex: 1 }}>{err.message}</span>
                     {err.verificationId && (
-                      <button type="button" className="agi-btn" onClick={() => onNavigateToVerification?.(err.verificationId)}>
+                      <button type="button" className="agi-btn" onClick={() => onNavigateToVerification?.(err.verificationId!)}>
                         {t('vatUi.openVer', { number: err.number || '' })} <ChevronRight size={14} />
                       </button>
                     )}
@@ -338,7 +369,7 @@ export default function VatDeclaration({
                           {isNet ? (isRefund ? t('ui.moms_att_aterfa') : t('ui.moms_att_betala')) : String(r.label).replace(/ %/g, ' %')}
                         </td>
                         <td style={{ padding: '12px 16px', textAlign: 'right', whiteSpace: 'nowrap', fontWeight: isNet ? 800 : 600, fontSize: isNet ? '16px' : '14px', color: isNet ? (isRefund ? 'var(--status-green-text)' : 'var(--status-red-text)') : 'var(--text-main)' }}>
-                          {fmt(Math.abs(r.value))} {t('ui.kr')}
+                          {fmt(Math.abs(r.value as number))} {t('ui.kr')}
                         </td>
                       </tr>
                     );
@@ -487,7 +518,7 @@ export default function VatDeclaration({
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginTop: '16px', padding: '14px 16px', border: '1px solid var(--border)', borderRadius: '10px' }}>
                 <div style={{ fontSize: '13.5px', color: 'var(--text-main)', lineHeight: 1.5 }}>
                   {filings[`vat:${periodKey}`]?.at
-                    ? t('ui.markerad_som_inlamnad', { v0: new Date(filings[`vat:${periodKey}`].at).toLocaleDateString('sv-SE') })
+                    ? t('ui.markerad_som_inlamnad', { v0: new Date(filings[`vat:${periodKey}`]!.at).toLocaleDateString('sv-SE') })
                     : t('ui.har_du_laddat_upp_deklarationen_hos_skatteverket')}
                 </div>
                 <button type="button" onClick={() => onToggleFiled(`vat:${periodKey}`)} style={{ padding: '8px 16px', background: filings[`vat:${periodKey}`]?.at ? 'var(--bg-card)' : 'var(--accent)', color: filings[`vat:${periodKey}`]?.at ? 'var(--text-main)' : 'white', border: filings[`vat:${periodKey}`]?.at ? '1px solid var(--border)' : 'none', borderRadius: '8px', fontWeight: 600, fontSize: '13px', cursor: 'pointer' }}>

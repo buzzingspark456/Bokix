@@ -254,6 +254,7 @@ const TAB_GROUPS = {
   dashboard: ['kvitto', 'faktura', 'sie-import'],
 };
 
+/** @param {string | undefined} tab @returns {typeof HELP_ARTICLES} */
 export function articlesForTab(tab) {
   const ids = TAB_GROUPS[tab] || [];
   return ids.map(id => HELP_ARTICLES.find(a => a.id === id)).filter(Boolean);

@@ -286,6 +286,12 @@ export function vatPeriodType(company) {
   return p === 'monthly' || p === 'yearly' ? p : 'quarterly';
 }
 
+/**
+ * En momsperiod. quarter finns bara för kvartal, month bara för månader.
+ * @typedef {{ key: string, type: 'monthly' | 'quarterly' | 'yearly', start: string, end: string, year: number, month?: number, quarter?: number, dueDate: Date | null, eskdPeriod: string, label: string }} VatPeriodInfo
+ */
+
+/** @param {string} key @param {{ largeTurnover?: boolean }} [opts] @returns {VatPeriodInfo} */
 export function monthlyVatPeriodInfo(key, { largeTurnover = false } = {}) {
   const [y, m] = key.split('-').map(Number);
   const start = `${key}-01`;
@@ -293,6 +299,7 @@ export function monthlyVatPeriodInfo(key, { largeTurnover = false } = {}) {
   return { key, type: 'monthly', start, end, year: y, month: m, dueDate: largeTurnover ? monthlyVatDueDateLarge(key) : monthlyVatDueDate(key), eskdPeriod: `${y}${String(m).padStart(2, '0')}`, label: `${MONTH_NAMES_SV[m - 1]} ${y}` };
 }
 
+/** @param {string} key @returns {VatPeriodInfo} */
 export function quarterlyVatPeriodInfo(key) {
   const [y, q] = key.split('-Q').map(Number);
   const [start, end] = quarterToRange(y, q);
@@ -300,6 +307,7 @@ export function quarterlyVatPeriodInfo(key) {
 }
 
 /** fy: { key, start, end, label }. orgType/euTrade styr helårsdatumet. */
+/** @param {{ key: string, start: string, end: string, label?: string }} fy @param {{ orgType?: string | null, euTrade?: boolean }} [opts] @returns {VatPeriodInfo} */
 export function yearlyVatPeriodInfo(fy, { orgType = null, euTrade = false } = {}) {
   const end = fy.end;
   return { key: fy.key, type: 'yearly', start: fy.start, end, year: Number(end.slice(0, 4)), dueDate: yearlyVatDueDate({ orgType, fyEnd: end, euTrade }), eskdPeriod: end.slice(0, 4) + end.slice(5, 7), label: `räkenskapsåret ${fy.label || fy.key}` };
@@ -327,6 +335,11 @@ export function previousVatPeriodKey(key) {
 /** Nästa momsdeklaration för alla redovisningssätt. För helår krävs
  * fiscalYears: { current, previous } (räkenskapsår), annars null.
  * Hoppar över bokförda perioder. Returnerar periodinfo plus daysLeft. */
+/**
+ * @param {{ vatPeriod?: string } | null | undefined} company
+ * @param {Record<string, unknown>} [vatPeriods]
+ * @param {{ fiscalYears?: { current?: { key: string, start: string, end: string, label?: string } | null, previous?: { key: string, start: string, end: string, label?: string } | null } | null, orgType?: string | null, euTrade?: boolean, largeTurnover?: boolean, referenceDate?: Date }} [opts]
+ */
 export function nextVatDeadlineFor(company, vatPeriods = {}, { fiscalYears = null, orgType = null, euTrade = false, largeTurnover = false, referenceDate = new Date() } = {}) {
   if (company?.vatRegistered === false) return null;
   const today = new Date(referenceDate);

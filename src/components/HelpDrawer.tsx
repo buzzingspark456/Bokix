@@ -6,6 +6,25 @@ import { t } from '../i18n';
 import { HELP_ARTICLES, HELP_CATEGORIES, articlesForTab, searchArticles } from '../content/help/articles';
 import { GUIDE_GROUPS } from '../content/marketing/guides';
 import { FAQ_GROUPS } from './marketing/faqData';
+import type { IconProps } from './icons';
+
+type HelpArticle = typeof HELP_ARTICLES[number];
+type GuideVideo = typeof GUIDE_GROUPS[number]['guides'][number];
+type FaqEntry = { q: string; a: string; group: string };
+type View = 'home' | 'category' | 'article' | 'glossary' | 'video' | string;
+
+interface HelpDrawerProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onStartTour?: () => void;
+  onStartInvoiceTour?: () => void;
+  onContactSupport?: (topic?: string) => void;
+  currentTab?: string;
+  onNavigate?: (tab: string | undefined, action?: unknown) => void;
+  hiddenTabs?: string[];
+  openArticleId?: string | null;
+  onShowPageGuide?: (() => void) | null;
+}
 
 // Hjälp och support (omgjord 2026-11-11, andra versionen). Ett litet
 // hjälpcenter i panelen:
@@ -22,7 +41,7 @@ const GLOSSARY = Array.from({ length: 18 }, (_, i) => {
 });
 
 // Ikon och färg per ämne (appens statusfärger, ljus och mörk variant).
-const CATEGORY_META = {
+const CATEGORY_META: Record<string, { icon: React.ComponentType<IconProps>; tone: string }> = {
   start: { icon: Sparkles, tone: 'green' },
   in: { icon: FileText, tone: 'blue' },
   out: { icon: Receipt, tone: 'amber' },
@@ -31,7 +50,7 @@ const CATEGORY_META = {
   account: { icon: Cog, tone: 'gray' },
 };
 // Egen ikon per guide, samma som sidan i menyn.
-const ARTICLE_META = {
+const ARTICLE_META: Record<string, [React.ComponentType<IconProps>, string]> = {
   kvitto: [Receipt, 'amber'], faktura: [FileText, 'blue'], bankgiro: [Building2, 'green'], kund: [Users, 'blue'],
   offert: [FileText, 'green'], leverantorsfaktura: [Inbox, 'amber'], lon: [UsersRound, 'pink'], bank: [Landmark, 'amber'],
   moms: [Percent, 'green'], bokslut: [Lock, 'pink'], verifikation: [BookOpen, 'blue'], rapporter: [BarChart3, 'green'],
@@ -41,11 +60,11 @@ const ARTICLE_META = {
 
 // Videoguiderna (samma filmer som bokix.se/guider), spelas här i panelen.
 const VIDEOS = GUIDE_GROUPS.flatMap(g => g.guides);
-const VIDEO_FOR_ARTICLE = {
+const VIDEO_FOR_ARTICLE: Record<string, string> = {
   kvitto: 'ladda-upp-kvitto', faktura: 'skapa-faktura', kund: 'lagg-upp-kund', offert: 'skapa-offert',
   lon: 'ny-anstalld', moms: 'momsdeklaration', verifikation: 'ny-verifikation', rapporter: 'rapporter',
 };
-const fmtDuration = (iso) => {
+const fmtDuration = (iso: string | undefined) => {
   const m = /PT(?:(\d+)M)?(?:(\d+)S)?/.exec(iso || '');
   if (!m) return '';
   return `${Number(m[1] || 0)}:${String(Number(m[2] || 0)).padStart(2, '0')}`;
@@ -55,31 +74,31 @@ const isDark = () => typeof document !== 'undefined' && document.documentElement
 // Vanliga frågor ur samma källa som bokix.se/vanliga-fragor, utan säljfrågorna.
 // Inloggade kunder behöver inte säljfrågorna (kom igång, pris); hur-frågorna först.
 const FAQ_ORDER = ['bokforing', 'fakturor', 'lon', 'sakerhet'];
-const FAQ_SECTIONS = FAQ_ORDER.map(id => FAQ_GROUPS.find(g => g.id === id)).filter(Boolean);
-const FAQ = FAQ_SECTIONS.flatMap(g => g.items.map(i => ({ q: i.q, a: i.a, group: g.title })));
+const FAQ_SECTIONS = FAQ_ORDER.map(id => FAQ_GROUPS.find(g => g.id === id)).filter(Boolean) as typeof FAQ_GROUPS;
+const FAQ: FaqEntry[] = FAQ_SECTIONS.flatMap(g => g.items.map(i => ({ q: i.q, a: i.a, group: g.title })));
 
-const tile = (tone, size = 36) => ({
+const tile = (tone: string, size = 36): React.CSSProperties => ({
   width: size, height: size, borderRadius: size > 30 ? '11px' : '9px', flexShrink: 0,
   display: 'flex', alignItems: 'center', justifyContent: 'center',
   background: `var(--status-${tone}-bg)`, color: `var(--status-${tone}-text)`,
 });
 
-const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const norm = (s: unknown) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
-function CategoryIcon({ id, size = 36, iconSize = 18 }) {
+function CategoryIcon({ id, size = 36, iconSize = 18 }: { id: string; size?: number; iconSize?: number }) {
   const meta = CATEGORY_META[id] || CATEGORY_META.start;
   const Icon = meta.icon;
   return <span style={tile(meta.tone, size)}><Icon size={iconSize} /></span>;
 }
 
-function ArticleIcon({ id, category, size = 34, iconSize = 17 }) {
+function ArticleIcon({ id, category, size = 34, iconSize = 17 }: { id: string; category: string; size?: number; iconSize?: number }) {
   const meta = ARTICLE_META[id];
   if (!meta) return <CategoryIcon id={category} size={size} iconSize={iconSize} />;
   const [Icon, tone] = meta;
   return <span style={tile(tone, size)}><Icon size={iconSize} /></span>;
 }
 
-function VideoCard({ video, onPlay, wide = false }) {
+function VideoCard({ video, onPlay, wide = false }: { video: GuideVideo; onPlay: (video: GuideVideo) => void; wide?: boolean }) {
   const file = isDark() ? `${video.slug}-dark` : video.slug;
   return (
     <button type="button" className={wide ? 'hc-video hc-video-wide' : 'hc-video'} onClick={() => onPlay(video)}>
@@ -93,11 +112,11 @@ function VideoCard({ video, onPlay, wide = false }) {
   );
 }
 
-function VideoModal({ video, onClose, onPlay }) {
+function VideoModal({ video, onClose, onPlay }: { video: GuideVideo; onClose: () => void; onPlay: (video: GuideVideo) => void }) {
   useEffect(() => {
     // Fångas före panelens egen Esc (Drawer.jsx lyssnar på window), så att
     // Esc bara stänger filmen.
-    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     document.addEventListener('keydown', onKey, true);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -133,8 +152,8 @@ function VideoModal({ video, onClose, onPlay }) {
   );
 }
 
-function VideoRow({ videos, onPlay, className = 'hc-videos' }) {
-  const ref = useRef(null);
+function VideoRow({ videos, onPlay, className = 'hc-videos' }: { videos: GuideVideo[]; onPlay: (video: GuideVideo) => void; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ left: false, right: false });
   const update = useCallback(() => {
     const el = ref.current;
@@ -149,7 +168,7 @@ function VideoRow({ videos, onPlay, className = 'hc-videos' }) {
     window.addEventListener('resize', update);
     return () => { el.removeEventListener('scroll', update); window.removeEventListener('resize', update); };
   }, [update, videos]);
-  const go = (dir) => { const el = ref.current; if (el) el.scrollBy({ left: dir * el.clientWidth * 0.85, behavior: 'smooth' }); };
+  const go = (dir: number) => { const el = ref.current; if (el) el.scrollBy({ left: dir * el.clientWidth * 0.85, behavior: 'smooth' }); };
   return (
     <div className="hc-row">
       <div ref={ref} className={className}>{videos.map(v => <VideoCard key={v.slug} video={v} onPlay={onPlay} />)}</div>
@@ -159,7 +178,7 @@ function VideoRow({ videos, onPlay, className = 'hc-videos' }) {
   );
 }
 
-function FaqItem({ item }) {
+function FaqItem({ item }: { item: { q: string; a: string } }) {
   return (
     <details className="hc-faq">
       <summary>{item.q}<ChevronRight size={15} /></summary>
@@ -168,7 +187,7 @@ function FaqItem({ item }) {
   );
 }
 
-function GuideCard({ article, onOpen }) {
+function GuideCard({ article, onOpen }: { article: HelpArticle; onOpen: (article: HelpArticle) => void }) {
   return (
     <button type="button" className="hc-card" onClick={() => onOpen(article)}>
       <ArticleIcon id={article.id} category={article.category} />
@@ -181,13 +200,13 @@ function GuideCard({ article, onOpen }) {
   );
 }
 
-const HelpDrawer = ({ isOpen, onClose, onStartTour, onStartInvoiceTour, onContactSupport, currentTab, onNavigate, hiddenTabs = [], openArticleId = null, onShowPageGuide = null }) => {
+const HelpDrawer = ({ isOpen, onClose, onStartTour, onStartInvoiceTour, onContactSupport, currentTab, onNavigate, hiddenTabs = [], openArticleId = null, onShowPageGuide = null }: HelpDrawerProps) => {
   const [search, setSearch] = useState('');
-  const [view, setView] = useState('home'); // home | category | article | glossary
-  const [article, setArticle] = useState(null);
-  const [category, setCategory] = useState(null);
-  const [from, setFrom] = useState('home');
-  const [video, setVideo] = useState(null);
+  const [view, setView] = useState<View>('home'); // home | category | article | glossary
+  const [article, setArticle] = useState<HelpArticle | null>(null);
+  const [category, setCategory] = useState<string | null>(null);
+  const [from, setFrom] = useState<View>('home');
+  const [video, setVideo] = useState<GuideVideo | null>(null);
   // Öppnad från ett förslag i supportrutan: direkt på artikeln.
   useEffect(() => {
     if (!isOpen || !openArticleId) return;
@@ -196,7 +215,7 @@ const HelpDrawer = ({ isOpen, onClose, onStartTour, onStartInvoiceTour, onContac
   }, [isOpen, openArticleId]);
 
   // Texter för sidor som är gömda för företaget (t.ex. Lön) visas inte.
-  const visible = useMemo(() => HELP_ARTICLES.filter(a => !hiddenTabs.includes(a.tab)), [hiddenTabs]);
+  const visible = useMemo(() => HELP_ARTICLES.filter(a => !hiddenTabs.includes(a.tab as string)), [hiddenTabs]);
   const forPage = useMemo(() => articlesForTab(currentTab).filter(a => visible.includes(a)), [currentTab, visible]);
   const results = useMemo(() => searchArticles(search, visible), [search, visible]);
   const words = useMemo(() => norm(search).split(/\s+/).filter(w => w.length > 1), [search]);
@@ -210,23 +229,23 @@ const HelpDrawer = ({ isOpen, onClose, onStartTour, onStartInvoiceTour, onContac
 
   const reset = () => { setView('home'); setSearch(''); setArticle(null); setCategory(null); setVideo(null); setBigVideo(false); };
   const [bigVideo, setBigVideo] = useState(false);
-  const playVideo = (v) => { if (view !== 'video') setFrom(view); setVideo(v); setView('video'); };
+  const playVideo = (v: GuideVideo) => { if (view !== 'video') setFrom(view); setVideo(v); setView('video'); };
   const handleClose = () => { reset(); onClose(); };
-  const openArticle = (a) => { setFrom(view); setArticle(a); setView('article'); };
-  const openCategory = (id) => { setCategory(id); setView('category'); };
-  const goTo = (a) => {
+  const openArticle = (a: HelpArticle) => { setFrom(view); setArticle(a); setView('article'); };
+  const openCategory = (id: string) => { setCategory(id); setView('category'); };
+  const goTo = (a: HelpArticle) => {
     if (a.link) { window.open(a.link, '_blank', 'noopener'); return; }
     handleClose();
     onNavigate?.(a.tab, a.action);
   };
-  const contact = (topic) => (e) => {
+  const contact = (topic?: string) => (e: React.MouseEvent) => {
     if (!onContactSupport) return;
     e.preventDefault();
     handleClose();
     onContactSupport(topic);
   };
 
-  const back = (to) => (
+  const back = (to: View) => (
     <button type="button" className="hc-back" onClick={() => setView(to)}><ArrowLeft size={15} /> {t('ui.tillbaka_2')}</button>
   );
 

@@ -1,13 +1,39 @@
 import React, { useState } from 'react';
 import { Clock, Plus, Trash2, Check, X, Briefcase, User, FileText } from './icons';
 import { PartySearch, EntitySearch, ProjectSearch } from './shared/SearchInputs';
+import type { EntityItem } from './shared/SearchInputs';
 import { BRAND } from '../utils/brandColors';
 import { t } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
 import { showUndo, restoreAt } from './shared/undoToast';
 import { isAdminPreview } from '../utils/adminPreview';
+import type { User as AuthUser } from '@supabase/supabase-js';
+import type { Contact } from '../types/domain';
 
-const emptyForm = () => ({
+/** En tidpost: 'kund' är fakturerbar tid, 'anstalld' är löneunderlag. */
+export interface TimeEntry {
+  id: string; type: 'kund' | 'anstalld'; date: string;
+  customerId: string | null; employeeId: string | null; projectId: string | null;
+  task: string; hours: number; hourlyRate: number; startCost: number; total: number;
+  loggedByUserId: string | null; loggedByName: string;
+}
+type TimeForm = { type: 'kund' | 'anstalld'; date: string; customerId: string; employeeId: string; projectId: string; task: string; hours: string; hourlyRate: string; startCost: string };
+type TimeProject = { id: string; name?: string; customerId?: string; budgetHours?: number | string; hourlyRate?: number | string; [key: string]: unknown };
+type GlobalAction = { type: string; payload?: unknown };
+
+interface TimeTrackingProps {
+  timeEntries?: TimeEntry[];
+  setTimeEntries?: (update: (prev: TimeEntry[]) => TimeEntry[]) => void;
+  contacts?: Contact[];
+  employees?: { id: string; firstName?: string; lastName?: string }[];
+  projects?: TimeProject[];
+  user?: AuthUser | null;
+  globalAction?: GlobalAction | null;
+  clearGlobalAction: () => void;
+  handleGlobalAction?: (action: GlobalAction, tab: string) => void;
+}
+
+const emptyForm = (): TimeForm => ({
   type: 'kund', // 'kund' (fakturerbart) | 'anstalld' (löneunderlag)
   date: new Date().toISOString().split('T')[0],
   customerId: '', employeeId: '', projectId: '',
@@ -17,7 +43,7 @@ const emptyForm = () => ({
 export default function TimeTracking({
   timeEntries = [], setTimeEntries, contacts = [], employees = [], projects = [], user,
   globalAction, clearGlobalAction, handleGlobalAction,
-}) {
+}: TimeTrackingProps) {
   const customers = contacts.filter(c => c.type === 'customer' || !c.type);
   const employeeItems = employees.map(e => ({ id: e.id, name: `${e.firstName} ${e.lastName}`.trim() }));
 
@@ -35,9 +61,9 @@ export default function TimeTracking({
     }
   }, [globalAction, clearGlobalAction]);
 
-  const formatSEK = (val) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(val || 0);
+  const formatSEK = (val: number) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(val || 0);
 
-  const calcTotal = (f) => {
+  const calcTotal = (f: TimeForm) => {
     const h = parseFloat(f.hours) || 0;
     const rate = parseFloat(f.hourlyRate) || 0;
     const sc = parseFloat(f.startCost) || 0;
@@ -45,7 +71,7 @@ export default function TimeTracking({
   };
   const total = calcTotal(form);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const partyId = form.type === 'kund' ? form.customerId : form.employeeId;
     if (!partyId || !form.task || !(parseFloat(form.hours) > 0)) return;
@@ -71,7 +97,7 @@ export default function TimeTracking({
     setIsModalOpen(false);
   };
 
-  const handleDelete = (id) => {
+  const handleDelete = (id: string) => {
     if (!setTimeEntries) return;
     const index = timeEntries.findIndex(e => e.id === id);
     const entry = timeEntries[index];
@@ -89,7 +115,7 @@ export default function TimeTracking({
 
   // Skapar en faktura med kunden och en förifylld rad direkt från tidposten
   // — inte bara en genväg till en tom fakturasida (se Invoices.jsx `prefill`).
-  const handleCreateInvoiceFromEntry = (entry) => {
+  const handleCreateInvoiceFromEntry = (entry: TimeEntry) => {
     if (!handleGlobalAction || !entry.customerId) return;
     handleGlobalAction({
       type: 'new_invoice',
@@ -101,24 +127,24 @@ export default function TimeTracking({
     }, 'invoices');
   };
 
-  const buttonStyle = {
+  const buttonStyle: React.CSSProperties = {
     display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 16px',
     background: 'var(--accent)', border: 'none', borderRadius: '9px', fontSize: '13px',
     fontWeight: 600, cursor: 'pointer', color: 'white', transition: 'all 0.15s',
     boxShadow: '0 2px 6px rgba(26, 48, 40, 0.25)',
   };
 
-  const inputStyle = {
+  const inputStyle: React.CSSProperties = {
     width: '100%', padding: '9px 12px', border: '1px solid var(--border)', borderRadius: '9px',
     fontSize: '14px', color: 'var(--text-main)', background: 'var(--bg-card)', outline: 'none',
     transition: 'all 0.15s', fontFamily: 'inherit', boxSizing: 'border-box'
   };
 
-  const toggleGroupStyle = {
+  const toggleGroupStyle: React.CSSProperties = {
     display: 'flex', background: 'var(--border-light)', padding: '4px', borderRadius: '10px'
   };
 
-  const toggleBtnStyle = (isActive) => ({
+  const toggleBtnStyle = (isActive: boolean): React.CSSProperties => ({
     padding: '6px 14px', borderRadius: '8px', border: 'none', fontSize: '12px', fontWeight: 600, cursor: 'pointer',
     background: isActive ? 'var(--bg-card)' : 'transparent',
     color: isActive ? 'var(--text-main)' : 'var(--text-secondary)',
@@ -126,23 +152,23 @@ export default function TimeTracking({
     transition: 'all 0.15s'
   });
 
-  const partyName = (entry) => {
+  const partyName = (entry: TimeEntry) => {
     if (entry.type === 'kund') return customers.find(c => c.id === entry.customerId)?.name || t('ui.okand_kund');
     return employeeItems.find(e => e.id === entry.employeeId)?.name || t('ui.okand_anstalld');
   };
 
   // "P-101"-koder — stabila så länge projektlistan inte ändrar ordning,
   // baserade på projektets index i hela listan (inte bara de som har loggad tid).
-  const projectCode = (projectId) => `P-${101 + projects.findIndex(p => p.id === projectId)}`;
+  const projectCode = (projectId: string) => `P-${101 + projects.findIndex(p => p.id === projectId)}`;
 
   // ── Projektkort: grupperar loggad kundtid per projekt och ställer den
   // fakturerbara summan mot projektets budget (timmar × timpris). ──
   const projectGroups = React.useMemo(() => {
-    const byProject = new Map();
+    const byProject = new Map<string, TimeEntry[]>();
     filteredEntries.forEach(entry => {
       if (!entry.projectId) return;
       if (!byProject.has(entry.projectId)) byProject.set(entry.projectId, []);
-      byProject.get(entry.projectId).push(entry);
+      byProject.get(entry.projectId)!.push(entry);
     });
     return Array.from(byProject.entries()).map(([projectId, entries]) => {
       const proj = projects.find(p => p.id === projectId);
@@ -153,7 +179,7 @@ export default function TimeTracking({
       const pct = budget ? Math.min(100, Math.round((spent / budget) * 100)) : 0;
       const custName = customers.find(c => c.id === proj.customerId)?.name || t('ui.okand_kund');
       return { proj, spent, hours, budget, pct, custName };
-    }).filter(Boolean);
+    }).filter(Boolean) as { proj: TimeProject; spent: number; hours: number; budget: number; pct: number; custName: string }[];
   }, [filteredEntries, projects, customers]);
 
   return (
@@ -318,7 +344,7 @@ export default function TimeTracking({
               ))}
               {filteredEntries.length === 0 && (
                 <tr>
-                  <td colSpan="8" style={{ padding: '60px 20px', textAlign: 'center' }}>
+                  <td colSpan={8} style={{ padding: '60px 20px', textAlign: 'center' }}>
                     <div style={{ width: 48, height: 48, borderRadius: '12px', background: 'var(--bg-muted)', color: BRAND.green, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
                       <Clock size={24} />
                     </div>
@@ -362,7 +388,7 @@ export default function TimeTracking({
                   <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px' }}>{form.type === 'kund' ? t('ui.kund') : t('ui.anstalld')}</label>
                   {form.type === 'kund' ? (
                     customers.length > 0 ? (
-                      <PartySearch value={form.customerId} onChange={id => setForm(f => ({ ...f, customerId: id }))} contacts={customers} />
+                      <PartySearch value={form.customerId} onChange={id => setForm(f => ({ ...f, customerId: id }))} contacts={customers as EntityItem[]} />
                     ) : (
                       <div style={{ fontSize: '12px', color: 'var(--status-amber-text)', paddingTop: '9px' }}>{t('ui.inga_kunder_registrerade_an_kontakter')}</div>
                     )
@@ -383,9 +409,9 @@ export default function TimeTracking({
                     value={form.projectId}
                     onChange={id => {
                       const proj = projects.find(p => p.id === id);
-                      setForm(f => ({ ...f, projectId: id, customerId: proj ? proj.customerId : f.customerId }));
+                      setForm(f => ({ ...f, projectId: id, customerId: proj ? proj.customerId as string : f.customerId }));
                     }}
-                    projects={projects}
+                    projects={projects as EntityItem[]}
                   />
                   <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '5px' }}>{t('ui.kopplar_tiden_till_projektets_budget_och_satter')}</div>
                 </div>
