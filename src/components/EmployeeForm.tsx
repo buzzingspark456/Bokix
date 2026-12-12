@@ -12,31 +12,57 @@ import { BRAND } from '../utils/brandColors';
 import { MobileFormBar } from './shared/MobileForm';
 import { t as tr } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
+import type { Employee } from '../types/domain';
+import type { EntityItem } from './shared/SearchInputs';
 
-const formatSEK = (val) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(val || 0);
+/** Formulärets anställd: alla fält finns, tal kan vara text medan de skrivs. */
+export type EmployeeDraft = Employee & {
+  firstName: string; lastName: string; ssn: string; email: string; phone: string;
+  address: string; postalCode: string; city: string;
+  employmentType: string; startDate: string; endDate: string;
+  employmentRate: number | string; hoursPerWeek: number | string; daysPerWeek: number | string;
+  salaryForm: string; monthlySalary: number | string; hourlyRate: number | string;
+  taxForm: string; secondaryIncome: boolean;
+  municipality: string; taxTableMode: string; taxTable: { tabellnr: string | number; kolumn: number | string; year: number | string };
+  vacationRule: string; vacationDays: number | string; savedVacationDays: number | string;
+  costCenter: string; projectId: string;
+  clearingNumber: string; accountNumber: string; iban: string; bic: string;
+  active: boolean;
+};
 
-const sectionStyle = { background: 'var(--bg-card)', borderRadius: '12px', border: '1px solid var(--border)', padding: '20px', marginBottom: '16px' };
-const sectionTitleStyle = { fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', margin: '0 0 16px', textTransform: 'uppercase', letterSpacing: '0.03em' };
-const labelStyle = { display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px' };
-const helpTextStyle = { fontSize: '12px', color: 'var(--text-secondary)', marginTop: '6px', lineHeight: 1.5 };
-const errorTextStyle = { fontSize: '12px', color: 'var(--status-red-text)', marginTop: '6px' };
-const inputBase = {
+interface EmployeeFormProps {
+  initial?: Employee | null;
+  projects?: EntityItem[];
+  payrollRuns?: object[];
+  onSave: (employee: EmployeeDraft) => void;
+  onCancel: () => void;
+  wizard?: boolean;
+}
+
+const formatSEK = (val: unknown) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format((val || 0) as number);
+
+const sectionStyle: React.CSSProperties = { background: 'var(--bg-card)', borderRadius: '12px', border: '1px solid var(--border)', padding: '20px', marginBottom: '16px' };
+const sectionTitleStyle: React.CSSProperties = { fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', margin: '0 0 16px', textTransform: 'uppercase', letterSpacing: '0.03em' };
+const labelStyle: React.CSSProperties = { display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px' };
+const helpTextStyle: React.CSSProperties = { fontSize: '12px', color: 'var(--text-secondary)', marginTop: '6px', lineHeight: 1.5 };
+const errorTextStyle: React.CSSProperties = { fontSize: '12px', color: 'var(--status-red-text)', marginTop: '6px' };
+const inputBase: React.CSSProperties = {
   width: '100%', padding: '9px 12px', border: '1px solid var(--border)',
   borderRadius: '8px', fontSize: '14px', color: 'var(--text-main)',
   background: 'var(--bg-card)',
   outline: 'none', boxSizing: 'border-box', fontFamily: 'inherit',
 };
-function inputStyle(hasError) { return { ...inputBase, borderColor: hasError ? '#ef4444' : 'var(--border)' }; }
+function inputStyle(hasError?: unknown): React.CSSProperties { return { ...inputBase, borderColor: hasError ? '#ef4444' : 'var(--border)' }; }
 // gridTemplateColumns lever i CSS-klassen .form-row-2 (index.css) istället
 // för här, se kommentaren i Contacts.jsx för varför.
-const grid2 = { display: 'grid', gap: '16px' };
-const grid3 = { display: 'grid', gap: '16px' }; // .form-row-3, samma skäl som grid2 ovan
+const grid2: React.CSSProperties = { display: 'grid', gap: '16px' };
+const grid3: React.CSSProperties = { display: 'grid', gap: '16px' }; // .form-row-3, samma skäl som grid2 ovan
 
-function Section({ title, children }) {
+function Section({ title, children }: { title?: React.ReactNode; children?: React.ReactNode }) {
   return <div style={sectionStyle}>{title && <h3 style={sectionTitleStyle}>{title}</h3>}{children}</div>;
 }
 
-function emptyEmployee() {
+function emptyEmployee(): EmployeeDraft {
   return {
     firstName: '', lastName: '', ssn: '', email: '', phone: '',
     address: '', postalCode: '', city: '',
@@ -58,29 +84,29 @@ function emptyEmployee() {
 const WIZARD_STEPS = [
   { n: 1, key: 'stepPerson' }, { n: 2, key: 'stepEmployment' }, { n: 3, key: 'stepSalary' }, { n: 4, key: 'stepTax' }, { n: 5, key: 'stepSummary' },
 ];
-const STEP_FIELDS = { 1: ['firstName', 'lastName', 'ssn'], 2: ['startDate'], 3: ['vacationDays', 'iban'], 4: ['municipality', 'taxTable'] };
+const STEP_FIELDS: Record<number, string[]> = { 1: ['firstName', 'lastName', 'ssn'], 2: ['startDate'], 3: ['vacationDays', 'iban'], 4: ['municipality', 'taxTable'] };
 
-export default function EmployeeForm({ initial, projects = [], payrollRuns = [], onSave, onCancel, wizard = false }) {
+export default function EmployeeForm({ initial, projects = [], payrollRuns = [], onSave, onCancel, wizard = false }: EmployeeFormProps) {
   const W = wizard && !initial;
   const [step, setStep] = useState(1);
-  const show = (n) => !W || step === n;
-  const [form, setForm] = useState(initial ? { ...emptyEmployee(), ...initial, taxTable: { ...emptyEmployee().taxTable, ...(initial.taxTable || {}) } } : emptyEmployee());
-  const [errors, setErrors] = useState({});
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const show = (n: number) => !W || step === n;
+  const [form, setForm] = useState<EmployeeDraft>(initial ? { ...emptyEmployee(), ...initial, taxTable: { ...emptyEmployee().taxTable, ...(initial.taxTable || {}) } } : emptyEmployee());
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const set = (k: keyof EmployeeDraft & string, v: unknown) => setForm(f => ({ ...f, [k]: v }));
   // Kundönskemål: semester-sektionen visade tidigare bara redigerbara fält
   // (regel/dagar/sparat) utan att någonsin säga var den anställda FAKTISKT
   // står — samma uträkning som företagets Semester-flik (VacationOverview),
   // fast för den här enda anställda. Bara för en REDAN sparad anställd
   // (`initial`) — en ännu osparad har inga lönekörningar att räkna mot.
   const vacationSummary = initial ? summarizeVacation({ employee: form, payrollRuns }) : null;
-  const setTaxTable = (patch) => setForm(f => ({ ...f, taxTable: { ...f.taxTable, ...patch } }));
+  const setTaxTable = (patch: Partial<EmployeeDraft['taxTable']>) => setForm(f => ({ ...f, taxTable: { ...f.taxTable, ...patch } }));
 
-  const validate = (only = null) => {
-    const errs = {};
+  const validate = (only: string[] | null = null) => {
+    const errs: Record<string, string> = {};
     if (!form.firstName.trim()) errs.firstName = tr('ui.fornamn_kravs');
     if (!form.lastName.trim()) errs.lastName = tr('ui.efternamn_kravs');
     const pnr = validatePersonnummer(form.ssn);
-    if (!pnr.valid) errs.ssn = pnr.error;
+    if (!pnr.valid) errs.ssn = pnr.error!;
     if (!form.startDate) errs.startDate = tr('ui.anstallningsdatum_kravs');
     if (!form.municipality) errs.municipality = tr('ui.folkbokforingskommun_kravs');
     // Bugkritiskt: tabellnummer krävs ALLTID, oavsett läge — "Välj kommun
@@ -103,7 +129,7 @@ export default function EmployeeForm({ initial, projects = [], payrollRuns = [],
   const next = () => { if (validate(STEP_FIELDS[step])) { setStep(st => Math.min(5, st + 1)); window.scrollTo?.({ top: 0 }); } };
   const back = () => setStep(st => Math.max(1, st - 1));
 
-  const handleSubmit = (e) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (W && step < 5) { next(); return; }
     if (!validate()) {
@@ -114,7 +140,7 @@ export default function EmployeeForm({ initial, projects = [], payrollRuns = [],
     onSave({ ...form, ssn: formatPersonnummerInput(form.ssn) });
   };
 
-  const validateField = (f) => {
+  const validateField = (f: string) => {
     if (f === 'firstName') return !form.firstName.trim();
     if (f === 'lastName') return !form.lastName.trim();
     if (f === 'ssn') return !validatePersonnummer(form.ssn).valid;
@@ -291,14 +317,14 @@ export default function EmployeeForm({ initial, projects = [], payrollRuns = [],
             const suggestion = suggestTaxTables(form.municipality);
             // Förslagen: en knapp per tabell som kan gälla i kommunen, med
             // vem den gäller för. Samma tabell för båda grupperna slås ihop.
-            const choices = [];
+            const choices: { nr: number; who: string[] }[] = [];
             if (suggestion) {
-              const add = (nr, who) => {
+              const add = (nr: number, who: string) => {
                 const hit = choices.find(c => c.nr === nr);
                 if (hit) hit.who.push(who); else choices.push({ nr, who: [who] });
               };
-              suggestion.ejMedlem.forEach(nr => add(nr, 'inte medlem i Svenska kyrkan'));
-              suggestion.medlem.forEach(nr => add(nr, 'medlem i Svenska kyrkan'));
+              suggestion.ejMedlem.forEach((nr: number) => add(nr, 'inte medlem i Svenska kyrkan'));
+              suggestion.medlem.forEach((nr: number) => add(nr, 'medlem i Svenska kyrkan'));
               choices.sort((x, y) => x.nr - y.nr);
             }
             const known = new Set(choices.map(c => String(c.nr)));

@@ -14,9 +14,9 @@ import type { PricingStatus } from '../utils/pricing';
 import type { Article, SetCompany } from '../types/domain';
 
 /** Målmarginalen sparas på företaget (company.pricingSettings). */
-type PricingCompany = { pricingSettings?: { targetMargin?: number | '' }; reportDisplay?: { colors?: Record<string, string> | null } | null; [key: string]: unknown };
+export type PricingCompany = { pricingSettings?: { targetMargin?: number | '' }; reportDisplay?: { colors?: Record<string, string> | null } | null; [key: string]: unknown };
 // Fälten ger text; talen räknas om med Number() eller i utils/pricing.ts.
-type NumText = number | string;
+export type NumText = number | string;
 
 const fmt = (v: number | string | null | undefined) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format((v || 0) as number);
 const fmtPctVal = (v: number | null | undefined) => (v == null ? '—' : `${numberFormat('sv-SE', { maximumFractionDigits: 1 }).format(v)} %`);

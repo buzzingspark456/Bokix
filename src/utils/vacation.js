@@ -181,6 +181,7 @@ export function takenDaysInPeriod(employee, payrollRuns = [], period) {
  * inte i systemet, och en modell som låtsas räkna fram den skulle ge fel
  * svar för varje företag som flyttat in mitt i ett semesterår.
  */
+/** @param {{ employee: object, payrollRuns?: object[], asOf?: Date, feeRate?: number }} args */
 export function summarizeVacation({ employee, payrollRuns = [], asOf = new Date(), feeRate = 0.3142 }) {
   const vacationYear = vacationYearFor(asOf);
   const earningYear = earningYearFor(vacationYear);

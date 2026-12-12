@@ -127,6 +127,16 @@ export interface Invoice {
   quoteNumber?: string | number;
   rotRutType?: string;
   rotRutStatus?: string;
+  /** Texter på dokumentet (fakturan, offerten). */
+  note?: string;
+  otherTerms?: string;
+  notIncluded?: string;
+  deliveryDescription?: string;
+  deliveryTerms?: string;
+  /** ROT/RUT: var och när arbetet utfördes. */
+  workStartDate?: string;
+  workEndDate?: string;
+  workLocation?: string;
   isDemo?: boolean;
   [key: string]: unknown;
 }
@@ -148,6 +158,7 @@ export interface Contact {
   supplierNumber?: string | number;
   email?: string;
   phone?: string;
+  contactPerson?: string;
   address?: string;
   postalCode?: string;
   city?: string;
@@ -173,6 +184,54 @@ export interface Article {
   supplier?: string;
   ean?: string;
   location?: string;
+  [key: string]: unknown;
+}
+
+// ── Anställda ──────────────────────────────────────────────────────────────
+
+/**
+ * En anställd (Anställda och lön). Belopp och tal kan vara text från
+ * formuläret; lönekörningen räknar om dem (utils/payrollCalculation.js).
+ */
+export interface Employee {
+  id?: string;
+  firstName?: string;
+  lastName?: string;
+  ssn?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  postalCode?: string;
+  city?: string;
+  /** 'anstalld', 'tidsbegransad' … (payrollConfig EMPLOYMENT_TYPES). */
+  employmentType?: string;
+  startDate?: string;
+  endDate?: string;
+  employmentRate?: number | string;
+  hoursPerWeek?: number | string;
+  daysPerWeek?: number | string;
+  /** 'manadslon' eller 'timlon'. */
+  salaryForm?: string;
+  monthlySalary?: number | string;
+  hourlyRate?: number | string;
+  taxForm?: string;
+  secondaryIncome?: boolean;
+  municipality?: string;
+  taxTableMode?: string;
+  taxTable?: { tabellnr?: string | number; kolumn?: number | string; year?: number | string };
+  /** Hämtat via Fråga om skatteavdrag (utils/fosRequest.ts). */
+  taxFetchedAt?: string;
+  taxAdjustment?: { percent: number; from: string; to: string } | null;
+  vacationRule?: string;
+  vacationDays?: number | string;
+  savedVacationDays?: number | string;
+  costCenter?: string;
+  projectId?: string;
+  clearingNumber?: string;
+  accountNumber?: string;
+  iban?: string;
+  bic?: string;
+  active?: boolean;
   [key: string]: unknown;
 }
 
@@ -218,6 +277,8 @@ export interface CompanySettings {
   paymentTermsDays?: number | string;
   logoUrl?: string;
   invoiceDisplayName?: string;
+  /** false döljer bankgiro och IBAN på fakturan. */
+  showPaymentDetailsOnInvoice?: boolean;
   verificationSeriesNames?: Record<string, string>;
   verificationSeriesFloor?: Record<string, number>;
   features?: Record<string, unknown> | null;
@@ -253,7 +314,7 @@ export interface CompanyData {
   projects?: unknown[] | null;
   timeEntries?: unknown[] | null;
   billableTimeEntries?: unknown[] | null;
-  employees?: unknown[] | null;
+  employees?: Employee[] | null;
   payrollRuns?: unknown[] | null;
   agiReports?: unknown[] | null;
   bankTransactions?: unknown[] | null;

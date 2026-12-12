@@ -4,18 +4,45 @@ import { ROT_RUT_RATES } from '../utils/rotRutConfig';
 import { isVatExempt } from '../utils/vatRegistration';
 import { foreignSaleNote } from '../utils/foreignSales';
 import { numberFormat, dateTimeFormat } from '../utils/intlCache';
+import type { CompanySettings, Contact, Invoice, InvoiceRow } from '../types/domain';
 
-const fmt = (val) =>
+/** En rad som den visas på dokumentet: antal, pris och moms som tal. */
+export type DocumentRow = InvoiceRow & { qty: number; unitPrice: number; vatRate: number; discount?: number; amount?: number; description?: string; /** ROT/RUT-arbete på raden: 'rot', 'rut' eller 'green'. */ deduction?: string };
+
+export interface InvoiceDocumentProps {
+  invoice?: Invoice | null;
+  customer?: Contact | null;
+  company?: CompanySettings | null;
+  rows?: DocumentRow[];
+  totals?: { net: number; vat: number; total: number } | null;
+  currency?: string;
+  invoiceText?: string;
+  docLabel?: string;
+  /** 'invoice', 'quote', 'order' … */
+  docType?: string;
+  logoUrl?: string;
+  logoSize?: string;
+  logoPosition?: string;
+  logoPlate?: boolean;
+  showCompanyName?: boolean;
+  footerText?: string;
+  template?: string;
+  accentColor?: string;
+  /** ROT/RUT-avdraget som dras av från summan att betala. */
+  rotRut?: { type: string; deduction: number; rate: number } | null;
+}
+
+const fmt = (val: number | null | undefined) =>
   numberFormat('sv-SE', { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(val || 0);
 
-const formatDate = (d) => {
+const formatDate = (d: string | null | undefined) => {
   if (!d) return '';
   try { return dateTimeFormat('sv-SE').format(new Date(d)); } catch { return d; }
 };
 
 // Ljus ton av accentfärgen som en fast färg. html2canvas (PDF:en) klarar inte
 // genomskinlighet i #rrggbbaa och ritar då hela färgen, så rutan blev mörk.
-const softTint = (hex) => {
+const softTint = (hex: string) => {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
   if (!m) return '#f3f4f6';
   const [r, g, b] = m.slice(1).map(c => Math.round(parseInt(c, 16) * 0.08 + 255 * 0.92));
@@ -23,7 +50,7 @@ const softTint = (hex) => {
 };
 
 // 0 (svart) till 1 (vit). Avgör om text på accentfärgen ska vara vit eller mörk.
-const brightness = (hex) => {
+const brightness = (hex: string) => {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
   if (!m) return 0;
   const [r, g, b] = m.slice(1).map(c => parseInt(c, 16));
@@ -36,7 +63,7 @@ const brightness = (hex) => {
 // ha står på alla. Mallen ändrar bara utseendet, aldrig vad som står på
 // dokumentet. `id` sparas på företaget och på varje faktura, så det får inte
 // bytas. `defaultAccent` gäller bara om företaget inte valt en egen färg.
-export const INVOICE_TEMPLATES = {
+export const INVOICE_TEMPLATES: Record<string, { id: string; label: string; description: string; defaultAccent: string }> = {
   classic: { id: 'classic', label: 'Standard', description: 'Den vanliga svenska fakturan: logotyp till vänster, kunden till höger.', defaultAccent: '#1f2937' },
   bold:    { id: 'bold',    label: 'Modern',   description: 'Färgat band över hela sidans topp, stort belopp och mjuka kort.', defaultAccent: '#0f766e' },
   minimal: { id: 'minimal', label: 'Ren',      description: 'Serif, inga rutor och mycket luft. Betalningen står som en mening.', defaultAccent: '#1f2937' },
@@ -53,7 +80,7 @@ export const DEFAULT_INVOICE_TEMPLATE = 'classic';
  * aldrig divergera. Alla visuella ändringar (inklusive mallval) hör hemma
  * här, ingen annanstans.
  */
-const InvoiceDocument = forwardRef(function InvoiceDocument(
+const InvoiceDocument = forwardRef<HTMLDivElement, InvoiceDocumentProps>(function InvoiceDocument(
   {
     invoice, customer, company, rows = [], totals, currency = 'SEK', invoiceText, docLabel = 'FAKTURA',
     docType = 'invoice', logoUrl, logoSize = 'small', logoPosition = '', logoPlate = true, showCompanyName = true, footerText, template = DEFAULT_INVOICE_TEMPLATE, accentColor, rotRut = null,
@@ -64,8 +91,8 @@ const InvoiceDocument = forwardRef(function InvoiceDocument(
   const accent = accentColor || tpl.defaultAccent;
   // Logotypens storlek (Fakturor → Anpassa mallen). Fakturor sparade före
   // inställningen har inget värde och behåller den lilla storleken.
-  const logoScale = { small: 1, medium: 1.6, large: 2.4 }[logoSize] || 1;
-  const logoStyle = (h, w, mb) => ({ maxHeight: Math.round(h * logoScale), maxWidth: Math.round(w * logoScale), marginBottom: mb, display: 'block', objectFit: 'contain' });
+  const logoScale = ({ small: 1, medium: 1.6, large: 2.4 } as Record<string, number>)[logoSize] || 1;
+  const logoStyle = (h: number, w: number, mb: number): React.CSSProperties => ({ maxHeight: Math.round(h * logoScale), maxWidth: Math.round(w * logoScale), marginBottom: mb, display: 'block', objectFit: 'contain' });
   // Logotypen innehåller ofta redan namnet, så nya fakturor döljer namnet
   // under den (Fakturor → Anpassa mallen). Äldre fakturor saknar värdet och
   // visar namnet som förut.
@@ -73,7 +100,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument(
   // Logotypens placering (2026-11-28): 'left' eller 'right'. Tomt = mallens
   // egen placering (Modern har logotypen till höger, de andra till vänster).
   // flip(true) när mallen har logotypen till vänster, flip(false) när till höger.
-  const flip = (logoLeftByDefault) => (logoPosition === 'left' || logoPosition === 'right') && ((logoPosition === 'left') !== logoLeftByDefault);
+  const flip = (logoLeftByDefault: boolean) => (logoPosition === 'left' || logoPosition === 'right') && ((logoPosition === 'left') !== logoLeftByDefault);
   // Bugkritiskt: filtret var `r.description` ensamt, alltså doldes varje
   // rad utan text — ÄVEN om den hade antal och pris. Summan räknas på alla
   // rader, så resultatet blev en faktura där det stod "Inga rader tillagda
@@ -84,7 +111,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument(
   //
   // Nu döljs bara rader som är HELT tomma. Bär raden ett belopp syns den,
   // med en tydlig markering om att beskrivningen saknas.
-  const hasAmount = (r) => Number(r.qty) || Number(r.unitPrice) || Number(r.amount);
+  const hasAmount = (r: DocumentRow) => Number(r.qty) || Number(r.unitPrice) || Number(r.amount);
   const visibleRows = rows.filter(r => r.description || hasAmount(r));
   const foreignNote = isVatExempt(company) ? null : foreignSaleNote(customer, visibleRows);
   // Bara när dokumentet verkligen saknar moms: en äldre faktura med moms,
@@ -141,12 +168,12 @@ const InvoiceDocument = forwardRef(function InvoiceDocument(
   ) : (invoice?.deliveryTerms || null);
 
   const quoteTerms = docType === 'quote'
-    ? [
+    ? ([
         ...(workDetailsValue ? [['Leveransvillkor', workDetailsValue]] : []),
         ['Betalningsvillkor', invoice?.terms || '30 dagar netto'],
         ...(invoice?.notIncluded ? [['Ingår ej', invoice.notIncluded]] : []),
         ...(otherTermsList ? [['Övriga villkor', otherTermsList]] : []),
-      ]
+      ] as [string, React.ReactNode][])
     : [];
 
   const meta = isOrder
@@ -193,7 +220,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument(
       </div>
     );
   };
-  const title = (size) => (
+  const title = (size?: number) => (
     <h1 style={{ margin: 0, fontSize: size, fontWeight: 700, letterSpacing: '0.02em', color: textAccent }}>{docLabel}</h1>
   );
   const metaBlock = (
@@ -208,7 +235,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument(
   );
   // Org.nr och kontaktperson visas bara när kundkortet har dem ifyllda. "Att:
   // NN" är branschbruk för att rikta dokumentet till rätt person hos kunden.
-  const sectionLabel = (text) => (
+  const sectionLabel = (text: string) => (
     <div style={{ fontSize: small - 1, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: MUTED, marginBottom: 4 }}>{text}</div>
   );
   const customerDetails = (
@@ -223,7 +250,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument(
   );
   const customerBlock = <div>{sectionLabel(customerLabel)}{customerDetails}</div>;
 
-  const headCell = (i) => ({
+  const headCell = (i: number): React.CSSProperties => ({
     textAlign: i > 0 ? 'right' : 'left', padding: '8px 8px', fontSize: small, fontWeight: 700, color: INK,
     ...(isClassic ? { borderBottom: `1.5px solid ${accent}` } : {}),
     ...(isBold ? { borderBottom: `2px solid ${accent}`, color: textAccent, fontSize: small - 1, letterSpacing: '0.06em', textTransform: 'uppercase' } : {}),
@@ -232,7 +259,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument(
     ...(isMinimal ? { borderBottom: `1px solid ${INK}`, fontWeight: 400, fontStyle: 'italic', color: '#374151' } : {}),
     ...(isGrid ? { border: gridBorder, background: '#f3f4f6' } : {}),
   });
-  const cell = (right, rowIndex = 0) => ({
+  const cell = (right: boolean, rowIndex = 0): React.CSSProperties => ({
     textAlign: right ? 'right' : 'left', verticalAlign: 'top', padding: isMinimal ? '12px 8px' : isBold || isSimple ? '10px 8px' : '8px 8px', fontSize: body, color: INK,
     ...(isGrid ? { border: gridBorder }
       : isBold ? { background: rowIndex % 2 ? tint : 'white' }
@@ -241,44 +268,44 @@ const InvoiceDocument = forwardRef(function InvoiceDocument(
 
   const payable = (totals?.total || 0) - (rotRut?.deduction || 0);
   // Summaraden i Affär: momsen per momssats med underlaget inom parentes.
-  const vatByRate = noVat ? [] : Object.entries(visibleRows.reduce((acc, r) => {
+  const vatByRate = noVat ? [] : Object.entries(visibleRows.reduce((acc: Record<string, number>, r) => {
     const net = r.qty * r.unitPrice * (1 - (r.discount || 0) / 100);
     acc[r.vatRate] = (acc[r.vatRate] || 0) + net;
     return acc;
   }, {})).filter(([rate]) => Number(rate) > 0);
-  const businessStrip = [
+  const businessStrip = ([
     ['Exkl. moms', fmt(totals?.net)],
     ...(!noVat ? [['Moms', fmt(totals?.vat)]] : []),
-    ...(rotRut?.deduction > 0 ? [[ROT_RUT_RATES[rotRut.type]?.label || 'Husavdrag', `−${fmt(rotRut.deduction)}`]] : []),
+    ...(rotRut?.deduction! > 0 ? [[ROT_RUT_RATES[rotRut!.type as keyof typeof ROT_RUT_RATES]?.label || 'Husavdrag', `−${fmt(rotRut!.deduction)}`]] : []),
     ['Totalt', fmt(totals?.total)],
-  ];
+  ] as [string, string][]);
   const showPayment = company?.showPaymentDetailsOnInvoice !== false;
   const ocr = invoice?.invoiceNumber ? String(invoice.invoiceNumber).padStart(7, '0') : '';
   const amountDue = `${fmt(payable)} ${currency}`;
-  const paymentBoxes = noPayment ? [] : [
+  const paymentBoxes = noPayment ? [] : ([
     ['Att betala', amountDue],
     ['Förfallodatum', formatDate(invoice?.dueDate)],
     ...(showPayment ? [['Bankgiro', company?.bankgiro || '']] : []),
     ['OCR', ocr],
-  ];
+  ] as [string, string][]);
   const termsLabel = `Betalningsvillkor: ${invoice?.terms || '30 dagar netto'}`;
 
-  const footerColumns = [
+  const footerColumns: [string, string[]][] = ([
     ['Företag', [sellerName, formatCompanyAddress(company) || 'Adress saknas']],
     ['Kontakt', [company?.phone, company?.email].filter(Boolean)],
     ['Betalning', showPayment && !noPayment ? [company?.bankgiro ? `Bankgiro ${company.bankgiro}` : null, company?.iban ? `IBAN ${company.iban}` : null].filter(Boolean) : []],
     ['Organisation', [company?.orgNr ? `Org.nr ${company.orgNr}` : null, company?.vatNr ? `Momsreg.nr ${company.vatNr}` : null, company?.fSkatt ?? 'Godkänd för F-skatt'].filter(Boolean)],
-  ].filter(([, lines]) => lines.length > 0);
+  ] as [string, string[]][]).filter(([, lines]) => lines.length > 0);
 
-  const sumLines = [
+  const sumLines = ([
     ['Netto', `${fmt(totals?.net)} ${currency}`],
     ...(!noVat ? [['Moms', `${fmt(totals?.vat)} ${currency}`]] : []),
-    ...(rotRut?.deduction > 0 ? [
+    ...(rotRut?.deduction! > 0 ? [
       ['Fakturerat belopp', `${fmt(totals?.total)} ${currency}`],
-      [`${ROT_RUT_RATES[rotRut.type]?.label || 'Husavdrag'} (${rotRut.rate}%)`, `−${fmt(rotRut.deduction)} ${currency}`],
+      [`${ROT_RUT_RATES[rotRut!.type as keyof typeof ROT_RUT_RATES]?.label || 'Husavdrag'} (${rotRut!.rate}%)`, `−${fmt(rotRut!.deduction)} ${currency}`],
     ] : []),
-  ];
-  const sumRow = (extra) => ({ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 8px', ...extra });
+  ] as [string, string][]);
+  const sumRow = (extra?: React.CSSProperties): React.CSSProperties => ({ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 8px', ...extra });
 
   // ── Summan: egen form i varje mall, Affär har sin rad längst ned. ──
   const totalsBlock = isBusiness ? null : isGrid ? (
@@ -426,7 +453,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument(
             // Avdragsmärkning trycks som en liten tagg efter beskrivningen.
             // Själva skattereduktionen räknas inte här, bara markeringen av
             // vilka rader som avser ROT/RUT/Grönt.
-            const deductionLabel = { rot: 'ROT', rut: 'RUT', green: 'Grönt avdrag' }[r.deduction];
+            const deductionLabel = ({ rot: 'ROT', rut: 'RUT', green: 'Grönt avdrag' } as Record<string, string>)[r.deduction!];
             return (
               // Radobjekten har aldrig haft ett `id`-fält, så indexet är
               // reserven. Raderna sorteras inte om här, så det är stabilt.

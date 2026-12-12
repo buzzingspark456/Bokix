@@ -13,12 +13,26 @@ import {
 import { t } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
 import './workspace.css';
+import type { NumText, PricingCompany } from './PricingToolLegacy';
+import type { PricingStatus } from '../utils/pricing';
+import type { BulkPatch } from './ArticleBulkEdit';
+import type { ChipItem } from './shared/ChipFilter';
+import type { Article, SetCompany } from '../types/domain';
 
-const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
-const fmtPctVal = (v) => (v == null ? '—' : `${numberFormat('sv-SE', { maximumFractionDigits: 1 }).format(v)} %`);
-const num = (v) => (v === '' || v == null ? '' : v);
+type PricedArticle = Article & { info: PricingStatus };
 
-const STATUS = {
+interface PricingToolProps {
+  articles?: Article[];
+  setArticles: (next: Article[] | ((prev: Article[]) => Article[])) => void;
+  company: PricingCompany | null | undefined;
+  setCompanyInfo: SetCompany<PricingCompany>;
+}
+
+const fmt = (v: number | string | null | undefined) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format((v || 0) as number);
+const fmtPctVal = (v: number | null | undefined) => (v == null ? '—' : `${numberFormat('sv-SE', { maximumFractionDigits: 1 }).format(v)} %`);
+const num = (v: NumText | null | undefined) => (v === '' || v == null ? '' : v);
+
+const STATUS: Record<PricingStatus['status'], { label: string; cls: string }> = {
   ok: { label: t('ui.nar_malet'), cls: 'ok' },
   below: { label: t('ui.under_malet'), cls: 'warn' },
   loss: { label: t('ui.saljs_med_forlust'), cls: 'late' },
@@ -26,7 +40,7 @@ const STATUS = {
   no_price: { label: t('ui.pris_saknas'), cls: 'mute' },
 };
 
-function Field({ label, value, onChange, suffix, step = 'any' }) {
+function Field({ label, value, onChange, suffix, step = 'any' }: { label: string; value: NumText | null | undefined; onChange: (value: string) => void; suffix?: string; step?: string }) {
   return (
     <div>
       <label className="ws-label">{label}</label>
@@ -39,7 +53,7 @@ function Field({ label, value, onChange, suffix, step = 'any' }) {
 }
 
 /** Resultatpanelen till höger i räknaren: ett stort tal och några rader under. */
-function Result({ title, value, lines = [], empty, error }) {
+function Result({ title, value, lines = [], empty, error }: { title: string; value: React.ReactNode; lines?: [string, React.ReactNode][]; empty: string; error?: string | null }) {
   return (
     <div style={{ background: 'var(--bg-muted)', borderRadius: '12px', padding: '18px 20px', alignSelf: 'stretch', display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '150px' }}>
       {error ? <p className="ws-hint" style={{ color: 'var(--status-red-text)' }}>{error}</p>
@@ -59,7 +73,7 @@ function Result({ title, value, lines = [], empty, error }) {
 }
 
 /** Marginal som en liten stapel mot målet, så man ser direkt vilka som ligger lågt. */
-function MarginBar({ margin, target }) {
+function MarginBar({ margin, target }: { margin: number | null | undefined; target: number }) {
   if (margin == null) return <span style={{ color: 'var(--text-muted)' }}>—</span>;
   const pct = Math.max(0, Math.min(100, margin));
   const cls = margin < 0 ? 'over' : margin < target ? 'warn' : '';
@@ -81,14 +95,15 @@ const TOOLS = [
 
 // Flera inköpspriser på en gång: ett per rad, gärna inklistrat från Excel.
 // Det sista talet på raden är inköpspriset, texten före blir benämning.
-export function parseBatch(text) {
+/** Rader med inköpspris, t.ex. "Kaffe 1 kg; 89,50": benämning och pris. */
+export function parseBatch(text: string): { label: string; cost: number }[] {
   return String(text || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
     const m = line.match(/(-?\d[\d\s]*(?:[.,]\d+)?)\s*(?:kr)?\s*$/i);
     if (!m) return null;
     const cost = Number(m[1].replace(/\s/g, '').replace(',', '.'));
     const label = line.slice(0, m.index).replace(/[\t;:,]+$/, '').trim();
     return Number.isFinite(cost) && cost > 0 ? { label, cost } : null;
-  }).filter(Boolean);
+  }).filter(Boolean) as { label: string; cost: number }[];
 }
 
 /**
@@ -99,9 +114,9 @@ export function parseBatch(text) {
  * fälten till vänster, svaret stort till höger. Räkningen ligger i
  * utils/pricing.js.
  */
-export default function PricingTool({ articles = [], setArticles, company, setCompanyInfo }) {
+export default function PricingTool({ articles = [], setArticles, company, setCompanyInfo }: PricingToolProps) {
   const targetMargin = company?.pricingSettings?.targetMargin ?? 30;
-  const setTarget = (v) => setCompanyInfo(prev => ({ ...prev, pricingSettings: { ...(prev.pricingSettings || {}), targetMargin: v === '' ? '' : Number(v) } }));
+  const setTarget = (v: string) => setCompanyInfo(prev => ({ ...prev, pricingSettings: { ...(prev.pricingSettings || {}), targetMargin: v === '' ? '' : Number(v) } }));
 
   const rows = useMemo(() => articles
     .map(a => ({ ...a, info: pricingStatus(a, targetMargin) }))
@@ -109,7 +124,7 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
     .sort((a, b) => (a.info.margin ?? 999) - (b.info.margin ?? 999)), [articles, targetMargin]);
   const belowCount = rows.filter(a => ['below', 'loss'].includes(a.info.status)).length;
 
-  const applySuggestion = (article, price) => {
+  const applySuggestion = (article: Article, price: number) => {
     setArticles(prev => prev.map(a => ((a.id && a.id === article.id) ? { ...a, unitPrice: price } : a)));
   };
 
@@ -117,18 +132,18 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
   // Räkna ut öppnas som en ruta i stället för att ligga längst ner (2026-11-24).
   const [calcOpen, setCalcOpen] = useState(false);
   const [batchText, setBatchText] = useState('');
-  const [picked, setPicked] = useState(() => new Set());
-  const [bulkEdit, setBulkEdit] = useState(null);
-  const [editing, setEditing] = useState(null); // { key, value }
+  const [picked, setPicked] = useState(() => new Set<string>());
+  const [bulkEdit, setBulkEdit] = useState<{ focusPrices: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ key: string; value: string } | null>(null); // { key, value }
 
   // ── Prisräknare ──
   const [cost, setCost] = useState('');
   // Vald artikel i Räkna ut (valfritt): inköpspriset fylls i och det nya priset kan sparas.
-  const [calcArticle, setCalcArticle] = useState(null);
+  const [calcArticle, setCalcArticle] = useState<Article | null>(null);
   const [calcQuery, setCalcQuery] = useState('');
   const [mode, setMode] = useState('margin');
-  const [target, setTargetPct] = useState(40);
-  const [vat, setVat] = useState(25);
+  const [target, setTargetPct] = useState<NumText>(40);
+  const [vat, setVat] = useState<NumText>(25);
   const [rounding, setRounding] = useState('none');
   const raw = mode === 'margin' ? priceFromMargin(cost, target) : priceFromMarkup(cost, target);
   const price = raw == null ? null : roundPrice(raw, rounding);
@@ -136,8 +151,8 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
   // ── Rabatt ──
   const [dPrice, setDPrice] = useState('');
   const [dCost, setDCost] = useState('');
-  const [dPct, setDPct] = useState(10);
-  const [dMin, setDMin] = useState(20);
+  const [dPct, setDPct] = useState<NumText>(10);
+  const [dMin, setDMin] = useState<NumText>(20);
 
   // ── Nollpunkt ──
   const [fixed, setFixed] = useState('');
@@ -148,14 +163,14 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
   // ── Timpris ──
   const [monthlyCosts, setMonthlyCosts] = useState('');
   const [pay, setPay] = useState('');
-  const [hours, setHours] = useState(100);
-  const [buffer, setBuffer] = useState(10);
+  const [hours, setHours] = useState<NumText>(100);
+  const [buffer, setBuffer] = useState<NumText>(10);
   const rate = hourlyRate({ monthlyCosts, desiredMonthlyPay: pay, billableHoursPerMonth: hours, bufferPct: buffer });
 
   const palette = usePalette(company);
   const goal = Number(targetMargin) || 0;
   const withMargin = rows.filter(a => a.info.margin != null);
-  const avgMargin = withMargin.length ? withMargin.reduce((sum, a) => sum + a.info.margin, 0) / withMargin.length : null;
+  const avgMargin = withMargin.length ? withMargin.reduce((sum, a) => sum + a.info.margin!, 0) / withMargin.length : null;
   // Dina priser som tabell (2026-11-24): korten fungerade inte med hundratals
   // artiklar. Sök, filter, sortering, sidor och höj alla under målet.
   const [q, setQ] = useState('');
@@ -164,8 +179,8 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
   const [page, setPage] = useState(0);
   const [raiseRound, setRaiseRound] = useState('krona');
   const PAGE = 50;
-  const keyOf = (a) => a.id || a.articleNumber || a.description;
-  const isBelow = (a) => ['below', 'loss'].includes(a.info.status);
+  const keyOf = (a: Article) => (a.id || a.articleNumber || a.description)!;
+  const isBelow = (a: PricedArticle) => ['below', 'loss'].includes(a.info.status);
   const counts = {
     all: rows.length,
     below: rows.filter(a => a.info.status === 'below').length,
@@ -184,7 +199,7 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
       const hay = `${a.articleNumber || ''} ${a.description || ''} ${a.supplier || ''}`.toLowerCase();
       return words.every(w => hay.includes(w));
     });
-    const val = (a) => (sort.key === 'description' ? (a.description || '').toLowerCase()
+    const val = (a: PricedArticle) => (sort.key === 'description' ? (a.description || '').toLowerCase()
       : sort.key === 'unitPrice' ? Number(a.unitPrice) || 0
       : sort.key === 'purchasePrice' ? Number(a.purchasePrice) || 0
       : sort.key === 'articleNumber' ? String(a.articleNumber || '').padStart(12, '0')
@@ -194,7 +209,7 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
   const pages = Math.max(1, Math.ceil(visible.length / PAGE));
   const cur = Math.min(page, pages - 1);
   const shownRows = visible.slice(cur * PAGE, cur * PAGE + PAGE);
-  const sortBy = (key) => setSort(st => (st.key === key ? { key, dir: -st.dir } : { key, dir: key === 'description' || key === 'articleNumber' || key === 'margin' ? 1 : -1 }));
+  const sortBy = (key: string) => setSort(st => (st.key === key ? { key, dir: -st.dir } : { key, dir: key === 'description' || key === 'articleNumber' || key === 'margin' ? 1 : -1 }));
   const raiseTargets = visible.filter(a => isBelow(a) && a.info.suggested);
   const raiseAll = async () => {
     if (!raiseTargets.length) return;
@@ -204,16 +219,16 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
     setArticles(prev => prev.map(a => (next.has(keyOf(a)) ? { ...a, unitPrice: next.get(keyOf(a)) } : a)));
     showUndo({ message: t('pris.raised', { n: next.size }), onUndo: () => setArticles(before) });
   };
-  const applyOne = (a) => {
+  const applyOne = (a: PricedArticle) => {
     const before = articles;
     applySuggestion(a, roundPrice(a.info.suggested, raiseRound));
     showUndo({ message: t('pris.raisedOne', { name: a.description }), onUndo: () => setArticles(before) });
   };
   const pickedRows = rows.filter(a => picked.has(keyOf(a)));
   const allShownPicked = shownRows.length > 0 && shownRows.every(a => picked.has(keyOf(a)));
-  const togglePick = (a) => setPicked(prev => { const n = new Set(prev); const k = keyOf(a); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const togglePick = (a: Article) => setPicked(prev => { const n = new Set(prev); const k = keyOf(a); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const togglePage = () => setPicked(prev => { const n = new Set(prev); shownRows.forEach(a => (allShownPicked ? n.delete(keyOf(a)) : n.add(keyOf(a)))); return n; });
-  const saveBulk = (patches) => {
+  const saveBulk = (patches: Map<string, BulkPatch>) => {
     const before = articles;
     setArticles(prev => prev.map(x => (patches.has(keyOf(x)) ? { ...x, ...patches.get(keyOf(x)) } : x)));
     setBulkEdit(null); setPicked(new Set());
@@ -240,8 +255,8 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
     try { navigator.clipboard?.writeText(tsv); } catch { /* ingen urklippsåtkomst */ }
   };
 
-  const Th = ({ k, children, className = '' }) => (
-    <th className={`${className} ar-sortable`} onClick={() => sortBy(k)} aria-sort={sort.key === k ? (sort.dir > 0 ? 'ascending' : 'descending') : undefined}>
+  const Th = ({ k, children, className = '' }: { k?: string; children?: React.ReactNode; className?: string }) => (
+    <th className={`${className} ar-sortable`} onClick={() => sortBy(k!)} aria-sort={sort.key === k ? (sort.dir > 0 ? 'ascending' : 'descending') : undefined}>
       <span>{children}{sort.key === k && (sort.dir > 0 ? <ChevronUp size={13} /> : <ChevronDown size={13} />)}</span>
     </th>
   );
@@ -282,7 +297,7 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
                 {q && <button type="button" onClick={() => setQ('')} aria-label={t('ui.rensa')}><X size={14} /></button>}
               </label>
               <ChipFilter label={t('artReg.filter')} value={filter} onChange={(id) => { setFilter(id); setPage(0); }}
-                items={[['all', t('artReg.all'), counts.all], ['below', t('ui.under_malet'), counts.below, 'low'], ['loss', t('ui.saljs_med_forlust'), counts.loss, 'out'], ['ok', t('ui.nar_malet'), counts.ok], ['no_cost', t('ui.inkopspris_saknas'), counts.no_cost]].filter(([id, , n]) => id === 'all' || n > 0 || filter === id)} />
+                items={([['all', t('artReg.all'), counts.all], ['below', t('ui.under_malet'), counts.below, 'low'], ['loss', t('ui.saljs_med_forlust'), counts.loss, 'out'], ['ok', t('ui.nar_malet'), counts.ok], ['no_cost', t('ui.inkopspris_saknas'), counts.no_cost]] as ChipItem[]).filter(([id, , n]) => id === 'all' || n! > 0 || filter === id)} />
               {raiseTargets.length > 0 && (
                 <div className="pz-raise">
                   <select className="ar-select" value={raiseRound} onChange={e => setRaiseRound(e.target.value)} aria-label={t('pris.rounding')}>
@@ -330,7 +345,7 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
                           <td className="r ar-price pz-price-cell">
                             {editing?.key === keyOf(a) ? (
                               <input className="ws-input pz-inline" autoFocus inputMode="decimal" value={editing.value}
-                                onChange={e => setEditing(x => ({ ...x, value: e.target.value }))}
+                                onChange={e => setEditing(x => ({ ...x!, value: e.target.value }))}
                                 onKeyDown={e => { if (e.key === 'Enter') saveInline(); if (e.key === 'Escape') setEditing(null); }}
                                 onBlur={saveInline} aria-label={t('artReg.price')} />
                             ) : (
@@ -395,7 +410,7 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
                 <label className="ws-label">{t('pris.pickArticle')}</label>
                 <ArticleCombobox articles={articles} value={calcQuery} className="ws-input" placeholder={t('pris.pickArticlePlaceholder')}
                   onChange={v => { setCalcQuery(v); if (!v) setCalcArticle(null); }}
-                  onPick={a => { setCalcArticle(a); setCalcQuery(a.description); if (Number(a.purchasePrice) > 0) setCost(String(a.purchasePrice)); }} />
+                  onPick={a => { setCalcArticle(a); setCalcQuery(a.description!); if (Number(a.purchasePrice) > 0) setCost(String(a.purchasePrice)); }} />
               </div>
               <Field label={t('ui.inkopspris_kostnad_kr')} value={cost} onChange={v => { setCost(v); }} suffix="kr" />
               <div className="ws-grid2">
@@ -426,13 +441,13 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
               value={price != null && Number(cost) > 0 ? `${fmt(price)} kr` : null}
               empty={t('pris.priceEmpty')}
               error={price == null ? t('ui.en_marginal_pa_100_eller_mer_gar_inte_att_na') : null}
-              lines={price != null ? [
+              lines={price != null ? ([
                 [t('ui.pris_inkl_moms'), `${fmt(withVat(price, vat))} kr`],
                 [t('ui.marginal'), fmtPctVal(marginPct(price, cost))],
                 [t('ui.paslag'), fmtPctVal(markupPct(price, cost))],
-                [t('ui.vinst_per_enhet'), `${fmt(price - cost)} kr`],
+                [t('ui.vinst_per_enhet'), `${fmt(price - (cost as unknown as number))} kr`],
                 ...(calcArticle ? [[t('pris.currentPrice'), `${fmt(calcArticle.unitPrice)} kr (${fmtPctVal(marginPct(calcArticle.unitPrice, cost))})`]] : []),
-              ] : []}
+              ] as [string, React.ReactNode][]) : []}
             />
             {calcArticle && price != null && Number(cost) > 0 && (
               <div className="pz-calc-save">
@@ -482,7 +497,7 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
               value={Number(fixed) > 0 && Number(bePrice) > 0 && units != null ? `${units} st` : null}
               empty={t('pris.breakevenEmpty')}
               error={Number(fixed) > 0 && Number(bePrice) > 0 && units == null ? t('ui.varje_sald_enhet_ger_forlust_da_gar_det_aldrig_r') : null}
-              lines={[[t('ui.tackningsbidrag_per_enhet'), `${fmt(bePrice - (Number(beVar) || 0))} kr`]]}
+              lines={[[t('ui.tackningsbidrag_per_enhet'), `${fmt((bePrice as unknown as number) - (Number(beVar) || 0))} kr`]]}
             />
           </>}
 
