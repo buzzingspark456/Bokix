@@ -1,5 +1,25 @@
 import GettingStarted from './GettingStarted';
-import React, { useMemo, useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react';
+import React, { useMemo, useState, useEffect, useLayoutEffect, useRef, lazy, Suspense, type ComponentProps } from 'react';
+import type { User } from '@supabase/supabase-js';
+import type { Account, CompanySettings, Contact, Invoice, Verification } from '../types/domain';
+import type { TodoItem, TodoSeverity } from '../utils/todoItems';
+import type { IconProps } from './icons';
+import type { DeadlineTask } from './dashboard/VatTaskPanel';
+import type { GetStartedState, GetStartedStep } from './dashboard/GetStarted';
+import type { StartStep } from './GettingStarted';
+
+type Translate = (key: string, vars?: Record<string, unknown>) => string;
+type Icon = React.ComponentType<IconProps>;
+/** En rad i Att göra, med sin ikon. */
+type DashTodo = TodoItem & { icon: Icon };
+type TodoGroup = { id: string; items: DashTodo[] };
+/** En rad som skjutits upp ("Visa senare"); s = sidvisningen den sköts upp i. */
+type Snoozed = { key: string; title: string; s: string; at: number };
+type DashExpense = { id: string; type?: string; status?: string; amount?: unknown; dueDate?: string; supplierId?: string; supplier?: string; description?: string; [key: string]: unknown };
+type DashCompany = CompanySettings & { todoDismissed?: string[]; taxFilings?: Record<string, { at?: string | number } | undefined> };
+type OpenAction = { type: string; payload?: Record<string, unknown> };
+type Target = { tab?: string; payments?: string; action?: OpenAction };
+type ChartRow = { name: string; Intäkter: number; Utgifter: number; Resultat: number; PrevResultat: number };
 import { useDashboardLayout } from '../hooks/useDashboardLayout';
 import {
   FileText, Receipt,
@@ -21,13 +41,13 @@ import { playNotifySound, notifySoundEnabled, notifySoundChoice } from '../utils
 // Bara lokalt (scripts/live-demo.mjs, TODOS=25,5,0): fyller eller kortar
 // Att göra till ett visst antal, för att se hur listan ser ut. Byggs bort ur
 // produktionen (import.meta.env.DEV).
-function demoTodos(real) {
+function demoTodos(real: DashTodo[]): DashTodo[] {
   let n = 0;
   try { n = Number(sessionStorage.getItem('bokix_demo_todos') || 0); } catch { /* inget */ }
   if (!n) return real;
   if (n <= real.length) return real.slice(0, n);
   const names = ['Exempelbygg AB', 'Testdesign AB', 'Norrsken Konsult', 'Bergs Måleri', 'Lindqvist El', 'Kafé Solgläntan', 'Fjällvind AB', 'Ekströms Bygg'];
-  const kinds = [
+  const kinds: { group: string; sev: TodoSeverity; kind: string; icon: Icon; title: (i: number) => string; detail: (i: number) => string; action: string }[] = [
     { group: 'invoices', sev: 'danger', kind: 'overdue', icon: TodoOverdueIcon, title: (i) => `Faktura ${1010 + i} till ${names[i % names.length]}`, detail: (i) => `${((i + 3) * 1250).toLocaleString('sv-SE')} kr · förföll för ${i + 2} dagar sedan`, action: 'Visa faktura' },
     { group: 'invoices', sev: 'success', kind: 'draft', icon: TodoDraftIcon, title: (i) => `Utkast till ${names[i % names.length]}`, detail: () => 'Inte skickat än', action: 'Öppna utkast' },
     { group: 'bookkeeping', sev: 'success', kind: 'bank', icon: TodoBankIcon, title: (i) => `Banktransaktion ${((i + 1) * 340).toLocaleString('sv-SE')} kr att bokföra`, detail: () => 'Koppla till en faktura eller välj konto', action: 'Bokför' },
@@ -39,14 +59,14 @@ function demoTodos(real) {
     return { dismissKey: `demo-${i}`, group: k.group, sev: k.sev, kind: k.kind, icon: k.icon, title: k.title(i), detail: k.detail(i), action: k.action, late: k.sev === 'danger', target: { tab: 'invoices' } };
   });
   const order = ['invoices', 'orders', 'payroll', 'tax', 'bookkeeping', 'start', 'other'];
-  return [...real, ...extra].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+  return [...real, ...(extra as DashTodo[])].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
 }
 
 const TODO_SESSION = Math.random().toString(36).slice(2);
 const TODO_REMIND_AFTER_MS = 8000;
-const todoSnoozeKey = (companyId) => `bokix_todo_snoozed_${companyId || 'default'}`;
-const readSnoozed = (companyId) => { try { const v = JSON.parse(localStorage.getItem(todoSnoozeKey(companyId)) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
-const writeSnoozed = (companyId, list) => { try { localStorage.setItem(todoSnoozeKey(companyId), JSON.stringify(list.slice(-100))); } catch { /* privat läge */ } };
+const todoSnoozeKey = (companyId: string | undefined) => `bokix_todo_snoozed_${companyId || 'default'}`;
+const readSnoozed = (companyId: string | undefined): Snoozed[] => { try { const v = JSON.parse(localStorage.getItem(todoSnoozeKey(companyId)) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+const writeSnoozed = (companyId: string | undefined, list: Snoozed[]) => { try { localStorage.setItem(todoSnoozeKey(companyId), JSON.stringify(list.slice(-100))); } catch { /* privat läge */ } };
 import { getGreeting } from '../utils/greeting';
 import SieImportModal from './SieImportModal';
 import GetStarted, { readGetStarted, shouldShowGetStarted, buildSteps, writeGetStarted } from './dashboard/GetStarted';
@@ -147,7 +167,7 @@ const ONBOARD_FOOTER_LINK_STYLE = {
 // blir då den mindre seriens egen ton mot en nästan genomskinlig bakgrund,
 // inte två färger som blandas. Kundönskemål: "linje och yta på startsidan
 // ska vara samma som i Företagsöversikt".
-const formatModes = (t) => [
+const formatModes = (t: Translate) => [
   { id: 'bars',  label: t('dashboard.chart.formatBars'),  icon: BarChart2 },
   { id: 'line',  label: t('dashboard.chart.formatLine'),  icon: LineChartIcon },
   { id: 'area',  label: t('dashboard.chart.formatArea'),  icon: AreaChartIcon },
@@ -159,7 +179,7 @@ const formatModes = (t) => [
  * "0%") när fjolårssiffran är 0, av samma skäl som ReportUI.jsx:s
  * formatDelta: en procentuell förändring från noll är matematiskt
  * meningslös, inte "oändligt bra/dåligt". */
-function DeltaBadge({ current, previous }) {
+function DeltaBadge({ current, previous }: { current: number; previous: number }) {
   if (!previous) return <span style={{ color: 'var(--text-muted)' }}>—</span>;
   const pct = ((current - previous) / Math.abs(previous)) * 100;
   const rising = pct >= 0;
@@ -174,12 +194,12 @@ function DeltaBadge({ current, previous }) {
 /** Tabellformatet — samma rader (dag eller månad, beroende på vald period) som graferna,
  * med intäkter, kostnader och resultat per rad och en summarad längst ner. Föregående
  * års resultat och förändringen visas bara när det finns fjolårsdata (och inte på telefon). */
-function ChartDataTable({ data, fmt, hasPrevYearData, comparisonLabel }) {
+function ChartDataTable({ data, fmt, hasPrevYearData, comparisonLabel }: { data: ChartRow[]; fmt: (v: number) => string; hasPrevYearData: boolean; comparisonLabel: string }) {
   const { t } = useTranslation();
   const total = data.reduce((a, r) => ({
     income: a.income + r.Intäkter, cost: a.cost + r.Utgifter, result: a.result + r.Resultat, prev: a.prev + r.PrevResultat,
   }), { income: 0, cost: 0, result: 0, prev: 0 });
-  const neg = (v) => (v < 0 ? 'neg' : '');
+  const neg = (v: number) => (v < 0 ? 'neg' : '');
   return (
     <div className="dash-table-wrap">
       <table className="dash-table">
@@ -222,7 +242,7 @@ function ChartDataTable({ data, fmt, hasPrevYearData, comparisonLabel }) {
 
 
 // Ikonen per sorts rad i Att göra (utils/todoItems.js har bara `kind`).
-const TODO_ICONS = {
+const TODO_ICONS: Record<string, Icon> = {
   overdue_invoices: TodoOverdueIcon, supplier_due: TodoOverdueIcon, vat_deadline: TodoVatIcon, agi_deadline: TodoVatIcon,
   year_end: TodoVatIcon, income_declaration: TodoVatIcon, annual_report: TodoVatIcon, start_vat: TodoVatIcon, payroll_pending: TodoPayrollIcon, employees_tax: TodoPayrollIcon,
   receipts_unbooked: TodoReviewIcon, sales_pending: TodoBankIcon, zettle_pending: TodoBankIcon, stripe_pending: TodoBankIcon, bank_unmatched: TodoBankIcon, receipt_bank_pair: TodoBankIcon, draft_invoices: TodoDraftIcon, documents_unlinked: TodoReviewIcon,
@@ -239,9 +259,9 @@ const TODO_ICONS = {
 
 // Rutorna är bara siffror, inga knappar (2026-10-03): de ledde förut till
 // Rapporter, Kvitton och Bank, vilket ingen kunde gissa sig till.
-function KpiCard({ role, label, value, sub, delta, deltaUp, dot, negative, tint }) {
+function KpiCard({ role, label, value, sub, delta, deltaUp, dot, negative, tint }: { role: string; label: string; value: string; sub?: string; delta?: string | null; deltaUp?: boolean; dot: string; negative?: boolean; tint?: string }) {
   return (
-    <div className={`dash-kpi-card dash-kpi-card--${role}${negative ? ' is-negative' : ''}${tint ? ' is-tinted' : ''}`} style={tint ? { '--kpi-tint': tint } : undefined}>
+    <div className={`dash-kpi-card dash-kpi-card--${role}${negative ? ' is-negative' : ''}${tint ? ' is-tinted' : ''}`} style={tint ? { '--kpi-tint': tint } as React.CSSProperties : undefined}>
       <span className="dash-kpi-card-label"><i className="dash-kpi-dot" style={{ background: dot }} aria-hidden="true" />{label}</span>
       <span className="dash-kpi-card-value">{value}</span>
       <span className="dash-kpi-card-sub">
@@ -262,18 +282,18 @@ function KpiCard({ role, label, value, sub, delta, deltaUp, dot, negative, tint 
    som en kryssruta men bockade inte av något: en förfallen faktura är lika obetald när
    raden är dold. ── */
 const SWIPE_OPEN = 84;
-function TodayRow({ item, onClick, onDismiss, big = false }) {
+function TodayRow({ item, onClick, onDismiss, big = false }: { item: DashTodo; onClick: () => void; onDismiss?: () => void; big?: boolean }) {
   const { t } = useTranslation();
   const Icon = item.icon;
   const [offset, setOffset] = useState(0);
-  const drag = useRef(null);
+  const drag = useRef<{ x: number; y: number; base: number; horizontal: boolean | null } | null>(null);
   const hideable = item.hideable !== false && Boolean(onDismiss);
-  const onTouchStart = (e) => {
+  const onTouchStart = (e: React.TouchEvent) => {
     if (!hideable) return;
     const p = e.touches[0];
     drag.current = { x: p.clientX, y: p.clientY, base: offset, horizontal: null };
   };
-  const onTouchMove = (e) => {
+  const onTouchMove = (e: React.TouchEvent) => {
     const d = drag.current;
     if (!d) return;
     const p = e.touches[0];
@@ -330,7 +350,7 @@ function useIsPhone(maxWidth = 640) {
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
     const mq = window.matchMedia(query);
-    const onChange = (e) => setPhone(e.matches);
+    const onChange = (e: MediaQueryListEvent) => setPhone(e.matches);
     setPhone(mq.matches);
     if (mq.addEventListener) mq.addEventListener('change', onChange); else mq.addListener(onChange);
     return () => { if (mq.removeEventListener) mq.removeEventListener('change', onChange); else mq.removeListener(onChange); };
@@ -338,7 +358,18 @@ function useIsPhone(maxWidth = 640) {
   return phone;
 }
 
-export default function Dashboard({ verifications, accounts = [], invoices, expenses, contacts, setActiveTab, company, user, vatPeriods = {}, payrollRuns = [], employees = [], paymentSources = {}, onOpenPayments, onBulkImportSie, onCloseImportedYears, agiReports = [], bankTransactions = [], documents = [], hiddenNavIds = [], payrollIncluded = true, onOpenItem, onStartTour, onToggleTaxFiling, onSetAgiSubmitted, onSetTodoDismissed, gettingStarted = false, articleCount = 0 }) {
+export default function Dashboard({ verifications, accounts = [], invoices, expenses, contacts, setActiveTab, company, user, vatPeriods = {}, payrollRuns = [], employees = [], paymentSources = {}, onOpenPayments, onBulkImportSie, onCloseImportedYears, agiReports = [], bankTransactions = [], documents = [], hiddenNavIds = [], payrollIncluded = true, onOpenItem, onStartTour, onToggleTaxFiling, onSetAgiSubmitted, onSetTodoDismissed, gettingStarted = false, articleCount = 0 }: {
+  verifications: Verification[]; accounts?: Account[]; invoices: Invoice[]; expenses: DashExpense[]; contacts: Contact[];
+  setActiveTab: (tab: string) => void; company?: DashCompany | null; user?: User | null;
+  vatPeriods?: Record<string, unknown>; payrollRuns?: Record<string, unknown>[]; employees?: Record<string, unknown>[]; paymentSources?: Record<string, unknown>;
+  onOpenPayments?: (source: string) => void;
+  onBulkImportSie?: ComponentProps<typeof SieImportModal>['onImport']; onCloseImportedYears?: ComponentProps<typeof SieImportModal>['onCloseYears'];
+  agiReports?: { period?: string; status?: string; submittedAt?: string; [key: string]: unknown }[]; bankTransactions?: Record<string, unknown>[]; documents?: Record<string, unknown>[];
+  hiddenNavIds?: string[]; payrollIncluded?: boolean;
+  onOpenItem?: (action: OpenAction, tab?: string) => void; onStartTour?: () => void;
+  onToggleTaxFiling?: (key: string) => void; onSetAgiSubmitted?: (period: string, submitted: boolean) => void; onSetTodoDismissed?: (keys: string[]) => void;
+  gettingStarted?: boolean; articleCount?: number;
+}) {
   const { t } = useTranslation();
   const FORMAT_MODES = formatModes(t);
   // Har företaget personal? Avgörs på verkliga anställda och lönekörningar,
@@ -366,7 +397,7 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
       return saved === 'last12' ? 'last12' : 'year';
     } catch { return 'year'; }
   });
-  const setPeriodId = (id) => {
+  const setPeriodId = (id: string) => {
     setPeriodIdState(id);
     try { localStorage.setItem('bokix_dash_period', id); } catch { /* privat läge */ }
   };
@@ -406,20 +437,20 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   // (eller tvärtom) tills sidan laddades om.
   // Sedan 2026-12-05 sparas de på företaget (company.todoDismissed) så att
   // de följer med till andra enheter; det som dolts lokalt förut läses in.
-  const readLocalDismissed = () => { try { return JSON.parse(localStorage.getItem(todoDismissedKey(company?.id)) || '[]'); } catch { return []; } };
+  const readLocalDismissed = (): string[] => { try { return JSON.parse(localStorage.getItem(todoDismissedKey(company?.id)) || '[]'); } catch { return []; } };
   const [localDismissed, setLocalDismissed] = useState(readLocalDismissed);
   useEffect(() => { setLocalDismissed(readLocalDismissed()); }, [company?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [snoozed, setSnoozed] = useState(() => readSnoozed(company?.id));
   useEffect(() => { setSnoozed(readSnoozed(company?.id)); }, [company?.id]);
   const snoozedNow = useMemo(() => snoozed.filter(s => s.s === TODO_SESSION).map(s => s.key), [snoozed]);
   const dismissedTodoKeys = useMemo(() => new Set([...(company?.todoDismissed || []), ...localDismissed, ...snoozedNow]), [company?.todoDismissed, localDismissed, snoozedNow]);
-  const snoozeTodo = (todo) => {
-    const next = [...snoozed.filter(s => s.key !== todo.dismissKey), { key: todo.dismissKey, title: String(todo.title || ''), s: TODO_SESSION, at: Date.now() }];
+  const snoozeTodo = (todo: DashTodo) => {
+    const next = [...snoozed.filter(s => s.key !== todo.dismissKey), { key: todo.dismissKey!, title: String(todo.title || ''), s: TODO_SESSION, at: Date.now() }];
     setSnoozed(next);
     writeSnoozed(company?.id, next);
   };
-  const [todoReminder, setTodoReminder] = useState(null);
-  const dismissTodo = (key) => {
+  const [todoReminder, setTodoReminder] = useState<Snoozed[] | null>(null);
+  const dismissTodo = (key: string) => {
     // De senaste 300 räcker: en rad kommer ändå tillbaka när texten ändras.
     const next = [...new Set([...dismissedTodoKeys, key])].slice(-300);
     setLocalDismissed(next);
@@ -433,7 +464,7 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   // konto utan bokförda transaktioner ska alltid visa exakt "0 kr", aldrig
   // "-0 kr" eller ett nästan-noll-belopp som antyder en dold avrundningsbugg
   // i beräkningskedjan ovan.
-  const fmt = (val) => {
+  const fmt = (val: number) => {
     const rounded = Math.round(val || 0);
     return numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(rounded === 0 ? 0 : rounded);
   };
@@ -445,13 +476,13 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   const [amountUnit, setAmountUnitState] = useState(() => {
     try { return localStorage.getItem('bokix_dash_unit') === 'tkr' ? 'tkr' : 'kr'; } catch { return 'kr'; }
   });
-  const setAmountUnit = (u) => {
+  const setAmountUnit = (u: string) => {
     setAmountUnitState(u);
     try { localStorage.setItem('bokix_dash_unit', u); } catch { /* privat läge */ }
   };
   // tkr från 10 000 kr och mkr från en miljon. Mindre belopp står i hela
   // kronor: "719 kr" läses lättare än "0,7 tkr".
-  const fmtTkr = (v) => {
+  const fmtTkr = (v: number) => {
     const n = Math.abs(v || 0);
     if (n < 10000) return fmt(v || 0);
     if (n >= 1e6) return `${numberFormat('sv-SE', { maximumFractionDigits: 1 }).format((v || 0) / 1e6)} mkr`;
@@ -470,18 +501,18 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   // annars sidan.
   // Uppgiftspanelen: Att göra-rader med en uppgift (momsen) öppnas i en
   // panel i stället för att hoppa till en annan sida.
-  const [openTask, setOpenTask] = useState(null);
+  const [openTask, setOpenTask] = useState<DeadlineTask | null>(null);
   // AGI räknas som inlämnad när månadens rapport är det (samma som Skatt och
   // bokslut och lönekörningen).
-  const agiSubmittedAt = (period) => {
+  const agiSubmittedAt = (period: string | undefined) => {
     const r = (agiReports || []).find(x => x.period === period && x.status === 'submitted');
     return r ? new Date(r.submittedAt || Date.now()).toLocaleDateString('sv-SE') : null;
   };
-  const openTarget = (target) => {
+  const openTarget = (target: Target | null | undefined) => {
     if (!target) return;
     if (target.payments) { onOpenPayments?.(target.payments); return; }
     if (target.action && onOpenItem) onOpenItem(target.action, target.tab);
-    else setActiveTab(target.tab);
+    else setActiveTab(target.tab!);
   };
   // ── Kom igång (dashboard/GetStarted.jsx) ── ett nytt konto väljer om det
   // börjar från noll eller flyttar in; listan ersätter då Kom igång-raderna
@@ -489,8 +520,8 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   // Valet görs i registreringen (OnboardingFlow, steget Start) och sparas på
   // kontot (user_metadata.start_path), så det följer med till andra enheter.
   // Webbläsarens kopia har överhand; den har även Hoppa över-valen.
-  const gsFromSources = () => {
-    const local = readGetStarted(company?.id);
+  const gsFromSources = (): GetStartedState => {
+    const local = readGetStarted(company?.id as string);
     const meta = user?.user_metadata || {};
     // Visa igen (Inställningar → Utseende) sätter getstarted_reset; en dölj
     // som gjordes före det gäller inte längre.
@@ -500,7 +531,7 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   };
   const [gsState, setGsState] = useState(gsFromSources);
   useEffect(() => { setGsState(gsFromSources()); }, [company?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const changeGsState = (next) => {
+  const changeGsState = (next: GetStartedState) => {
     setGsState(next);
     const meta = user?.user_metadata || {};
     const isRealUser = user?.id && user.id !== 'demo-user';
@@ -519,19 +550,19 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   // Inställningar → Kopplingar.
   const kigSteps = showKigPanel ? buildSteps(kigPath, { t, company, verifications: verifications || [], expenses: expenses || [], invoices: invoices || [], contacts: contacts || [], employees, bankTransactions, hiddenNavIds, payrollIncluded, articleCount }).filter(st => st.id !== 'account' && st.id !== 'email') : [];
   const kigSkipped = gsState.skipped || [];
-  const openKigStep = (st) => {
+  const openKigStep = (st: GetStartedStep) => {
     if (st.action === 'sie') setShowSieImportModal(true);
     else if (st.openAction && onOpenItem) onOpenItem(st.openAction, st.tab);
     else setActiveTab(st.tab || 'company'); // Kontot är skapat: företagets uppgifter
   };
   const [kigUndo, setKigUndo] = useState(false);
   useEffect(() => { if (!kigUndo) return undefined; const id = setTimeout(() => setKigUndo(false), 5000); return () => clearTimeout(id); }, [kigUndo]);
-  const closeKig = () => { const next = { ...gsState, path: kigPath, dismissed: true, dismissedAt: Date.now() }; writeGetStarted(company.id, next); changeGsState(next); setKigUndo(true); };
-  const undoCloseKig = () => { const next = { ...gsState, path: kigPath, dismissed: false }; writeGetStarted(company.id, next); changeGsState(next); setKigUndo(false); };
+  const closeKig = () => { const next = { ...gsState, path: kigPath, dismissed: true, dismissedAt: Date.now() }; writeGetStarted(company!.id!, next); changeGsState(next); setKigUndo(true); };
+  const undoCloseKig = () => { const next = { ...gsState, path: kigPath, dismissed: false }; writeGetStarted(company!.id!, next); changeGsState(next); setKigUndo(false); };
 
   // ── Att göra ── (utils/todoItems.js, samma lista som notisklockan)
   const realTodos = buildTodoItems({
-    t, company, invoices, expenses, contacts, verifications, payrollRuns, employees, agiReports, bankTransactions, documents,
+    t, company: company!, invoices, expenses, contacts, verifications, payrollRuns, employees, agiReports, bankTransactions, documents,
     vatPeriods, paymentSources, hiddenNavIds, dismissedKeys: dismissedTodoKeys,
   }).filter(item => !((showGetStarted || showKigPanel || gsState.path || gsState.dismissed) && item.group === 'start')).map(item => ({ ...item, icon: TODO_ICONS[item.kind] || TodoDraftIcon }));
   const todos = import.meta.env.DEV ? demoTodos(realTodos) : realTodos;
@@ -557,9 +588,9 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   const TODO_FULL_FROM = 20;
   const [todoFull, setTodoFull] = useState(false);
   const [fullFilter, setFullFilter] = useState('all');
-  const [fullOpenGroups, setFullOpenGroups] = useState(() => new Set());
+  const [fullOpenGroups, setFullOpenGroups] = useState(() => new Set<string>());
   const FULL_GROUP_VISIBLE = 5;
-  const todoCardRef = useRef(null);
+  const todoCardRef = useRef<HTMLElement>(null);
   const showAllTodos = () => {
     if (todos.length > TODO_FULL_FROM) { setTodoFull(true); return; }
     if (todosCollapsed) toggleTodosCollapsed();
@@ -568,7 +599,7 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   };
   useEffect(() => {
     if (!todoFull) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setTodoFull(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setTodoFull(false); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [todoFull]);
@@ -663,7 +694,7 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
     // Själva fakturorna, båda hållen i en lista sorterad på förfallodag
     // (2026-10-03): på bred dator sträcks kortet ner till diagrammets
     // nederkant, och ytan under summorna stod annars tom.
-    const nameOf = (id, fallback) => (contacts || []).find(c => c.id === id)?.name || fallback || '';
+    const nameOf = (id: unknown, fallback?: string) => (contacts || []).find(c => c.id === id)?.name || fallback || '';
     const items = [
       ...unpaidInvoices.map(i => ({
         key: `in-${i.id}`, dir: 'in', target: { tab: 'invoices', action: { type: 'open_invoice', payload: { id: i.id } } },
@@ -763,10 +794,10 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   // förändringen som ett märke ("+12 %") följt av "mot i fjol"; annars
   // marginal, snitt per månad och andel av intäkterna. Likviditeten är det
   // faktiska saldot på bank och kassa i dag, ur bokföringen.
-  const pctFmt = (n, signed = false) => numberFormat(dateLocale(), { style: 'percent', maximumFractionDigits: 0, ...(signed ? { signDisplay: 'exceptZero' } : {}) }).format(n);
+  const pctFmt = (n: number, signed = false) => numberFormat(dateLocale(), { style: 'percent', maximumFractionDigits: 0, ...(signed ? { signDisplay: 'exceptZero' } : {}) }).format(n);
   const prevOmsattning = chartData.reduce((sum, d) => sum + d.PrevIntäkter, 0);
   const prevResultat = chartData.reduce((sum, d) => sum + d.PrevResultat, 0);
-  const deltaOf = (now, before) => (hasPrevYearData && before ? (now - before) / Math.abs(before) : null);
+  const deltaOf = (now: number, before: number) => (hasPrevYearData && before ? (now - before) / Math.abs(before) : null);
   const incomeDelta = deltaOf(periodOmsattning, prevOmsattning);
   const resultDelta = deltaOf(periodResultat, prevResultat);
   const kpiSubIncome = incomeDelta != null
@@ -825,25 +856,25 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   // Sakerna grupperade per ämne (Kundfakturor, Bokföring, Moms och skatt, Lön),
   // gruppen med det viktigaste först. Rubrikerna visas bara när det finns
   // saker i mer än ett ämne; en ensam rubrik säger inget.
-  const todoGroups = visibleTodos.reduce((acc, item) => {
+  const todoGroups = visibleTodos.reduce((acc: TodoGroup[], item) => {
     const id = item.group || 'other';
     const g = acc.find(x => x.id === id);
     if (g) g.items.push(item); else acc.push({ id, items: [item] });
     return acc;
   }, []);
   const showGroupTitles = todoGroups.length > 1;
-  const groupTodos = (items) => items.reduce((acc, item) => {
+  const groupTodos = (items: DashTodo[]) => items.reduce((acc: TodoGroup[], item) => {
     const id = item.group || 'other';
     const g = acc.find(x => x.id === id);
     if (g) g.items.push(item); else acc.push({ id, items: [item] });
     return acc;
   }, []);
-  const renderTodoGroups = (groups, { big = false, titles = groups.length > 1, after } = {}) => groups.map(g => (
+  const renderTodoGroups = (groups: TodoGroup[], { big = false, titles = groups.length > 1, after }: { big?: boolean; titles?: boolean; after?: () => void } = {}) => groups.map(g => (
     <section key={g.id} className="dash-todo-group" data-group={g.id} aria-label={titles ? t(`dashboard.todo.group.${g.id}`) : undefined}>
       {titles && <h3 className="dash-todo-group-title">{t(`dashboard.todo.group.${g.id}`)}</h3>}
       <ul className="dash-todo-group-list">
         {g.items.map(todo => (
-          <TodayRow key={todo.dismissKey} item={todo} big={big} onClick={() => { after?.(); if (todo.task) setOpenTask(todo.task); else openTarget(todo.target); }} onDismiss={() => snoozeTodo(todo)} />
+          <TodayRow key={todo.dismissKey} item={todo} big={big} onClick={() => { after?.(); if (todo.task) setOpenTask(todo.task as DeadlineTask); else openTarget(todo.target); }} onDismiss={() => snoozeTodo(todo)} />
         ))}
       </ul>
     </section>
@@ -917,7 +948,7 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
                       <h3 className="dash-todo-group-title">{t(`dashboard.todo.group.${g.id}`)}<span className="dash-todo-group-count">{g.items.length}</span></h3>
                       <ul className="dash-todo-group-list">
                         {shown.map(todo => (
-                          <TodayRow key={todo.dismissKey} item={todo} onClick={() => { setTodoFull(false); if (todo.task) setOpenTask(todo.task); else openTarget(todo.target); }} onDismiss={() => snoozeTodo(todo)} />
+                          <TodayRow key={todo.dismissKey} item={todo} onClick={() => { setTodoFull(false); if (todo.task) setOpenTask(todo.task as DeadlineTask); else openTarget(todo.target); }} onDismiss={() => snoozeTodo(todo)} />
                         ))}
                       </ul>
                       {g.items.length > FULL_GROUP_VISIBLE && (
@@ -964,8 +995,8 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
   // Diagrammets höjd på bred dator: växer mot fönstrets nederkant så att det
   // inte blir ett stort tomt fält under Räkenskapsåret, men högst 720 så att
   // kortet inte blir för stort (användaren 2026-11-09). Minst 340.
-  const chartSlotRef = useRef(null);
-  const [fillH, setFillH] = useState(null);
+  const chartSlotRef = useRef<HTMLDivElement>(null);
+  const [fillH, setFillH] = useState<number | null>(null);
   // Utestående syns alltid efter första fakturan (2026-11-20), även när allt
   // är betalt: då visar den 0 kr, vilket också är ett besked.
   const hasOutstanding = outstanding.inCount > 0 || outstanding.outCount > 0
@@ -974,7 +1005,7 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
     const measure = () => {
       const slot = chartSlotRef.current;
       if (!slot || stackLayout || !window.matchMedia('(min-width: 1200px)').matches) { setFillH(null); return; }
-      const scroller = slot.closest('.main-wrapper');
+      const scroller = slot.closest<HTMLElement>('.main-wrapper');
       const top = layoutRect(slot).top - (scroller ? layoutRect(scroller).top - scroller.scrollTop : 0);
       const viewport = scroller ? scroller.clientHeight : layoutViewport().height;
       // Under diagrammet: kortets innerkant och ram (19), kroppens marginal
@@ -983,9 +1014,9 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
       // Högerkolumnen (Att göra + Utestående) längre än fönstret, som på en
       // laptop: diagrammet växer mot kolumnens nederkant (taket nedan gäller),
       // så att det inte blir ett stort tomt fält under Räkenskapsåret.
-      const body = slot.closest('.dash-body');
-      const todo = body && body.querySelector(':scope > .dash-todo-card');
-      const out = body && body.querySelector('.dash-outstanding');
+      const body = slot.closest<HTMLElement>('.dash-body');
+      const todo = body && body.querySelector<HTMLElement>(':scope > .dash-todo-card');
+      const out = body && body.querySelector<HTMLElement>('.dash-outstanding');
       // Utestående står alltid under Hur det går på bred dator (användaren
       // 2026-12-05), Att göra får hela högerkolumnen.
       if (body && todo && out) {
@@ -1005,7 +1036,7 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
     // Att göra ändrar höjd när man trycker Visa alla eller Minimera.
     const todoEl = chartSlotRef.current?.closest('.dash-body')?.querySelector(':scope > .dash-todo-card');
     const ro = todoEl && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measure()) : null;
-    if (ro) ro.observe(todoEl);
+    if (ro) ro.observe(todoEl!);
     return () => { window.removeEventListener('resize', measure); if (ro) ro.disconnect(); };
   // hasChartData och isNew: diagrammet finns inte förrän företagets data
   // laddats; utan dem mättes höjden bara före laddningen.
@@ -1036,11 +1067,11 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
       <VatTaskPanel
         isOpen={Boolean(openTask)}
         task={openTask}
-        filedAt={openTask?.type === 'agi' ? agiSubmittedAt(openTask.key) : openTask && company?.taxFilings?.[`vat:${openTask.key}`]?.at ? new Date(company.taxFilings[`vat:${openTask.key}`].at).toLocaleDateString('sv-SE') : null}
+        filedAt={openTask?.type === 'agi' ? agiSubmittedAt(openTask.key) : openTask && company?.taxFilings?.[`vat:${openTask.key}`]?.at ? new Date(company.taxFilings[`vat:${openTask.key}`]!.at!).toLocaleDateString('sv-SE') : null}
         onClose={() => setOpenTask(null)}
         onOpenVat={() => { const tab = openTask?.type === 'agi' ? 'taxes_agi' : 'taxes_vat'; setOpenTask(null); setActiveTab(tab); }}
         onToggleFiled={openTask?.type === 'agi'
-          ? (onSetAgiSubmitted ? () => onSetAgiSubmitted(openTask.key, !agiSubmittedAt(openTask.key)) : undefined)
+          ? (onSetAgiSubmitted ? () => onSetAgiSubmitted(openTask.key!, !agiSubmittedAt(openTask.key)) : undefined)
           : (onToggleTaxFiling && openTask ? () => onToggleTaxFiling(`vat:${openTask.key}`) : undefined)}
       />
       <style>{`
@@ -1076,11 +1107,11 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
 
       {showKigPanel && (
         <GettingStarted
-          companyId={company.id}
+          companyId={company!.id}
           onTour={onStartTour}
           steps={kigSteps}
           isDone={(st) => st.done || kigSkipped.includes(st.id)}
-          onGo={openKigStep}
+          onGo={openKigStep as (st: StartStep) => void}
           onClose={closeKig}
           title={t(kigPath === 'move' ? 'dashboard.getStarted.titleMove' : 'dashboard.getStarted.titleNew')}
         />
@@ -1094,13 +1125,12 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
       )}
       {showGetStarted && !showKigPanel && (
         <GetStarted
-          companyId={company.id}
-          firstName={user?.user_metadata?.first_name || ''}
+          companyId={company!.id!}
           state={gsState}
           onChange={changeGsState}
           data={{ company, verifications: verifications || [], expenses: expenses || [], invoices: invoices || [], contacts: contacts || [], employees, bankTransactions, hiddenNavIds, payrollIncluded }}
           onOpenTab={setActiveTab}
-          onOpenAction={(action, tab) => (onOpenItem ? onOpenItem(action, tab) : setActiveTab(tab))}
+          onOpenAction={(action, tab) => (onOpenItem ? onOpenItem(action, tab) : setActiveTab(tab!))}
           onImportSie={() => setShowSieImportModal(true)}
           onStartTour={onStartTour}
         />
@@ -1185,13 +1215,13 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
         <div className="dash-kpi-grid">
           <KpiCard
             role="result" label={t('dashboard.kpi.result')} value={fmtKpi(periodResultat)} sub={kpiSubResult}
-            delta={resultDelta != null ? pctFmt(resultDelta, true) : null} deltaUp={resultDelta >= 0}
+            delta={resultDelta != null ? pctFmt(resultDelta, true) : null} deltaUp={resultDelta! >= 0}
             dot={periodResultat >= 0 ? chart.profit : chart.loss} negative={periodResultat < 0}
             tint={periodResultat >= 0 ? chart.profit : chart.loss}
           />
           <KpiCard
             role="income" label={t('dashboard.kpi.income')} value={fmtKpi(periodOmsattning)} sub={kpiSubIncome}
-            delta={incomeDelta != null ? pctFmt(incomeDelta, true) : null} deltaUp={incomeDelta >= 0}
+            delta={incomeDelta != null ? pctFmt(incomeDelta, true) : null} deltaUp={incomeDelta! >= 0}
             dot={chart.income}
           />
           <KpiCard
@@ -1401,7 +1431,7 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
                   // variabel som keyframen roterar vidare från, se index.css.
                   '--rot-start': `${p.rotate}deg`,
                   animation: `bokix-confetti-fall ${p.duration}s cubic-bezier(.4,0,.6,1) ${p.delay}s forwards`,
-                }} />
+                } as React.CSSProperties} />
               ))}
             </div>
           )}
@@ -1539,7 +1569,7 @@ export default function Dashboard({ verifications, accounts = [], invoices, expe
         <SieImportModal
           accounts={accounts}
           verifications={verifications}
-          company={company}
+          company={company as ComponentProps<typeof SieImportModal>['company']}
           onCloseYears={onCloseImportedYears}
           onImport={(newVerifications, newAccounts, sourceTag) => onBulkImportSie?.(newVerifications, newAccounts, sourceTag)}
           onClose={() => setShowSieImportModal(false)}

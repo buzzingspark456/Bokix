@@ -10,7 +10,7 @@ export type GetStartedState = { path?: 'new' | 'move'; skipped?: string[]; dismi
 type Translate = (key: string, vars?: Record<string, unknown>) => string;
 
 /** Ett kort i Kom igång. Klart när datan finns (done), aldrig för hand. */
-export interface GetStartedStep {
+export type GetStartedStep = {
   id: string;
   icon: React.ComponentType<IconProps>;
   tone: keyof typeof TONES;
@@ -23,7 +23,7 @@ export interface GetStartedStep {
   openAction?: { type: string };
   /** Ungefär hur många minuter steget tar. */
   min?: number;
-}
+};
 
 /** Det stegen räknas fram ur. */
 export interface GetStartedData {

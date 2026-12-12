@@ -46,7 +46,7 @@ function preloadAppPlugin(supabaseUrl) {
       }
       const facade = (suffix) => chunks.find(c => c.facadeModuleId && c.facadeModuleId.replace(/\\/g, '/').endsWith(suffix))
       add(facade('/src/App.jsx'))
-      add(facade('/src/components/Dashboard.jsx'))
+      add(facade('/src/components/Dashboard.tsx'))
       if (!files.size) return
       const js = `// Skapad vid bygget (vite.config.js, preloadAppPlugin). Börjar hämta den
 // inloggade appen direkt när det är den som ska visas, samma kontroll som

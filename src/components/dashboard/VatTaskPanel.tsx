@@ -19,6 +19,8 @@ export interface DeadlineTask {
   input?: number;
   booked?: boolean;
   period?: string;
+  /** Perioden (moms) eller månaden (AGI) uppgiften gäller. */
+  key?: string;
 }
 
 // Uppgiftspanelen för momsen (2026-11-14) och arbetsgivardeklarationen
@@ -50,7 +52,7 @@ function Step({ n, done, title, children }: { n: number; done?: boolean; title: 
 const primaryBtn = { display: 'inline-flex', alignItems: 'center', gap: '6px', marginTop: '10px', padding: '9px 14px', borderRadius: '10px', border: 'none', background: 'var(--accent)', color: '#fff', fontWeight: 700, fontSize: '13.5px', cursor: 'pointer', fontFamily: 'inherit' };
 const ghostBtn = { ...primaryBtn, background: 'var(--bg-card)', color: 'var(--text-main)', border: '1px solid var(--border)' };
 
-export default function VatTaskPanel({ task, filedAt, isOpen, onClose, onOpenVat, onToggleFiled }: { task: DeadlineTask; filedAt?: string | null; isOpen: boolean; onClose: () => void; onOpenVat: () => void; onToggleFiled: () => void }) {
+export default function VatTaskPanel({ task, filedAt, isOpen, onClose, onOpenVat, onToggleFiled }: { task: DeadlineTask | null; filedAt?: string | null; isOpen: boolean; onClose: () => void; onOpenVat: () => void; onToggleFiled?: () => void }) {
   if (!task) return null;
   const isAgi = task.type === 'agi';
   const toPay = isAgi || (task.amount || 0) >= 0;

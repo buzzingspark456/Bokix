@@ -29,6 +29,8 @@ type Translate = (key: string, vars?: Record<string, unknown>) => string;
 export type TodoSeverity = 'danger' | 'warning' | 'success';
 export type TodoTarget = { tab: string; action?: { type: string; payload: Record<string, unknown> } } | { payments: string };
 
+export interface TodoTask { type: string; key: string; title: string; dueDate: string | Date; daysLeft: number; [key: string]: unknown }
+
 export interface TodoItem {
   kind: string;
   group: string;
@@ -42,7 +44,8 @@ export interface TodoItem {
   target: TodoTarget;
   daysLeft?: number;
   primary?: boolean;
-  task?: Record<string, unknown>;
+  /** Uppgiftspanelen (VatTaskPanel) öppnas med den här. */
+  task?: TodoTask;
   text?: string;
   dismissKey?: string;
   hideable?: boolean;
