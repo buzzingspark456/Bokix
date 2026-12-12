@@ -1,5 +1,5 @@
 import { VERIFICATION_SERIES } from '../utils/verificationNumbering';
-import React, { useState, useMemo, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, lazy, Suspense, type ComponentProps } from 'react';
 import {
   Upload, UploadCloud, AlertCircle, CheckCircle2, X, ChevronDown, ChevronRight,
   Landmark, ArrowDownCircle, ArrowUpCircle, HelpCircle, Search, Trash2, Undo2,
@@ -28,6 +28,31 @@ import { t as tr, dateLocale } from '../i18n';
 import { invoiceCustomerRemaining } from '../utils/rotRutConfig';
 import { reconcileImportedSales } from '../utils/importedSalesReconcile';
 import { numberFormat, dateTimeFormat } from '../utils/intlCache';
+import type { User } from '@supabase/supabase-js';
+import type { Account, CompanySettings, Contact, Invoice, Verification } from '../types/domain';
+import type { ColumnMapping, NormalizedRow, RawRow, RowError, BankTransactionRecord } from '../utils/bankImport';
+import type { HistorySuggestion } from '../utils/bankLearning';
+import type { MatchHit, PayoutCandidate } from '../utils/bankMatching';
+import type { ChipItem } from './shared/ChipFilter';
+import type { SavedReconciliation } from './Reconciliation';
+import type { BankSource } from '../utils/bankSources';
+type PaymentsProps = ComponentProps<typeof import('./PaymentsPanel').default>;
+
+/** En rad från kontoutdraget (company.bankTransactions). */
+export type BankTx = {
+  id: string; importBatchId?: string; accountId?: string; date: string; description?: string; amount: number; balance?: number; reference?: string;
+  rawRow?: RawRow; status: string; createdAt?: string; matchedType?: string; matchedId?: string; verificationSource?: string; bookedAccount?: string;
+  [key: string]: unknown;
+};
+/** Ett bankkonto och kontot det bokförs mot. */
+type BankAccountItem = { id: string; name: string; ledgerAccount: string; isDefault?: boolean };
+type BankCompany = CompanySettings & { bankAccounts?: BankAccountItem[]; bankImportProfiles?: Record<string, ColumnMapping>; reconciliations?: SavedReconciliation[] };
+type UpdateCompany = (update: (company: BankCompany) => BankCompany) => void;
+type SetBankTx = (update: (prev: BankTx[]) => BankTx[]) => void;
+type BankExpense = { id: string; type?: string; status?: string; supplierId?: string; invoiceNumber?: string; amount?: number; paidByOwnerPrivately?: boolean; [key: string]: unknown };
+type Candidate = { id: string; label: string; remaining?: number };
+type QuickBook = { date: string; description: string; series: string; counterAccount: string };
+type ImportPreview = { toImport: NormalizedRow[]; alreadyImported: NormalizedRow[]; errors: RowError[] };
 
 // Bank – CSV/Excel-import. `bankImport.js` (parsning/normalisering/
 // matchningsförslag, statisk import av papaparse+xlsx) laddas BARA lazy
@@ -35,19 +60,19 @@ import { numberFormat, dateTimeFormat } from '../utils/intlCache';
 // biblioteken bunta in i huvudladdningen för ALLA sidor, inte bara Bank.
 // Se filkommentaren i bankImport.js.
 
-const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
-const formatDate = (d) => {
+const fmt = (v: unknown) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
+const formatDate = (d: string | undefined) => {
   if (!d) return '—';
   try { return dateTimeFormat('sv-SE').format(new Date(d)); } catch { return d; }
 };
-const daysAgoIso = (n) => new Date(Date.now() - n * 86400000).toISOString().split('T')[0];
+const daysAgoIso = (n: number) => new Date(Date.now() - n * 86400000).toISOString().split('T')[0];
 
-const inp = {
+const inp: React.CSSProperties = {
   width: '100%', padding: '9px 12px', border: '1px solid var(--border)', borderRadius: '8px',
   fontSize: '13px', outline: 'none', boxSizing: 'border-box', fontFamily: 'inherit',
   background: 'var(--bg-card)', color: 'var(--text-main)',
 };
-const fieldLabel = { display: 'block', fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' };
+const fieldLabel: React.CSSProperties = { display: 'block', fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' };
 
 // ── Flera bankkonton (kundönskemål: "byta bank, namnge kontot, importera
 // dit, se vilket konto som hör till bokföringen") ──────────────────────────
@@ -61,45 +86,45 @@ const fieldLabel = { display: 'block', fontSize: '11.5px', fontWeight: 600, colo
 // syntetiserade default-kontot med in i den sparade listan precis som det
 // var, så gamla transaktioner (utan accountId alls) fortsätter peka på
 // exakt samma bokföringskonto som innan.
-const DEFAULT_BANK_ACCOUNT = { id: 'default', name: 'Huvudkonto', ledgerAccount: '1930', isDefault: true };
-function getEffectiveAccounts(bankAccounts) {
+const DEFAULT_BANK_ACCOUNT: BankAccountItem = { id: 'default', name: 'Huvudkonto', ledgerAccount: '1930', isDefault: true };
+function getEffectiveAccounts(bankAccounts: BankAccountItem[] | null | undefined): BankAccountItem[] {
   return (bankAccounts && bankAccounts.length > 0) ? bankAccounts : [DEFAULT_BANK_ACCOUNT];
 }
-function accountIdOf(row) { return row.accountId || 'default'; }
+function accountIdOf(row: { accountId?: unknown; [key: string]: unknown }): string { return (row.accountId as string) || 'default'; }
 
-const STATUS_META = {
+const STATUS_META: Record<string, { label: string; bg: string; text: string }> = {
   unmatched: { label: tr('ui.ej_hanterad'), bg: 'var(--status-amber-bg)', text: 'var(--status-amber-text)' },
   matched: { label: tr('ui.matchad'), bg: 'var(--status-green-bg)', text: 'var(--status-green-text)' },
   booked: { label: tr('ui.bokford'), bg: 'var(--status-green-bg)', text: 'var(--status-green-text)' },
   ignored: { label: tr('ui.ignorerad'), bg: 'var(--status-gray-bg)', text: 'var(--status-gray-text)' },
 };
-function StatusBadge({ status }) {
+function StatusBadge({ status }: { status: string }) {
   const m = STATUS_META[status] || STATUS_META.unmatched;
   return <span style={{ padding: '2px 10px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, background: m.bg, color: m.text, whiteSpace: 'nowrap' }}>{m.label}</span>;
 }
 // Nya banklistan (2026-12-05): lugn status som text med punkt, bara det som
 // ska hanteras sticker ut.
-function BankStatus({ status }) {
+function BankStatus({ status }: { status: string }) {
   const key = STATUS_META[status] ? status : 'unmatched';
   return <span className={`bank-st bank-st--${key}`}>{key === 'unmatched' ? tr('bankList.todo') : STATUS_META[key].label}</span>;
 }
-const bankDay = (iso) => { try { return dateTimeFormat(dateLocale(), { day: 'numeric', month: 'short' }).format(new Date(`${iso}T12:00:00`)); } catch { return iso; } };
+const bankDay = (iso: string) => { try { return dateTimeFormat(dateLocale(), { day: 'numeric', month: 'short' }).format(new Date(`${iso}T12:00:00`)); } catch { return iso; } };
 
 // ── Matchningskandidater (fullständig lista, inte bara "bästa gissning") ──
-function invoiceCandidates(invoices, contacts) {
+function invoiceCandidates(invoices: Invoice[], contacts: Contact[]): Candidate[] {
   return (invoices || [])
     .filter(inv => inv.status !== 'paid' && inv.status !== 'draft')
     .map(inv => {
       // Kundens del: vid ROT/RUT betalar kunden fakturan minus avdraget.
       const remaining = invoiceCustomerRemaining(inv);
       const customer = (contacts || []).find(c => c.id === inv.customerId);
-      return { id: inv.id, remaining, label: tr('ui.kr_3', { invoiceNumber: inv.invoiceNumber, v1: customer?.name || 'okänd kund', v2: fmt(remaining) }) };
+      return { id: inv.id!, remaining, label: tr('ui.kr_3', { invoiceNumber: inv.invoiceNumber, v1: customer?.name || 'okänd kund', v2: fmt(remaining) }) };
     })
     .filter(c => c.remaining > 0);
 }
 // paidByOwnerPrivately-fakturor har redan sin skuld bokad mot 2018 (ägaren)
 // vid registrering — ingen riktig utgående banktransaktion att matcha mot.
-function supplierInvoiceCandidates(expenses, contacts) {
+function supplierInvoiceCandidates(expenses: BankExpense[], contacts: Contact[]): Candidate[] {
   return (expenses || [])
     .filter(e => e.type === 'supplier_invoice' && e.status !== 'paid' && !e.paidByOwnerPrivately)
     .map(inv => {
@@ -137,6 +162,17 @@ export default function Bank({
   demoStripeItems,
   demoZettleItems,
   demoShopifyItems,
+}: {
+  bankTransactions?: BankTx[]; bankImportProfiles?: Record<string, ColumnMapping>; bankAccounts?: BankAccountItem[];
+  reconciliations?: ComponentProps<typeof Reconciliation>['reconciliations']; invoices?: Invoice[]; expenses?: BankExpense[]; contacts?: Contact[];
+  accounts?: Account[]; verifications?: Verification[]; vatPeriods?: Parameters<typeof findLockedVatPeriod>[1];
+  onSetBankTransactions: SetBankTx; onUpdateCompany?: UpdateCompany; setAccounts?: ((update: (prev: Account[]) => Account[]) => void) | null;
+  onRegisterInvoicePayment: (invoiceId: string, amount: number, date: string, ledgerAccount: string, opts?: { amountIsSek?: boolean }) => void;
+  onMarkSupplierInvoicePaid: (expenseId: string, method: string, date: string, ledgerAccount: string) => void;
+  onAddVerification: (ver: Partial<Verification>) => void;
+  paymentSources?: Record<string, number | null | undefined>; paymentsRequest?: { source?: PaymentsProps['source']; n?: number } | null; user?: User | null; company?: BankCompany | null; companyKey?: string | null;
+  onOpenInvoice?: (id: string) => void; onPaymentsChanged?: () => void;
+  demoStripeItems?: PaymentsProps['demoStripeItems']; demoZettleItems?: PaymentsProps['demoZettleItems']; demoShopifyItems?: PaymentsProps['demoShopifyItems'];
 }) {
   // Två uppgifter: gå igenom transaktionerna eller kontrollera mot banken.
   // Statusarna (Ej hanterade m.fl.) är filter inuti Transaktioner.
@@ -156,7 +192,7 @@ export default function Bank({
   const [search, setSearch] = useState('');
   const [dateFrom, setDateFrom] = useState(hasUnhandled ? '' : daysAgoIso(90));
   const [dateTo, setDateTo] = useState('');
-  const [expandedId, setExpandedId] = useState(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showAccountsModal, setShowAccountsModal] = useState(false);
   // "Alla konton" som förval — kontoväljaren nedan (syns bara med fler än
@@ -166,7 +202,7 @@ export default function Bank({
   // ska finnas och fungera likadant på alla listsidor). Kontoutdrag är
   // dessutom den lista som oftast är LÅNG — en importerad månad kan vara
   // hundratals rader.
-  const [pageSizeOld, setPageSize] = useState(30);
+  const [pageSizeOld, setPageSize] = useState<number | 'all'>(30);
   // Admin (2026-11-26): status bredvid sökfältet som i Artiklar; Bankkonton,
   // Ångra import, rader per sida, radstorlek och sidbredd bakom kugghjulet.
   const adminList = isAdminPreview();
@@ -176,17 +212,17 @@ export default function Bank({
 
   const effectiveAccounts = getEffectiveAccounts(bankAccounts);
   const hasMultipleAccounts = effectiveAccounts.length > 1;
-  const accountById = (id) => effectiveAccounts.find(a => a.id === id) || DEFAULT_BANK_ACCOUNT;
+  const accountById = (id: string) => effectiveAccounts.find(a => a.id === id) || DEFAULT_BANK_ACCOUNT;
 
   // ── Kontohantering: lägg till/döp om/ta bort ────────────────────────────
   // Samma "syntetiserat default blir riktigt först när det behövs"-princip
   // som getEffectiveAccounts: så fort listan sparas för första gången följer
   // default-kontot med, oförändrat, så gamla otaggade transaktioner
   // fortsätter peka på precis samma bokföringskonto (1930) som innan.
-  const persistAccounts = (updater) => {
+  const persistAccounts = (updater: (list: BankAccountItem[]) => BankAccountItem[]) => {
     onUpdateCompany?.(company => ({ ...company, bankAccounts: updater(getEffectiveAccounts(company.bankAccounts)) }));
   };
-  const handleAddAccount = (name, ledgerAccount) => {
+  const handleAddAccount = (name: string, ledgerAccount: string) => {
     if (!name.trim() || !ledgerAccount) return;
     persistAccounts(list => [...list, { id: `bank_${Date.now()}`, name: name.trim(), ledgerAccount }]);
     // Kontokoden måste FINNAS i kontoplanen — annars visas den utan namn
@@ -199,11 +235,11 @@ export default function Bank({
         : [...prev, { code: ledgerAccount, name: `Bankkonto ${name.trim()}` }].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })));
     }
   };
-  const handleRenameAccount = (id, name) => {
+  const handleRenameAccount = (id: string, name: string) => {
     if (!name.trim()) return;
     persistAccounts(list => list.map(a => a.id === id ? { ...a, name: name.trim() } : a));
   };
-  const handleDeleteAccount = async (account) => {
+  const handleDeleteAccount = async (account: BankAccountItem) => {
     // Kontot och dess rader tas bort i ett steg. Det som redan bokförts
     // ligger kvar i bokföringen (verifikationerna rörs inte), så man behöver
     // inte först rensa raderna en och en.
@@ -236,12 +272,12 @@ export default function Bank({
   const visibleTransactions = adminList || pageSize === 'all' ? filtered : filtered.slice(0, pageSize);
 
   const tabCounts = useMemo(() => {
-    const c = { all: bankTransactions.length, unmatched: 0, matched: 0, booked: 0, ignored: 0 };
+    const c: Record<string, number> = { all: bankTransactions.length, unmatched: 0, matched: 0, booked: 0, ignored: 0 };
     bankTransactions.forEach(t => { c[t.status] = (c[t.status] || 0) + 1; });
     return c;
   }, [bankTransactions]);
 
-  const updateRow = (id, patch) => {
+  const updateRow = (id: string, patch: Partial<BankTx>) => {
     onSetBankTransactions(prev => prev.map(t => t.id === id ? { ...t, ...patch } : t));
   };
 
@@ -250,7 +286,7 @@ export default function Bank({
   // mot den i ett svep i stället för att ignoreras rad för rad
   // (utils/importedSalesReconcile.js).
   const hasImportedSales = verifications.some(v => v.source === 'rotrut_import');
-  const [reconcileResult, setReconcileResult] = useState(null);
+  const [reconcileResult, setReconcileResult] = useState<ReturnType<typeof reconcileImportedSales> | null>(null);
   const handleReconcileImported = () => {
     const r = reconcileImportedSales(bankTransactions, verifications, (row) => accountById(accountIdOf(row)).ledgerAccount);
     const byId = new Map(r.updates.map(u => [u.id, u.patch]));
@@ -264,10 +300,10 @@ export default function Bank({
   // längre bak än det, vilket ser ut som att importen inte gav något alls.
   // Vidgar filtret till att täcka de nya raderna, och hoppar till "Ej
   // hanterade" — det är där man faktiskt ska jobba direkt efter en import.
-  const handleImportCommit = (rows, accountId) => {
-    onSetBankTransactions(prev => [...prev, ...rows]);
+  const handleImportCommit = (rows: BankTransactionRecord[], accountId: string) => {
+    onSetBankTransactions(prev => [...prev, ...(rows as BankTx[])]);
     if (rows.length) {
-      const earliest = rows.reduce((min, r) => (!min || r.date < min) ? r.date : min, null);
+      const earliest = rows.reduce((min: string | null, r) => (!min || r.date < min) ? r.date : min, null);
       if (earliest && (!dateFrom || earliest < dateFrom)) setDateFrom(earliest);
       setView('transactions');
       setActiveTab('unmatched');
@@ -289,7 +325,7 @@ export default function Bank({
   // där, inte försvinna tyst för att en importrad togs bort. Att radera
   // verifikationen härifrån vore mycket värre: bokföring rättas med en
   // rättelsepost, aldrig genom att spåren tas bort.
-  const handleDeleteRow = async (row) => {
+  const handleDeleteRow = async (row: BankTx) => {
     const booked = row.status === 'booked' || row.status === 'matched';
     const message = booked
       ? tr('ui.ta_bort_den_har_raden_fran_bankvyn_verifikatione')
@@ -319,7 +355,7 @@ export default function Bank({
     onSetBankTransactions(prev => prev.filter(t => !(t.importBatchId === latestBatch.id && (t.status === 'unmatched' || t.status === 'ignored'))));
     setExpandedId(null);
   };
-  const handleIgnore = async (row) => {
+  const handleIgnore = async (row: BankTx) => {
     if (!(await confirmDialog(tr('ui.ignorera_den_har_transaktionen_ingen_verifikatio')))) return;
     updateRow(row.id, { status: 'ignored' });
     // Bugfix: utan detta blev den expanderade detaljraden kvar öppen efter
@@ -329,7 +365,7 @@ export default function Bank({
     setExpandedId(null);
   };
 
-  const handleConfirmInvoiceMatch = (row, invoiceId) => {
+  const handleConfirmInvoiceMatch = (row: BankTx, invoiceId: string) => {
     if (!invoiceId) return;
     // Bankbeloppet är alltid kronor; för en faktura i annan valuta räknas
     // skillnaden mot fordran som kursvinst eller -förlust (App.jsx).
@@ -338,7 +374,7 @@ export default function Bank({
     setExpandedId(null);
   };
 
-  const handleConfirmSupplierMatch = (row, expenseId) => {
+  const handleConfirmSupplierMatch = (row: BankTx, expenseId: string) => {
     if (!expenseId) return;
     onMarkSupplierInvoicePaid(expenseId, 'bank', row.date, accountById(accountIdOf(row)).ledgerAccount);
     updateRow(row.id, { status: 'matched', matchedType: 'supplier_invoice', matchedId: expenseId, verificationSource: 'supplier_invoice_payment' });
@@ -348,13 +384,13 @@ export default function Bank({
   // Kvittot är redan bokfört mot bankkontot (eller blir det): raden kopplas
   // bara, ingen ny verifikation.
   // Bankraden är en utbetalning som redan bokförts i Försäljning: bara koppla.
-  const handleConfirmPayoutMatch = (row, verificationId) => {
+  const handleConfirmPayoutMatch = (row: BankTx, verificationId: string) => {
     if (!verificationId) return;
     updateRow(row.id, { status: 'matched', matchedType: 'verification', matchedId: verificationId, verificationSource: 'payout' });
     setExpandedId(null);
   };
 
-  const handleConfirmReceiptMatch = (row, expenseId) => {
+  const handleConfirmReceiptMatch = (row: BankTx, expenseId: string) => {
     if (!expenseId) return;
     updateRow(row.id, { status: 'matched', matchedType: 'receipt', matchedId: expenseId });
     setExpandedId(null);
@@ -394,20 +430,20 @@ export default function Bank({
   const handleMatchAll = async () => {
     if (!sureMatches.length) return;
     if (!(await confirmDialog(tr('bankLearning.matchConfirm', { count: sureMatches.length })))) return;
-    sureMatches.forEach(({ row, match }) => (match.type === 'payout'
-      ? handleConfirmPayoutMatch(row, match.id)
-      : match.type === 'invoice'
-        ? handleConfirmInvoiceMatch(row, match.id)
-        : handleConfirmSupplierMatch(row, match.id)));
+    sureMatches.forEach(({ row, match }) => (match!.type === 'payout'
+      ? handleConfirmPayoutMatch(row as BankTx, match!.id as string)
+      : match!.type === 'invoice'
+        ? handleConfirmInvoiceMatch(row as BankTx, match!.id as string)
+        : handleConfirmSupplierMatch(row as BankTx, match!.id as string)));
   };
 
   const handleAutoBook = async () => {
     if (!autoBookable.length) return;
     if (!(await confirmDialog(tr('bankLearning.confirm', { count: autoBookable.length })))) return;
-    autoBookable.forEach(({ row, s }) => handleQuickBook(row, { date: row.date, description: row.description || tr('ui.banktransaktion'), series: 'A', counterAccount: s.accountCode }));
+    autoBookable.forEach(({ row, s }) => handleQuickBook(row, { date: row.date, description: row.description || tr('ui.banktransaktion'), series: 'A', counterAccount: s!.accountCode }));
   };
 
-  const handleQuickBook = (row, { date, description, series, counterAccount }) => {
+  const handleQuickBook = (row: BankTx, { date, description, series, counterAccount }: QuickBook) => {
     // Med ören: bokföringen ska ha beloppet exakt som på kontoutdraget.
     const amount = Math.round(Math.abs(row.amount) * 100) / 100;
     const isInflow = row.amount > 0;
@@ -428,7 +464,7 @@ export default function Bank({
     setExpandedId(null);
   };
 
-  const statusChips = [
+  const statusChips: ChipItem[] = [
     ['all', tr('ui.alla'), tabCounts.all],
     ['unmatched', tr('ui.ej_hanterade'), tabCounts.unmatched],
     ['matched', tr('ui.matchade'), tabCounts.matched],
@@ -674,14 +710,14 @@ export default function Bank({
               {
                 key: 'description', label: tr('ui.beskrivning'), color: 'var(--text-main)', wrap: true, render: t => {
                   const sug = t.status === 'unmatched' ? suggestMatch(t, { invoices, expenses }) : null;
-                  const sugInv = sug ? (sug.type === 'invoice' ? invoices.find(i => i.id === sug.id) : expenses.find(e => e.id === sug.id)) : null;
+                  const sugInv = sug ? (sug.type === 'invoice' ? invoices.find(i => i.id === sug!.id) : expenses.find(e => e.id === sug!.id)) : null;
                   const sub = [hasMultipleAccounts ? accountById(accountIdOf(t)).name : null, t.reference ? tr('ui.ref') + ' ' + t.reference : null].filter(Boolean).join(' · ');
                   return (
                     <div className="bank-who">
                       <span className="bank-who-text">
                         <span className="bank-who-name">{t.description || (t.amount > 0 ? tr('ui.insattning') : tr('ui.uttag'))}</span>
                         {sugInv ? (
-                          <span className="bank-sug">{tr(sug.type === 'invoice' ? 'bankList.sugInvoice' : 'bankList.sugSupplier', { n: sugInv.invoiceNumber || sugInv.number || '' })}</span>
+                          <span className="bank-sug">{tr(sug!.type === 'invoice' ? 'bankList.sugInvoice' : 'bankList.sugSupplier', { n: sugInv.invoiceNumber || sugInv.number || '' })}</span>
                         ) : sub ? <span className="bank-who-sub">{sub}</span> : null}
                       </span>
                     </div>
@@ -784,14 +820,14 @@ export default function Bank({
 // annat bokföringskonto — det ÄR redan bokfört mot 1930 i alla tidigare
 // transaktioner, att ändra det i efterhand hade gjort gammal bokföring
 // missvisande.
-function BankAccountsModal({ accounts, bankTransactions, onAdd, onRename, onDelete, onClose }) {
-  const [renamingId, setRenamingId] = useState(null);
+function BankAccountsModal({ accounts, bankTransactions, onAdd, onRename, onDelete, onClose }: { accounts: BankAccountItem[]; bankTransactions: BankTx[]; onAdd: (name: string, ledgerAccount: string) => void; onRename: (id: string, name: string) => void; onDelete: (account: BankAccountItem) => void; onClose: () => void }) {
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [showAdd, setShowAdd] = useState(false);
   const [newName, setNewName] = useState('');
   const [newLedger, setNewLedger] = useState('');
 
-  const countFor = (id) => bankTransactions.filter(t => accountIdOf(t) === id).length;
+  const countFor = (id: string) => bankTransactions.filter(t => accountIdOf(t) === id).length;
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -878,11 +914,17 @@ function BankAccountsModal({ accounts, bankTransactions, onAdd, onRename, onDele
 }
 
 // ── Radexpansion: matchningsförslag + "Bokför direkt" + "Ignorera" ───────
-function BankRowDetail({ row, historySuggestion, matchSuggestion, invoiceCandidates, supplierCandidates, receipts = [], payouts = [], onConfirmPayoutMatch, accounts, vatPeriods, ledgerAccount = '1930', onConfirmInvoiceMatch, onConfirmSupplierMatch, onConfirmReceiptMatch, onQuickBook, onIgnore, onDelete }) {
+function BankRowDetail({ row, historySuggestion, matchSuggestion, invoiceCandidates, supplierCandidates, receipts = [], payouts = [], onConfirmPayoutMatch, accounts, vatPeriods, ledgerAccount = '1930', onConfirmInvoiceMatch, onConfirmSupplierMatch, onConfirmReceiptMatch, onQuickBook, onIgnore, onDelete }: {
+  row: BankTx; historySuggestion: HistorySuggestion | null; matchSuggestion: MatchHit | null; invoiceCandidates: Candidate[]; supplierCandidates: Candidate[];
+  receipts?: ReturnType<typeof receiptCandidates>; payouts?: PayoutCandidate[]; onConfirmPayoutMatch: (verificationId: string) => void;
+  accounts: Account[]; vatPeriods?: Parameters<typeof findLockedVatPeriod>[1]; ledgerAccount?: string;
+  onConfirmInvoiceMatch: (invoiceId: string) => void; onConfirmSupplierMatch: (expenseId: string) => void; onConfirmReceiptMatch: (expenseId: string) => void;
+  onQuickBook: (qb: QuickBook) => void; onIgnore: () => void; onDelete: () => void;
+}) {
   const isInflow = row.amount > 0;
   const candidates = isInflow ? invoiceCandidates : supplierCandidates;
   // Förvald med den faktura som troligast hör till raden (bankMatching.js).
-  const [selectedId, setSelectedId] = useState(() => (matchSuggestion && candidates.some(c => c.id === matchSuggestion.id) ? matchSuggestion.id : ''));
+  const [selectedId, setSelectedId] = useState<string>(() => (matchSuggestion && candidates.some(c => c.id === matchSuggestion.id) ? matchSuggestion.id as string : ''));
   // Finns ett kvitto på samma köp är det det som gäller, inte ett nytt konto.
   // Inget kvitto och ingen trolig faktura: bokföringen visas direkt i raden.
   const [showQuickBook, setShowQuickBook] = useState(payouts.length === 0 && receipts.length === 0 && (Boolean(historySuggestion?.accountCode) || !matchSuggestion || !candidates.some(c => c.id === matchSuggestion.id)));
@@ -915,12 +957,12 @@ function BankRowDetail({ row, historySuggestion, matchSuggestion, invoiceCandida
         <div className="bank-receipt-match">
           <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-main)', marginBottom: '8px' }}>{tr('bankList.payoutMatch')}</div>
           {payouts.slice(0, 3).map(p => (
-            <div key={p.id} className="bank-receipt-row">
+            <div key={p.id as string} className="bank-receipt-row">
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>{p.description} · {fmt(p.amount)} kr</div>
                 <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{formatDate(p.date)}</div>
               </div>
-              <button type="button" onClick={() => onConfirmPayoutMatch(p.id)} style={{ padding: '8px 16px', background: BRAND.green, color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}>
+              <button type="button" onClick={() => onConfirmPayoutMatch(p.id as string)} style={{ padding: '8px 16px', background: BRAND.green, color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}>
                 <CheckCircle2 size={13} style={{ verticalAlign: '-2px', marginRight: '4px' }} /> {tr('bankList.payoutLink')}
               </button>
             </div>
@@ -932,12 +974,12 @@ function BankRowDetail({ row, historySuggestion, matchSuggestion, invoiceCandida
         <div className="bank-receipt-match">
           <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-main)', marginBottom: '8px' }}>{tr('ui.bank_kvitto_som_stammer')}</div>
           {receipts.slice(0, 3).map(r => (
-            <div key={r.id} className="bank-receipt-row">
+            <div key={r.id as string} className="bank-receipt-row">
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>{r.supplier || tr('ui.kvitto')} · {fmt(r.amount)} kr</div>
                 <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{formatDate(r.date)} · {r.booked ? tr('ui.bank_kvitto_bokfort') : tr('ui.bank_kvitto_ej_bokfort')}</div>
               </div>
-              <button type="button" onClick={() => onConfirmReceiptMatch(r.id)} style={{ padding: '8px 16px', background: BRAND.green, color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}>
+              <button type="button" onClick={() => onConfirmReceiptMatch(r.id as string)} style={{ padding: '8px 16px', background: BRAND.green, color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}>
                 <CheckCircle2 size={13} style={{ verticalAlign: '-2px', marginRight: '4px' }} /> {tr('ui.bank_koppla_till_kvittot')}
               </button>
             </div>
@@ -1073,7 +1115,7 @@ const OTHER_BANK_TILE = { id: 'other', name: 'Annan bank' };
 // rutan (kundönskemål: den ska synas ordentligt, inte vara ett litet
 // märke i ett hörn); namnet under är det som gör raden läsbar även för
 // den som inte känner igen ett märke på formen.
-function BankPickerButton({ bank, on, onClick }) {
+function BankPickerButton({ bank, on, onClick }: { bank: Partial<BankSource> & { id: string; name: string }; on: boolean; onClick: () => void }) {
   return (
     <button
       type="button" onClick={onClick} aria-pressed={on} aria-label={bank.name}
@@ -1089,7 +1131,7 @@ function BankPickerButton({ bank, on, onClick }) {
         background: bank.logo ? '#fff' : 'var(--bg-muted)', border: '1px solid var(--border-light)', borderRadius: '8px',
       }}>
         {bank.logo
-          ? <BankLogo bank={bank} maxW={86} maxH={68} />
+          ? <BankLogo bank={bank as BankSource & { logo: string }} maxW={86} maxH={68} />
           : <Landmark size={21} color="var(--text-muted)" />}
       </span>
       <span style={{ fontSize: '12px', fontWeight: 700, color: on ? BRAND.greenDark : 'var(--text-secondary)' }}>{bank.name}</span>
@@ -1101,7 +1143,7 @@ function BankExportHelp() {
   // `null` = ingen bank vald ännu: visa raden, men inte någon vägledning.
   // `'other'` = "Annan bank"-brickan, som har sin egen generella text i
   // stället för en bankspecifik klickväg.
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState<string | null>(null);
   const active = BANK_SOURCES.find(b => b.id === selected);
   return (
     <div style={{ marginTop: '14px', border: '1px solid var(--border)', borderRadius: '10px', overflow: 'hidden' }}>
@@ -1168,16 +1210,19 @@ function BankExportHelp() {
 
 const STEP_LABELS = [tr('ui.steg_fil'), tr('ui.steg_kolumner'), tr('ui.steg_forhandsgranskning')];
 
-function ImportWizardModal({ bankTransactions, bankImportProfiles, bankAccountsList, onAddBankAccount, onUpdateCompany, onImport, onClose }) {
+function ImportWizardModal({ bankTransactions, bankImportProfiles, bankAccountsList, onAddBankAccount, onUpdateCompany, onImport, onClose }: {
+  bankTransactions: BankTx[]; bankImportProfiles?: Record<string, ColumnMapping>; bankAccountsList: BankAccountItem[];
+  onAddBankAccount: (name: string, ledgerAccount: string) => void; onUpdateCompany?: UpdateCompany; onImport: (rows: BankTransactionRecord[], accountId: string) => void; onClose: () => void;
+}) {
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [isDragging, setIsDragging] = useState(false);
-  const [bankMod, setBankMod] = useState(null); // lazy-laddad src/utils/bankImport.js
-  const [headers, setHeaders] = useState([]);
-  const [rawRows, setRawRows] = useState([]);
-  const [mapping, setMapping] = useState(null);
-  const [preview, setPreview] = useState(null); // { toImport, alreadyImported, errors }
+  const [bankMod, setBankMod] = useState<typeof import('../utils/bankImport') | null>(null); // lazy-laddad src/utils/bankImport.js
+  const [headers, setHeaders] = useState<string[]>([]);
+  const [rawRows, setRawRows] = useState<RawRow[]>([]);
+  const [mapping, setMapping] = useState<ColumnMapping | null>(null);
+  const [preview, setPreview] = useState<ImportPreview | null>(null); // { toImport, alreadyImported, errors }
 
   // Vilket bankkonto importen gäller (flera bankkonton, kundönskemål) —
   // bara relevant att välja när det faktiskt finns fler än ett, annars är
@@ -1215,7 +1260,7 @@ function ImportWizardModal({ bankTransactions, bankImportProfiles, bankAccountsL
     return mod;
   };
 
-  const handleFile = async (file) => {
+  const handleFile = async (file: File | null | undefined) => {
     if (!file) return;
     // Kontrolleras HÄR och inte bara via <input accept> — accept gäller
     // filväljaren, men säger ingenting om en fil som släpps med drag and
@@ -1244,7 +1289,7 @@ function ImportWizardModal({ bankTransactions, bankImportProfiles, bankAccountsL
       if (errors.length) console.warn('CSV-tolkningsvarningar:', errors);
       setStep(1);
     } catch (e) {
-      setError(e.message || tr('ui.kunde_inte_lasa_filen'));
+      setError((e as Error).message || tr('ui.kunde_inte_lasa_filen'));
     } finally {
       setBusy(false);
     }
@@ -1254,16 +1299,16 @@ function ImportWizardModal({ bankTransactions, bankImportProfiles, bankAccountsL
     setBusy(true); setError('');
     try {
       const mod = await loadBankModule();
-      const { rows, errors } = mod.normalizeRows(rawRows, mapping);
+      const { rows, errors } = mod.normalizeRows(rawRows, mapping!);
       const { toImport, alreadyImported } = mod.dedupeAgainstExisting(rows, bankTransactions, accountId);
       setPreview({ toImport, alreadyImported, errors });
       // Kom ihåg mappningen för nästa gång samma bank importeras — nästlad
       // under company.bankImportProfiles (se App.jsx createEmptyCompanyData).
       const fingerprint = mod.fingerprintHeaders(headers);
-      onUpdateCompany?.(company => ({ ...company, bankImportProfiles: { ...(company.bankImportProfiles || {}), [fingerprint]: mapping } }));
+      onUpdateCompany?.(company => ({ ...company, bankImportProfiles: { ...(company.bankImportProfiles || {}), [fingerprint]: mapping! } }));
       setStep(2);
     } catch (e) {
-      setError(e.message || tr('ui.kunde_inte_tolka_rader_med_den_har_mappningen'));
+      setError((e as Error).message || tr('ui.kunde_inte_tolka_rader_med_den_har_mappningen'));
     } finally {
       setBusy(false);
     }
@@ -1274,7 +1319,7 @@ function ImportWizardModal({ bankTransactions, bankImportProfiles, bankAccountsL
     try {
       const mod = await loadBankModule();
       const batchId = `batch_${Date.now()}`;
-      const records = mod.buildBankTransactionRecords(preview.toImport, batchId, accountId);
+      const records = mod.buildBankTransactionRecords(preview!.toImport, batchId, accountId);
       onImport(records, accountId);
       onClose();
     } finally {
@@ -1353,7 +1398,7 @@ function ImportWizardModal({ bankTransactions, bankImportProfiles, bankAccountsL
             onDragOver={e => { e.preventDefault(); setIsDragging(true); }}
             onDragLeave={() => setIsDragging(false)}
             onDrop={e => { e.preventDefault(); setIsDragging(false); handleFile(e.dataTransfer.files?.[0]); }}
-            onClick={() => document.getElementById('bank-import-file').click()}
+            onClick={() => document.getElementById('bank-import-file')!.click()}
             style={{
               border: `1.5px dashed ${isDragging ? BRAND.green : 'var(--gray-300)'}`,
               background: isDragging ? 'rgba(234,243,222,0.4)' : 'var(--bg-card)',
@@ -1394,13 +1439,13 @@ function ImportWizardModal({ bankTransactions, bankImportProfiles, bankAccountsL
           <span style={{ flex: 1 }} />
           <button onClick={onClose} style={{ padding: '9px 16px', background: 'none', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer' }}>{tr('ui.avbryt')}</button>
           {step === 1 && (
-            <button disabled={busy || !mapping.date || !mapping.description} onClick={handleBuildPreview} style={{ padding: '9px 18px', background: BRAND.green, color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: busy ? 'wait' : 'pointer' }}>
+            <button disabled={busy || !mapping!.date || !mapping!.description} onClick={handleBuildPreview} style={{ padding: '9px 18px', background: BRAND.green, color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: busy ? 'wait' : 'pointer' }}>
               {tr('ui.forhandsgranska')}
             </button>
           )}
           {step === 2 && (
-            <button disabled={busy || preview.toImport.length === 0} onClick={handleCommit} style={{ padding: '9px 18px', background: preview.toImport.length ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: (busy || !preview.toImport.length) ? 'not-allowed' : 'pointer' }}>
-              {tr('ui.importera')} {preview.toImport.length} {tr('ui.transaktioner')}
+            <button disabled={busy || preview!.toImport.length === 0} onClick={handleCommit} style={{ padding: '9px 18px', background: preview!.toImport.length ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: (busy || !preview!.toImport.length) ? 'not-allowed' : 'pointer' }}>
+              {tr('ui.importera')} {preview!.toImport.length} {tr('ui.transaktioner')}
             </button>
           )}
         </div>
@@ -1409,15 +1454,15 @@ function ImportWizardModal({ bankTransactions, bankImportProfiles, bankAccountsL
   );
 }
 
-const MAPPING_FIELDS = [
+const MAPPING_FIELDS: { key: 'date' | 'description' | 'balanceColumn' | 'referenceColumn'; label: string; required?: boolean }[] = [
   { key: 'date', label: tr('ui.datum'), required: true },
   { key: 'description', label: tr('ui.beskrivning'), required: true },
   { key: 'balanceColumn', label: tr('ui.saldo_valfritt') },
   { key: 'referenceColumn', label: tr('ui.referens_ocr_valfritt') },
 ];
 
-function MappingStep({ headers, mapping, setMapping, sampleRow }) {
-  const set = (patch) => setMapping(m => ({ ...m, ...patch }));
+function MappingStep({ headers, mapping, setMapping, sampleRow }: { headers: string[]; mapping: ColumnMapping; setMapping: React.Dispatch<React.SetStateAction<ColumnMapping | null>>; sampleRow?: RawRow }) {
+  const set = (patch: Partial<ColumnMapping>) => setMapping(m => ({ ...m!, ...patch }));
   return (
     <div>
       <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', margin: '0 0 14px' }}>
@@ -1505,7 +1550,7 @@ function MappingStep({ headers, mapping, setMapping, sampleRow }) {
   );
 }
 
-function PreviewStep({ preview }) {
+function PreviewStep({ preview }: { preview: ImportPreview }) {
   const { toImport, alreadyImported, errors } = preview;
   return (
     <div>
