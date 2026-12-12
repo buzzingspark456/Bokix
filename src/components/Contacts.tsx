@@ -17,33 +17,53 @@ import { useMobileForm, MobileFormBar } from './shared/MobileForm';
 import { t, useTranslation, getLanguage } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
 import { contactTotals } from '../utils/contactTotals';
+import type { Contact, Invoice, Account, Saved } from '../types/domain';
+import type { HeaderTabs } from './shared/ListPageHeader';
+import type { ListColumn } from './shared/ListTable';
+
+/** En rad i listan: kontakten med senaste faktura och årets belopp. */
+type ContactRow = Saved<Contact> & { lastInvoiceDate: string | null; totalInvoicedThisYear: number; bankgiro?: string; plusgiro?: string; defaultAccount?: string };
+
+type CustomerFormState = Contact & {
+  type: string; customerType: string; name: string; customerNumber: string | number; contactPerson: string; email: string; phone: string;
+  ccEmails: string; bccEmails: string; address: string; postalCode: string; city: string; country: string;
+  orgNr: string; vatNumber: string; paymentTerms: number | string; invoiceLanguage: string; notes: string; active: boolean;
+};
+type SupplierFormState = Contact & {
+  type: string; supplierType: string; name: string; supplierNumber: string | number; ourCustomerNumber: string; paymentTerms: number | string;
+  contactPerson: string; email: string; phone: string; address: string; postalCode: string; city: string; country: string;
+  orgNr: string; vatNumber: string; bankgiro: string; plusgiro: string; clearingNumber: string; accountNumber: string; iban: string; swift: string;
+  showMorePayment: boolean; defaultAccount: string; defaultCurrency: string; notes: string; active: boolean;
+};
+type FieldOpts = { wide?: boolean; error?: string; help?: React.ReactNode };
+type FormErrors = Record<string, string>;
 
 // Texterna finns under contacts.* i src/i18n/sv.json och en.json.
-const c = (key, vars) => t(`contacts.${key}`, vars);
+const c = (key: string, vars?: Record<string, unknown>) => t(`contacts.${key}`, vars);
 
 // ─── Delade formulärstilar ─────────────────────────────────────────────────
-const sectionStyle = { background: 'var(--bg-card)', borderRadius: '12px', border: '1px solid var(--border)', padding: '20px', marginBottom: '16px' };
-const sectionTitleStyle = { fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', margin: '0 0 16px', textTransform: 'uppercase', letterSpacing: '0.03em' };
-const labelStyle = { display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px' };
-const helpTextStyle = { fontSize: '12px', color: 'var(--text-secondary)', marginTop: '6px', lineHeight: 1.5 };
-const errorTextStyle = { fontSize: '12px', color: 'var(--status-red-text)', marginTop: '6px' };
-const warningBoxStyle = { display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '10px 12px', background: 'var(--status-amber-bg)', border: '1px solid var(--status-amber-bg)', borderRadius: '8px', fontSize: '12.5px', color: 'var(--status-amber-text)', marginTop: '8px', lineHeight: 1.5 };
-const inputBase = {
+const sectionStyle: React.CSSProperties = { background: 'var(--bg-card)', borderRadius: '12px', border: '1px solid var(--border)', padding: '20px', marginBottom: '16px' };
+const sectionTitleStyle: React.CSSProperties = { fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', margin: '0 0 16px', textTransform: 'uppercase', letterSpacing: '0.03em' };
+const labelStyle: React.CSSProperties = { display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px' };
+const helpTextStyle: React.CSSProperties = { fontSize: '12px', color: 'var(--text-secondary)', marginTop: '6px', lineHeight: 1.5 };
+const errorTextStyle: React.CSSProperties = { fontSize: '12px', color: 'var(--status-red-text)', marginTop: '6px' };
+const warningBoxStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '10px 12px', background: 'var(--status-amber-bg)', border: '1px solid var(--status-amber-bg)', borderRadius: '8px', fontSize: '12.5px', color: 'var(--status-amber-text)', marginTop: '8px', lineHeight: 1.5 };
+const inputBase: React.CSSProperties = {
   width: '100%', padding: '9px 12px', border: '1px solid var(--border)',
   borderRadius: '8px', fontSize: '14px', color: 'var(--text-main)',
   background: 'var(--bg-card)',
   outline: 'none', boxSizing: 'border-box', fontFamily: 'inherit',
   transition: 'border-color 0.15s'
 };
-function inputStyle(hasError) { return { ...inputBase, borderColor: hasError ? '#ef4444' : 'var(--border)' }; }
+function inputStyle(hasError?: unknown): React.CSSProperties { return { ...inputBase, borderColor: hasError ? '#ef4444' : 'var(--border)' }; }
 // gridTemplateColumns lever i CSS-klassen .form-row-2 (index.css) istället
 // för här, så den mobila 1-kolumns-överskrivningen (@media max-width 768px)
 // faktiskt kan träffa — en inline style-egenskap kan aldrig nås av en
 // media query. Se klassnamnet på varje <div className="form-row-2" style={grid2}> nedan.
-const grid2 = { display: 'grid', gap: '16px' };
+const grid2: React.CSSProperties = { display: 'grid', gap: '16px' };
 
 
-function Section({ title, children }) {
+function Section({ title, children }: { title?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div style={sectionStyle}>
       {title && <h3 style={sectionTitleStyle}>{title}</h3>}
@@ -61,7 +81,7 @@ const CUSTOMER_TYPES = [
   { id: 'non_eu_company', labelKey: 'types.nonEuCompany' },
 ];
 
-function emptyCustomer() {
+function emptyCustomer(): CustomerFormState {
   return {
     type: 'customer', customerType: 'se_company', name: '', customerNumber: '',
     contactPerson: '', email: '', phone: '', ccEmails: '', bccEmails: '',
@@ -71,11 +91,11 @@ function emptyCustomer() {
   };
 }
 
-function CustomerForm({ initial, onSave, onCancel, v2 = false, nextNumber = '' }) {
-  const [form, setForm] = useState(initial ? { ...emptyCustomer(), ...initial } : { ...emptyCustomer(), customerNumber: v2 ? nextNumber : '' });
-  const [errors, setErrors] = useState({});
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
-  const handleTypeChange = (customerType) => {
+function CustomerForm({ initial, onSave, onCancel, v2 = false, nextNumber = '' }: { initial?: Contact | null; onSave: (form: CustomerFormState) => void; onCancel: () => void; v2?: boolean; nextNumber?: string }) {
+  const [form, setForm] = useState<CustomerFormState>((initial ? { ...emptyCustomer(), ...initial } : { ...emptyCustomer(), customerNumber: v2 ? nextNumber : '' }) as CustomerFormState);
+  const [errors, setErrors] = useState<FormErrors>({});
+  const set = (k: string, v: unknown) => setForm(f => ({ ...f, [k]: v }));
+  const handleTypeChange = (customerType: string) => {
     setForm(f => ({ ...f, customerType, country: getDefaultCountry(customerType) }));
   };
 
@@ -88,7 +108,7 @@ function CustomerForm({ initial, onSave, onCancel, v2 = false, nextNumber = '' }
   const isPerson = form.customerType === 'se_individual';
 
   const validate = () => {
-    const errs = {};
+    const errs: FormErrors = {};
     if (!form.name.trim()) errs.name = c('errors.nameRequired');
     if (orgNrRequired && !form.orgNr.trim()) errs.orgNr = c('errors.orgNrRequiredForType');
     const cc = validateEmailList(form.ccEmails);
@@ -100,7 +120,7 @@ function CustomerForm({ initial, onSave, onCancel, v2 = false, nextNumber = '' }
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
     onSave(form);
@@ -114,7 +134,7 @@ function CustomerForm({ initial, onSave, onCancel, v2 = false, nextNumber = '' }
   }[form.customerType];
 
   if (v2) {
-    const field = (label, input, opts = {}) => (
+    const field = (label: React.ReactNode, input: React.ReactNode, opts: FieldOpts = {}) => (
       <div className={opts.wide ? 'ctf-wide' : undefined}>
         <label style={labelStyle}>{label}</label>
         {input}
@@ -347,7 +367,7 @@ const SUPPLIER_TYPES = [
 ];
 const CURRENCIES = ['SEK', 'EUR', 'USD', 'GBP', 'NOK', 'DKK'];
 
-function emptySupplier() {
+function emptySupplier(): SupplierFormState {
   return {
     type: 'supplier', supplierType: 'se_company', name: '', supplierNumber: '', ourCustomerNumber: '', paymentTerms: 30,
     contactPerson: '', email: '', phone: '',
@@ -360,12 +380,12 @@ function emptySupplier() {
   };
 }
 
-function SupplierForm({ initial, onSave, onCancel, accounts, v2 = false, nextNumber = '' }) {
-  const [form, setForm] = useState(initial ? { ...emptySupplier(), ...initial } : { ...emptySupplier(), supplierNumber: v2 ? nextNumber : '' });
-  const [errors, setErrors] = useState({});
+function SupplierForm({ initial, onSave, onCancel, accounts, v2 = false, nextNumber = '' }: { initial?: Contact | null; onSave: (form: SupplierFormState) => void; onCancel: () => void; accounts: Account[]; v2?: boolean; nextNumber?: string }) {
+  const [form, setForm] = useState<SupplierFormState>((initial ? { ...emptySupplier(), ...initial } : { ...emptySupplier(), supplierNumber: v2 ? nextNumber : '' }) as SupplierFormState);
+  const [errors, setErrors] = useState<FormErrors>({});
   const isNew = !initial;
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
-  const handleTypeChange = (supplierType) => {
+  const set = (k: string, v: unknown) => setForm(f => ({ ...f, [k]: v }));
+  const handleTypeChange = (supplierType: string) => {
     setForm(f => ({
       ...f,
       supplierType,
@@ -379,7 +399,7 @@ function SupplierForm({ initial, onSave, onCancel, accounts, v2 = false, nextNum
   const countryOptions = getCountryOptions(form.supplierType);
 
   const validate = () => {
-    const errs = {};
+    const errs: FormErrors = {};
     if (!form.name.trim()) errs.name = c('errors.nameRequired');
     if (!form.orgNr.trim()) errs.orgNr = c('errors.orgNrRequired');
     if (!isSwedish && form.iban.trim() && !isValidIban(form.iban)) {
@@ -390,14 +410,14 @@ function SupplierForm({ initial, onSave, onCancel, accounts, v2 = false, nextNum
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
     onSave(form);
   };
 
   if (v2) {
-    const field = (label, input, opts = {}) => (
+    const field = (label: React.ReactNode, input: React.ReactNode, opts: FieldOpts = {}) => (
       <div className={opts.wide ? 'ctf-wide' : undefined}>
         <label style={labelStyle}>{label}</label>
         {input}
@@ -641,7 +661,7 @@ function SupplierForm({ initial, onSave, onCancel, accounts, v2 = false, nextNum
 
 // formId: spara-knappen på telefon ligger utanför <form> (MobileFormBar
 // renderas i body), så den kopplas till formuläret med form-attributet.
-function FormActions({ onCancel, saveLabel, formId }) {
+function FormActions({ onCancel, saveLabel, formId }: { onCancel: () => void; saveLabel: React.ReactNode; formId?: string }) {
   useMobileForm();
   return (
     <>
@@ -663,7 +683,12 @@ function FormActions({ onCancel, saveLabel, formId }) {
 // ─── Huvudkomponent ─────────────────────────────────────────────────────────
 // fixedType/headerTitle/headerTabs: samma register visas som flik på
 // Leverantörsfakturor, med den sidans rubrik och flikar.
-export default function Contacts({ contacts, setContacts, accounts = [], invoices = [], quotes = [], expenses = [], globalAction, clearGlobalAction, fixedType, headerTitle, headerTabs }) {
+export default function Contacts({ contacts, setContacts, accounts = [], invoices = [], quotes = [], expenses = [], globalAction, clearGlobalAction, fixedType, headerTitle, headerTabs }: {
+  contacts: Saved<Contact>[]; setContacts: (update: (prev: Saved<Contact>[]) => Saved<Contact>[]) => void; accounts?: Account[];
+  invoices?: Invoice[]; quotes?: Invoice[]; expenses?: Array<{ type?: string; supplierId?: string | null; date?: string | null; netAmount?: unknown }>;
+  globalAction?: { type?: string; payload?: { id?: string; tab?: string; [key: string]: unknown } } | null; clearGlobalAction?: () => void;
+  fixedType?: string; headerTitle?: React.ReactNode; headerTabs?: HeaderTabs | null;
+}) {
   // Renderar om när språket byts (Inställningar → Utseende → Språk).
   useTranslation();
   const [activeTab, setActiveTab] = useState(fixedType || 'customer'); // 'customer' | 'supplier'
@@ -671,7 +696,7 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
   // Kundönskemål: "en knapp där man kan se femton, trettio, femtio" — en
   // visa-N-åt-gången-väljare, inte fullständig sidnumrering. 30 som förval,
   // samma "rimligt mellanläge"-tänk som ListFilterBar:s PAGE_SIZE_OPTIONS.
-  const [pageSize, setPageSize] = useState(30);
+  const [pageSize, setPageSize] = useState<number | 'all'>(30);
   // Listans inställningar som i Artiklar (2026-11-24, bara admin än).
   const adminList = isAdminPreview();
   // Kolumner som Fortnox kundregister (2026-11-27): Kundnr, Namn, Org-/Persnr,
@@ -680,10 +705,10 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
   // Aktiva som förval, Inaktiva och Alla som i Fortnox. Flerval för att
   // inaktivera eller aktivera många på en gång.
   const [statusFilter, setStatusFilter] = useState('active');
-  const [picked, setPicked] = useState(() => new Set());
+  const [picked, setPicked] = useState(() => new Set<string>());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [viewState, setViewState] = useState('list'); // 'list' | 'new' | 'edit'
-  const [selectedContact, setSelectedContact] = useState(null);
+  const [selectedContact, setSelectedContact] = useState<Saved<Contact> | null>(null);
 
   useEffect(() => {
     const handleHash = () => {
@@ -698,7 +723,7 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
     return () => window.removeEventListener('hashchange', handleHash);
   }, []);
 
-  const handleSetTab = (tab) => {
+  const handleSetTab = (tab: string) => {
     setActiveTab(tab);
     setViewState('list');
     setSearchTerm('');
@@ -710,7 +735,7 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
       setSelectedContact(null);
       setActiveTab('customer');
       setViewState('new');
-      clearGlobalAction();
+      clearGlobalAction!();
     }
   }, [globalAction, clearGlobalAction]);
 
@@ -720,7 +745,7 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
     setViewState('new');
   };
 
-  const openDetail = (contact) => {
+  const openDetail = (contact: Saved<Contact>) => {
     setSelectedContact(contact);
     setViewState('edit');
   };
@@ -731,13 +756,13 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
   // kontakt UTAN någon sådan koppling kan tas bort permanent, precis
   // som Fortnox egen regel ("Kunder utan affärshändelser" vs "Kunder med
   // affärshändelser" i deras support).
-  const hasBusinessHistory = (contact) => (
+  const hasBusinessHistory = (contact: Saved<Contact>) => (
     invoices.some(inv => inv.customerId === contact.id) ||
     quotes.some(q => q.customerId === contact.id) ||
     expenses.some(e => e.type === 'supplier_invoice' && e.supplierId === contact.id)
   );
 
-  const handleToggleActive = (contact) => {
+  const handleToggleActive = (contact: Saved<Contact>) => {
     const nextActive = contact.active === false;
     setContacts(prev => prev.map(c => c.id === contact.id ? { ...c, active: nextActive } : c));
     // Formuläret läser sitt startvärde ur selectedContact (se CustomerForm/
@@ -756,7 +781,7 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
     }
   };
 
-  const handleDeleteContact = async (contact) => {
+  const handleDeleteContact = async (contact: Saved<Contact>) => {
     const isCustomer = contact.type === 'customer';
     if (hasBusinessHistory(contact)) {
       // Samma väg som Fortnox rekommenderar: förklara VARFÖR det inte går,
@@ -782,21 +807,21 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
     });
   };
 
-  const handleSaveCustomer = (data) => {
+  const handleSaveCustomer = (data: CustomerFormState) => {
     if (viewState === 'new') {
       setContacts(prev => [...prev, { id: `contact_${Date.now()}`, balance: 0, lastInvoiceDate: null, totalInvoicedThisYear: 0, ...data }]);
     } else {
-      setContacts(prev => prev.map(c => c.id === selectedContact.id ? { ...c, ...data } : c));
+      setContacts(prev => prev.map(c => c.id === selectedContact!.id ? { ...c, ...data } : c));
     }
     setActiveTab('customer');
     setViewState('list');
   };
 
-  const handleSaveSupplier = (data) => {
+  const handleSaveSupplier = (data: SupplierFormState) => {
     if (viewState === 'new') {
       setContacts(prev => [...prev, { id: `contact_${Date.now()}`, balance: 0, lastInvoiceDate: null, totalInvoicedThisYear: 0, ...data }]);
     } else {
-      setContacts(prev => prev.map(c => c.id === selectedContact.id ? { ...c, ...data } : c));
+      setContacts(prev => prev.map(c => c.id === selectedContact!.id ? { ...c, ...data } : c));
     }
     setActiveTab('supplier');
     setViewState('list');
@@ -804,7 +829,7 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
 
   // Senaste faktura och Fakturerat i år räknas ur fakturorna, se utils/contactTotals.js.
   const totalsById = useMemo(() => contactTotals({ invoices, expenses }), [invoices, expenses]);
-  const withTotals = (ct) => ({ ...ct, ...(totalsById.get(ct.id) || { lastInvoiceDate: null, totalInvoicedThisYear: 0 }) });
+  const withTotals = (ct: Saved<Contact>): ContactRow => ({ ...ct, ...(totalsById.get(ct.id) || { lastInvoiceDate: null, totalInvoicedThisYear: 0 }) });
   const searched = contacts.filter(c => c.type === activeTab).map(withTotals).filter(c => {
     if (!searchTerm) return true;
     const s = searchTerm.toLowerCase();
@@ -830,7 +855,7 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
   // Flerval: bara synliga rader räknas, och valet nollas när fliken byts.
   useEffect(() => { setPicked(new Set()); }, [activeTab, statusFilter]);
   const pickedRows = filtered.filter(ct => picked.has(ct.id));
-  const setActiveMany = (active) => {
+  const setActiveMany = (active: boolean) => {
     const ids = new Set(pickedRows.map(ct => ct.id));
     if (!ids.size) return;
     setContacts(prev => prev.map(ct => (ids.has(ct.id) ? { ...ct, active } : ct)));
@@ -858,7 +883,7 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
     });
     setPicked(new Set());
   };
-  const rowMenu = (ct) => [
+  const rowMenu = (ct: Saved<Contact>) => [
     { key: 'edit', label: c('list.edit'), icon: Pencil, onClick: () => openDetail(ct) },
     { key: 'toggle', label: c(ct.active === false ? 'actions.activate' : 'actions.deactivate'), icon: Power, onClick: () => handleToggleActive(ct), title: c(ct.active === false ? 'actions.activateTitle' : 'actions.deactivateTitle') },
     { divider: true },
@@ -873,14 +898,14 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
   const title = c(isCustomerTab ? 'list.customers' : 'list.suppliers');
   const newBtnText = c(isCustomerTab ? 'list.newCustomer' : 'list.newSupplier');
   // "1 kund" / "3 kunder" (och motsvarande för leverantörer).
-  const countWord = (n) => c(isCustomerTab ? (n === 1 ? 'list.customerOne' : 'list.customerMany') : (n === 1 ? 'list.supplierOne' : 'list.supplierMany'));
+  const countWord = (n: number) => c(isCustomerTab ? (n === 1 ? 'list.customerOne' : 'list.customerMany') : (n === 1 ? 'list.supplierOne' : 'list.supplierMany'));
 
   // ── Export/import av register (CSV) ──
   // Exporterar HELA aktiv flik (inte bara det sökfiltrerade urvalet) — en
   // sökning är en tillfällig vy, inte ett medvetet val av vilka som ska med
   // i en backup/flytt till ett annat system.
-  const importFileRef = useRef(null);
-  const [importMsg, setImportMsg] = useState(null); // { type: 'success'|'error', text }
+  const importFileRef = useRef<HTMLInputElement>(null);
+  const [importMsg, setImportMsg] = useState<{ type: string; text: string } | null>(null); // { type: 'success'|'error', text }
 
   const handleExportCsv = () => {
     const list = contacts.filter(c => c.type === activeTab);
@@ -894,13 +919,13 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
   // raden redan finns, annars lägger till en ny — samma idé som ett SIE-
   // import brukar göra, så en CSV kan importeras om flera gånger (t.ex. en
   // uppdaterad prislista) utan att skapa dubbletter varje gång.
-  const handleImportFile = (e) => {
-    const file = e.target.files[0];
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files![0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
-        const imported = csvToContacts(activeTab, ev.target.result);
+        const imported = csvToContacts(activeTab, ev.target!.result as string) as Contact[];
         if (imported.length === 0) throw new Error(c('import.noRows'));
         let added = 0, updated = 0;
         setContacts(prev => {
@@ -933,7 +958,7 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
         });
         setImportMsg({ type: 'success', text: c('import.result', { added, updated }) });
       } catch (err) {
-        setImportMsg({ type: 'error', text: c('import.failed', { error: err.message }) });
+        setImportMsg({ type: 'error', text: c('import.failed', { error: (err as Error).message }) });
       }
       setTimeout(() => setImportMsg(null), 6000);
     };
@@ -943,34 +968,34 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
 
   // Admin (2026-11-27): kolumner som Fortnox, ingen bokstavsruta, status bara
   // när Alla visas, och åtgärderna i en ⋮-meny på raden.
-  const dash = (v) => (v ? v : <span className="ct-dash">–</span>);
-  const kr = (v) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(v || 0);
-  const adminColumns = [
+  const dash = (v: React.ReactNode) => (v ? v : <span className="ct-dash">–</span>);
+  const kr = (v: number | null | undefined) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(v || 0);
+  const adminColumns: ListColumn<ContactRow>[] = [
     ...(isCustomerTab
-      ? [{ key: 'customerNumber', label: c('list.colCustNr'), render: ct => <span className="ct-num">{dash(ct.customerNumber)}</span> }]
-      : [{ key: 'supplierNumber', label: c('list.colSupNr'), render: ct => <span className="ct-num">{dash(ct.supplierNumber)}</span> }]),
-    { key: 'name', label: c('list.colName'), render: ct => (
+      ? [{ key: 'customerNumber', label: c('list.colCustNr'), render: (ct: ContactRow) => <span className="ct-num">{dash(ct.customerNumber)}</span> }]
+      : [{ key: 'supplierNumber', label: c('list.colSupNr'), render: (ct: ContactRow) => <span className="ct-num">{dash(ct.supplierNumber)}</span> }]),
+    { key: 'name', label: c('list.colName'), render: (ct: ContactRow) => (
       <span className="ct-name">
         <b className={`ct-ellip${ct.active === false ? ' is-off' : ''}`} title={ct.name || ''}>{ct.name || c('list.unnamed')}</b>
       </span>
     ) },
-    { key: 'orgNr', label: c('list.colOrgPers'), render: ct => <span className="ct-num">{dash(ct.orgNr)}</span> },
+    { key: 'orgNr', label: c('list.colOrgPers'), render: (ct: ContactRow) => <span className="ct-num">{dash(ct.orgNr)}</span> },
     ...(isCustomerTab
-      ? [{ key: 'postalCode', label: c('list.colPostal'), render: ct => <span className="ct-num">{dash(ct.postalCode)}</span> }]
-      : [{ key: 'bankgiro', label: c('list.colPayment'), render: ct => <span className="ct-num">{dash(ct.bankgiro || (ct.plusgiro ? `PG ${ct.plusgiro}` : ''))}</span> }]),
-    { key: 'city', label: c('list.colCity'), render: ct => dash(ct.city) },
+      ? [{ key: 'postalCode', label: c('list.colPostal'), render: (ct: ContactRow) => <span className="ct-num">{dash(ct.postalCode)}</span> }]
+      : [{ key: 'bankgiro', label: c('list.colPayment'), render: (ct: ContactRow) => <span className="ct-num">{dash(ct.bankgiro || (ct.plusgiro ? `PG ${ct.plusgiro}` : ''))}</span> }]),
+    { key: 'city', label: c('list.colCity'), render: (ct: ContactRow) => dash(ct.city) },
     ...(isCustomerTab
-      ? [{ key: 'country', label: c('list.colCountry'), render: ct => dash(ct.country ? countryLabel(ct.country, getLanguage()) : '') }]
-      : [{ key: 'defaultAccount', label: c('list.colAccount'), render: ct => (ct.defaultAccount ? <span className="ct-acc" title={accounts.find(a => String(a.code) === String(ct.defaultAccount))?.name || ''}><span className="ct-num">{ct.defaultAccount}</span>{lp.width !== 'narrow' && <> {accounts.find(a => String(a.code) === String(ct.defaultAccount))?.name || ''}</>}</span> : dash('')) }]),
-    { key: 'phone', label: c('list.colPhone'), render: ct => dash(ct.phone) },
-    { key: 'email', label: c('list.colEmail'), render: ct => (ct.email ? <span className="ct-ellip" title={ct.email}>{ct.email}</span> : dash('')) },
-    { key: 'contactPerson', label: c('list.colContact'), render: ct => dash(ct.contactPerson) },
-    { key: 'lastInvoiceDate', label: c(isCustomerTab ? 'list.lastInvoice' : 'list.lastPurchase'), render: ct => dash(ct.lastInvoiceDate) },
-    { key: 'totalInvoicedThisYear', label: c(isCustomerTab ? 'list.invoicedThisYear' : 'list.purchasedThisYear'), render: ct => kr(ct.totalInvoicedThisYear) },
+      ? [{ key: 'country', label: c('list.colCountry'), render: (ct: ContactRow) => dash(ct.country ? countryLabel(ct.country, getLanguage()) : '') }]
+      : [{ key: 'defaultAccount', label: c('list.colAccount'), render: (ct: ContactRow) => (ct.defaultAccount ? <span className="ct-acc" title={accounts.find(a => String(a.code) === String(ct.defaultAccount))?.name || ''}><span className="ct-num">{ct.defaultAccount}</span>{lp.width !== 'narrow' && <> {accounts.find(a => String(a.code) === String(ct.defaultAccount))?.name || ''}</>}</span> : dash('')) }]),
+    { key: 'phone', label: c('list.colPhone'), render: (ct: ContactRow) => dash(ct.phone) },
+    { key: 'email', label: c('list.colEmail'), render: (ct: ContactRow) => (ct.email ? <span className="ct-ellip" title={ct.email}>{ct.email}</span> : dash('')) },
+    { key: 'contactPerson', label: c('list.colContact'), render: (ct: ContactRow) => dash(ct.contactPerson) },
+    { key: 'lastInvoiceDate', label: c(isCustomerTab ? 'list.lastInvoice' : 'list.lastPurchase'), render: (ct: ContactRow) => dash(ct.lastInvoiceDate) },
+    { key: 'totalInvoicedThisYear', label: c(isCustomerTab ? 'list.invoicedThisYear' : 'list.purchasedThisYear'), render: (ct: ContactRow) => kr(ct.totalInvoicedThisYear) },
   ].filter(col => col.key === 'name' || lp.cols[col.key] !== false)
     // Smal (2026-11-27): Land döljs så att raden ryms utan radbrytning.
     .filter(col => lp.width !== 'narrow' || col.key !== 'country').concat([
-    { key: 'actions', label: '', render: ct => (
+    { key: 'actions', label: '', render: (ct: ContactRow) => (
       <span className="ct-menu" onClick={e => e.stopPropagation()}><RowActionMenu ariaLabel={c('list.rowAria', { name: ct.name || '' })} items={rowMenu(ct)} /></span>
     ) },
   ]);
@@ -1129,7 +1154,7 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
                   })}
                   columns={adminList ? adminColumns : [
                     {
-                      key: 'name', label: c('list.colName'), wrap: true, render: ct => (
+                      key: 'name', label: c('list.colName'), wrap: true, render: (ct: ContactRow) => (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                           <div style={{
                             width: 34, height: 34, borderRadius: '8px',
@@ -1143,21 +1168,21 @@ export default function Contacts({ contacts, setContacts, accounts = [], invoice
                         </div>
                       ),
                     },
-                    { key: 'orgNr', label: c('list.colOrgNr'), render: ct => ct.orgNr || '—' },
-                    { key: 'contactPerson', label: c('list.colContact'), render: ct => ct.contactPerson || (adminList && lp.cols.email ? '—' : ct.email || '—') },
-                    ...(adminList && lp.cols.email ? [{ key: 'email', label: t('so.email'), render: ct => ct.email || '—' }] : []),
-                    ...(adminList && lp.cols.phone ? [{ key: 'phone', label: t('lset.phone'), render: ct => ct.phone || '—' }] : []),
-                    ...(adminList && lp.cols.city ? [{ key: 'city', label: t('lset.city'), render: ct => ct.city || '—' }] : []),
-                    { key: 'lastInvoiceDate', label: c(isCustomerTab ? 'list.lastInvoice' : 'list.lastPurchase'), render: ct => ct.lastInvoiceDate || '—' },
+                    { key: 'orgNr', label: c('list.colOrgNr'), render: (ct: ContactRow) => ct.orgNr || '—' },
+                    { key: 'contactPerson', label: c('list.colContact'), render: (ct: ContactRow) => ct.contactPerson || (adminList && lp.cols.email ? '—' : ct.email || '—') },
+                    ...(adminList && lp.cols.email ? [{ key: 'email', label: t('so.email'), render: (ct: ContactRow) => ct.email || '—' }] : []),
+                    ...(adminList && lp.cols.phone ? [{ key: 'phone', label: t('lset.phone'), render: (ct: ContactRow) => ct.phone || '—' }] : []),
+                    ...(adminList && lp.cols.city ? [{ key: 'city', label: t('lset.city'), render: (ct: ContactRow) => ct.city || '—' }] : []),
+                    { key: 'lastInvoiceDate', label: c(isCustomerTab ? 'list.lastInvoice' : 'list.lastPurchase'), render: (ct: ContactRow) => ct.lastInvoiceDate || '—' },
                     {
                       key: 'totalInvoicedThisYear', label: c(isCustomerTab ? 'list.invoicedThisYear' : 'list.purchasedThisYear'),
                       color: 'var(--text-main)', fontWeight: 500,
-                      render: ct => ct.totalInvoicedThisYear
+                      render: (ct: ContactRow) => ct.totalInvoicedThisYear
                         ? numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(ct.totalInvoicedThisYear)
                         : '0 kr',
                     },
                     {
-                      key: 'status', label: c('list.status'), render: ct => (
+                      key: 'status', label: c('list.status'), render: (ct: ContactRow) => (
                         <span style={{
                           display: 'inline-flex', alignItems: 'center', gap: '5px',
                           padding: '3px 10px', borderRadius: '999px', fontSize: '12px', fontWeight: 600,
