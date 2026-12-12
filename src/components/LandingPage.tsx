@@ -6,6 +6,7 @@ import {
 } from './icons';
 import { BRAND } from '../utils/brandColors';
 import MarketingLayout, { Reveal } from './marketing/MarketingLayout';
+import type { EnterApp } from './marketing/MarketingLayout';
 import LandingFeatureGrid, { ConnectionCards, SecurityFacts } from './marketing/LandingFeatureGrid';
 import { SERIF, INK, INK_SOFT, MUTED, CARD_BORDER, ACCENT } from './marketing/marketingTokens';
 import HeroBackground from './marketing/HeroBackground';
@@ -93,7 +94,7 @@ const FAQ_ACCENT = ACCENT.green;
 // 2026-11-29: inte pris och provperiod här, de står redan högre upp (Prova gratis,
 // Priser i menyn). Frågan med ett kort svar under, ingen utfällning.
 const FAQ_TEASER_QUESTIONS = ['Behöver jag kunna bokföring?', 'Vilka företag passar Bokix för?', 'Kan jag byta från mitt nuvarande program?', 'Finns det bindningstid?'];
-const FAQ_TEASER_PREVIEW = FAQ_TEASER_QUESTIONS.map(q => FAQ_ITEMS.find(i => i.q === q)).filter(Boolean);
+const FAQ_TEASER_PREVIEW = FAQ_TEASER_QUESTIONS.map(q => FAQ_ITEMS.find(i => i.q === q)).filter(Boolean) as typeof FAQ_ITEMS;
 
 // Organization-schema (Sida: AI:er/Google blandar ibop Bokix med Bokio i
 // sökningar/svar — se konversationen där det här lades till). Det här är
@@ -109,7 +110,7 @@ const FAQ_TEASER_PREVIEW = FAQ_TEASER_QUESTIONS.map(q => FAQ_ITEMS.find(i => i.q
 // profiler men har inte skickat länkarna än. Lägg till dem i arrayen så
 // fort de finns; en tom/utelämnad sameAs är helt ofarlig (schema.org
 // kräver den inte), men gör den här posten svagare än den kunde vara.
-function buildOrganizationSchema(description) {
+function buildOrganizationSchema(description: string) {
   return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
@@ -132,7 +133,7 @@ function buildOrganizationSchema(description) {
 // AggregateOffer byggd direkt från PRICING_TIERS (samma mönster som
 // PricingPage.jsx) — stod tidigare som en enda Offer på 179 kr, vilket
 // blev fel/ofullständigt så fort en andra, billigare nivå (129 kr) fanns.
-function buildSoftwareSchema(description) {
+function buildSoftwareSchema(description: string) {
   return {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
@@ -187,13 +188,13 @@ function buildSoftwareSchema(description) {
  * overlayen är öppen, inte av var i dokumentet man skrollat till. */
 const SV_DEMO_LABELS = { ariaLabel: 'Produktdemo', title: 'Demo', sampleData: 'Exempeldata', close: 'Stäng demo' };
 
-function DemoOverlay({ onClose, initialTab, labels = SV_DEMO_LABELS }) {
-  const panelRef = useRef(null);
+function DemoOverlay({ onClose, initialTab, labels = SV_DEMO_LABELS }: { onClose: () => void; initialTab: string; labels?: typeof SV_DEMO_LABELS }) {
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     document.body.style.overflow = 'hidden';
     panelRef.current?.focus();
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = '';
@@ -231,8 +232,8 @@ function DemoOverlay({ onClose, initialTab, labels = SV_DEMO_LABELS }) {
   );
 }
 
-export default function LandingPage({ onEnterApp, locale = 'sv' }) {
-  const c = LANDING_CONTENT[locale] || LANDING_CONTENT.sv;
+export default function LandingPage({ onEnterApp, locale = 'sv' }: { onEnterApp: EnterApp; locale?: string }) {
+  const c = LANDING_CONTENT[locale as keyof typeof LANDING_CONTENT] || LANDING_CONTENT.sv;
 
   // Kundönskemål: produktvisningen (DemoWorkspace) ska inte ligga inline i
   // sidflödet längre — bara visas, som en EGEN fristående yta (lightbox,
@@ -244,8 +245,8 @@ export default function LandingPage({ onEnterApp, locale = 'sv' }) {
   // så samma overlay kan öppnas rakt in på Kvitton-fliken från "Kvitton
   // läser sig själva"-sektionen, inte bara på Startsidan som Hero-knappen
   // öppnar den på.
-  const [showDemo, setShowDemo] = useState(false);
-  const demoTriggerRef = useRef(null);
+  const [showDemo, setShowDemo] = useState<false | string>(false);
+  const demoTriggerRef = useRef<HTMLButtonElement>(null);
   const openDemo = (tab = 'dashboard') => setShowDemo(tab);
   const closeDemo = useCallback(() => {
     setShowDemo(false);
@@ -388,7 +389,7 @@ export default function LandingPage({ onEnterApp, locale = 'sv' }) {
           </p>
         </Reveal>
         <ConnectionCards
-          items={CONNECTIONS.map(conn => ({ ...conn, ...c.connections.cards[conn.key] }))}
+          items={CONNECTIONS.map(conn => ({ ...conn, ...c.connections.cards[conn.key as keyof typeof c.connections.cards] }))}
           soon={[{ name: 'Shopify', Logo: ShopifyLogo }, { name: 'WooCommerce', Logo: WooCommerceLogo }]}
           soonLabel={c.connections.soonLabel}
         />

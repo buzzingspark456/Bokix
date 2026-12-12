@@ -10,8 +10,18 @@ import { analyzeReceipt, bookingPreview, buildReceiptPlan } from '../../../utils
 import { freeGoogleReadLeft, readFreeWithGoogle } from '../../../utils/ocrFree';
 import { DEFAULT_ACCOUNTS } from '../../AccountsData';
 import { MIN_SCAN_MS, REVEAL_STEP_MS, SCAN_MESSAGES, photoHintText } from '../../shared/ScanExperience';
+import type { ReceiptAnalysis, ReceiptRead } from '../../../utils/receiptScan';
+import type { FieldBoxes } from '../../../utils/ocrFieldBoxes';
+import type { CaptchaHandle } from '../../Turnstile';
 
-const tool = toolBySlug('skanna-kvitto');
+/** En rad i "Ny utgift": state = found | guess | suggest. */
+type ScanField = { key?: string; label?: string; found: boolean; state: string; value: string; note: string };
+type ScanResult = {
+  fields: ScanField[]; notReceipt: boolean; unreadable: boolean; photoHint: ReceiptAnalysis['hint'];
+  extras: { label: string; field: ScanField }[]; booking: ReturnType<typeof bookingPreview>; readText: ReceiptAnalysis['readText'];
+};
+
+const tool = toolBySlug('skanna-kvitto')!;
 
 // Bara för VISNING på den här fristående sidan ("5010 Lokalhyra" i
 // stället för en bar kod) — samma DEFAULT_ACCOUNTS som varje nytt Bokix-
@@ -30,7 +40,7 @@ const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/
 // exakthet (ingen ser skillnad på 24 % och 27 %) — poängen är att strålen
 // nedan alltid rör sig FRAMÅT i takt med var läsningen faktiskt är, aldrig
 // hänger stilla eller hoppar bakåt.
-function stagePctFor(msg) {
+function stagePctFor(msg: string) {
   const text = String(msg || '');
   const inline = text.match(/(\d{1,3})\s*%\s*$/);
   if (inline) return Math.min(96, Math.max(30, Number(inline[1])));
@@ -48,18 +58,18 @@ function stagePctFor(msg) {
 // när det är en rimlig gissning, "Förslag" för ett konto appen skulle
 // föreslå men inte fylla i, och inget alls när det saknas. Ett dokument som
 // inte är ett kvitto eller en faktura fyller ingenting i.
-function fmtAmount(n) {
+function fmtAmount(n: unknown) {
   return Number(n).toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-const FIELD_NAMES = { supplier: 'Leverantör', date: 'Datum', receiptNumber: 'Nummer', amount: 'Belopp', vatRate: 'Moms', costAccount: 'Konto' };
+const FIELD_NAMES: Record<string, string> = { supplier: 'Leverantör', date: 'Datum', receiptNumber: 'Nummer', amount: 'Belopp', vatRate: 'Moms', costAccount: 'Konto' };
 
 // Fakturans övriga uppgifter. Raderna visas bara när de står på dokumentet,
 // ett butikskvitto ska inte fyllas med "Hittades inte".
-function buildExtraFields({ details, netAmount, parsed }) {
-  const rows = [];
-  const push = (label, value, guess) => {
-    if (value) rows.push({ label, field: { found: true, state: guess ? 'guess' : 'found', value, note: '' } });
+function buildExtraFields({ details, netAmount, parsed }: Pick<ReceiptAnalysis, 'details' | 'netAmount' | 'parsed'>) {
+  const rows: { label: string; field: ScanField }[] = [];
+  const push = (label: string, value: unknown, guess?: unknown) => {
+    if (value) rows.push({ label, field: { found: true, state: guess ? 'guess' : 'found', value: value as string, note: '' } });
   };
   if (netAmount !== null) push('Exkl. moms', `${fmtAmount(netAmount)} ${parsed.currency || 'kr'}`);
   push('Org.nr', details?.orgNr, details?.orgNrGuessed);
@@ -70,11 +80,11 @@ function buildExtraFields({ details, netAmount, parsed }) {
   return rows;
 }
 
-function buildFields(analysis, plan) {
+function buildFields(analysis: ReceiptAnalysis, plan: ReturnType<typeof buildReceiptPlan>) {
   const { parsed, supplierName, amountSek, foreignInfo } = analysis;
   const blocked = Boolean(parsed.unreadable || parsed.notReceipt);
   return plan.map(step => {
-    const field = { key: step.key, label: FIELD_NAMES[step.key], found: !blocked && step.found, state: step.state, value: '', note: '' };
+    const field: ScanField = { key: step.key, label: FIELD_NAMES[step.key], found: !blocked && step.found, state: step.state, value: '', note: '' };
     if (step.key === 'supplier') field.value = supplierName;
     if (step.key === 'date') field.value = parsed.date;
     if (step.key === 'receiptNumber') { field.value = parsed.receiptNumber; field.note = parsed.receiptNumberLabel || ''; }
@@ -108,11 +118,11 @@ function buildFields(analysis, plan) {
 }
 
 // Samma ord som appens checklista (ScanExperience.jsx).
-const STATE_TEXT = { found: 'Avläst', guess: 'Kontrollera', suggest: 'Förslag', missing: 'Hittades inte' };
+const STATE_TEXT: Record<string, string> = { found: 'Avläst', guess: 'Kontrollera', suggest: 'Förslag', missing: 'Hittades inte' };
 
 // Vilken ruta på kvittot varje rad hör till (ocrFieldBoxes.js). Kontot står
 // inte på kvittot, så det har ingen.
-const BOX_FOR = { supplier: 'supplier', date: 'date', receiptNumber: 'receiptNumber', amount: 'amount', vatRate: 'vatAmount' };
+const BOX_FOR: Record<string, keyof FieldBoxes> = { supplier: 'supplier', date: 'date', receiptNumber: 'receiptNumber', amount: 'amount', vatRate: 'vatAmount' };
 
 // Fältens namn, så att formuläret syns redan innan något kvitto valts.
 const FIELD_LABELS = ['Leverantör', 'Datum', 'Nummer', 'Belopp', 'Moms', 'Konto'];
@@ -120,19 +130,19 @@ const FIELD_LABELS = ['Leverantör', 'Datum', 'Nummer', 'Belopp', 'Moms', 'Konto
 /** En rad i "Ny utgift": namn, värde och en liten statustext. Utan värde
  * (inget kvitto än, eller raden inte uppläst ännu) visas en grå platshållare,
  * som i appens kvittovy. */
-function ScanRow({ label, field, revealed, scanning, hasBox, onPoint }) {
+function ScanRow({ label, field, revealed, scanning, hasBox, onPoint }: { label: string; field: ScanField | null | undefined; revealed: boolean; scanning?: boolean; hasBox?: boolean; onPoint?: (on: boolean) => void }) {
   const st = !revealed || !field ? null : (field.found ? field.state : 'missing');
   const pointable = hasBox && st && st !== 'missing';
   return (
     <div
       className={`bx-scan-row${st ? ` is-${st}` : ''}${pointable ? ' has-box' : ''}`}
-      onMouseEnter={pointable ? () => onPoint(true) : undefined}
-      onMouseLeave={pointable ? () => onPoint(false) : undefined}
+      onMouseEnter={pointable ? () => onPoint!(true) : undefined}
+      onMouseLeave={pointable ? () => onPoint!(false) : undefined}
     >
       <span className="bx-scan-label">{label}</span>
       <span className="bx-scan-value">
         {st && st !== 'missing'
-          ? <span className="bx-scan-in">{field.value}{field.note ? <small>{field.note}</small> : null}</span>
+          ? <span className="bx-scan-in">{field!.value}{field!.note ? <small>{field!.note}</small> : null}</span>
           : st === 'missing' ? '—' : <span className={`bx-scan-skel${scanning ? ' is-busy' : ''}`} />}
       </span>
       <span className="bx-scan-state">
@@ -159,21 +169,21 @@ function ScanRow({ label, field, revealed, scanning, hasBox, onPoint }) {
 export default function ScanReceiptPage() {
   const [status, setStatus] = useState('idle'); // idle | scanning | done | error
   const [message, setMessage] = useState('');
-  const [result, setResult] = useState(null); // { fields, notReceipt, unreadable }
+  const [result, setResult] = useState<ScanResult | null>(null); // { fields, notReceipt, unreadable }
   const [revealedCount, setRevealedCount] = useState(0);
   const [msgIdx, setMsgIdx] = useState(0);
-  const [previewUrl, setPreviewUrl] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState('');
   const [beamPct, setBeamPct] = useState(0);
-  const [boxes, setBoxes] = useState(null); // { supplier, date, … } andelar av bilden
-  const [activeBox, setActiveBox] = useState(null);
-  const [engine, setEngine] = useState(null); // 'google' | 'local'
+  const [boxes, setBoxes] = useState<FieldBoxes | null>(null); // { supplier, date, … } andelar av bilden
+  const [activeBox, setActiveBox] = useState<keyof FieldBoxes | null>(null);
+  const [engine, setEngine] = useState<'google' | 'local' | null>(null); // 'google' | 'local'
   const [googleLeft, setGoogleLeft] = useState(() => freeGoogleReadLeft());
-  const inputRef = useRef(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const runIdRef = useRef(0);
-  const captchaRef = useRef(null);
+  const captchaRef = useRef<CaptchaHandle>(null);
 
-  const handleFile = async (file) => {
+  const handleFile = async (file: File | undefined) => {
     if (!file) return;
     if (!ACCEPTED.includes(file.type)) {
       setStatus('error'); setMessage('Filen måste vara JPG, PNG, WEBP eller PDF.'); return;
@@ -205,7 +215,7 @@ export default function ScanReceiptPage() {
     }, 200);
     const msgTicker = setInterval(() => { if (runIdRef.current === runId) setMsgIdx(n => (n + 1) % SCAN_MESSAGES.length); }, 1100);
     try {
-      let read = null;
+      let read: (ReceiptRead & { lines?: unknown[] | null }) | null = null;
       if (googleLeft) {
         // Turnstile körs osynligt; utan token (annonsblockerare, ingen
         // nyckel lokalt) försöker servern ändå och läsningen faller tillbaka.
@@ -213,22 +223,22 @@ export default function ScanReceiptPage() {
           captchaRef.current?.execute?.().catch(() => null) ?? null,
           new Promise(r => setTimeout(() => r(null), 8000)),
         ]);
-        const google = await readFreeWithGoogle(file, token);
+        const google = await readFreeWithGoogle(file, token as string | null) as { used?: true; text?: string; lines?: unknown[] | null } | null;
         if (runIdRef.current !== runId) return;
         if (google?.text) read = { text: google.text, confidence: null, weakTokens: null, quality: null, lines: google.lines };
         if (google !== null || !freeGoogleReadLeft()) setGoogleLeft(freeGoogleReadLeft());
       }
       if (!read) {
-        read = await ocrFile(file, msg => {
+        read = await ocrFile(file, (msg: string) => {
           if (runIdRef.current !== runId) return;
           setMessage(msg);
           setBeamPct(p => Math.max(p, stagePctFor(msg)));
-        });
+        }) as ReceiptRead;
       }
       if (runIdRef.current !== runId) return;
       // Exakt samma tolkning som appens kvittovy: leverantören i EU:s
       // momsregister, omräkning från utländsk valuta och samma kontoregel.
-      const analysis = await analyzeReceipt({ ...read, layout: read.lines || null }, {
+      const analysis = await analyzeReceipt({ ...read!, layout: (read!.lines || null) as ReceiptRead['layout'] }, {
         onMessage: msg => { if (runIdRef.current === runId) setMessage(msg); },
       });
       if (runIdRef.current !== runId) return;
@@ -243,7 +253,7 @@ export default function ScanReceiptPage() {
       const costAccount = plan.find(step => step.key === 'costAccount')?.suggest?.code || null;
       const found = !unreadable && !parsed.notReceipt ? analysis.boxes : null;
       setBoxes(found);
-      setEngine(read.lines !== undefined ? 'google' : 'local');
+      setEngine(read!.lines !== undefined ? 'google' : 'local');
       setResult({
         fields, notReceipt: !unreadable && Boolean(parsed.notReceipt), unreadable, photoHint: analysis.hint,
         extras: buildExtraFields(analysis), booking: bookingPreview(analysis, costAccount), readText: analysis.readText,
@@ -253,20 +263,20 @@ export default function ScanReceiptPage() {
         setTimeout(() => {
           if (runIdRef.current !== runId) return;
           setRevealedCount(i + 1);
-          if (field.found && found?.[BOX_FOR[field.key]]) setActiveBox(BOX_FOR[field.key]);
+          if (field.found && found?.[BOX_FOR[field.key!]]) setActiveBox(BOX_FOR[field.key!]);
         }, 250 + i * REVEAL_STEP_MS);
       });
       setTimeout(() => { if (runIdRef.current === runId) setActiveBox(null); }, 250 + fields.length * REVEAL_STEP_MS + 700);
     } catch (err) {
       if (runIdRef.current !== runId) return;
-      setStatus('error'); setMessage(err?.message || 'Kunde inte läsa kvittot. Prova en tydligare bild.');
+      setStatus('error'); setMessage((err as Error | null)?.message || 'Kunde inte läsa kvittot. Prova en tydligare bild.');
     } finally {
       clearInterval(ticker);
       clearInterval(msgTicker);
     }
   };
 
-  const onDrop = (e) => {
+  const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
     const file = e.dataTransfer.files?.[0];
     if (file) handleFile(file);
@@ -445,8 +455,8 @@ export default function ScanReceiptPage() {
                 field={status === 'done' && result ? result.fields[i] : null}
                 revealed={status === 'done' && i < revealedCount}
                 scanning={status === 'scanning'}
-                hasBox={Boolean(status === 'done' && result && boxes?.[BOX_FOR[result.fields[i].key]])}
-                onPoint={on => setActiveBox(on ? BOX_FOR[result.fields[i].key] : null)}
+                hasBox={Boolean(status === 'done' && result && boxes?.[BOX_FOR[result.fields[i].key!]])}
+                onPoint={on => setActiveBox(on ? BOX_FOR[result!.fields[i].key!] : null)}
               />
             ))}
           </div>

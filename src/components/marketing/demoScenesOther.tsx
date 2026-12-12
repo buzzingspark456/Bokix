@@ -13,13 +13,16 @@ const INV_COLS2 = { gridTemplateColumns: '72px 1fr 100px 80px 98px' };
 // (internetbanken, Skatteverkets e-tjänst, det gamla programmet).
 // Texten (titel + brödtext) kommer från respektive sidas egen lista.
 
-const d = (s) => ({ '--d': `${s}s` });
-const c = (s) => ({ '--c': `${s}s` });
-const dc = (a, b) => ({ '--d': `${a}s`, '--c': `${b}s` });
-const Pill = ({ kind = 'ok', children, style, className = '' }) => <span className={`ax-pill ax-${kind} ${className}`} style={style}>{children}</span>;
-const Typed = ({ text, at, dur = 0.6 }) => <span className="dp-type" style={{ '--n': text.length, '--t': `${dur}s`, ...d(at) }}>{text}</span>;
-const zip = (steps, scenes) => steps.map((s, i) => ({ title: s.title, body: s.body, ...scenes[i] }));
-const Swap = ({ from, to, at, align = 'start' }) => (
+const d = (s: number): React.CSSProperties => ({ '--d': `${s}s` });
+const c = (s: number): React.CSSProperties => ({ '--c': `${s}s` });
+const dc = (a: number, b: number): React.CSSProperties => ({ '--d': `${a}s`, '--c': `${b}s` });
+type PillProps = { kind?: string; children?: React.ReactNode; style?: React.CSSProperties; className?: string };
+const Pill = ({ kind = 'ok', children, style, className = '' }: PillProps) => <span className={`ax-pill ax-${kind} ${className}`} style={style}>{children}</span>;
+const Typed = ({ text, at, dur = 0.6 }: { text: string; at: number; dur?: number }) => <span className="dp-type" style={{ '--n': text.length, '--t': `${dur}s`, ...d(at) }}>{text}</span>;
+/** Ett steg i en demo: rubrik och text från sidans innehåll. */
+type DemoStep = { title: string; body: string };
+const zip = <T extends object>(steps: DemoStep[], scenes: T[]) => steps.map((s, i) => ({ title: s.title, body: s.body, ...scenes[i] }));
+const Swap = ({ from, to, at, align = 'start' }: { from: React.ReactNode; to: React.ReactNode; at: number; align?: string }) => (
   <span className="dp-swap" style={{ justifyItems: align }}>
     <span className="dp-gone" style={d(at)}>{from}</span>
     <span className="dp-pop" style={d(at + 0.15)}>{to}</span>
@@ -27,7 +30,7 @@ const Swap = ({ from, to, at, align = 'start' }) => (
 );
 
 // En neutral internetbank / e-tjänst: grå rubrikrad, inget varumärke.
-const SiteHead = ({ name, right }) => (
+const SiteHead = ({ name, right }: { name: string; right?: React.ReactNode }) => (
   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', background: '#1f2a37', color: '#fff', fontSize: 12, fontWeight: 700 }}>
     <span>{name}</span><span style={{ fontWeight: 500, opacity: 0.75, fontSize: 11 }}>{right}</span>
   </div>
@@ -63,7 +66,7 @@ const BankExport = (
 // Bank (Bank.jsx): Bankkonton och Importera transaktioner uppe till höger,
 // flikarna med antal och Kontroll mot banken sist.
 const BANK_TABS = ['Alla · 8', 'Ej hanterade · 2', 'Matchade · 1', 'Bokförda · 4', 'Ignorerade · 1', 'Kontroll mot banken'];
-const BankPageTop = ({ click = false, on = 'Alla · 8' }) => (
+const BankPageTop = ({ click = false, on = 'Alla · 8' }: { click?: boolean; on?: string }) => (
   <Top title="Bank" action={<><span className="ax-btn-ghost ax-hide-sm"><Settings2 size={10} /> Bankkonton</span><span className={`ax-btn${click ? ' ax-click' : ''}`} style={click ? c(0.7) : undefined}><Upload size={11} /> Importera transaktioner</span></>} tabs={BANK_TABS} on={on} />
 );
 const IMPORT_STEPS = ['Fil', 'Kolumner', 'Förhandsgranskning'];
@@ -96,7 +99,7 @@ const BankUpload = (
   </Shell>
 );
 
-const COLUMN_FIELDS = [['Datum', 'Bokföringsdag', 0.6], ['Beskrivning', 'Transaction text', 1.1], ['Belopp', 'Amount', 1.6]];
+const COLUMN_FIELDS: [string, string, number][] = [['Datum', 'Bokföringsdag', 0.6], ['Beskrivning', 'Transaction text', 1.1], ['Belopp', 'Amount', 1.6]];
 const BankColumns = (
   <Shell active="bank" review={1}>
     <BankPageTop />
@@ -138,7 +141,7 @@ const BankColumns = (
 // En ej hanterad rad öppnad (Bank.jsx): Matcha mot kundfaktura, Bekräfta
 // matchning, och Bokför direkt / Ignorera under.
 const BANK_ROW = { gridTemplateColumns: '14px 78px 1fr 96px 84px' };
-const BankRow = ({ date, text, refText, amount, plus, status, open, style, className = '' }) => (
+const BankRow = ({ date, text, refText, amount, plus, status, open, style, className = '' }: { date: string; text: string; refText?: string; amount: string; plus?: boolean; status?: React.ReactNode; open?: boolean; style?: React.CSSProperties; className?: string }) => (
   <div className={`ax-tr m-bank ${className}`} style={{ ...BANK_ROW, minHeight: refText ? 40 : 34, ...style }}>
     {open ? <ChevronDown size={11} className="ax-m" /> : <span />}<span className="ax-s ax-hide-sm">{date}</span>
     <span>{text}{refText && <span className="ax-m" style={{ display: 'block', fontSize: 9.5 }}>{refText}</span>}</span>
@@ -167,7 +170,7 @@ const BankMatch = (
   </Shell>
 );
 
-export const makeBankDemo = (steps) => zip(steps, [
+export const makeBankDemo = (steps: DemoStep[]) => zip(steps, [
   { where: 'Din internetbank', scene: BankExport },
   { where: 'Bokix · Bank', scene: BankUpload },
   { where: 'Bokix · Bank · Importera', scene: BankColumns },
@@ -331,7 +334,7 @@ const SkatteverketScene = (
 
 // Kontoplanen (AccountsPanel.jsx): kontoklasserna som hopfällbara rader med
 // antal konton och saldo; en sökning öppnar klassen med träffarna.
-const KONTO_CLASSES = [['1000–1999 Tillgångar', 41, '465 151,00'], ['2000–2999 Eget kapital och skulder', 96, '−133 318,00'], ['3000–3999 Intäkter', 38, '−676 200,00'], ['4000–4999 Kostnader, varuinköp', 52, '0,00'], ['5000–5999 Övriga externa kostnader', 84, '215 200,00'], ['6000–6999 Övriga externa kostnader', 79, '91 799,00'], ['7000–7999 Personalkostnader', 88, '70 968,00'], ['8000–8999 Finansiella poster och skatt', 61, '0,00']];
+const KONTO_CLASSES: [string, number, string][] = [['1000–1999 Tillgångar', 41, '465 151,00'], ['2000–2999 Eget kapital och skulder', 96, '−133 318,00'], ['3000–3999 Intäkter', 38, '−676 200,00'], ['4000–4999 Kostnader, varuinköp', 52, '0,00'], ['5000–5999 Övriga externa kostnader', 84, '215 200,00'], ['6000–6999 Övriga externa kostnader', 79, '91 799,00'], ['7000–7999 Personalkostnader', 88, '70 968,00'], ['8000–8999 Finansiella poster och skatt', 61, '0,00']];
 const ACC_ROW = { gridTemplateColumns: '50px 1fr 84px 40px', padding: '0 12px', minHeight: 27, fontSize: 11 };
 const BasScene = (
   <Shell active="verifications" review={1}>
@@ -370,7 +373,7 @@ const BasScene = (
   </Shell>
 );
 
-const INTEGRATION_SCENES = {
+const INTEGRATION_SCENES: Record<string, { title: string; where: string; scene: React.JSX.Element }> = {
   stripe: { title: 'Stripe', where: 'Kundens betalsida → Bokix', scene: StripeScene },
   zettle: { title: 'Zettle', where: 'Bokix · Bank · Zettle', scene: ZettleScene },
   gmail: { title: 'Gmail', where: 'Bokix · Kundfakturor · Skicka', scene: GmailScene },
@@ -378,7 +381,7 @@ const INTEGRATION_SCENES = {
   skatteverket: { title: 'Skatteverket', where: 'Skatteverkets e-tjänst', scene: SkatteverketScene },
   bas: { title: 'BAS-kontoplanen', where: 'Bokix · Bokföring · Kontoplan', scene: BasScene },
 };
-export const makeIntegrationDemo = (connections) => connections
+export const makeIntegrationDemo = (connections: { key: string; body: string }[]) => connections
   .filter(conn => INTEGRATION_SCENES[conn.key])
   .map(conn => ({ ...INTEGRATION_SCENES[conn.key], body: conn.body }));
 
@@ -409,7 +412,7 @@ const OldProgram = (
 
 // Inställningar → Import och export (Settings.jsx): platta rader under
 // Importera / Exportera, och SIE-importen som en guide i fyra steg.
-const ImportExport = ({ children, clickRow }) => (
+const ImportExport = ({ children, clickRow }: { children?: React.ReactNode; clickRow?: string }) => (
   <SettingsShell section="Import och export">
     <SetCap>Importera</SetCap>
     <SetRow title="Flytta hit bokföringen" desc="Från ett annat program, via SIE4." {...clickable(clickRow === 'import')}><ChevronRight size={11} className="ax-m" /></SetRow>
@@ -421,7 +424,7 @@ const ImportExport = ({ children, clickRow }) => (
     {children}
   </SettingsShell>
 );
-const clickable = (on) => (on ? { className: 'ax-click', style: c(0.8) } : {});
+const clickable = (on: boolean) => (on ? { className: 'ax-click', style: c(0.8) } : {});
 const SIE_STEPS = ['Program', 'Fil', 'Kontomappning', 'Förhandsgranskning'];
 
 const SieImport = (
@@ -488,7 +491,7 @@ const SieDone = (
   </Shell>
 );
 
-export const makeSwitchDemo = (steps) => zip(steps, [
+export const makeSwitchDemo = (steps: DemoStep[]) => zip(steps, [
   { where: 'Ditt nuvarande program', scene: OldProgram },
   { where: 'Bokix · Inställningar · Import och export', scene: SieImport },
   { where: 'Bokix · Importera bokföring (SIE4)', scene: SieMapping },
@@ -497,7 +500,7 @@ export const makeSwitchDemo = (steps) => zip(steps, [
 
 // ── Säkerhet ─────────────────────────────────────────────────────────────
 
-const LoginCard = ({ children }) => (
+const LoginCard = ({ children }: { children?: React.ReactNode }) => (
   <div className="ax" style={{ alignItems: 'center', justifyContent: 'center', background: 'var(--ax-g-bg)' }}>
     <div className="ax-card" style={{ width: 'min(92%, 340px)', padding: '22px 22px', borderRadius: 18, boxShadow: '0 20px 50px -24px rgba(0,0,0,0.35)', textAlign: 'center', border: 'none' }}>
       {children}
@@ -620,7 +623,7 @@ const SecExport = (
   </ImportExport>
 );
 
-export const makeSecurityDemo = (facts) => zip(facts, [
+export const makeSecurityDemo = (facts: DemoStep[]) => zip(facts, [
   { where: 'www.bokix.se', scene: SecEncrypt },
   { where: 'Bokix · Logga in', scene: Sec2fa },
   { where: 'Webbläsaren', scene: SecSession },

@@ -187,7 +187,7 @@ void main() {
 }
 `;
 
-function parseHex(color) {
+function parseHex(color: string): [number, number, number] {
   const value = color.trim();
   if (value.startsWith('#')) {
     const hex = value.slice(1);
@@ -211,7 +211,7 @@ function parseHex(color) {
   return [0.95, 0.95, 0.95];
 }
 
-function compile(gl, type, source, checkStatus) {
+function compile(gl: WebGLRenderingContext, type: number, source: string, checkStatus: boolean) {
   const shader = gl.createShader(type);
   if (!shader) return null;
   gl.shaderSource(shader, source);
@@ -279,8 +279,17 @@ export default function CloudShaderBackground({
   className, style, children,
   speed = 1, count = 6,
   cloudColor, skyTopColor, skyBottomColor,
+}: {
+  className?: string;
+  style?: React.CSSProperties;
+  children?: React.ReactNode;
+  speed?: number;
+  count?: number;
+  cloudColor?: string;
+  skyTopColor?: string;
+  skyBottomColor?: string;
 }) {
-  const canvasRef = useRef(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const paramsRef = useRef({ speed, count, cloudColor, skyTopColor, skyBottomColor });
   paramsRef.current = { speed, count, cloudColor, skyTopColor, skyBottomColor };
 
@@ -413,7 +422,7 @@ export default function CloudShaderBackground({
         // ljus/mörk-palett istället för originalets bokstavligt himmelsblå
         // förval — samma document.documentElement.dataset.theme-flagga som
         // useMarketingTheme() (MarketingLayout.jsx) redan sätter.
-        const resolveColors = (p) => {
+        const resolveColors = (p: typeof paramsRef.current) => {
           const isDark = pageIsDark();
           const palette = isDark ? PALETTES.dark : PALETTES.light;
           return {
@@ -476,7 +485,7 @@ export default function CloudShaderBackground({
           reveal();
         };
 
-        const draw = (now) => {
+        const draw = (now: number) => {
           if (!running) return;
           if (prevNow && now - lastDraw < MIN_FRAME_MS) { frame = requestAnimationFrame(draw); return; }
           if (prevNow) elapsedMs += now - prevNow;
@@ -528,7 +537,7 @@ export default function CloudShaderBackground({
         // ändå, varje bildruta, hela sessionen) och fliken är dold. Båda var
         // ren ren förlust innan: en öppen flik i bakgrunden fortsatte bränna
         // GPU och batteri på en himmel ingen ser.
-        const setRunning = (next) => {
+        const setRunning = (next: boolean) => {
           // Har nödbromsen slagit till startar loopen aldrig igen — den här
           // enheten klarar inte att animera shadern, och det ändras inte av
           // att man skrollar tillbaka.

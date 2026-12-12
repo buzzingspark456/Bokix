@@ -12,6 +12,32 @@ import { MIGRATION_SOURCES } from '../../utils/migrationSources';
 import { BLOG_SHOTS, BLOG_SHOT_WIDTH, BLOG_SHOT_HEIGHT, blogShotSrc } from '../../content/marketing/blogShots';
 import { assetUrl } from '../../utils/assetUrl';
 
+// Blocktyperna i ett inlägg (content/marketing/blog.js och news.js).
+type TextBlock = { t: 'h2' | 'h3' | 'p'; x: string };
+type ListBlock = { t: 'ul' | 'ol' | 'checklist'; x: string[] };
+type StepsBlock = { t: 'steps'; x: { h: string; p: string }[] };
+type CalloutBlock = { t: 'callout'; kind?: 'info' | 'tips' | 'warn'; title?: string; x: string; logo?: string; logoAlt?: string };
+type CodeBlockData = { t: 'code'; title?: string; x: string; notes?: { k: string; v: string }[] };
+type TableBlock = { t: 'table'; caption?: string; head: string[]; rows: string[][] };
+type DiagramBlock = { t: 'diagram'; id: string; caption?: string };
+type ProgramsBlock = { t: 'programs' };
+type ImageBlock = { t: 'image'; shot: string; caption?: string };
+export type BlogBlock = TextBlock | ListBlock | StepsBlock | CalloutBlock | CodeBlockData | TableBlock | DiagramBlock | ProgramsBlock | ImageBlock;
+
+/** Ett inlägg i bloggen eller bland nyheterna (news: true). */
+export interface BlogPost {
+  slug: string; path: string; category: string; title: string; seoTitle: string; seoDescription: string; excerpt: string;
+  image: string; imageAlt: string; datePublished: string; dateModified: string; readTime: string;
+  tldr?: string[];
+  body: BlogBlock[];
+  faq?: { q: string; a: string }[];
+  sources?: { name: string; url: string }[];
+  news?: boolean;
+  hidden?: boolean;
+}
+
+// Innehållsfilerna är JS (förrenderingen läser dem i Node); de får sin typ där de läses.
+
 // ── En bloggartikel (/blogg/<slug>) ─────────────────────────────────────
 // Renderar ett inlägg ur BLOG_POSTS (content/marketing/blog.js) som har ett
 // `body`. Ett nytt inlägg behöver ingen ny komponent: lägg till det i
@@ -25,17 +51,17 @@ import { assetUrl } from '../../utils/assetUrl';
 // höjd syns, och en hel artikel är flera tusen pixlar hög, så den låg
 // osynlig tills man skrollat en bra bit.
 
-function formatDate(iso) {
+function formatDate(iso: string) {
   return new Date(`${iso}T00:00:00`).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-function slugify(s) {
+function slugify(s: string) {
   return s.toLowerCase().replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
 // [länktext](/sökväg) blir en riktig <Link>, **fetstil** blir <strong>.
 const INLINE_RE = /(\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/g;
-function renderText(str) {
+function renderText(str: string | undefined) {
   if (!str) return null;
   return str.split(INLINE_RE).filter(Boolean).map((part, i) => {
     if (part.startsWith('**') && part.endsWith('**')) return <strong key={i} style={{ color: 'var(--mkt-ink)', fontWeight: 700 }}>{part.slice(2, -2)}</strong>;
@@ -45,13 +71,13 @@ function renderText(str) {
   });
 }
 
-function plain(str) {
+function plain(str: string | undefined) {
   return String(str || '').replace(/\*\*/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
 }
 
-function countWords(post) {
+function countWords(post: BlogPost) {
   const parts = [post.title, post.excerpt, ...(post.tldr || [])];
-  for (const b of post.body) {
+  for (const b of post.body as { x?: string | (string | { h: string; p: string })[]; rows?: string[][] }[]) {
     if (typeof b.x === 'string') parts.push(b.x);
     else if (Array.isArray(b.x)) b.x.forEach(i => parts.push(typeof i === 'string' ? i : `${i.h} ${i.p}`));
     if (b.rows) b.rows.forEach(r => parts.push(r.join(' ')));
@@ -60,14 +86,14 @@ function countWords(post) {
   return plain(parts.join(' ')).split(/\s+/).filter(Boolean).length;
 }
 
-const CALLOUT = {
+const CALLOUT: Record<string, { Icon: React.ComponentType<{ size?: number }>; fg: string; bg: string }> = {
   info: { Icon: Info, fg: 'var(--mkt-accent-blue-fg)', bg: 'var(--mkt-accent-blue-soft)' },
   tips: { Icon: Sparkles, fg: 'var(--mkt-accent-green-fg)', bg: 'var(--mkt-accent-green-soft)' },
   warn: { Icon: AlertTriangle, fg: 'var(--mkt-accent-red-fg)', bg: 'var(--mkt-accent-red-soft)' },
 };
 
-function Callout({ block }) {
-  const c = CALLOUT[block.kind] || CALLOUT.info;
+function Callout({ block }: { block: CalloutBlock }) {
+  const c = CALLOUT[block.kind!] || CALLOUT.info;
   const Icon = c.Icon;
   return (
     <aside className="bxp-callout" style={{ '--bx-fg': c.fg, '--bx-bg': c.bg }}>
@@ -84,8 +110,8 @@ function Callout({ block }) {
 }
 
 // Färgar SIE-etiketter (#TAG), text i citattecken och klammerparenteser.
-function highlight(line) {
-  const out = [];
+function highlight(line: string) {
+  const out: React.ReactNode[] = [];
   const re = /(#[A-Z0-9]+)|("[^"]*")|(\{\}|[{}])/g;
   let last = 0;
   let k = 0;
@@ -99,7 +125,7 @@ function highlight(line) {
   return out;
 }
 
-function CodeBlock({ block }) {
+function CodeBlock({ block }: { block: CodeBlockData }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
     try {
@@ -133,7 +159,7 @@ function CodeBlock({ block }) {
   );
 }
 
-function DataTable({ block }) {
+function DataTable({ block }: { block: TableBlock }) {
   const numeric = block.head.map((_, ci) => {
     const cells = block.rows.map(r => plain(r[ci]).trim()).filter(Boolean);
     return cells.length > 0 && cells.every(c => /^[\d\s.,−-]+$/.test(c));
@@ -163,7 +189,7 @@ function Programs() {
       {MIGRATION_SOURCES.map(p => (
         <div className="bxg-card" key={p.id}>
           <div className="bxg-head">
-            <span className="bxg-logo"><ProgramLogo src={p.logo} alt={`${p.name} logotyp`} size={30} /></span>
+            <span className="bxg-logo"><ProgramLogo alt={`${p.name} logotyp`} size={30} /></span>
             <div>
               <div className="bxg-name">{p.name}</div>
               {p.note ? <div className="bxg-note">{p.note}</div> : null}
@@ -176,7 +202,7 @@ function Programs() {
   );
 }
 
-function Block({ block, id }) {
+function Block({ block, id }: { block: BlogBlock; id?: string }) {
   switch (block.t) {
     case 'h2': return <h2 id={id}>{block.x}</h2>;
     case 'h3': return <h3>{block.x}</h3>;
@@ -211,7 +237,7 @@ function Block({ block, id }) {
     // Bild ur appen i ram (content/marketing/blogShots.js): { t: 'image', shot: 'stripe' }.
     // Den mörka varianten visas i mörkt läge; förrenderingen har bara den ljusa synlig.
     case 'image': {
-      const shot = BLOG_SHOTS[block.shot];
+      const shot = BLOG_SHOTS[block.shot as keyof typeof BLOG_SHOTS];
       if (!shot) return null;
       const imgStyle = { width: '100%', height: 'auto', borderRadius: '12px' };
       return (
@@ -380,19 +406,19 @@ const CSS = `
   .bxp-rel b { display: block; font-family: ${SERIF}; font-size: 18px; color: ${INK}; line-height: 1.3; margin-top: 6px; }
 `;
 
-export default function BlogPostPage({ slug }) {
+export default function BlogPostPage({ slug }: { slug: string }) {
   const navigate = useNavigate();
-  const post = ALL_ARTICLES.find(p => p.slug === slug && p.body);
+  const post = (ALL_ARTICLES as BlogPost[]).find(p => p.slug === slug && p.body);
 
-  const h2Ids = post ? post.body.filter(b => b.t === 'h2').map(b => slugify(b.x)) : [];
+  const h2Ids = post ? post.body.filter(b => b.t === 'h2').map(b => slugify((b as TextBlock).x)) : [];
 
   // Avsnittet man läser markeras i innehållet (bara i webbläsaren).
-  const [activeId, setActiveId] = useState(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!post || typeof IntersectionObserver === 'undefined') return undefined;
     const ids = [...h2Ids, 'kallor'];
-    const els = ids.map(id => document.getElementById(id)).filter(Boolean);
+    const els = ids.map(id => document.getElementById(id)).filter(Boolean) as HTMLElement[];
     const obs = new IntersectionObserver((entries) => {
       const visible = entries.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
       if (visible[0]) setActiveId(visible[0].target.id);
@@ -406,10 +432,10 @@ export default function BlogPostPage({ slug }) {
   const section = isNews
     ? { name: 'Nyheter', path: '/nyheter', schema: { '@type': 'CollectionPage', '@id': `${SITE_URL}/nyheter`, name: 'Nyheter från Bokix' } }
     : { name: 'Blogg', path: '/blogg', schema: { '@type': 'Blog', '@id': `${SITE_URL}/blogg`, name: 'Bokix-bloggen' } };
-  const others = ALL_ARTICLES.filter(p => p.slug !== slug && !p.hidden && Boolean(p.news) === isNews);
+  const others = (ALL_ARTICLES as BlogPost[]).filter(p => p.slug !== slug && !p.hidden && Boolean(p.news) === isNews);
   const startSignup = () => navigate('/', { state: { enterApp: true, authMode: 'signup' } });
   const pageUrl = `${SITE_URL}${post.path}`;
-  const tocItems = post.body.filter(b => b.t === 'h2').map((b, i) => ({ id: h2Ids[i], text: plain(b.x) }));
+  const tocItems = post.body.filter(b => b.t === 'h2').map((b, i) => ({ id: h2Ids[i], text: plain((b as TextBlock).x) }));
   const copyLink = async () => {
     try { await navigator.clipboard.writeText(pageUrl); setCopied(true); setTimeout(() => setCopied(false), 1600); } catch { /* inget urklipp */ }
   };
@@ -444,7 +470,7 @@ export default function BlogPostPage({ slug }) {
       url: `${SITE_URL}${post.path}`,
       inLanguage: 'sv-SE',
       // Omslaget först, sedan skärmbilderna i texten: alla är bilder som hör till artikeln.
-      image: [post.image, ...post.body.filter(b => b.t === 'image' && BLOG_SHOTS[b.shot]).map(b => blogShotSrc(b.shot))].map(src => assetUrl(`${SITE_URL}${src}`)),
+      image: [post.image, ...post.body.filter(b => b.t === 'image' && BLOG_SHOTS[(b as ImageBlock).shot as keyof typeof BLOG_SHOTS]).map(b => blogShotSrc((b as ImageBlock).shot))].map(src => assetUrl(`${SITE_URL}${src}`)),
       datePublished: schemaDate(post.datePublished),
       dateModified: schemaDate(post.dateModified),
       articleSection: post.category,
@@ -507,10 +533,10 @@ export default function BlogPostPage({ slug }) {
 
         <div className="bxp-layout">
           <article className="bxp-main">
-            {post.tldr?.length > 0 && (
+            {post.tldr?.length! > 0 && (
               <div className="bxp-sum">
                 <h2 className="bxp-sum-h">Det viktigaste</h2>
-                <ul>{post.tldr.map(x => <li key={x}>{renderText(x)}</li>)}</ul>
+                <ul>{post.tldr!.map(x => <li key={x}>{renderText(x)}</li>)}</ul>
               </div>
             )}
             {post.body.map((block, i) => (
@@ -522,11 +548,11 @@ export default function BlogPostPage({ slug }) {
                 kontrollerades. Källorna ligger i blog.js (POST_SOURCES). */}
             {!isNews && (
               <aside className="bxp-about" id="kallor" aria-label="Om artikeln">
-                {post.sources?.length > 0 && (
+                {post.sources?.length! > 0 && (
                   <>
                     <h2 className="bxp-about-h">Källor</h2>
                     <ul className="bxp-sources">
-                      {post.sources.map(s => (
+                      {post.sources!.map(s => (
                         <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.name}</a></li>
                       ))}
                     </ul>
@@ -552,7 +578,7 @@ export default function BlogPostPage({ slug }) {
                     {tocItems.map(it => (
                       <li key={it.id}><a href={`#${it.id}`} className={activeId === it.id ? 'on' : undefined}>{it.text}</a></li>
                     ))}
-                    {post.sources?.length > 0 && <li><a href="#kallor" className={activeId === 'kallor' ? 'on' : undefined}>Källor</a></li>}
+                    {post.sources?.length! > 0 && <li><a href="#kallor" className={activeId === 'kallor' ? 'on' : undefined}>Källor</a></li>}
                   </ol>
                 </nav>
               )}

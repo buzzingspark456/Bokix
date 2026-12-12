@@ -151,7 +151,8 @@ export function buildReceiptPlan(
       state: reverse ? 'found' : 'history',
       patch: { costAccount: reverse ? parsed.accountCode : hist?.costAccount },
       // Inga förslag ur texten (användaren 2026-11-03): de gjorde det svårare.
-      suggest: null,
+      // Alltid null; vyerna läser fortfarande suggest?.code.
+      suggest: null as { code: string } | null,
       // Spel och spelkonsoler: inget förslag, men en förklaring till varför.
       note: !nr && !reverse && !hist?.costAccount && parsed.privateItem ? 'private' : null,
     },

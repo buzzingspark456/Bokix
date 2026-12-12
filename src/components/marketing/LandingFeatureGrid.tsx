@@ -1478,8 +1478,8 @@ const CONN_CSS = `
 
 /** `items`: [{ key, Logo, logoHeight, title, text }]; `soon`: namn på kommande kopplingar. */
 export function ConnectionCards({ items, soon = [], soonLabel }: {
-  items: { key: string; Logo: React.ComponentType<{ height?: number }>; logoHeight?: number; title: React.ReactNode; text: React.ReactNode }[];
-  soon?: { name: string; Logo: React.ComponentType<{ height?: number }> }[];
+  items: { key: string; Logo: React.ComponentType<{ height?: number }> | React.ComponentType<{ height?: number | string }>; logoHeight?: number | string; title: React.ReactNode; text: React.ReactNode }[];
+  soon?: { name: string; Logo: React.ComponentType<{ height?: number }> | React.ComponentType<{ height?: number | string }> }[];
   soonLabel?: React.ReactNode;
 }) {
   return (
@@ -1489,7 +1489,7 @@ export function ConnectionCards({ items, soon = [], soonLabel }: {
         {items.map((it, i) => (
           <Reveal key={it.key} delay={i * 70} style={{ display: 'flex' }}>
             <div className="cx-card" style={{ flex: 1 }}>
-              <span className="cx-logo"><it.Logo height={it.logoHeight} /></span>
+              <span className="cx-logo">{/* Höjden som text (30px) går bara till loggor som tar text; Gmail och Shopify får tal. */}<it.Logo height={it.logoHeight as number} /></span>
               <h3 className="cx-title">{it.title}</h3>
               <p className="cx-text">{it.text}</p>
               <span className="cx-check" style={{ '--d': `${0.5 + i * 0.15}s` }} aria-hidden="true"><Check size={15} /></span>

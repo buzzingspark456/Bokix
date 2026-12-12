@@ -34,7 +34,7 @@ export interface NavMenu {
   sections?: { title: string; items: NavItem[] }[];
   footer?: { label: string; to: string };
 }
-type EnterApp = (mode: 'login' | 'signup') => void;
+export type EnterApp = (mode: 'login' | 'signup') => void;
 
 // Organization-schema (schema.org) — samma på VARJE marknadssida (den här
 // layouten wrappar alla fem, se botten av filen) eftersom en organisations

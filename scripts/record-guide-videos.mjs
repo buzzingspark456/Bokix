@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ── Spelar in videoguider (public/videos/) av den riktiga appen: startsidans
-// produktdemo (DemoOverlay i LandingPage.jsx) med exempeldata, styrd av
+// produktdemo (DemoOverlay i LandingPage.tsx) med exempeldata, styrd av
 // Playwright med en synlig muspekare och en kort textrad per steg. Bildrutorna
 // tas med Chromes screencast (skarpare än Playwrights recordVideo, som
 // kodar VP8 på 1 Mbit/s) och kodas till H.264 med ffmpeg.

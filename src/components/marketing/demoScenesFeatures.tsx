@@ -8,12 +8,13 @@ import { Shell, Top, SearchBox, Toast, DownloadBar, Doc, ReviewItem, ModalClose 
 // Anställda och lön. Allt som händer i scenerna finns i produkten; namn
 // och belopp är exempel.
 
-const d = (s) => ({ '--d': `${s}s` });
-const c = (s) => ({ '--c': `${s}s` });
-const dc = (a, b) => ({ '--d': `${a}s`, '--c': `${b}s` });
+const d = (s: number): React.CSSProperties => ({ '--d': `${s}s` });
+const c = (s: number): React.CSSProperties => ({ '--c': `${s}s` });
+const dc = (a: number, b: number): React.CSSProperties => ({ '--d': `${a}s`, '--c': `${b}s` });
 
-const Pill = ({ kind = 'ok', children, style, className = '' }) => <span className={`ax-pill ax-${kind} ${className}`} style={style}>{children}</span>;
-const Typed = ({ text, at, dur = 0.6 }) => <span className="dp-type" style={{ '--n': text.length, '--t': `${dur}s`, ...d(at) }}>{text}</span>;
+type PillProps = { kind?: string; children?: React.ReactNode; style?: React.CSSProperties; className?: string };
+const Pill = ({ kind = 'ok', children, style, className = '' }: PillProps) => <span className={`ax-pill ax-${kind} ${className}`} style={style}>{children}</span>;
+const Typed = ({ text, at, dur = 0.6 }: { text: string; at: number; dur?: number }) => <span className="dp-type" style={{ '--n': text.length, '--t': `${dur}s`, ...d(at) }}>{text}</span>;
 
 // ── Bokföring ────────────────────────────────────────────────────────────
 
@@ -111,7 +112,7 @@ const KvittoScene = (
 
 const VER_COLS = { gridTemplateColumns: '14px 84px 74px 1fr 80px 58px 44px' };
 const Ratta = () => <span className="ax-btn-ghost ax-hide-sm" style={{ padding: '2px 6px', fontSize: 9.5, justifySelf: 'end' }}><RotateCcw size={9} /> Rätta</span>;
-const VerRow = ({ v, date, text, amount, style, className = '' }) => (
+const VerRow = ({ v, date, text, amount, style, className = '' }: { v: string; date: string; text: string; amount: string; style?: React.CSSProperties; className?: string }) => (
   <div className={`ax-tr m-ver ${className}`} style={{ ...VER_COLS, ...style }}>
     <ChevronRight size={11} className="ax-m" /><span className="ax-b">{v}</span><span className="ax-s ax-hide-sm">{date}</span><span>{text}</span><span className="ax-num ax-b">{amount}</span><Pill className="ax-hide-sm">Bokförd</Pill><Ratta />
   </div>
@@ -215,7 +216,7 @@ const EDITOR_CSS = `
   }
 `;
 
-const EditRow = ({ text, qty, price, sum, at, typed }) => (
+const EditRow = ({ text, qty, price, sum, at, typed }: { text: string; qty: string; price: string; sum: string; at: number; typed?: boolean }) => (
   <div className="axf-rows dp-slide" style={{ ...d(at), marginBottom: 5 }}>
     <span className="ax-field">{typed ? <Typed text={text} at={at + 0.2} dur={0.5} /> : text}</span>
     <span className="ax-field" style={{ justifyContent: 'flex-end' }}>{qty}</span>
@@ -289,14 +290,14 @@ const EditorScene = (
 // Kundfakturor (Invoices.jsx): filterpiller, kolumnerna Fakturanr, Kund,
 // Fakturadatum, Förfallodatum, Belopp, Status och hela raden färgad.
 const INV_COLS = { gridTemplateColumns: '72px 1fr 92px 100px 76px 92px' };
-const InvRow = ({ nr, kund, date, due, amount, children, tint, style, className = '' }) => (
+const InvRow = ({ nr, kund, date, due, amount, children, tint, style, className = '' }: { nr: string; kund: string; date: string; due: string; amount: string; children?: React.ReactNode; tint?: string; style?: React.CSSProperties; className?: string }) => (
   <div className={`ax-tr m-inv ${className}`} style={{ ...INV_COLS, background: tint ? `var(--ax-row-${tint})` : undefined, ...style }}>
     <span className="ax-b">{nr}</span><span className="ax-b">{kund}</span><span className="ax-s ax-hide-sm">{date}</span><span className="ax-s ax-hide-sm">{due}</span><span className="ax-num ax-b">{amount}</span><span>{children}</span>
   </div>
 );
 const InvHead = () => <div className="ax-tr ax-th m-inv" style={INV_COLS}><span>Fakturanr</span><span>Kund</span><span className="ax-hide-sm">Fakturadatum</span><span className="ax-hide-sm">Förfallodatum</span><span className="ax-num">Belopp</span><span>Status</span></div>;
 const InvTop = () => <Top title="Kundfakturor" how sub="Fakturor du skickar till dina kunder" action={<span className="ax-btn-ghost ax-hide-sm"><Sparkles size={10} /> Så funkar fakturering</span>} />;
-const InvFilters = ({ draft = 1, unpaid = 1, paid = 9 }) => (
+const InvFilters = ({ draft = 1, unpaid = 1, paid = 9 }: { draft?: number; unpaid?: number; paid?: number }) => (
   <>
     <div className="ax-bar" style={{ justifyContent: 'space-between' }}><SearchBox text="Fakturanr eller kundnamn" /><span className="ax-btn"><Plus size={11} /> Skapa faktura</span></div>
     <div className="ax-bar" style={{ gap: 6, flexWrap: 'wrap' }}>
@@ -305,7 +306,7 @@ const InvFilters = ({ draft = 1, unpaid = 1, paid = 9 }) => (
     </div>
   </>
 );
-const Paid = ({ children = 'Betald', ...p }) => <Pill kind="paid" {...p}><Check strokeWidth={3} />{children}</Pill>;
+const Paid = ({ children = 'Betald', ...p }: PillProps) => <Pill kind="paid" {...p}><Check strokeWidth={3} />{children}</Pill>;
 
 const SendScene = (
   <Shell active="invoices" review={1}>
@@ -372,7 +373,7 @@ export const FAKTURERING_DEMO = [
 
 // Momsens fyra steg som i appen (Taxes.jsx): numrerade cirklar med
 // etiketten under, en linje mellan.
-const Stepper = ({ at }) => (
+const Stepper = ({ at }: { at: number }) => (
   <div style={{ display: 'flex', alignItems: 'flex-start', margin: '10px 0 12px' }}>
     {['Kontrollera', 'Granska', 'Bokför', 'Lämna in'].map((s, i) => {
       const done = i < at; const on = i === at;
@@ -496,7 +497,7 @@ export const SKATT_DEMO = [
 // Lönekörningen steg för steg som i appen (PayrollRunDetail.jsx): rubrik med
 // Utkast, sju steg i en rad, nyckeltal i rutor och ett avsnitt per steg.
 const PAY_STEPS = ['Beräkna', 'Godkänn', 'Betala', 'Lönebesked', 'Bokför', 'AGI och skatt', 'Klart'];
-const PayHead = ({ at, status = 'Utkast', statusKind = 'gray', swapAt }) => (
+const PayHead = ({ at, status = 'Utkast', statusKind = 'gray', swapAt }: { at: number; status?: string; statusKind?: string; swapAt?: number }) => (
   <div style={{ padding: '11px 18px 9px', borderBottom: '1px solid var(--ax-border)' }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
       <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}><span className="ax-b" style={{ fontSize: 15 }}>Lönekörning 2026-09</span><Pill kind={statusKind}>{status}</Pill><span className="ax-how ax-hide-sm"><PlayCircle size={9} /> Se hur</span></span>
@@ -506,7 +507,7 @@ const PayHead = ({ at, status = 'Utkast', statusKind = 'gray', swapAt }) => (
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 8, flexWrap: 'nowrap', overflow: 'hidden' }}>
       {PAY_STEPS.map((s, i) => {
         const cur = swapAt != null && i === at + 1 ? 'next' : i === at ? 'on' : i < at ? 'done' : '';
-        const dot = (state) => (
+        const dot = (state: string) => (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 7px 2px 2px', borderRadius: 999, background: state === 'on' ? 'var(--ax-g-bg)' : 'transparent', fontSize: 9.5, fontWeight: state === 'on' ? 700 : 500, color: state === 'on' ? 'var(--ax-text)' : 'var(--ax-sub)', whiteSpace: 'nowrap' }}>
             <span style={{ width: 15, height: 15, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 8.5, fontWeight: 800, background: state === 'on' ? '#0b6329' : state === 'done' ? 'var(--ax-g-bg)' : 'var(--ax-soft)', color: state === 'on' ? '#fff' : state === 'done' ? 'var(--ax-g-tx)' : 'var(--ax-muted)' }}>{state === 'done' ? <Check size={8} strokeWidth={3} /> : i + 1}</span>
             <span className={state === 'on' ? '' : 'ax-hide-sm'}>{s}</span>
@@ -516,7 +517,7 @@ const PayHead = ({ at, status = 'Utkast', statusKind = 'gray', swapAt }) => (
           <React.Fragment key={s}>
             {i > 0 && <span className="ax-hide-sm" style={{ flex: '1 1 6px', minWidth: 4, maxWidth: 22, height: 1, background: 'var(--ax-border)' }} />}
             {cur === 'next' || (swapAt != null && i === at)
-              ? <span className="dp-swap"><span className="dp-gone" style={d(swapAt)}>{dot(i === at ? 'on' : '')}</span><span className="dp-pop" style={d(swapAt + 0.1)}>{dot(i === at ? 'done' : 'on')}</span></span>
+              ? <span className="dp-swap"><span className="dp-gone" style={d(swapAt!)}>{dot(i === at ? 'on' : '')}</span><span className="dp-pop" style={d(swapAt! + 0.1)}>{dot(i === at ? 'done' : 'on')}</span></span>
               : dot(cur)}
           </React.Fragment>
         );
@@ -524,7 +525,7 @@ const PayHead = ({ at, status = 'Utkast', statusKind = 'gray', swapAt }) => (
     </div>
   </div>
 );
-const StatBoxes = ({ at = 0 }) => (
+const StatBoxes = ({ at = 0 }: { at?: number }) => (
   <div className="ax-stats" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr) 1.3fr', border: '1px solid var(--ax-border)', borderRadius: 9, overflow: 'hidden' }}>
     {[['Brutto', '80 500 kr'], ['Skatt', '17 101 kr'], ['Netto', '63 399 kr', 'betalas ut'], ['Avgifter', '28 028 kr'], ['Total kostnad', '117 236 kr', 'lön, skatt, avgifter och semester']].map(([k, v, s], i) => (
       <div key={k} className={`dp-in${i > 1 && i < 4 ? ' ax-hide-sm' : ''}`} style={{ ...d(at + i * 0.15), padding: '7px 9px', borderLeft: i ? '1px solid var(--ax-border)' : 'none', background: i === 4 ? 'var(--ax-soft)' : undefined }}>
@@ -573,7 +574,7 @@ const LonebeskedScene = (
         <div className="dp-pop" style={{ ...d(0.2), background: '#fff', color: '#1c1c1c', borderRadius: 3, boxShadow: '0 10px 26px -12px rgba(0,0,0,0.35)', padding: '11px 12px', fontSize: 9 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 7 }}><b style={{ color: '#0b6329' }}>Ditt Företag AB</b><span style={{ textAlign: 'right' }}><b>LÖNEBESKED</b><br />September 2026</span></div>
           <div style={{ marginBottom: 6 }}><b>Johanna Exempel</b><br /><span style={{ color: '#777' }}>Utbetalning 2026-09-25</span></div>
-          {[['Månadslön', '38 500,00', 0.7], ['Skatteavdrag', '−8 039,00', 1.0], ['Semesterdagar kvar', '25', 1.3]].map(([k, v, t]) => (
+          {([['Månadslön', '38 500,00', 0.7], ['Skatteavdrag', '−8 039,00', 1.0], ['Semesterdagar kvar', '25', 1.3]] as [string, string, number][]).map(([k, v, t]) => (
             <div key={k} className="dp-in" style={{ ...d(t), display: 'flex', justifyContent: 'space-between', padding: '3px 0', borderBottom: '1px solid #eee' }}><span>{k}</span><span>{v}</span></div>
           ))}
           <div className="dp-in" style={{ ...d(1.6), display: 'flex', justifyContent: 'space-between', paddingTop: 6, fontWeight: 800, fontSize: 10 }}><span>Att utbetala</span><span>30 461,00 kr</span></div>

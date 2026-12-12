@@ -15,16 +15,16 @@ import { assetUrl } from '../../utils/assetUrl';
 // sidan aldrig ser tom ut. Beloppen är exempel, inte riktiga företag.
 
 const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const kr = (n) => `${Math.round(n).toLocaleString('sv-SE')} kr`;
+const kr = (n: number) => `${Math.round(n).toLocaleString('sv-SE')} kr`;
 
 /** Stegräknare 0..steps i loop medan elementet syns. Startar i slutläget. */
-function useStepLoop(steps, stepMs = 1100, holdMs = 3200) {
-  const ref = useRef(null);
+function useStepLoop(steps: number, stepMs = 1100, holdMs = 3200) {
+  const ref = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(steps);
   useEffect(() => {
     const el = ref.current;
     if (!el || prefersReducedMotion() || typeof IntersectionObserver === 'undefined') return undefined;
-    let timer = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     let current = 0;
     const tick = () => {
       current = current >= steps ? 0 : current + 1;
@@ -34,24 +34,24 @@ function useStepLoop(steps, stepMs = 1100, holdMs = 3200) {
     // Utanför skärmen: pausa och visa slutläget, så att bilden aldrig
     // fastnar halvvägs. Tillbaka i bild: börja om från början.
     const io = new IntersectionObserver(([e]) => {
-      clearTimeout(timer);
+      clearTimeout(timer!);
       if (e.isIntersecting) { current = 0; setStep(0); timer = setTimeout(tick, 500); }
       else setStep(steps);
     }, { threshold: 0.2 });
     io.observe(el);
-    return () => { io.disconnect(); clearTimeout(timer); };
+    return () => { io.disconnect(); clearTimeout(timer!); };
   }, [steps, stepMs, holdMs]);
-  return [ref, step];
+  return [ref, step] as const;
 }
 
 /** Räknar upp till `value` när `on` blir sant. */
-function CountUp({ value, on, ms = 900, format = kr }) {
+function CountUp({ value, on, ms = 900, format = kr }: { value: number; on: boolean; ms?: number; format?: (n: number) => string }) {
   const [shown, setShown] = useState(on ? value : 0);
   useEffect(() => {
     if (!on) { setShown(0); return undefined; }
     if (prefersReducedMotion()) { setShown(value); return undefined; }
-    let raf; const t0 = performance.now();
-    const run = (t) => { const p = Math.min(1, (t - t0) / ms); setShown(value * (1 - Math.pow(1 - p, 3))); if (p < 1) raf = requestAnimationFrame(run); };
+    let raf: number; const t0 = performance.now();
+    const run = (t: number) => { const p = Math.min(1, (t - t0) / ms); setShown(value * (1 - Math.pow(1 - p, 3))); if (p < 1) raf = requestAnimationFrame(run); };
     raf = requestAnimationFrame(run);
     return () => cancelAnimationFrame(raf);
   }, [on, value, ms]);
@@ -111,7 +111,7 @@ function VisualStyles() {
 const Arrow = () => (
   <div className="ov-arrow" aria-hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v16M6 14l6 6 6-6" /></svg></div>
 );
-const cls = (on) => `ov-step ${on ? 'on' : 'off'}`;
+const cls = (on: boolean) => `ov-step ${on ? 'on' : 'off'}`;
 
 // ── Enskild firma: kvitto → NE-bilaga ───────────────────────────────────
 function SoleProprietorVisual() {
@@ -423,7 +423,7 @@ export function AboutVisual() {
   );
 }
 
-const VISUALS = {
+const VISUALS: Record<string, () => React.JSX.Element> = {
   'enskild-firma': SoleProprietorVisual,
   aktiebolag: CompanyVisual,
   handelsbolag: PartnershipVisual,
@@ -436,7 +436,7 @@ const VISUALS = {
   nystartat: StartupVisual,
 };
 
-export default function OrgTypeVisual({ slug }) {
+export default function OrgTypeVisual({ slug }: { slug: string }) {
   const Visual = VISUALS[slug];
   if (!Visual) return null;
   return (
@@ -452,8 +452,8 @@ export default function OrgTypeVisual({ slug }) {
 // bild-i-bild och ingen högerklicksmeny. Helt skydd går inte att få: filen
 // måste ligga öppet för att Google ska kunna visa filmen i sökresultaten.
 // Med reducerad rörelse visas bara omslaget.
-export function HeroVideo({ file, label }) {
-  const ref = useRef(null);
+export function HeroVideo({ file, label }: { file: string; label: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
