@@ -10,6 +10,10 @@ import {
   BOOKING_TIMES, BOOKING_MODES, BOOKING_REASONS, bookingReason, bookingMinutes, isSlotFree, bookableDays, slotKey, formatSlot, bookingIcs,
 } from '../../utils/demoBooking';
 import { dateTimeFormat } from '../../utils/intlCache';
+import type { CaptchaHandle } from '../Turnstile';
+
+type BookingMode = keyof typeof BOOKING_MODES;
+type BookingReason = keyof typeof BOOKING_REASONS;
 
 // Egen bokning av en genomgång, i stället för Googles inbäddade
 // bokningskalender. Tre steg i samma kort: välj dag och tid, fyll i
@@ -19,32 +23,32 @@ import { dateTimeFormat } from '../../utils/intlCache';
 
 const WEEKDAYS = ['mån', 'tis', 'ons', 'tors', 'fre', 'lör', 'sön'];
 
-function monthKey(date) { return date.slice(0, 7); }
+function monthKey(date: string) { return date.slice(0, 7); }
 
-function monthLabel(key) {
+function monthLabel(key: string) {
   const [y, m] = key.split('-').map(Number);
   const s = dateTimeFormat('sv-SE', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)));
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 // Rutor för en månad, måndag först. null = tom ruta före den 1:a.
-function monthCells(key) {
+function monthCells(key: string) {
   const [y, m] = key.split('-').map(Number);
   const first = new Date(Date.UTC(y, m - 1, 1));
   const lead = (first.getUTCDay() + 6) % 7;
   const count = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const cells = Array(lead).fill(null);
+  const cells: (string | null)[] = Array(lead).fill(null);
   for (let d = 1; d <= count; d++) cells.push(`${key}-${String(d).padStart(2, '0')}`);
   return cells;
 }
 
-function dayLabel(date) {
+function dayLabel(date: string) {
   const [y, m, d] = date.split('-').map(Number);
   const s = dateTimeFormat('sv-SE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)));
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-function downloadIcs(slot, mode, reason) {
+function downloadIcs(slot: string, mode: BookingMode, reason: BookingReason) {
   const blob = new Blob([bookingIcs({ slot, mode, reason })], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -65,16 +69,16 @@ export default function BookingPage() {
   const days = useMemo(() => bookableDays(), []);
   const months = useMemo(() => [...new Set(days.map(monthKey))], [days]);
   const [monthIdx, setMonthIdx] = useState(0);
-  const [busy, setBusy] = useState([]);
-  const [mode, setMode] = useState('video');
-  const [date, setDate] = useState(null);
-  const [time, setTime] = useState(null);
+  const [busy, setBusy] = useState<Parameters<typeof isSlotFree>[2]>([]);
+  const [mode, setMode] = useState<BookingMode>('video');
+  const [date, setDate] = useState<string | null>(null);
+  const [time, setTime] = useState<string | null>(null);
   const [step, setStep] = useState('pick'); // pick | details | done
   const [form, setForm] = useState({ name: '', email: '', company: '', phone: '', note: '' });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   // Cloudflare-kollen körs först när man trycker Boka tiden.
-  const captchaRef = useRef(null);
+  const captchaRef = useRef<CaptchaHandle>(null);
   const [captchaRound, setCaptchaRound] = useState(0);
 
   const loadBusy = () => fetch('/api/contact', { cache: 'no-store' })
@@ -85,15 +89,15 @@ export default function BookingPage() {
   useEffect(() => { loadBusy(); }, []);
 
   const minutes = bookingMinutes(reason);
-  const freeTimes = (d) => BOOKING_TIMES.filter(t => isSlotFree(slotKey(d, t), minutes, busy));
-  const isOpen = (d) => days.includes(d) && freeTimes(d).length > 0;
+  const freeTimes = (d: string) => BOOKING_TIMES.filter(t => isSlotFree(slotKey(d, t), minutes, busy));
+  const isOpen = (d: string) => days.includes(d) && freeTimes(d).length > 0;
   const slot = date && time ? slotKey(date, time) : null;
-  const update = (field, value) => setForm(f => ({ ...f, [field]: value }));
+  const update = (field: keyof typeof form, value: string) => setForm(f => ({ ...f, [field]: value }));
 
-  const pickDate = (d) => { setDate(d); setTime(null); setError(''); };
+  const pickDate = (d: string) => { setDate(d); setTime(null); setError(''); };
 
   // Ett längre möte kan krocka med nästa bokning; då får man välja om.
-  const pickReason = (next) => {
+  const pickReason = (next: BookingReason) => {
     setReason(next);
     if (slot && !isSlotFree(slot, bookingMinutes(next), busy)) {
       setTime(null);
@@ -102,7 +106,7 @@ export default function BookingPage() {
     }
   };
 
-  async function submit(e) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (sending || !slot) return;
     setSending(true);
@@ -130,7 +134,7 @@ export default function BookingPage() {
       if (!res.ok) throw new Error(data.error || 'Det gick inte att boka. Försök igen.');
       setStep('done');
     } catch (err) {
-      setError(err.message || 'Det gick inte att boka. Försök igen.');
+      setError((err as Error).message || 'Det gick inte att boka. Försök igen.');
     } finally {
       setSending(false);
       setCaptchaRound(n => n + 1);
@@ -228,7 +232,7 @@ export default function BookingPage() {
                   {mode === 'phone' ? `Vi ringer dig på ${form.phone}.` : 'Vi mejlar en länk till videomötet innan dess.'}{' '}
                   En bekräftelse är på väg till {form.email}.
                 </p>
-                <button type="button" className="bk-btn" onClick={() => downloadIcs(slot, mode, reason)}>Lägg till i kalendern</button>
+                <button type="button" className="bk-btn" onClick={() => downloadIcs(slot!, mode, reason)}>Lägg till i kalendern</button>
               </div>
             </div>
           ) : (
@@ -238,22 +242,22 @@ export default function BookingPage() {
                 <div style={{ fontSize: '14.5px', color: INK_SOFT, marginBottom: '24px' }}>{minutes} minuter</div>
 
                 <label className="bk-label" htmlFor="bk-reason">Vad vill du prata om?</label>
-                <select id="bk-reason" className="bk-input" style={{ marginBottom: '20px' }} value={reason} onChange={e => pickReason(e.target.value)}>
+                <select id="bk-reason" className="bk-input" style={{ marginBottom: '20px' }} value={reason} onChange={e => pickReason(e.target.value as BookingReason)}>
                   {Object.entries(BOOKING_REASONS).map(([key, r]) => <option key={key} value={key}>{r.label} ({r.minutes} min)</option>)}
                 </select>
 
                 <div className="bk-label">Hur vill du ses?</div>
                 <div className="bk-seg" role="group" aria-label="Mötesform">
                   {Object.entries(BOOKING_MODES).map(([key, label]) => (
-                    <button key={key} type="button" aria-pressed={mode === key} onClick={() => setMode(key)}>{label}</button>
+                    <button key={key} type="button" aria-pressed={mode === key} onClick={() => setMode(key as BookingMode)}>{label}</button>
                   ))}
                 </div>
 
                 {slot && (
                   <div className="bk-fade" style={{ marginTop: '24px', paddingTop: '20px', borderTop: '1px solid var(--mkt-border-soft)' }}>
                     <div style={{ fontSize: '13px', fontWeight: 600, color: MUTED, marginBottom: '4px' }}>Vald tid</div>
-                    <div style={{ fontSize: '15.5px', fontWeight: 700, color: INK, lineHeight: 1.4 }}>{dayLabel(date)}</div>
-                    <div style={{ fontSize: '15px', color: INK_SOFT }}>kl. {time}–{addMinutes(time, minutes)}</div>
+                    <div style={{ fontSize: '15.5px', fontWeight: 700, color: INK, lineHeight: 1.4 }}>{dayLabel(date!)}</div>
+                    <div style={{ fontSize: '15px', color: INK_SOFT }}>kl. {time}–{addMinutes(time!, minutes)}</div>
                     {step === 'details' && (
                       <button type="button" className="bk-link" style={{ marginTop: '10px' }} onClick={() => setStep('pick')}>Ändra tid</button>
                     )}
@@ -355,7 +359,7 @@ export default function BookingPage() {
   );
 }
 
-function addMinutes(time, minutes) {
+function addMinutes(time: string, minutes: number) {
   const [h, m] = time.split(':').map(Number);
   const total = h * 60 + m + minutes;
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;

@@ -36,7 +36,7 @@ export interface SruCompany { orgNr?: string | null; name?: string | null; addre
 /** Räkenskapsåret, eller bara slutdatumet 'ÅÅÅÅ-MM-DD'. */
 export type SruPeriod = string | { start?: string | null; end: string } | null | undefined;
 /** En rad i räkenskapsschemat (INK2R, INK4R m.fl.). */
-export interface SchemaRow { fieldCode?: string | null; fieldCodePlus?: string | null; fieldCodeMinus?: string | null; amount: number; [key: string]: unknown }
+export interface SchemaRow { fieldCode?: string | null; fieldCodePlus?: string | null; fieldCodeMinus?: string | null; amount: number }
 export type SruUppgift = [string, number | string];
 export interface SruFiles { infoSru: string; blankettSru: string }
 type Ink2s = ReturnType<typeof computeInk2s>;

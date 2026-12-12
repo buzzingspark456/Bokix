@@ -12,66 +12,94 @@ import { numberFormat } from '../utils/intlCache';
 import { valuateInventory, deriveInvoiceMovements, channelStockMovements } from '../utils/inventory';
 import { articlesToCsv, downloadCsv } from '../utils/csvRegister';
 import ListFooter from './shared/ListFooter';
+import type { PageWidth } from './shared/ListSettings';
+import type { BulkPatch } from './ArticleBulkEdit';
+import type { StockMovement } from '../utils/inventory';
+import type { Article, Invoice, SetCompany } from '../types/domain';
+
+/** Listans inställningar i webbläsaren (PREFS_KEY). */
+type RegisterPrefs = { v: number; cols: Record<string, boolean>; density: 'compact' | 'normal'; width: PageWidth; pageSize: number };
+type InventorySettings = { method?: string; reorderPoints?: Record<string, unknown>; locations?: Record<string, string>; stockFromInvoices?: boolean; stockFromInvoicesSince?: string | null; lowestValue?: boolean; stockFromChannels?: boolean; stockFromChannelsSince?: string | null };
+type RegisterCompany = { inventorySettings?: InventorySettings | null; stockMovements?: StockMovement[]; [key: string]: unknown };
+type StockInfo = { byId: Map<unknown, { qty: number; value: number }>; any: boolean; reorder?: Record<string, unknown>; locations?: Record<string, string> };
+
+interface ArticlesRegisterProps {
+  channelDays?: Parameters<typeof channelStockMovements>[0]['channelDays'];
+  articles?: Article[];
+  setArticles: (next: Article[] | ((prev: Article[]) => Article[])) => void;
+  company: RegisterCompany | null | undefined;
+  setCompanyInfo?: SetCompany<RegisterCompany>;
+  invoices?: Invoice[];
+  onEdit: (article: Article) => void;
+  onNew?: () => void;
+  onDuplicate: (article: Article) => void;
+  onImport?: () => void;
+  onShopifyImport?: (() => void) | null;
+  onExport?: () => void;
+  showStock?: boolean;
+  settingsOpen?: boolean;
+  onSettingsOpenChange?: (open: boolean) => void;
+}
 
 // Artikelregistret för många artiklar (2026-11-24, bara admin än): en riktig
 // tabell som Fortnox register men lugnare. Sök på allt, filter som räknar,
 // leverantör, sortering per kolumn, sidor om 50, och markera flera för att
 // uppdatera priser, byta moms, exportera eller ta bort. Lagersaldot räknas
 // här ur samma lagerhändelser som Lager-fliken (utils/inventory.js).
-const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
-const fmtQty = (v) => numberFormat('sv-SE', { maximumFractionDigits: 2 }).format(Number(v) || 0);
-const fmtKr = (v) => `${numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(Math.round(Number(v) || 0))} kr`;
+const fmt = (v: unknown) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
+const fmtQty = (v: unknown) => numberFormat('sv-SE', { maximumFractionDigits: 2 }).format(Number(v) || 0);
+const fmtKr = (v: unknown) => `${numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(Math.round(Number(v) || 0))} kr`;
 const PAGE_SIZES = [25, 50, 100, 0];
 // Listans inställningar sparas per webbläsare (bara bekvämlighet).
 const PREFS_KEY = 'bokix.artReg.prefs';
 // Alla kolumner på som standard (2026-12-09). Sparade val från före dess
 // (utan v: 2) får Leverantör och Enhet påslagna en gång.
 const DEFAULT_COLS = { num: true, price: true, cost: true, tg: true, stock: true, value: true, supplier: true, unit: true };
-const loadPrefs = () => {
+const loadPrefs = (): RegisterPrefs => {
   try { const v = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null'); if (v && typeof v === 'object') return { v: 2, cols: { ...DEFAULT_COLS, ...(v.cols || {}), ...(v.v === 2 ? {} : { supplier: true, unit: true }) }, density: v.density === 'compact' ? 'compact' : 'normal', width: readPageWidth(v.width, 'wide'), pageSize: PAGE_SIZES.includes(v.pageSize) ? v.pageSize : 50 }; } catch { /* privat läge */ }
   return { v: 2, cols: { ...DEFAULT_COLS }, density: 'normal', width: readPageWidth(undefined, 'wide'), pageSize: 50 };
 };
-const marginOf = (a) => {
+const marginOf = (a: Article) => {
   const p = Number(a.unitPrice) || 0; const c = Number(a.purchasePrice) || 0;
   return p > 0 && c > 0 ? ((p - c) / p) * 100 : null;
 };
 
-export default function ArticlesRegister({ channelDays = [], articles = [], setArticles, company, setCompanyInfo, invoices = [], onEdit, onNew, onDuplicate, onImport, onShopifyImport = null, onExport, showStock = true, settingsOpen: settingsOpenProp, onSettingsOpenChange }) {
+export default function ArticlesRegister({ channelDays = [], articles = [], setArticles, company, setCompanyInfo, invoices = [], onEdit, onNew, onDuplicate, onImport, onShopifyImport = null, onExport, showStock = true, settingsOpen: settingsOpenProp, onSettingsOpenChange }: ArticlesRegisterProps) {
   // Redigera priser från inställningarna: alla artiklar i listan som visas.
-  const [bulkItems, setBulkItems] = useState(null);
+  const [bulkItems, setBulkItems] = useState<Article[] | null>(null);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');
   const [supplier, setSupplier] = useState('');
-  const [sort, setSort] = useState({ key: 'articleNumber', dir: 1 });
+  const [sort, setSort] = useState<{ key: string; dir: number }>({ key: 'articleNumber', dir: 1 });
   const [prefs, setPrefs] = useState(loadPrefs);
   // Kugghjulet står bredvid sidans rubrik (Articles.jsx) när den styr panelen.
   const [settingsOpenOwn, setSettingsOpenOwn] = useState(false);
   const controlled = typeof onSettingsOpenChange === 'function';
   const settingsOpen = controlled ? Boolean(settingsOpenProp) : settingsOpenOwn;
-  const setSettingsOpen = controlled ? onSettingsOpenChange : setSettingsOpenOwn;
+  const setSettingsOpen = (controlled ? onSettingsOpenChange : setSettingsOpenOwn) as (open: boolean) => void;
   const pageSize = prefs.pageSize;
   const cols = prefs.cols;
   // Sparas och meddelas utanför setPrefs: Artiklar-sidan lyssnar på
   // bokix:artprefs, och en händelse inifrån uppdateringen ändrade dess
   // tillstånd mitt i ritningen (React-varning, 2026-11-27).
-  const updatePrefs = (patch) => {
+  const updatePrefs = (patch: Partial<RegisterPrefs>) => {
     const next = { ...prefs, ...patch, cols: { ...prefs.cols, ...(patch.cols || {}) } };
     setPrefs(next);
     try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* privat läge */ }
     if (patch.width) writePageWidth(patch.width);
     try { window.dispatchEvent(new CustomEvent('bokix:artprefs', { detail: next })); } catch { /* äldre webbläsare */ }
   };
-  const setPageSize = (n) => updatePrefs({ pageSize: n });
+  const setPageSize = (n: number) => updatePrefs({ pageSize: n });
   const [page, setPage] = useState(0);
-  const [picked, setPicked] = useState(() => new Set());
+  const [picked, setPicked] = useState(() => new Set<string>());
   // Massredigering (ArticleBulkEdit): null | { focusPrices }
-  const [bulkEdit, setBulkEdit] = useState(null);
+  const [bulkEdit, setBulkEdit] = useState<{ focusPrices: boolean } | null>(null);
 
   // Lagersaldo per vara, som i Lager-fliken.
   // TG visas bara när någon artikel har både utpris och inköpspris.
   const anyMargin = useMemo(() => articles.some(a => marginOf(a) != null), [articles]);
-  const stock = useMemo(() => {
-    const settings = { method: 'avg', reorderPoints: {}, ...(company?.inventorySettings || {}) };
+  const stock = useMemo((): StockInfo => {
+    const settings: InventorySettings = { method: 'avg', reorderPoints: {}, ...(company?.inventorySettings || {}) };
     // Utan Handel-planen visas inget lager i registret (2026-11-25).
     if (!showStock) return { byId: new Map(), any: false };
     const manual = company?.stockMovements || [];
@@ -83,24 +111,24 @@ export default function ArticlesRegister({ channelDays = [], articles = [], setA
     return { byId, any: true, reorder: settings.reorderPoints || {}, locations: settings.locations || {} };
   }, [company?.inventorySettings, company?.stockMovements, invoices, articles, showStock, channelDays]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const keyOf = (a) => a.id || a.articleNumber || a.description;
+  const keyOf = (a: Article) => (a.id || a.articleNumber || a.description)!;
   // Bara varor som haft lager eller har en beställningspunkt får saldo och
   // status; en vara som aldrig lagerförts är inte slut, den syns som –.
-  const stockOf = (a) => {
+  const stockOf = (a: Article) => {
     if (a.type !== 'vara') return null;
     const s = stock.byId.get(a.id);
     if (s) return s;
-    return Number(stock.reorder?.[a.id]) > 0 ? { qty: 0, value: 0 } : null;
+    return Number(stock.reorder?.[a.id!]) > 0 ? { qty: 0, value: 0 } : null;
   };
-  const statusOf = (a) => {
+  const statusOf = (a: Article) => {
     const s = stockOf(a);
     if (!s || !stock.any) return null;
-    const min = Number(stock.reorder?.[a.id]) || 0;
+    const min = Number(stock.reorder?.[a.id!]) || 0;
     return s.qty <= 0 ? 'out' : min > 0 && s.qty <= min ? 'low' : 'ok';
   };
-  const locationOf = (a) => stock.locations?.[a.id] ?? a.location ?? '';
+  const locationOf = (a: Article) => stock.locations?.[a.id!] ?? a.location ?? '';
 
-  const suppliers = useMemo(() => [...new Set(articles.map(a => a.supplier).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'sv')), [articles]);
+  const suppliers = useMemo(() => [...new Set(articles.map(a => a.supplier).filter(Boolean) as string[])].sort((x, y) => x.localeCompare(y, 'sv')), [articles]);
   const counts = useMemo(() => ({
     all: articles.length,
     vara: articles.filter(a => a.type === 'vara').length,
@@ -123,7 +151,7 @@ export default function ArticlesRegister({ channelDays = [], articles = [], setA
       const hay = `${a.articleNumber || ''} ${a.description || ''} ${a.ean || ''} ${a.supplier || ''} ${locationOf(a)}`.toLowerCase();
       return words.every(w => hay.includes(w));
     });
-    const val = (a) => {
+    const val = (a: Article) => {
       switch (sort.key) {
         case 'description': return (a.description || '').toLowerCase();
         case 'supplier': return (a.supplier || '\uffff').toLowerCase();
@@ -149,12 +177,12 @@ export default function ArticlesRegister({ channelDays = [], articles = [], setA
   const pickedList = articles.filter(a => picked.has(keyOf(a)));
   const totalValue = stock.any ? rows.reduce((sum, a) => sum + (stockOf(a)?.value || 0), 0) : 0;
 
-  const toggle = (a) => setPicked(prev => { const n = new Set(prev); const k = keyOf(a); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const toggle = (a: Article) => setPicked(prev => { const n = new Set(prev); const k = keyOf(a); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const toggleShown = () => setPicked(prev => { const n = new Set(prev); shown.forEach(a => (allShownPicked ? n.delete(keyOf(a)) : n.add(keyOf(a)))); return n; });
-  const sortBy = (key) => setSort(s => (s.key === key ? { key, dir: -s.dir } : { key, dir: key === 'description' || key === 'articleNumber' ? 1 : -1 }));
-  const setFilterReset = (f) => { setFilter(f); setPage(0); };
+  const sortBy = (key: string) => setSort(s => (s.key === key ? { key, dir: -s.dir } : { key, dir: key === 'description' || key === 'articleNumber' ? 1 : -1 }));
+  const setFilterReset = (f: string) => { setFilter(f); setPage(0); };
 
-  const removeOne = (a) => {
+  const removeOne = (a: Article) => {
     const before = articles;
     setArticles(prev => prev.filter(x => x !== a));
     showUndo({ message: t('ui.undo_borttagen', { name: a.description || a.articleNumber }), onUndo: () => setArticles(before) });
@@ -167,13 +195,13 @@ export default function ArticlesRegister({ channelDays = [], articles = [], setA
     setPicked(new Set());
     showUndo({ message: t('artReg.deleted', { n: keys.size }), onUndo: () => setArticles(before) });
   };
-  const setVatPicked = (rate) => {
+  const setVatPicked = (rate: number) => {
     const keys = new Set(pickedList.map(keyOf));
     setArticles(prev => prev.map(a => (keys.has(keyOf(a)) ? { ...a, vatRate: rate } : a)));
   };
   const exportPicked = () => downloadCsv(`artiklar_urval_${new Date().toISOString().slice(0, 10)}.csv`, articlesToCsv(pickedList));
 
-  const saveBulk = (patches, counts) => {
+  const saveBulk = (patches: Map<string, BulkPatch>, counts: Map<string, number | ''>) => {
     const before = articles;
     setArticles(prev => prev.map(x => (patches.has(keyOf(x)) ? { ...x, ...patches.get(keyOf(x)) } : x)));
     // Ändrat lagersaldo blir en inventering i dag (samma som i Lager-fliken).
@@ -188,7 +216,7 @@ export default function ArticlesRegister({ channelDays = [], articles = [], setA
     showUndo({ message: t('artEdit.saved', { n: patches.size }), onUndo: () => setArticles(before) });
   };
 
-  const Th = ({ k, children, className = '' }) => (
+  const Th = ({ k, children, className = '' }: { k?: string; children?: React.ReactNode; className?: string }) => (
     <th className={`${className} ${k ? 'ar-sortable' : ''}`} onClick={k ? () => sortBy(k) : undefined} aria-sort={sort.key === k ? (sort.dir > 0 ? 'ascending' : 'descending') : undefined}>
       <span>{children}{k && sort.key === k && (sort.dir > 0 ? <ChevronUp size={13} /> : <ChevronDown size={13} />)}</span>
     </th>

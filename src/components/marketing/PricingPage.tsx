@@ -24,7 +24,13 @@ import { PageMeta, JsonLd, SITE_URL } from '../../utils/seo';
 
 const G = BRAND.green;
 
-function buildFaqSchema(faq) {
+type PlanKey = keyof typeof PLAN_LIMITS;
+/** En ruta i jämförelsen. */
+type CompareValue = { kind: 'yes' | 'no' | 'soon'; text?: string; strong?: boolean; soon?: string };
+/** En rad i jämförelsen: en grupprubrik eller en funktion med ett värde per nivå. */
+type CompareRow = { group?: string; title?: string; desc?: string; values?: CompareValue[] };
+
+function buildFaqSchema(faq: { q: string; a: string }[]) {
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -32,7 +38,7 @@ function buildFaqSchema(faq) {
   };
 }
 
-function buildSoftwareSchema(description) {
+function buildSoftwareSchema(description: string) {
   return {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
@@ -60,16 +66,16 @@ function buildSoftwareSchema(description) {
 }
 
 // Korten (CARD_LISTS) ligger i PlanCards.jsx, delade med produktsidorna.
-const fmtNum = (n) => Number(n).toLocaleString('sv-SE');
+const fmtNum = (n: unknown) => Number(n).toLocaleString('sv-SE');
 
 // Jämförelsen. Bas och Personal: allt som finns i Bokix i dag; skillnaden är
 // lön och hur många man kan bjuda in (utils/plans.js invitedUserLimit).
 // Handel (kommer snart) har allt i Personal plus handelsdelen.
-const ALL = { kind: 'yes', text: 'Obegränsat', strong: true };
-const IN = { kind: 'yes', text: 'Ingår' };
-const NO = { kind: 'no' };
+const ALL: CompareValue = { kind: 'yes', text: 'Obegränsat', strong: true };
+const IN: CompareValue = { kind: 'yes', text: 'Ingår' };
+const NO: CompareValue = { kind: 'no' };
 
-const COMPARE_BASE = [
+const COMPARE_BASE: CompareRow[] = [
   { group: 'Bokföring och fakturor' },
   { title: 'Bokföring', desc: 'Verifikationer, kontoplan och rapporter.', values: [ALL, ALL] },
   { title: 'Avläsning av kvitton och fakturor', desc: 'Datum, belopp och moms läses av från ett foto, en PDF eller ett mejl, både kvitton och leverantörsfakturor.', values: [{ kind: 'yes', text: `${fmtNum(PLAN_LIMITS.solo.ocrPerMonth)} per månad` }, { kind: 'yes', text: `${fmtNum(PLAN_LIMITS.employer.ocrPerMonth)} per månad` }] },
@@ -94,8 +100,8 @@ const COMPARE_BASE = [
   { title: 'SIE4-export och support', desc: 'Ta med bokföringen när du vill. Hjälp på svenska via mejl.', values: [IN, IN] },
 ];
 // Handel får samma värde som Personal på varje rad, plus en egen grupp.
-const COMPARE = [
-  ...COMPARE_BASE.map(r => (r.group ? r : { ...r, values: [...r.values, r.title === 'Avläsning av kvitton och fakturor' ? { kind: 'yes', text: `${fmtNum(PLAN_LIMITS.trade.ocrPerMonth)} per månad` } : r.title === 'Bjud in fler' ? { kind: 'yes', text: `${PLAN_LIMITS.trade.invites} personer` } : r.values[1]] })),
+const COMPARE: CompareRow[] = [
+  ...COMPARE_BASE.map((r): CompareRow => (r.group ? r : { ...r, values: [...r.values!, r.title === 'Avläsning av kvitton och fakturor' ? { kind: 'yes', text: `${fmtNum(PLAN_LIMITS.trade.ocrPerMonth)} per månad` } : r.title === 'Bjud in fler' ? { kind: 'yes', text: `${PLAN_LIMITS.trade.invites} personer` } : r.values![1]] })),
   { group: 'Handel' },
   { title: 'Artiklar', desc: 'Artikelregister för fakturor, offerter och order.', values: [NO, NO, IN] },
   { title: 'Lager', desc: 'Saldo som dras automatiskt, lagervärde och inventering.', values: [NO, NO, IN] },
@@ -105,7 +111,7 @@ const COMPARE = [
   { title: 'Orderbekräftelse och följesedel', desc: 'Skickas till kunden med din logga.', values: [NO, NO, IN] },
 ];
 
-function Value({ v }) {
+function Value({ v }: { v: CompareValue }) {
   if (v.kind === 'no') return <span className="pp-dash" aria-label="Ingår inte" />;
   if (v.kind === 'soon') return <span className="pp-soon"><i aria-hidden="true" />Kommer snart</span>;
   return (
@@ -116,9 +122,9 @@ function Value({ v }) {
   );
 }
 
-export default function PricingPage({ locale = 'sv' }) {
+export default function PricingPage({ locale = 'sv' }: { locale?: string }) {
   const navigate = useNavigate();
-  const c = PRICING_CONTENT[locale] || PRICING_CONTENT.sv;
+  const c = PRICING_CONTENT[locale as keyof typeof PRICING_CONTENT] || PRICING_CONTENT.sv;
   const tiers = [...localizedPricingTiers(locale), TRADE_PRICING_TIER];
   // Månadsvis eller årsplan. Valet följer med hela vägen till Stripe.
   const [interval, setInterval] = useState('monthly');
@@ -126,7 +132,7 @@ export default function PricingPage({ locale = 'sv' }) {
   // Anmäl intresse för Handel öppnas här på sidan (/priser?handel=1 öppnar direkt).
   const [interestOpen, setInterestOpen] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('handel'));
   const enterApp = (planId = 'employer_monthly') => navigate('/', { state: { enterApp: true, authMode: 'signup', plan: planId } });
-  const cell = (t) => [t.featured ? 'feat' : '', t.key !== mt ? 'mhide' : ''].filter(Boolean).join(' ') || undefined;
+  const cell = (t: typeof tiers[number]) => [t.featured ? 'feat' : '', t.key !== mt ? 'mhide' : ''].filter(Boolean).join(' ') || undefined;
 
   return (
     <MarketingLayout>
@@ -279,19 +285,19 @@ export default function PricingPage({ locale = 'sv' }) {
                 {t.featured && <span className="pp-badge">{c.popular}</span>}
                 <h2 className="pp-name">{t.name}</h2>
                 <div className="pp-tag">{t.subtitle}</div>
-                <div className="pp-price">{plan.price} kr<small>/mån</small></div>
-                <div className="pp-vat">{interval === 'yearly' ? c.yearlySavingsNote(plan.savingPerYear) : c.noVat}</div>
+                <div className="pp-price">{plan!.price} kr<small>/mån</small></div>
+                <div className="pp-vat">{interval === 'yearly' ? c.yearlySavingsNote(plan!.savingPerYear) : c.noVat}</div>
                 <hr className="pp-hr" />
                 <p className="pp-desc">{t.recommend}</p>
                 <hr className="pp-hr" />
                 {t.comingSoon
                   ? <button type="button" className="pp-btn" onClick={() => setInterestOpen(true)}>Anmäl intresse</button>
-                  : <button type="button" className="pp-btn" onClick={() => enterApp(plan.id)}>{c.cta}</button>}
+                  : <button type="button" className="pp-btn" onClick={() => enterApp(plan!.id)}>{c.cta}</button>}
                 <div className="pp-small">{t.comingSoon ? 'Vi hör av oss när Handel släpps' : interval === 'yearly' ? c.yearlyMinimumNote(YEARLY_MINIMUM_MONTHS) : c.monthlyNote}</div>
                 <hr className="pp-hr" />
                 <div className="prc-limits">
-                  <span><b>{fmtNum(PLAN_LIMITS[t.key]?.ocrPerMonth)}</b> avläsningar per månad</span>
-                  <span><b>{PLAN_LIMITS[t.key]?.invites}</b> {PLAN_LIMITS[t.key]?.invites === 1 ? 'person' : 'personer'} att bjuda in</span>
+                  <span><b>{fmtNum(PLAN_LIMITS[t.key as PlanKey]?.ocrPerMonth)}</b> avläsningar per månad</span>
+                  <span><b>{PLAN_LIMITS[t.key as PlanKey]?.invites}</b> {PLAN_LIMITS[t.key as PlanKey]?.invites === 1 ? 'person' : 'personer'} att bjuda in</span>
                   <small className="prc-more">Fler avläsningar vid behov: 25 kr per 100</small>
                 </div>
                 {CARD_LISTS[t.key]?.intro && <p className="pp-hl-title">{CARD_LISTS[t.key].intro}</p>}
@@ -335,10 +341,10 @@ export default function PricingPage({ locale = 'sv' }) {
                 return (
                   <span key={t.key} className={cell(t)}>
                     <span className="pp-head-name">{t.name}</span>
-                    <span className="pp-head-price">{plan.price} kr/mån</span>
+                    <span className="pp-head-price">{plan!.price} kr/mån</span>
                     {t.comingSoon
                       ? <button type="button" className="pp-btn" onClick={() => setInterestOpen(true)}>Anmäl intresse</button>
-                      : <button type="button" className="pp-btn" onClick={() => enterApp(plan.id)}>{c.ctaShort}</button>}
+                      : <button type="button" className="pp-btn" onClick={() => enterApp(plan!.id)}>{c.ctaShort}</button>}
                   </span>
                 );
               })}
@@ -351,7 +357,7 @@ export default function PricingPage({ locale = 'sv' }) {
             ) : (
               <div key={r.title} className="pp-row pp-item">
                 <span className="pp-ft"><b>{r.title}</b><span>{r.desc}</span></span>
-                {r.values.map((v, i) => <span key={i} className={cell(tiers[i])}><Value v={v} /></span>)}
+                {r.values!.map((v, i) => <span key={i} className={cell(tiers[i])}><Value v={v} /></span>)}
               </div>
             )))}
             <div className="pp-row pp-end"><span />{tiers.map(t => <span key={t.key} className={cell(t)} />)}</div>

@@ -8,6 +8,32 @@ import {
 import { downloadInk3Sru, sruPeriod } from '../utils/sruExport';
 import { formatKr } from '../utils/annualReportPdf';
 import { t } from '../i18n';
+import type { FiscalYearRef } from '../utils/ledgerTypes';
+import type { SruCompany } from '../utils/sruExport';
+import type { Account, SetCompany, Verification } from '../types/domain';
+
+type NumInput = number | '';
+/** Det användaren fyllt i för ett år (company.ink3[fyKey]). */
+type Ink3Saved = {
+  org?: { entity?: 'association' | 'foundation'; publicBenefit?: boolean; taxableActivity?: boolean };
+  accountRows?: Record<string, string>;
+  taxable?: Record<string, NumInput>;
+  values?: Record<string, NumInput>;
+  info?: Record<string, NumInput>;
+  answers?: Record<string, boolean>;
+  suf?: { purposes?: Record<string, boolean>; otherPurpose?: string; rentedPct?: NumInput; rentedSqm?: NumInput; values?: Record<string, NumInput>; [key: string]: unknown };
+  sus?: { kind?: string; values?: Record<string, NumInput>; previousYearDividend?: NumInput };
+};
+type Ink3Company = SruCompany & { ink3?: Record<string, Ink3Saved>; taxFilings?: Record<string, { at: string }> };
+
+interface Ink3ViewProps {
+  company: Ink3Company | null | undefined;
+  fy: FiscalYearRef;
+  verifications?: Verification[];
+  accounts?: Account[];
+  setCompanyInfo?: SetCompany<Ink3Company>;
+  sruMissing?: string[];
+}
 
 /**
  * Inkomstdeklaration 3 för ideella föreningar, flik i Skatt och bokslut.
@@ -16,14 +42,14 @@ import { t } from '../i18n';
  * skattepliktig verksamhet. Det användaren fyller i sparas per räkenskapsår
  * i company.ink3[fyKey].
  */
-export default function Ink3View({ company, fy, verifications = [], accounts = [], setCompanyInfo, sruMissing = [] }) {
-  const saved = company?.ink3?.[fy.key] || {};
-  const setPart = (part, key, value) => setCompanyInfo?.(prev => {
-    const year = prev.ink3?.[fy.key] || {};
+export default function Ink3View({ company, fy, verifications = [], accounts = [], setCompanyInfo, sruMissing = [] }: Ink3ViewProps) {
+  const saved: Ink3Saved = company?.ink3?.[fy.key] || {};
+  const setPart = (part: keyof Ink3Saved, key: string, value: unknown) => setCompanyInfo?.(prev => {
+    const year: Ink3Saved = prev.ink3?.[fy.key] || {};
     return { ...prev, ink3: { ...(prev.ink3 || {}), [fy.key]: { ...year, [part]: { ...(year[part] || {}), [key]: value } } } };
   });
-  const setSuf = (key, value) => setPart('suf', key, value);
-  const setSufNested = (group, key, value) => setPart('suf', group, { ...(saved.suf?.[group] || {}), [key]: value });
+  const setSuf = (key: string, value: unknown) => setPart('suf', key, value);
+  const setSufNested = (group: string, key: string, value: unknown) => setPart('suf', group, { ...(saved.suf?.[group] as Record<string, unknown> || {}), [key]: value });
 
   const org = saved.org || {};
   const forms = ink3Forms(org);
@@ -37,14 +63,14 @@ export default function Ink3View({ company, fy, verifications = [], accounts = [
   const taxableInput = useMemo(() => (forms.rs ? saved.taxable || {} : {}), [forms.rs, saved.taxable]);
   const taxable = useMemo(() => computeInk3Taxable(res.rows, taxableInput), [res.rows, taxableInput]);
   const values = useMemo(() => {
-    const out = {};
+    const out: Record<string, number> = {};
     for (const def of INK3S_ROWS) out[def.key] = Number(saved.values?.[def.key]) || 0;
     return out;
   }, [saved.values]);
   const ink3s = useMemo(() => computeInk3s(values, taxable.total), [values, taxable.total]);
   const sufSuggest = useMemo(() => suggestInk3suf(verifications, period, res.rows, taxableInput), [verifications, period, res.rows, taxableInput]);
   const sufValues = useMemo(() => {
-    const out = {};
+    const out: Record<string, number> = {};
     for (const def of INK3SUF_ROWS) {
       const v = saved.suf?.values?.[def.key];
       out[def.key] = v !== undefined && v !== null && v !== '' ? Number(v) || 0 : (sufSuggest[def.key] || 0);
@@ -54,7 +80,7 @@ export default function Ink3View({ company, fy, verifications = [], accounts = [
   const susKind = saved.sus?.kind === 'operating' ? 'operating' : 'yield';
   const susSuggest = useMemo(() => suggestInk3sus(verifications, period, res.rows, taxableInput), [verifications, period, res.rows, taxableInput]);
   const susValues = useMemo(() => {
-    const out = {};
+    const out: Record<string, number> = {};
     for (const def of INK3SUS_ROWS) {
       const v = saved.sus?.values?.[def.key];
       out[def.key] = v !== undefined && v !== null && v !== '' ? Number(v) || 0 : (susSuggest[def.key] || 0);
@@ -68,7 +94,7 @@ export default function Ink3View({ company, fy, verifications = [], accounts = [
   const filedKey = `ink3:${fy.key}`;
   const filedAt = company?.taxFilings?.[filedKey]?.at || null;
   const toggleFiled = () => setCompanyInfo?.(prev => {
-    const next = { ...(prev.taxFilings || {}) };
+    const next: Record<string, { at: string }> = { ...(prev.taxFilings || {}) };
     if (next[filedKey]) delete next[filedKey]; else next[filedKey] = { at: new Date().toISOString() };
     return { ...prev, taxFilings: next };
   });
@@ -102,7 +128,7 @@ export default function Ink3View({ company, fy, verifications = [], accounts = [
   const [stepState, setStep] = useState(() => flow.find(s => !s.done)?.id || 'send');
   const step = flow.some(s => s.id === stepState) ? stepState : 'org';
 
-  const Seg = ({ label, value, options, onChange }) => (
+  const Seg = <V,>({ label, value, options, onChange }: { label: string; value: V | undefined; options: [V, string][]; onChange: (value: V) => void }) => (
     <div className="ink3-q">
       <span>{label}</span>
       <span className="ink3-seg" role="group" aria-label={label}>
@@ -112,11 +138,11 @@ export default function Ink3View({ company, fy, verifications = [], accounts = [
       </span>
     </div>
   );
-  const yesNo = [[true, t('ink4.yes')], [false, t('ink4.no')]];
-  const numberInput = (value, onChange, label, placeholder = '0') => (
+  const yesNo: [boolean, string][] = [[true, t('ink4.yes')], [false, t('ink4.no')]];
+  const numberInput = (value: number | string | null | undefined, onChange: (value: NumInput) => void, label: string, placeholder = '0') => (
     <input type="number" className="fp-input" aria-label={label} value={value ?? ''} placeholder={placeholder} onChange={e => onChange(e.target.value === '' ? '' : Number(e.target.value))} />
   );
-  const bookedRow = (row) => res.rows.find(r => r.row === row);
+  const bookedRow = (row: string) => res.rows.find(r => r.row === row);
   const formsText = [forms.rs && 'INK3R, INK3S', forms.suf && 'INK3SUF', forms.sus && 'INK3SUS'].filter(Boolean).join(' och ');
 
   return (
@@ -250,7 +276,7 @@ export default function Ink3View({ company, fy, verifications = [], accounts = [
                       <span className="ink3-amount">{formatKr(acc.amount)} kr</span>
                       <select className="fp-input" aria-label={`${acc.code} ${t('ink3.row')}`} value={acc.row} onChange={e => setPart('accountRows', acc.code, e.target.value === acc.suggested ? undefined : e.target.value)}>
                         {INK3_INCOME_ROWS.map(row => (
-                          <option key={row} value={row}>{row} {INK3R_RESULT_ROWS.find(r => r.row === row).label}</option>
+                          <option key={row} value={row}>{row} {INK3R_RESULT_ROWS.find(r => r.row === row)!.label}</option>
                         ))}
                       </select>
                     </div>

@@ -20,17 +20,59 @@ import { useOnWindowResize } from './hooks/useOnWindowResize';
 import { AvailableChartColors, constructCategoryColors, getColorClassName, colorStyle, isRawColor } from './utils/chartColors';
 import { cx } from './utils/cx';
 import { getYAxisDomain } from './utils/getYAxisDomain';
+import type { ChartColor } from './utils/chartColors';
+import type { BarRectangleItem, BarShapeProps } from 'recharts';
+import type { ChartEventProps, ChartRow, LegendPayloadItem, LegendPosition, LegendProps, PayloadItem, ScrollIcon, TooltipProps } from './types';
+
+type Layout = 'vertical' | 'horizontal';
+
+export interface BarChartProps extends React.HTMLAttributes<HTMLDivElement> {
+  data?: ChartRow[];
+  index: string;
+  categories?: string[];
+  colors?: ChartColor[];
+  valueFormatter?: (value: number) => string;
+  tickFormatter?: (value: number) => string;
+  startEndOnly?: boolean;
+  showXAxis?: boolean;
+  showYAxis?: boolean;
+  showGridLines?: boolean;
+  yAxisWidth?: number;
+  intervalType?: 'preserveStartEnd' | 'equidistantPreserveStart';
+  showTooltip?: boolean;
+  showLegend?: boolean;
+  autoMinValue?: boolean;
+  minValue?: number;
+  maxValue?: number;
+  allowDecimals?: boolean;
+  onValueChange?: (value: ChartEventProps) => void;
+  enableLegendSlider?: boolean;
+  tickGap?: number;
+  barCategoryGap?: string | number;
+  barGap?: string | number;
+  xAxisLabel?: string;
+  yAxisLabel?: string;
+  layout?: Layout;
+  type?: 'default' | 'stacked' | 'percent';
+  legendPosition?: LegendPosition;
+  tooltipCallback?: (content: TooltipProps) => void;
+  customTooltip?: React.ComponentType<TooltipProps>;
+  maxBarSize?: number;
+}
+
+/** Det Recharts skickar till onClick för en stapel; tooltipPayload finns i praktiken men saknas i Recharts typer. */
+type BarClickData = BarRectangleItem & { tooltipPayload?: { dataKey?: string }[] };
 
 //#region Shape
 
-function deepEqual(obj1, obj2) {
+function deepEqual(obj1: unknown, obj2: unknown): boolean {
   if (obj1 === obj2) return true;
   if (typeof obj1 !== 'object' || typeof obj2 !== 'object' || obj1 === null || obj2 === null) return false;
   const keys1 = Object.keys(obj1);
   const keys2 = Object.keys(obj2);
   if (keys1.length !== keys2.length) return false;
   for (const key of keys1) {
-    if (!keys2.includes(key) || !deepEqual(obj1[key], obj2[key])) return false;
+    if (!keys2.includes(key) || !deepEqual((obj1 as Record<string, unknown>)[key], (obj2 as Record<string, unknown>)[key])) return false;
   }
   return true;
 }
@@ -46,7 +88,7 @@ function deepEqual(obj1, obj2) {
 // NEGATIVA värden (stapel under baslinjen) skulle behöva runda motsatt
 // ände — inte hanterat här eftersom inget anropsställe behöver det ännu.
 const BAR_RADIUS = 4;
-function roundedTopPath(x, y, width, height) {
+function roundedTopPath(x: number, y: number, width: number, height: number) {
   const r = Math.max(0, Math.min(BAR_RADIUS, width / 2, height));
   if (r === 0) return `M${x},${y} h${width} v${height} h${-width} Z`;
   return `M${x},${y + r} A${r},${r} 0 0 1 ${x + r},${y} H${x + width - r} A${r},${r} 0 0 1 ${x + width},${y + r} V${y + height} H${x} Z`;
@@ -57,7 +99,7 @@ function roundedTopPath(x, y, width, height) {
 // klonar bara `className` (inte `style`) ner på det element `shape` returnerar,
 // så en inline-färg på <Bar> nådde aldrig fram — staplarna ritades svarta.
 // `undefined` för namngivna tokens: då bär Tailwind-klassen färgen som förut.
-const renderShape = (props, activeBar, activeLegend, layout, rawFill) => {
+const renderShape = (props: BarShapeProps, activeBar: ChartRow | undefined, activeLegend: string | undefined, layout: Layout, rawFill: string | undefined) => {
   const { fillOpacity, name, payload, value } = props;
   let { x, width, y, height } = props;
 
@@ -80,7 +122,7 @@ const renderShape = (props, activeBar, activeLegend, layout, rawFill) => {
 
 //#region Legend
 
-const LegendItem = ({ name, color, onClick, activeLegend }) => {
+const LegendItem = ({ name, color, onClick, activeLegend }: { name: string; color: ChartColor; onClick?: (name: string, color: ChartColor) => void; activeLegend?: string }) => {
   const hasOnValueChange = !!onClick;
   return (
     <li
@@ -102,23 +144,23 @@ const LegendItem = ({ name, color, onClick, activeLegend }) => {
   );
 };
 
-const ScrollButton = ({ icon, onClick, disabled }) => {
+const ScrollButton = ({ icon, onClick, disabled }: { icon: ScrollIcon; onClick?: () => void; disabled?: boolean }) => {
   const Icon = icon;
   const [isPressed, setIsPressed] = React.useState(false);
-  const intervalRef = React.useRef(null);
+  const intervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
 
   React.useEffect(() => {
     if (isPressed) {
       intervalRef.current = setInterval(() => { onClick?.(); }, 300);
     } else {
-      clearInterval(intervalRef.current);
+      clearInterval(intervalRef.current!);
     }
-    return () => clearInterval(intervalRef.current);
+    return () => clearInterval(intervalRef.current!);
   }, [isPressed, onClick]);
 
   React.useEffect(() => {
     if (disabled) {
-      clearInterval(intervalRef.current);
+      clearInterval(intervalRef.current!);
       setIsPressed(false);
     }
   }, [disabled]);
@@ -140,13 +182,13 @@ const ScrollButton = ({ icon, onClick, disabled }) => {
   );
 };
 
-const Legend = React.forwardRef((props, ref) => {
+const Legend = React.forwardRef<HTMLOListElement, LegendProps>((props, ref) => {
   const { categories, colors = AvailableChartColors, className, onClickLegendItem, activeLegend, enableLegendSlider = false, ...other } = props;
-  const scrollableRef = React.useRef(null);
-  const scrollButtonsRef = React.useRef(null);
-  const [hasScroll, setHasScroll] = React.useState(null);
-  const [isKeyDowned, setIsKeyDowned] = React.useState(null);
-  const intervalRef = React.useRef(null);
+  const scrollableRef = React.useRef<HTMLDivElement>(null);
+  const scrollButtonsRef = React.useRef<HTMLDivElement>(null);
+  const [hasScroll, setHasScroll] = React.useState<{ left: boolean; right: boolean } | null>(null);
+  const [isKeyDowned, setIsKeyDowned] = React.useState<string | null>(null);
+  const intervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
 
   const checkScroll = React.useCallback(() => {
     const scrollable = scrollableRef?.current;
@@ -156,7 +198,7 @@ const Legend = React.forwardRef((props, ref) => {
     setHasScroll({ left: hasLeftScroll, right: hasRightScroll });
   }, []);
 
-  const scrollToTest = React.useCallback((direction) => {
+  const scrollToTest = React.useCallback((direction: 'left' | 'right') => {
     const element = scrollableRef?.current;
     const scrollButtons = scrollButtonsRef?.current;
     const scrollButtonsWith = scrollButtons?.clientWidth ?? 0;
@@ -171,7 +213,7 @@ const Legend = React.forwardRef((props, ref) => {
   }, [enableLegendSlider, checkScroll]);
 
   React.useEffect(() => {
-    const keyDownHandler = (key) => {
+    const keyDownHandler = (key: string) => {
       if (key === 'ArrowLeft') scrollToTest('left');
       else if (key === 'ArrowRight') scrollToTest('right');
     };
@@ -179,19 +221,19 @@ const Legend = React.forwardRef((props, ref) => {
       keyDownHandler(isKeyDowned);
       intervalRef.current = setInterval(() => { keyDownHandler(isKeyDowned); }, 300);
     } else {
-      clearInterval(intervalRef.current);
+      clearInterval(intervalRef.current!);
     }
-    return () => clearInterval(intervalRef.current);
+    return () => clearInterval(intervalRef.current!);
   }, [isKeyDowned, scrollToTest]);
 
-  const keyDown = (e) => {
+  const keyDown = (e: KeyboardEvent) => {
     e.stopPropagation();
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       setIsKeyDowned(e.key);
     }
   };
-  const keyUp = (e) => { e.stopPropagation(); setIsKeyDowned(null); };
+  const keyUp = (e: KeyboardEvent) => { e.stopPropagation(); setIsKeyDowned(null); };
 
   React.useEffect(() => {
     const scrollable = scrollableRef?.current;
@@ -229,22 +271,31 @@ const Legend = React.forwardRef((props, ref) => {
 });
 Legend.displayName = 'Legend';
 
-const ChartLegend = ({ payload }, categoryColors, setLegendHeight, activeLegend, onClick, enableLegendSlider, legendPosition, yAxisWidth) => {
-  const legendRef = React.useRef(null);
+const ChartLegend = (
+  { payload }: { payload?: LegendPayloadItem[] },
+  categoryColors: Map<string, ChartColor>,
+  setLegendHeight: (height: number) => void,
+  activeLegend: string | undefined,
+  onClick: ((category: string) => void) | undefined,
+  enableLegendSlider: boolean,
+  legendPosition: LegendPosition,
+  yAxisWidth: number,
+) => {
+  const legendRef = React.useRef<HTMLDivElement>(null);
 
   useOnWindowResize(() => {
-    const calculateHeight = (height) => (height ? Number(height) + 15 : 60);
+    const calculateHeight = (height: number | undefined) => (height ? Number(height) + 15 : 60);
     setLegendHeight(calculateHeight(legendRef.current?.clientHeight));
   });
 
-  const filteredPayload = payload.filter((item) => item.type !== 'none');
+  const filteredPayload = payload!.filter((item) => item.type !== 'none');
   const paddingLeft = legendPosition === 'left' && yAxisWidth ? yAxisWidth - 8 : 0;
 
   return (
     <div style={{ paddingLeft }} ref={legendRef} className={cx('flex items-center', { 'justify-center': legendPosition === 'center' }, { 'justify-start': legendPosition === 'left' }, { 'justify-end': legendPosition === 'right' })}>
       <Legend
         categories={filteredPayload.map((entry) => entry.value)}
-        colors={filteredPayload.map((entry) => categoryColors.get(entry.value))}
+        colors={filteredPayload.map((entry) => categoryColors.get(entry.value)!)}
         onClickLegendItem={onClick}
         activeLegend={activeLegend}
         enableLegendSlider={enableLegendSlider}
@@ -255,7 +306,7 @@ const ChartLegend = ({ payload }, categoryColors, setLegendHeight, activeLegend,
 
 //#region Tooltip
 
-const ChartTooltip = ({ active, payload, label, valueFormatter }) => {
+const ChartTooltip = ({ active, payload, label, valueFormatter }: TooltipProps & { valueFormatter: (value: number) => string }) => {
   if (active && payload && payload.length) {
     return (
       <div className={cx('rounded-md border text-sm shadow-md', 'border-gray-200 dark:border-gray-800', 'bg-white dark:bg-gray-950')}>
@@ -281,10 +332,10 @@ const ChartTooltip = ({ active, payload, label, valueFormatter }) => {
 
 //#region BarChart
 
-const BarChart = React.forwardRef((props, forwardedRef) => {
+const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>((props, forwardedRef) => {
   const {
     data = [], categories = [], index, colors = AvailableChartColors,
-    valueFormatter = (value) => value.toString(),
+    valueFormatter = (value: number) => value.toString(),
     // Se AreaChart.jsx: y-axeln får en egen, kortare form (tusental) medan
     // tooltipen behåller exakta kronor. Faller tillbaka på valueFormatter.
     tickFormatter,
@@ -314,19 +365,19 @@ const BarChart = React.forwardRef((props, forwardedRef) => {
   const CustomTooltip = customTooltip;
   const paddingValue = (!showXAxis && !showYAxis) || (startEndOnly && !showYAxis) ? 0 : 20;
   const [legendHeight, setLegendHeight] = React.useState(60);
-  const [activeLegend, setActiveLegend] = React.useState(undefined);
+  const [activeLegend, setActiveLegend] = React.useState<string | undefined>(undefined);
   const categoryColors = constructCategoryColors(categories, colors);
-  const [activeBar, setActiveBar] = React.useState(undefined);
+  const [activeBar, setActiveBar] = React.useState<ChartRow | undefined>(undefined);
   const yAxisDomain = getYAxisDomain(autoMinValue, minValue, maxValue);
   const hasOnValueChange = !!onValueChange;
   const stacked = type === 'stacked' || type === 'percent';
 
-  const prevActiveRef = React.useRef(undefined);
-  const prevLabelRef = React.useRef(undefined);
+  const prevActiveRef = React.useRef<boolean | undefined>(undefined);
+  const prevLabelRef = React.useRef<string | number | undefined>(undefined);
 
-  function valueToPercent(value) { return `${(value * 100).toFixed(0)}%`; }
+  function valueToPercent(value: number) { return `${(value * 100).toFixed(0)}%`; }
 
-  function onBarClick(barData, _index, event) {
+  function onBarClick(barData: BarClickData, _index: number, event: React.MouseEvent<SVGPathElement>) {
     event.stopPropagation();
     if (!onValueChange) return;
     if (deepEqual(activeBar, { ...barData.payload, value: barData.value })) {
@@ -336,11 +387,11 @@ const BarChart = React.forwardRef((props, forwardedRef) => {
     } else {
       setActiveLegend(barData.tooltipPayload?.[0]?.dataKey);
       setActiveBar({ ...barData.payload, value: barData.value });
-      onValueChange?.({ eventType: 'bar', categoryClicked: barData.tooltipPayload?.[0]?.dataKey, ...barData.payload });
+      onValueChange?.({ eventType: 'bar', categoryClicked: barData.tooltipPayload?.[0]?.dataKey!, ...barData.payload });
     }
   }
 
-  function onCategoryClick(dataKey) {
+  function onCategoryClick(dataKey: string) {
     if (!hasOnValueChange) return;
     if (dataKey === activeLegend && !activeBar) {
       setActiveLegend(undefined);
@@ -378,7 +429,7 @@ const BarChart = React.forwardRef((props, forwardedRef) => {
                   padding: { left: paddingValue, right: paddingValue },
                   dataKey: index,
                   interval: startEndOnly ? 'preserveStartEnd' : intervalType,
-                  ticks: startEndOnly ? [data[0][index], data[data.length - 1][index]] : undefined,
+                  ticks: startEndOnly ? [data[0][index], data[data.length - 1][index]] as (string | number)[] : undefined,
                 }
               : {
                   type: 'number',
@@ -399,7 +450,7 @@ const BarChart = React.forwardRef((props, forwardedRef) => {
             tick={{ transform: layout !== 'vertical' ? 'translate(-3, 0)' : 'translate(0, 0)' }}
             {...(layout !== 'vertical'
               ? { type: 'number', domain: yAxisDomain, tickFormatter: type === 'percent' ? valueToPercent : (tickFormatter || valueFormatter), allowDecimals }
-              : { dataKey: index, ticks: startEndOnly ? [data[0][index], data[data.length - 1][index]] : undefined, type: 'category', interval: 'equidistantPreserveStart' })}
+              : { dataKey: index, ticks: startEndOnly ? [data[0][index], data[data.length - 1][index]] as (string | number)[] : undefined, type: 'category', interval: 'equidistantPreserveStart' })}
           >
             {yAxisLabel && <Label position="insideLeft" style={{ textAnchor: 'middle' }} angle={-90} offset={-15} className="fill-gray-800 text-sm font-medium dark:fill-gray-200">{yAxisLabel}</Label>}
           </YAxis>
@@ -411,8 +462,9 @@ const BarChart = React.forwardRef((props, forwardedRef) => {
             offset={20}
             position={{ y: layout === 'horizontal' ? 0 : undefined, x: layout === 'horizontal' ? undefined : yAxisWidth + 20 }}
             content={({ active, payload, label }) => {
-              const cleanPayload = payload
-                ? payload.map((item) => ({ category: item.dataKey, value: item.value, index: item.payload[index], color: categoryColors.get(item.dataKey), type: item.type, payload: item.payload }))
+              // Recharts typer är bredare än datan här: dataKey är alltid kategorins namn och value ett tal.
+              const cleanPayload: PayloadItem[] = payload
+                ? payload.map((item) => ({ category: item.dataKey as string, value: item.value as number, index: item.payload[index], color: categoryColors.get(item.dataKey as string)!, type: item.type, payload: item.payload }))
                 : [];
               if (tooltipCallback && (active !== prevActiveRef.current || label !== prevLabelRef.current)) {
                 tooltipCallback({ active, payload: cleanPayload, label });
@@ -428,13 +480,13 @@ const BarChart = React.forwardRef((props, forwardedRef) => {
             <RechartsLegend
               verticalAlign="top"
               height={legendHeight}
-              content={({ payload }) => ChartLegend({ payload }, categoryColors, setLegendHeight, activeLegend, hasOnValueChange ? (clicked) => onCategoryClick(clicked) : undefined, enableLegendSlider, legendPosition, yAxisWidth)}
+              content={({ payload }) => ChartLegend({ payload: payload as LegendPayloadItem[] }, categoryColors, setLegendHeight, activeLegend, hasOnValueChange ? (clicked) => onCategoryClick(clicked) : undefined, enableLegendSlider, legendPosition, yAxisWidth)}
             />
           ) : null}
           {categories.map((category) => (
             <Bar
-              className={cx(getColorClassName(categoryColors.get(category), 'fill'), onValueChange ? 'cursor-pointer' : '')}
-              style={colorStyle(categoryColors.get(category), 'fill')}
+              className={cx(getColorClassName(categoryColors.get(category)!, 'fill'), onValueChange ? 'cursor-pointer' : '')}
+              style={colorStyle(categoryColors.get(category)!, 'fill')}
               key={category}
               name={category}
               type="linear"

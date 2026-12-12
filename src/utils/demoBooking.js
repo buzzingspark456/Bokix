@@ -40,6 +40,7 @@ export const BOOKING_REASONS = {
   },
 };
 
+/** @returns {keyof typeof BOOKING_REASONS} */
 export function bookingReason(key) {
   return Object.hasOwn(BOOKING_REASONS, key) ? key : 'allmant';
 }
@@ -55,6 +56,7 @@ function slotStart(slot) {
 
 // Är tiden ledig för ett möte på `minutes` minuter? `busy` är bokade möten
 // som [{ slot, minutes }]; två möten krockar om de överlappar samma dag.
+/** @param {string} slot @param {number} minutes @param {{ slot: string, minutes: number }[]} busy */
 export function isSlotFree(slot, minutes, busy) {
   const start = slotStart(slot);
   return !busy.some(b => b.slot.slice(0, 10) === slot.slice(0, 10)
@@ -159,6 +161,7 @@ function icsText(value) {
   return String(value).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, m => `\\${m}`);
 }
 
+/** @param {{ slot: string, mode: string, reason?: string, uid?: string, now?: Date }} args */
 export function bookingIcs({ slot, mode, reason, uid, now = new Date() }) {
   const minutes = bookingMinutes(reason);
   const start = stockholmToUtc(slot);

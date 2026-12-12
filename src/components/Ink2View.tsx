@@ -10,10 +10,42 @@ import { incomeDeclarationDueDate, daysFromToday } from '../utils/declarationDea
 import { detectOrgType } from '../utils/orgType';
 import { t, dateLocale } from '../i18n';
 import { numberFormat, dateTimeFormat } from '../utils/intlCache';
+import type { computeInk2r } from '../utils/ink2r';
+import type { Ink2rResultat } from '../utils/ink2rResultat';
+import type { FiscalYearRef } from '../utils/ledgerTypes';
+import type { SetCompany, Verification } from '../types/domain';
+
+/** Övriga uppgifter och svar per år (company.ink2Info[år]). */
+type Ink2Info = { info?: Record<string, number | string>; answers?: Record<string, boolean>; slpBase?: number | string; [key: string]: unknown };
+type Ink2Company = {
+  orgNr?: string;
+  ink2s?: Record<string, Record<string, unknown>>;
+  ink2Info?: Record<string, Ink2Info>;
+  coopDividend?: Record<string, Record<string, unknown>>;
+  ink2Checked?: Record<string, string | undefined>;
+  taxFilings?: Record<string, { at: string }>;
+  annualReports?: Record<string, { dividend?: unknown }>;
+  [key: string]: unknown;
+};
+
+interface Ink2ViewProps {
+  company: Ink2Company | null | undefined;
+  fy: FiscalYearRef;
+  verifications?: Verification[];
+  ink2r: ReturnType<typeof computeInk2r>;
+  ink2rResultat: Ink2rResultat;
+  isLocked: boolean;
+  sruMissing?: string[];
+  warnings?: string[];
+  setCompanyInfo?: SetCompany<Ink2Company>;
+  onNavigateToTab?: (tab: string) => void;
+  onOpenYearEnd?: () => void;
+  scheduleDetails?: React.ReactNode;
+}
 
 const SKV_EFILE = 'https://sso.skatteverket.se/fv_ext/fv_web/login.do';
-const kr = (v) => `${numberFormat('sv-SE').format(Math.round(v || 0))} kr`;
-const daysText = (n) => (n < 0 ? t('ui.forsenad') : n === 0 ? t('ui.idag_2') : n === 1 ? t('ui.imorgon') : t('ui.om_dagar', { daysLeft: n }));
+const kr = (v: number | null | undefined) => `${numberFormat('sv-SE').format(Math.round(v || 0))} kr`;
+const daysText = (n: number) => (n < 0 ? t('ui.forsenad') : n === 0 ? t('ui.idag_2') : n === 1 ? t('ui.imorgon') : t('ui.om_dagar', { daysLeft: n }));
 
 // Inkomstdeklaration 2 som ett arbetsflöde: överst status och knappar,
 // sedan tre delar (bokföringen, skatten, inlämningen) och sist detaljerna.
@@ -24,9 +56,9 @@ const daysText = (n) => (n < 0 ? t('ui.forsenad') : n === 0 ? t('ui.idag_2') : n
 export default function Ink2View({
   company, fy, verifications = [], ink2r, ink2rResultat, isLocked, sruMissing = [], warnings = [],
   setCompanyInfo, onNavigateToTab, onOpenYearEnd, scheduleDetails,
-}) {
-  const scheduleRef = useRef(null);
-  const adjRef = useRef(null);
+}: Ink2ViewProps) {
+  const scheduleRef = useRef<HTMLDivElement>(null);
+  const adjRef = useRef<HTMLDivElement>(null);
   const fyKey = fy.key;
 
   // Förra årets underskott (4.16) blir årets 4.14a, om det deklarerades i Bokix.
@@ -55,31 +87,31 @@ export default function Ink2View({
   ];
   const allWarnings = [...warnings, ...taxWarnings];
 
-  const update = (patch) => setCompanyInfo?.(prev => ({ ...prev, ...patch(prev) }));
-  const setValue = (key, raw) => update(prev => ({ ink2s: { ...(prev.ink2s || {}), [fyKey]: { ...(prev.ink2s?.[fyKey] || {}), [key]: raw } } }));
+  const update = (patch: (prev: Ink2Company) => Partial<Ink2Company>) => setCompanyInfo?.(prev => ({ ...prev, ...patch(prev) }));
+  const setValue = (key: string, raw: unknown) => update(prev => ({ ink2s: { ...(prev.ink2s || {}), [fyKey]: { ...(prev.ink2s?.[fyKey] || {}), [key]: raw } } }));
   // Övriga uppgifter (1.4, 4.20, 4.21) och svaren om konsult och revision,
   // sparade per år i company.ink2Info. Pensionskostnaderna föreslås ur 7410–7419.
-  const ink2Info = company?.ink2Info?.[fyKey] || {};
+  const ink2Info: Ink2Info = company?.ink2Info?.[fyKey] || {};
   const answers = ink2Info.answers || {};
   const pensionCosts = useMemo(() => pensionCostsFor(verifications, fy), [verifications, fy]);
-  const setInfo = (part, key, value) => update(prev => {
+  const setInfo = (part: 'info' | 'answers' | null, key: string, value: unknown) => update(prev => {
     const cur = prev.ink2Info?.[fyKey] || {};
-    const next = part ? { ...cur, [part]: { ...(cur[part] || {}), [key]: value } } : { ...cur, [key]: value };
+    const next: Ink2Info = part ? { ...cur, [part]: { ...(cur[part] || {}), [key]: value } } : { ...cur, [key]: value };
     return { ink2Info: { ...(prev.ink2Info || {}), [fyKey]: next } };
   });
-  const pick = (own, sug) => (own === undefined || own === null || own === '' ? sug : Number(own) || 0);
+  const pick = (own: unknown, sug: number) => (own === undefined || own === null || own === '' ? sug : Number(own) || 0);
   const ink2Extra = {
     info: Object.fromEntries(INK2S_INFO_ROWS.map(def => [def.key, pick(ink2Info.info?.[def.key], def.key === '4.21' ? pensionCosts : 0)])),
     answers,
     slpBase: pick(ink2Info.slpBase, pensionCosts),
   };
-  const setCoop = (key, value) => update(prev => ({ coopDividend: { ...(prev.coopDividend || {}), [fyKey]: { ...(prev.coopDividend?.[fyKey] || {}), [key]: value } } }));
+  const setCoop = (key: string, value: unknown) => update(prev => ({ coopDividend: { ...(prev.coopDividend || {}), [fyKey]: { ...(prev.coopDividend?.[fyKey] || {}), [key]: value } } }));
   const taxChecked = Boolean(company?.ink2Checked?.[fyKey]);
-  const setChecked = (on) => update(prev => ({ ink2Checked: { ...(prev.ink2Checked || {}), [fyKey]: on ? new Date().toISOString() : undefined } }));
+  const setChecked = (on: boolean) => update(prev => ({ ink2Checked: { ...(prev.ink2Checked || {}), [fyKey]: on ? new Date().toISOString() : undefined } }));
   const filedKey = `ink:${fyKey}`;
   const filedAt = company?.taxFilings?.[filedKey]?.at || null;
   const toggleFiled = () => update(prev => {
-    const next = { ...(prev.taxFilings || {}) };
+    const next: Record<string, { at: string }> = { ...(prev.taxFilings || {}) };
     if (next[filedKey]) delete next[filedKey]; else next[filedKey] = { at: new Date().toISOString() };
     return { taxFilings: next };
   });
@@ -110,18 +142,18 @@ export default function Ink2View({
   const downloadOfficial = async () => {
     setOfficialBusy(true); setOfficialError('');
     try { await downloadFilledSkv2002({ company, fy, ink2r, resultRows: ink2rResultat.rows, ink2s, extra: ink2Extra }); }
-    catch (err) { setOfficialError(err.message || t('ink2Ui.officialError')); }
+    catch (err) { setOfficialError((err as Error).message || t('ink2Ui.officialError')); }
     finally { setOfficialBusy(false); }
   };
-  const scrollTo = (ref) => ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const scrollTo = (ref: React.RefObject<HTMLElement | null>) => ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-  const Pill = ({ kind }) => {
-    const map = { done: ['ok', t('ink2Ui.pillDone')], check: ['warn', t('ink2Ui.pillCheck')], missing: ['late', t('ink2Ui.pillMissing')], wait: ['mute', t('ink2Ui.pillWaiting')] };
+  const Pill = ({ kind }: { kind: 'done' | 'check' | 'missing' | 'wait' }) => {
+    const map: Record<string, [string, string]> = { done: ['ok', t('ink2Ui.pillDone')], check: ['warn', t('ink2Ui.pillCheck')], missing: ['late', t('ink2Ui.pillMissing')], wait: ['mute', t('ink2Ui.pillWaiting')] };
     const [cls, label] = map[kind];
     return <span className={`agi-pill ${cls}`}>{label}</span>;
   };
 
-  const groups = [];
+  const groups: { title: string; rows: typeof INK2S_ROWS[number][] }[] = [];
   INK2S_ROWS.forEach(def => {
     let g = groups.find(x => x.title === def.group);
     if (!g) { g = { title: def.group, rows: [] }; groups.push(g); }
@@ -136,7 +168,7 @@ export default function Ink2View({
           <div className="fp-strip-title">{(filedAt || allReady) && <CheckCircle2 size={18} />}{t('ink2Ui.title', { label: fy.label })}</div>
           <div className="fp-strip-sub">
             <strong>{status}</strong>
-            {!filedAt && due ? <> · {t('ink2Ui.due', { date: fmtDue })} ({daysText(daysLeft)})</> : null}
+            {!filedAt && due ? <> · {t('ink2Ui.due', { date: fmtDue })} ({daysText(daysLeft!)})</> : null}
           </div>
           <div className="fp-hint" style={{ marginTop: '6px' }}>{t('ink2Ui.lead')}</div>
         </div>
@@ -236,7 +268,7 @@ export default function Ink2View({
               {coopAnswers.cooperative === true && (
                 <label className="ink2v-coop-q">
                   <span>{t('coopDiv.qCompanies')}</span>
-                  <input type="number" min="0" className="fp-input" style={{ maxWidth: 160 }} value={coopAnswers.toCompanies ?? ''} placeholder="0" onChange={e => setCoop('toCompanies', e.target.value === '' ? '' : Number(e.target.value))} />
+                  <input type="number" min="0" className="fp-input" style={{ maxWidth: 160 }} value={(coopAnswers.toCompanies ?? '') as number | string} placeholder="0" onChange={e => setCoop('toCompanies', e.target.value === '' ? '' : Number(e.target.value))} />
                 </label>
               )}
               <div className="fp-hint" style={{ marginTop: 4 }}>
@@ -274,7 +306,7 @@ export default function Ink2View({
                       <input
                         type="number" inputMode="decimal" step="1" min={def.sign === '±' ? undefined : 0}
                         className={`fp-input ink2v-input${usingSuggestion ? ' suggested' : ''}`}
-                        value={shown}
+                        value={shown as number | string}
                         placeholder="–"
                         disabled={Boolean(filedAt)}
                         onChange={e => setValue(def.key, e.target.value)}
@@ -302,16 +334,16 @@ export default function Ink2View({
             {[
               { key: 'slpBase', row: '1.4', label: t('ink2Info.slpBase').replace(/^1\.4 /, ''), sug: pensionCosts },
               ...INK2S_INFO_ROWS.map(def => ({ key: def.key, row: def.key, label: def.label, sug: def.key === '4.21' ? pensionCosts : null, info: true })),
-            ].map(r => {
+            ].map((r: { key: string; row: string; label: string; sug: number | null; info?: boolean }) => {
               const own = r.info ? ink2Info.info?.[r.key] : ink2Info.slpBase;
-              const usingSuggestion = r.sug > 0 && (own === undefined || own === null || own === '');
+              const usingSuggestion = r.sug! > 0 && (own === undefined || own === null || own === '');
               const shown = usingSuggestion ? r.sug : (own ?? '');
               return (
                 <div key={r.key} className={`ink2v-row${Number(shown) ? ' filled' : ''}`}>
                   <span className="ink2v-no">{r.row}</span>
                   <span className="ink2v-label">
                     {r.label}
-                    {r.sug > 0 && (
+                    {r.sug! > 0 && (
                       <small className="ink2v-sug">
                         {usingSuggestion ? t('ink2Info.fromPension') : <button type="button" className="ink2v-link" onClick={() => setInfo(r.info ? 'info' : null, r.key, '')}>{t('ink2Ui.useSuggestion')} ({kr(r.sug)})</button>}
                       </small>
@@ -322,7 +354,7 @@ export default function Ink2View({
                     <input
                       type="number" inputMode="decimal" step="1" min={0}
                       className={`fp-input ink2v-input${usingSuggestion ? ' suggested' : ''}`}
-                      value={shown} placeholder="–" disabled={Boolean(filedAt)}
+                      value={shown as number | string} placeholder="–" disabled={Boolean(filedAt)}
                       onChange={e => setInfo(r.info ? 'info' : null, r.key, e.target.value)}
                       aria-label={`${r.row} ${r.label}`}
                     />

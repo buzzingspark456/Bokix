@@ -14,7 +14,9 @@ import { PageMeta, JsonLd } from '../../utils/seo';
 // och apple-mobile-web-app-taggarna i index.html. Ändras webbläsarnas menyer,
 // ändra texten i STEPS och scenerna nedan.
 
-const STEPS = {
+type Platform = 'iphone' | 'android';
+
+const STEPS: Record<Platform, { title: string; body: string }[]> = {
   iphone: [
     { title: 'Öppna bokix.se i Safari', body: 'Gå till www.bokix.se i Safari på din iPhone.' },
     { title: 'Tryck på Dela-knappen', body: 'Fyrkanten med en pil uppåt. Ser du den inte, tryck först på de tre prickarna.' },
@@ -89,7 +91,7 @@ const MiniSite = () => (
 
 // Neutrala appikoner på hemskärmen, utan andras varumärken.
 const TILE_COLORS = ['#8e9bab', '#b7c0cc', '#a3b1a6', '#c8b9a6', '#9fa9c2', '#b5a3b8', '#aab8b8', '#c2b2a1', '#98a7b5', '#b9c4ae', '#a8a2c0'];
-const HomeGrid = ({ android }) => (
+const HomeGrid = ({ android }: { android?: boolean }) => (
   <div className={`hs-home${android ? ' hs-home-android' : ''}`}>
     <div className="hs-home-grid">
       {TILE_COLORS.map((c, i) => <span key={i} className="hs-tile" style={{ background: c }} />)}
@@ -114,7 +116,7 @@ const OpenedApp = () => (
   </div>
 );
 
-function IphoneScreen({ step }) {
+function IphoneScreen({ step }: { step: number }) {
   return (
     <>
       {/* 0–2: Safari */}
@@ -152,7 +154,7 @@ function IphoneScreen({ step }) {
   );
 }
 
-function AndroidScreen({ step }) {
+function AndroidScreen({ step }: { step: number }) {
   return (
     <>
       {/* 0–2: Chrome */}
@@ -191,7 +193,7 @@ function AndroidScreen({ step }) {
   );
 }
 
-function Phone({ platform, step }) {
+function Phone({ platform, step }: { platform: Platform; step: number }) {
   return (
     <div className={`hs-phone hs-${platform}`} aria-hidden="true">
       <div className="hs-screen">
@@ -342,10 +344,10 @@ const LAST_MS = 5200;
 
 export default function HomeScreenPage() {
   const navigate = useNavigate();
-  const [platform, setPlatform] = useState('iphone');
+  const [platform, setPlatform] = useState<Platform>('iphone');
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(true);
-  const demoRef = useRef(null);
+  const demoRef = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
 
   // Rätt flik från början: Android-telefoner får Android.
@@ -370,8 +372,8 @@ export default function HomeScreenPage() {
     return () => clearTimeout(t);
   }, [step, playing, visible, platform]);
 
-  const pick = (p) => { setPlatform(p); setStep(0); setPlaying(true); };
-  const jump = (i) => { setStep(i); setPlaying(false); };
+  const pick = (p: Platform) => { setPlatform(p); setStep(0); setPlaying(true); };
+  const jump = (i: number) => { setStep(i); setPlaying(false); };
   const steps = STEPS[platform];
 
   return (
