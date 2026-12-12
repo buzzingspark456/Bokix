@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { ShieldCheck, Lock, ArrowRight, Fingerprint } from '../icons';
 import { supabase } from '../../supabaseClient';
 import Turnstile from '../Turnstile';
+import type { CaptchaHandle } from '../Turnstile';
 import { passkeysAvailable, isPasskeyCancel, rememberPasskeyOnDevice } from '../../utils/sessionPolicy';
 
 // ── Inloggningen till /internal ─────────────────────────────────────────
@@ -18,20 +19,20 @@ import { passkeysAvailable, isPasskeyCancel, rememberPasskeyOnDevice } from '../
 // Inställningar → Min profil), eller e-post + lösenord + kod från en
 // autentiseringsapp. Bara lösenord räcker inte (2026-10-18, se
 // api/admin/index.js sessionStrength); servern är den riktiga spärren.
-export default function InternalAuth({ onAuthenticated, notice = '' }) {
+export default function InternalAuth({ onAuthenticated, notice = '' }: { onAuthenticated: () => void; notice?: string }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(notice);
   // Efter lösenordet, för konton med tvåfaktor: { factorId } tills koden är rätt.
-  const [totp, setTotp] = useState(null);
+  const [totp, setTotp] = useState<{ factorId: string } | null>(null);
   const [code, setCode] = useState('');
   // Supabase kräver captcha på all lösenordsinloggning när Turnstile är
   // påslaget där, även här. Token gäller ett försök, `captchaRound` ger en ny.
-  const captchaRef = useRef(null);
+  const captchaRef = useRef<CaptchaHandle>(null);
   const [captchaRound, setCaptchaRound] = useState(0);
 
-  const handleLogin = async (e) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
@@ -52,18 +53,18 @@ export default function InternalAuth({ onAuthenticated, notice = '' }) {
       }
       onAuthenticated();
     } catch (err) {
-      setError(err?.message === 'Invalid login credentials' ? 'Fel e-post eller lösenord.' : (err?.message || 'Något gick fel.'));
+      setError((err as Error | null)?.message === 'Invalid login credentials' ? 'Fel e-post eller lösenord.' : ((err as Error | null)?.message || 'Något gick fel.'));
       setCaptchaRound(n => n + 1);
       setLoading(false);
     }
   };
 
-  const handleCode = async (e) => {
+  const handleCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify({ factorId: totp.factorId, code: code.trim() });
+      const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify({ factorId: totp!.factorId, code: code.trim() });
       if (verifyError) throw verifyError;
       onAuthenticated();
     } catch {
@@ -86,7 +87,7 @@ export default function InternalAuth({ onAuthenticated, notice = '' }) {
       rememberPasskeyOnDevice(true);
       onAuthenticated();
     } catch (err) {
-      if (!isPasskeyCancel(err)) setError(err?.message?.startsWith('Kunde inte verifiera') ? err.message : 'Inloggningen med Face ID misslyckades. Har du lagt till en passkey på den här enheten?');
+      if (!isPasskeyCancel(err)) setError((err as Error | null)?.message?.startsWith('Kunde inte verifiera') ? (err as Error).message : 'Inloggningen med Face ID misslyckades. Har du lagt till en passkey på den här enheten?');
       setCaptchaRound(n => n + 1);
       setLoading(false);
     }

@@ -7,20 +7,48 @@ import { downloadPurchaseOrderPdf } from '../utils/purchaseOrderPdf';
 import { confirmDialog } from './shared/ConfirmDialog';
 import ArticleCombobox from './shared/ArticleCombobox';
 import { TextSuggestInput } from './shared/SearchInputs';
+import type { PurchaseOrderPdfArgs } from '../utils/purchaseOrderPdf';
+import type { Article } from '../types/domain';
+
+/** En rad i formuläret: antal och pris som text medan de skrivs, query = sökrutans text. */
+export type PoFormRow = {
+  key: string; articleId: string; qty: string | number; unitCost: string | number;
+  received?: number; description?: string; unit?: string; query?: string;
+  [key: string]: unknown;
+};
+/** En inköpsorder i formuläret (sparas som PurchaseOrder i utils/purchaseOrders.ts). */
+export type PoDraft = {
+  id?: string; number?: string; supplier?: string; supplierEmail?: string; date: string; expectedDate?: string;
+  cancelled?: boolean; sentAt?: string | null; ordered?: boolean; note?: string;
+  matchedExpenseId?: string | null; matchedExpenseLabel?: string;
+  rows: PoFormRow[];
+  [key: string]: unknown;
+};
+
+interface PurchaseOrderModalProps {
+  initial: PoDraft;
+  goods: Article[];
+  company: PurchaseOrderPdfArgs['company'];
+  suppliers?: React.ComponentProps<typeof TextSuggestInput>['suggestions'];
+  onSave: (po: PoDraft) => void;
+  onReceive: (po: PoDraft, opts: { date: string; amounts: Record<string, number> }) => void;
+  onDelete?: (po: PoDraft) => void;
+  onClose: () => void;
+}
 
 // En inköpsorder (2026-11-23): utkast som går att ändra, sedan skickad till
 // leverantören (PDF + mejl), och mottagen helt eller delvis. Mottaget blir
 // inleveranser i lagret (Inventory.jsx gör själva sparandet).
-const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
-const fmtKr = (v) => `${numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(Math.round(Number(v) || 0))} kr`;
-const fmtQty = (v) => numberFormat('sv-SE', { maximumFractionDigits: 2 }).format(Number(v) || 0);
-const num = (v) => Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')) || 0;
+const fmt = (v: unknown) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
+const fmtKr = (v: unknown) => `${numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(Math.round(Number(v) || 0))} kr`;
+const fmtQty = (v: unknown) => numberFormat('sv-SE', { maximumFractionDigits: 2 }).format(Number(v) || 0);
+const num = (v: unknown) => Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')) || 0;
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const rowKey = () => `r_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
-export const PO_STATUS_PILL = { draft: 'neutral', ordered: 'info', partial: 'warn', received: 'ok', cancelled: 'late' };
+export const PO_STATUS_PILL: Record<string, string> = { draft: 'neutral', ordered: 'info', partial: 'warn', received: 'ok', cancelled: 'late' };
 
-export default function PurchaseOrderModal({ initial, goods, company, suppliers = [], onSave, onReceive, onDelete, onClose }) {
+export default function PurchaseOrderModal({ initial, goods, company, suppliers = [], onSave, onReceive, onDelete, onClose }: PurchaseOrderModalProps) {
   const [po, setPo] = useState(initial);
   const status = poStatus(po);
   const editable = status === 'draft';
@@ -28,9 +56,9 @@ export default function PurchaseOrderModal({ initial, goods, company, suppliers 
   const [recv, setRecv] = useState(() => Object.fromEntries((initial.rows || []).map(r => [r.key, String(rowRemaining(r) || '')])));
   const [error, setError] = useState('');
   const byId = useMemo(() => new Map(goods.map(g => [g.id, g])), [goods]);
-  const unitOf = (id) => byId.get(id)?.unit || tr('ui.st');
+  const unitOf = (id: string) => byId.get(id)?.unit || tr('ui.st');
 
-  const setRow = (key, patch) => setPo(p => ({ ...p, rows: p.rows.map(r => {
+  const setRow = (key: string, patch: Partial<PoFormRow>) => setPo(p => ({ ...p, rows: p.rows.map(r => {
     if (r.key !== key) return r;
     const next = { ...r, ...patch };
     if (patch.articleId !== undefined && patch.articleId !== r.articleId) {
@@ -48,10 +76,10 @@ export default function PurchaseOrderModal({ initial, goods, company, suppliers 
     if (lines.some(r => !r.articleId || !(num(r.qty) > 0))) return tr('po.errRow');
     return '';
   };
-  const clean = (p) => ({ ...p, supplier: String(p.supplier || '').trim(), rows: lines.map(({ query, ...r }) => ({ ...r, qty: num(r.qty), unitCost: num(r.unitCost), received: num(r.received) })) });
+  const clean = (p: PoDraft): PoDraft => ({ ...p, supplier: String(p.supplier || '').trim(), rows: lines.map(({ query, ...r }) => ({ ...r, qty: num(r.qty), unitCost: num(r.unitCost), received: num(r.received) })) });
 
   const saveDraft = () => { const e = validate(); if (e) return setError(e); onSave(clean(po)); onClose(); };
-  const markOrdered = (alsoMail) => {
+  const markOrdered = (alsoMail: boolean) => {
     const e = validate(); if (e) return setError(e);
     const next = clean({ ...po, ordered: true, sentAt: new Date().toISOString() });
     onSave(next);
@@ -60,7 +88,7 @@ export default function PurchaseOrderModal({ initial, goods, company, suppliers 
       const body = [
         tr('po.mailHello'), '',
         tr('po.mailIntro', { number: next.number }), '',
-        ...next.rows.map(r => `${byId.get(r.articleId)?.articleNumber ? `${byId.get(r.articleId).articleNumber} ` : ''}${byId.get(r.articleId)?.description || r.description}: ${fmtQty(r.qty)} ${unitOf(r.articleId)}`),
+        ...next.rows.map(r => `${byId.get(r.articleId)?.articleNumber ? `${byId.get(r.articleId)!.articleNumber} ` : ''}${byId.get(r.articleId)?.description || r.description}: ${fmtQty(r.qty)} ${unitOf(r.articleId)}`),
         '', next.expectedDate ? tr('po.mailWhen', { date: next.expectedDate }) : '', tr('po.mailThanks'), company?.name || '',
       ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
       window.location.href = `mailto:${encodeURIComponent(po.supplierEmail || '')}?subject=${encodeURIComponent(`${tr('po.title')} ${next.number}${company?.name ? ` · ${company.name}` : ''}`)}&body=${encodeURIComponent(body)}`;

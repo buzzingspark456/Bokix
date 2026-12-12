@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // De ritade appvyerna som bildfiler (2026-12-09), för Google bildsök.
-// Fotar varje vy på /dev/mockup (src/dev/DevMockup.jsx) i dubbel upplösning
+// Fotar varje vy på /dev/mockup (src/dev/DevMockup.tsx) i dubbel upplösning
 // och skriver public/product/app/bokix-<file>.jpg (namnen i
 // src/content/marketing/mockupImages.js). Sidorna visar fortfarande de ritade
 // vyerna; bilderna används bara i bildsitemapen och som ImageObject.

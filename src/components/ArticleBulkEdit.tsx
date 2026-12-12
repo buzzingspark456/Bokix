@@ -2,23 +2,44 @@ import React, { useMemo, useState } from 'react';
 import { X } from './icons';
 import { t } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
+import type { Article } from '../types/domain';
+
+/** En rad i rutnätet: fälten som text, som de står i inmatningsrutorna. */
+type BulkRow = {
+  key: string; orig: Article;
+  description: string; unitPrice: string; purchasePrice: string; vatRate: string; unit: string;
+  /** Saldot när rutan öppnades, null för en tjänst. */
+  qtyOrig: number | null; qty: string;
+};
+type BulkField = 'description' | 'unitPrice' | 'purchasePrice' | 'vatRate' | 'unit' | 'qty';
+export type BulkPatch = { description: string; unitPrice: number; purchasePrice: number | ''; vatRate: number; unit: string; supplier?: string; location?: string };
+
+interface ArticleBulkEditProps {
+  items: Article[];
+  keyOf: (a: Article) => string;
+  onSave: (patches: Map<string, BulkPatch>, counts: Map<string, number | ''>) => void;
+  onClose: () => void;
+  focusPrices?: boolean;
+  stockOf?: (a: Article) => number | null;
+}
 
 // Massredigering av markerade artiklar (2026-11-24): ett rutnät där varje
 // artikel går att ändra för sig, prisverktyg som fyller i utpriset (procent
 // eller påslag på inköpspriset) och fält som sätter samma värde för alla.
 // Inget sparas förrän Spara; ändrade fält markeras.
 const UNITS = ['st', 'tim', 'h', 'm', 'm²', 'km', 'kg', 'l', 'dag', 'mån', 'utl'];
-const num = (v) => {
+/** Tal ur en inmatning ('1 234,5' → 1234.5); tom ruta ger ''. */
+const num = (v: unknown): number | '' => {
   const s = String(v ?? '').replace(/\s/g, '').replace(',', '.');
   return s === '' ? '' : Number(s);
 };
-const fmtIn = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? '' : String(Math.round(Number(v) * 100) / 100).replace('.', ','));
-const roundPrice = (v, mode) => (mode === 'krona' ? Math.round(v) : mode === 'nine' ? Math.max(0, Math.ceil(v / 10) * 10 - 1) : Math.round(v * 100) / 100);
+const fmtIn = (v: unknown) => (v === '' || v == null || !Number.isFinite(Number(v)) ? '' : String(Math.round(Number(v) * 100) / 100).replace('.', ','));
+const roundPrice = (v: number, mode: string) => (mode === 'krona' ? Math.round(v) : mode === 'nine' ? Math.max(0, Math.ceil(v / 10) * 10 - 1) : Math.round(v * 100) / 100);
 
 // stockOf(a): nuvarande saldo för en vara, eller null (tjänst). Ändrat saldo
 // sparas som en inventering med dagens datum (onSave får counts).
-export default function ArticleBulkEdit({ items, keyOf, onSave, onClose, focusPrices = false, stockOf = () => null }) {
-  const [rows, setRows] = useState(() => items.map(a => ({
+export default function ArticleBulkEdit({ items, keyOf, onSave, onClose, focusPrices = false, stockOf = () => null }: ArticleBulkEditProps) {
+  const [rows, setRows] = useState<BulkRow[]>(() => items.map(a => ({
     key: keyOf(a), orig: a,
     description: a.description || '', unitPrice: fmtIn(a.unitPrice), purchasePrice: fmtIn(a.purchasePrice),
     vatRate: String(a.vatRate ?? 25), unit: a.unit || 'st',
@@ -29,41 +50,42 @@ export default function ArticleBulkEdit({ items, keyOf, onSave, onClose, focusPr
   const [all, setAll] = useState({ vatRate: '', unit: '', supplier: '', location: '' });
   const units = useMemo(() => [...new Set([...UNITS, ...items.map(a => a.unit).filter(Boolean)])], [items]);
 
-  const setRow = (key, patch) => setRows(rs => rs.map(r => (r.key === key ? { ...r, ...patch } : r)));
+  const setRow = (key: string, patch: Partial<BulkRow>) => setRows(rs => rs.map(r => (r.key === key ? { ...r, ...patch } : r)));
   const applyTool = () => {
     const v = num(tool.value);
     if (v === '' || !Number.isFinite(v)) return;
     setRows(rs => rs.map(r => {
       if (tool.mode === 'markup') {
-        const c = num(r.purchasePrice);
+        // En tom ruta ('') ger false i c > 0, så raden lämnas orörd.
+        const c = num(r.purchasePrice) as number;
         return c > 0 ? { ...r, unitPrice: fmtIn(roundPrice(c * (1 + v / 100), tool.round)) } : r;
       }
       if (tool.mode === 'set') return { ...r, unitPrice: fmtIn(roundPrice(v, tool.round)) };
-      const p = num(r.unitPrice);
+      const p = num(r.unitPrice) as number;
       return p > 0 ? { ...r, unitPrice: fmtIn(roundPrice(p * (1 + v / 100), tool.round)) } : r;
     }));
   };
-  const applyAll = (field, value) => {
+  const applyAll = (field: keyof typeof all, value: string) => {
     setAll(a => ({ ...a, [field]: value }));
     if (value !== '' && (field === 'vatRate' || field === 'unit')) setRows(rs => rs.map(r => ({ ...r, [field]: value })));
   };
 
-  const changed = (r, f) => {
+  const changed = (r: BulkRow, f: BulkField) => {
     if (f === 'unitPrice' || f === 'purchasePrice') return num(r[f]) !== (r.orig[f] === '' || r.orig[f] == null ? '' : Number(r.orig[f]));
     if (f === 'vatRate') return Number(r.vatRate) !== Number(r.orig.vatRate ?? 25);
     if (f === 'qty') return r.qtyOrig != null && r.qty !== '' && num(r.qty) !== r.qtyOrig;
     if (f === 'unit') return r.unit !== (r.orig.unit || 'st');
     return r[f] !== (r.orig[f] || '');
   };
-  const dirtyRows = rows.filter(r => ['description', 'unitPrice', 'purchasePrice', 'vatRate', 'unit', 'qty'].some(f => changed(r, f)));
+  const dirtyRows = rows.filter(r => (['description', 'unitPrice', 'purchasePrice', 'vatRate', 'unit', 'qty'] as const).some(f => changed(r, f)));
   const dirtyCount = dirtyRows.length + (all.supplier !== '' || all.location !== '' ? rows.length - dirtyRows.length : 0);
-  const invalid = rows.some(r => !r.description.trim() || (r.unitPrice !== '' && !Number.isFinite(num(r.unitPrice))) || (r.purchasePrice !== '' && !Number.isFinite(num(r.purchasePrice))) || (r.qty !== '' && !(num(r.qty) >= 0)));
+  const invalid = rows.some(r => !r.description.trim() || (r.unitPrice !== '' && !Number.isFinite(num(r.unitPrice))) || (r.purchasePrice !== '' && !Number.isFinite(num(r.purchasePrice))) || (r.qty !== '' && !((num(r.qty) as number) >= 0)));
 
   const save = () => {
     if (invalid) return;
     const patches = new Map(rows.map(r => [r.key, {
       description: r.description.trim(),
-      unitPrice: num(r.unitPrice) === '' ? 0 : num(r.unitPrice),
+      unitPrice: num(r.unitPrice) === '' ? 0 : num(r.unitPrice) as number,
       purchasePrice: num(r.purchasePrice),
       vatRate: Number(r.vatRate),
       unit: r.unit,
@@ -133,7 +155,7 @@ export default function ArticleBulkEdit({ items, keyOf, onSave, onClose, focusPr
             </thead>
             <tbody>
               {rows.map(r => {
-                const p = num(r.unitPrice); const c = num(r.purchasePrice);
+                const p = num(r.unitPrice) as number; const c = num(r.purchasePrice) as number; // '' ger false nedan
                 const m = p > 0 && c > 0 ? ((p - c) / p) * 100 : null;
                 return (
                   <tr key={r.key}>

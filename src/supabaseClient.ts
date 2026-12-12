@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { getAuthStorage, rememberRecoveryLink } from './utils/authStorage';
 import { PASSKEYS_ENABLED } from './utils/sessionPolicy';
 
@@ -7,7 +8,7 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 // Validate that both env vars look like real values before calling createClient.
 // This prevents the "Invalid supabaseUrl" error when running without a .env file.
-function isValidHttpUrl(str) {
+function isValidHttpUrl(str: unknown) {
   try {
     if (!str || typeof str !== 'string') return false;
     const parsed = new URL(str);
@@ -27,7 +28,7 @@ rememberRecoveryLink();
 const mockClient = {
   auth: {
     getSession: () => Promise.resolve({ data: { session: null }, error: null }),
-    onAuthStateChange: (_event, _cb) => ({ data: { subscription: { unsubscribe: () => {} } } }),
+    onAuthStateChange: (_event: unknown, _cb: unknown) => ({ data: { subscription: { unsubscribe: () => {} } } }),
     signOut: () => Promise.resolve({ error: null }),
     signInWithPassword: () => Promise.resolve({ data: null, error: { message: 'Supabase ej konfigurerad. Lägg till VITE_SUPABASE_URL och VITE_SUPABASE_ANON_KEY i din .env-fil.' } }),
     signUp: () => Promise.resolve({ data: null, error: { message: 'Supabase ej konfigurerad.' } }),
@@ -57,7 +58,9 @@ const mockClient = {
 // AppRouter.jsx:s egen getSupabaseSessionKey()/shouldLoadAppImmediately()
 // läser SAMMA nyckel ur sessionStorage nu (var localStorage innan) — måste
 // hållas i synk med det här, annars slutar den optimeringen fungera tyst.
-export const supabase = hasValidConfig
+// Typen är den riktiga klientens även utan nycklar: ersättaren ovan har bara
+// de anrop appen gör innan den märker att inget är inställt.
+export const supabase: SupabaseClient = hasValidConfig
   ? createClient(supabaseUrl, supabaseAnonKey, {
       // sessionStorage i webbläsaren, localStorage i appen på hemskärmen (utils/authStorage.js).
       // Passkeys är beta i Supabase och kräver experimentflaggan (utils/sessionPolicy.js).
@@ -65,4 +68,4 @@ export const supabase = hasValidConfig
         ? { storage: getAuthStorage(), ...(PASSKEYS_ENABLED ? { experimental: { passkey: true } } : {}) }
         : undefined,
     })
-  : mockClient;
+  : mockClient as unknown as SupabaseClient;

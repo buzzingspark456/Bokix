@@ -5,12 +5,37 @@ import { confirmDialog } from './shared/ConfirmDialog';
 import { reconcileBank, reconcileCash, latestReconciliations } from '../utils/reconciliation';
 import { t as tr } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
+import type { BankTransaction } from '../utils/reconciliation';
+import type { Account, Verification } from '../types/domain';
 
-const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
-const pad = (n) => String(n).padStart(2, '0');
+/** En sparad avstämning i historiken (company.reconciliations). */
+export interface SavedReconciliation {
+  id: string; ledgerAccount: string; accountName: string; kind: 'bank' | 'cash'; date: string;
+  statementBalance: number; ledgerBalance: number; pending: number; difference: number;
+  note: string; createdAt: string;
+}
+type Target = { key: string; kind: 'bank' | 'cash'; name: string; ledgerAccount: string; accountId?: string };
+/** Bank- eller kassaavstämningen; fälten som bara den ena har är valfria. */
+type RecResult = {
+  ledgerBalance: number; difference: number; reconciled: boolean;
+  countedAmount?: number; statementBalance?: number; pendingCount?: number; pendingNet?: number; expectedBalance?: number;
+};
+
+interface ReconciliationProps {
+  bankAccounts?: { id: string; name: string; ledgerAccount: string }[];
+  bankTransactions?: BankTransaction[];
+  verifications?: Verification[];
+  accounts?: Account[];
+  reconciliations?: SavedReconciliation[];
+  onSave: (r: SavedReconciliation) => void;
+  onDelete: (id: string) => void;
+}
+
+const fmt = (v: number | undefined) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
+const pad = (n: number) => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const newId = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `rec_${Date.now()}_${Math.random().toString(36).slice(2)}`);
-const isZero = (n) => Math.abs(n || 0) < 0.005;
+const isZero = (n: number) => Math.abs(n || 0) < 0.005;
 
 /**
  * Kontroll mot banken (avstämning av bankkonton och kassa), flik i Bank.
@@ -19,11 +44,11 @@ const isZero = (n) => Math.abs(n || 0) < 0.005;
  * hanterade transaktioner syns direkt, innan något är ifyllt. Räkningen
  * ligger i utils/reconciliation.js.
  */
-export default function Reconciliation({ bankAccounts = [], bankTransactions = [], verifications = [], accounts = [], reconciliations = [], onSave, onDelete }) {
+export default function Reconciliation({ bankAccounts = [], bankTransactions = [], verifications = [], accounts = [], reconciliations = [], onSave, onDelete }: ReconciliationProps) {
   const hasCashAccount = accounts.some(a => a.code === '1910');
-  const targets = useMemo(() => [
-    ...bankAccounts.map(a => ({ key: a.id, kind: 'bank', name: a.name, ledgerAccount: a.ledgerAccount, accountId: a.id })),
-    ...(hasCashAccount ? [{ key: 'cash', kind: 'cash', name: tr('reconcileUi.cash'), ledgerAccount: '1910' }] : []),
+  const targets = useMemo((): Target[] => [
+    ...bankAccounts.map(a => ({ key: a.id, kind: 'bank' as const, name: a.name, ledgerAccount: a.ledgerAccount, accountId: a.id })),
+    ...(hasCashAccount ? [{ key: 'cash', kind: 'cash' as const, name: tr('reconcileUi.cash'), ledgerAccount: '1910' }] : []),
   ], [bankAccounts, hasCashAccount]);
 
   const [targetKey, setTargetKey] = useState(targets[0]?.key);
@@ -38,7 +63,7 @@ export default function Reconciliation({ bankAccounts = [], bankTransactions = [
   const last = target ? latest.get(target.ledgerAccount) : null;
 
   // Räknas även utan ifyllt belopp, så bokfört saldo och ej hanterade syns direkt.
-  const result = useMemo(() => {
+  const result = useMemo((): RecResult | null => {
     if (!target) return null;
     const value = amount === '' ? 0 : amount;
     return isCash
@@ -51,7 +76,7 @@ export default function Reconciliation({ bankAccounts = [], bankTransactions = [
     if (!result || !filled) return;
     onSave({
       id: newId(), ledgerAccount: target.ledgerAccount, accountName: target.name, kind: target.kind, date,
-      statementBalance: isCash ? result.countedAmount : result.statementBalance,
+      statementBalance: (isCash ? result.countedAmount : result.statementBalance)!,
       ledgerBalance: result.ledgerBalance, pending: result.pendingNet || 0, difference: result.difference,
       note: note.trim(), createdAt: new Date().toISOString(),
     });
@@ -59,7 +84,7 @@ export default function Reconciliation({ bankAccounts = [], bankTransactions = [
     setMessage(result.reconciled ? tr('ui.avstamningen_ar_sparad') : tr('ui.avstamningen_ar_sparad_med_differens'));
   };
 
-  const remove = async (r) => {
+  const remove = async (r: SavedReconciliation) => {
     if (!(await confirmDialog(tr('ui.ta_bort_avstamningen_ur_historiken')))) return;
     onDelete(r.id);
   };
@@ -130,7 +155,7 @@ export default function Reconciliation({ bankAccounts = [], bankTransactions = [
           {!isCash && (
             <div className="fp-stat">
               <div className="fp-stat-label">{tr('ui.ej_hanterade_transaktioner_st', { pendingCount: result.pendingCount })}</div>
-              <div className="fp-stat-value">{result.pendingNet > 0 ? '+' : ''}{fmt(result.pendingNet)} kr</div>
+              <div className="fp-stat-value">{result.pendingNet! > 0 ? '+' : ''}{fmt(result.pendingNet)} kr</div>
             </div>
           )}
           <div className="fp-stat">

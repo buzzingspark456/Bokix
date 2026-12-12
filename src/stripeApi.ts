@@ -1,4 +1,34 @@
 import { supabase } from './supabaseClient';
+import type { StripeReceipt } from './components/SubscriptionReceipts';
+
+/** JSON-svaret från /api/stripe/*. Fälten beror på anropet; error vid fel. */
+export type StripePayload = { error?: string; [key: string]: unknown };
+
+/** Betalkortet som api/stripe/_subscriptionCheckout.js (subscriptionCard) skickar. brand 'link' = Stripes Link. */
+export interface SubscriptionCard {
+  brand: string;
+  last4?: string;
+  expMonth?: number;
+  expYear?: number;
+  email?: string;
+  via?: 'link';
+}
+
+/** Svaret från action 'payment-issue': den äldsta öppna fakturan, eller null. */
+export interface PaymentIssueResponse {
+  issue: {
+    amount: number; currency: string; attempts: number; nextAttempt: string | null;
+    requiresAction: boolean; declineReason: string | null; hostedUrl: string | null;
+  } | null;
+  status?: string;
+  card?: SubscriptionCard | null;
+}
+
+/** Svaret från action 'retry-payment'. */
+export interface RetryPaymentResponse { ok: boolean; status?: string; requiresAction?: boolean; hostedUrl?: string | null; reason?: string }
+
+/** Checkout-svaren: session.url är Stripes betalsida. */
+export interface CheckoutResponse { session?: { id?: string; url?: string | null } }
 
 // Statuskoder som troligen är TILLFÄLLIGA — infrastruktur (Vercels edge/
 // bot-skydd, ett momentant nätverksglapp) snarare än ett riktigt fel i vår
@@ -11,11 +41,11 @@ const RETRYABLE_STATUSES = new Set([404, 429, 502, 503, 504]);
 const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = [800, 1600];
 
-function delay(ms) {
+function delay(ms: number) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-async function fetchOnce(path, body, accessToken) {
+async function fetchOnce(path: string, body: Record<string, unknown>, accessToken?: string) {
   const response = await fetch(`/api/stripe/${path}`, {
     method: 'POST',
     headers: {
@@ -25,7 +55,7 @@ async function fetchOnce(path, body, accessToken) {
     body: JSON.stringify(body),
     cache: 'no-store',
   });
-  let payload = {};
+  let payload: StripePayload = {};
   try {
     payload = await response.json();
   } catch {
@@ -34,8 +64,8 @@ async function fetchOnce(path, body, accessToken) {
   return { response, payload };
 }
 
-async function requestStripeApi(path, body, accessToken) {
-  let lastError;
+async function requestStripeApi<T = StripePayload>(path: string, body: Record<string, unknown>, accessToken?: string): Promise<T> {
+  let lastError: unknown;
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     if (attempt > 0) await delay(RETRY_DELAY_MS[attempt - 1]);
@@ -52,7 +82,7 @@ async function requestStripeApi(path, body, accessToken) {
       continue;
     }
 
-    if (response.ok) return payload;
+    if (response.ok) return payload as T;
 
     const message = payload?.error || `Stripe API error (${response.status})`;
     const shouldRetry = RETRYABLE_STATUSES.has(response.status) && !isLastAttempt;
@@ -63,12 +93,12 @@ async function requestStripeApi(path, body, accessToken) {
   throw lastError || new Error('Stripe API-anropet misslyckades.');
 }
 
-export async function createStripeCheckoutSession(payload) {
+export async function createStripeCheckoutSession(payload: Record<string, unknown>) {
   // Ingen Authorization-header här med avsikt — den som betalar en faktura
   // är kundens KUND, inte ett inloggat Bokix-konto. Servern (create-checkout-
   // session.js) räknar själv om belopp/rader från den lagrade fakturan i
   // stället för att lita på klienten, se kommentaren där.
-  return requestStripeApi('create-checkout-session', payload);
+  return requestStripeApi<CheckoutResponse>('create-checkout-session', payload);
 }
 
 // Bokix egen prenumeration (nivå och pris enligt src/utils/plans.js, 30
@@ -83,9 +113,9 @@ export async function createStripeCheckoutSession(payload) {
 // (Auth.jsx) finns ofta ingen session än (kräver bekräftad e-post beroende
 // på Supabase-projektets inställning) — då skickas anropet utan token,
 // precis som förut, och servern tillåter det eftersom kontot är helt nytt.
-export async function createStripeSubscriptionCheckout(payload) {
+export async function createStripeSubscriptionCheckout(payload: Record<string, unknown>) {
   const { data: { session } = {} } = await supabase.auth.getSession();
-  return requestStripeApi('create-subscription-checkout', payload, session?.access_token);
+  return requestStripeApi<CheckoutResponse>('create-subscription-checkout', payload, session?.access_token);
 }
 
 // Avsluta/återaktivera Bokix egen prenumeration (Inställningar →
@@ -100,20 +130,20 @@ export async function createStripeSubscriptionCheckout(payload) {
 // riktigt värde riktar avsluta/återaktivera mot just DET företagets EGNA
 // abonnemang istället (Settings.jsx: Prenumeration-fliken skickar numera
 // alltid det aktiva företagets id).
-export async function cancelStripeSubscription(companyId = null, { feedback, comment } = {}) {
+export async function cancelStripeSubscription(companyId: string | null = null, { feedback, comment }: { feedback?: string; comment?: string } = {}) {
   const { data: { session } = {} } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Du måste vara inloggad för att avsluta prenumerationen.');
   return requestStripeApi('create-subscription-checkout', { action: 'cancel', company_id: companyId || undefined, feedback: feedback || undefined, comment: comment || undefined }, session.access_token);
 }
 
 // Byt plan på den befintliga prenumerationen (Inställningar → Ändra plan).
-export async function changeStripePlan(planId, companyId = null) {
+export async function changeStripePlan(planId: string, companyId: string | null = null) {
   const { data: { session } = {} } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Du måste vara inloggad för att byta plan.');
   return requestStripeApi('create-subscription-checkout', { action: 'change-plan', plan: planId, company_id: companyId || undefined }, session.access_token);
 }
 
-export async function reactivateStripeSubscription(companyId = null) {
+export async function reactivateStripeSubscription(companyId: string | null = null) {
   const { data: { session } = {} } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Du måste vara inloggad för att återaktivera prenumerationen.');
   return requestStripeApi('create-subscription-checkout', { action: 'reactivate', company_id: companyId || undefined }, session.access_token);
@@ -123,29 +153,25 @@ export async function reactivateStripeSubscription(companyId = null) {
 // / Fakturor & kvitton) — samma endpoint/fil igen (Vercel-funktionsgränsen,
 // se filkommentaren i _subscriptionCheckout.js). Returnerar en URL att
 // omdirigera till, inte en session att montera i appen.
-export async function openBillingPortal(companyId = null) {
+export async function openBillingPortal(companyId: string | null = null) {
   const { data: { session } = {} } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Du måste vara inloggad för att öppna betalningsportalen.');
-  const { url } = await requestStripeApi('create-subscription-checkout', { action: 'billing-portal', company_id: companyId || undefined }, session.access_token);
+  const { url } = await requestStripeApi<{ url: string }>('create-subscription-checkout', { action: 'billing-portal', company_id: companyId || undefined }, session.access_token);
   return url;
 }
 
 // Fakturamejl (action 'billing-cc'): utan email läses adressen, annars sparas den ('' tar bort).
-export async function billingCcEmail(companyId = null, email) {
+export async function billingCcEmail(companyId: string | null = null, email?: string) {
   const { data: { session } = {} } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Du måste vara inloggad.');
-  const res = await requestStripeApi('create-subscription-checkout', { action: 'billing-cc', company_id: companyId || undefined, ...(email !== undefined ? { email } : {}) }, session.access_token);
+  const res = await requestStripeApi<{ email?: string | null }>('create-subscription-checkout', { action: 'billing-cc', company_id: companyId || undefined, ...(email !== undefined ? { email } : {}) }, session.access_token);
   return res.email || '';
 }
 
-/**
- * @param {string | null | undefined} [companyId]
- * @param {string | null | undefined} [sharedCompanyId]
- */
-export async function getSubscriptionInvoices(companyId = null, sharedCompanyId = null) {
+export async function getSubscriptionInvoices(companyId: string | null | undefined = null, sharedCompanyId: string | null | undefined = null) {
   const { data: { session } = {} } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Du måste vara inloggad för att se fakturor och kvitton.');
-  const { invoices } = await requestStripeApi('create-subscription-checkout', { action: 'billing-invoices', company_id: companyId || undefined, shared_company_id: sharedCompanyId || undefined }, session.access_token);
+  const { invoices } = await requestStripeApi<{ invoices: StripeReceipt[] }>('create-subscription-checkout', { action: 'billing-invoices', company_id: companyId || undefined, shared_company_id: sharedCompanyId || undefined }, session.access_token);
   return invoices;
 }
 
@@ -153,43 +179,38 @@ export async function getSubscriptionInvoices(companyId = null, sharedCompanyId 
 // public.subscriptions (action 'sync' i _subscriptionCheckout.js). Anropas
 // av betalspärren innan den säger "inte betalt", som reserv om webhooken
 // inte kommit fram. Returnerar Stripes status, eller null om inget hittades.
-export async function syncStripeSubscription({ sessionId = null, companyId = null } = {}) {
+export async function syncStripeSubscription({ sessionId = null, companyId = null }: { sessionId?: string | null; companyId?: string | null } = {}) {
   const { data: { session } = {} } = await supabase.auth.getSession();
   if (!session?.access_token) return null;
-  const { status } = await requestStripeApi('create-subscription-checkout', { action: 'sync', session_id: sessionId || undefined, company_id: companyId || undefined }, session.access_token);
+  const { status } = await requestStripeApi<{ status: string | null }>('create-subscription-checkout', { action: 'sync', session_id: sessionId || undefined, company_id: companyId || undefined }, session.access_token);
   return status || null;
 }
 
 // Misslyckad betalning (2026-11-27): läget för bannern i appen.
-export async function fetchPaymentIssue(companyId = null) {
+export async function fetchPaymentIssue(companyId: string | null = null) {
   const { data: { session } = {} } = await supabase.auth.getSession();
   if (!session?.access_token) return null;
-  return requestStripeApi('create-subscription-checkout', { action: 'payment-issue', company_id: companyId || undefined }, session.access_token);
+  return requestStripeApi<PaymentIssueResponse>('create-subscription-checkout', { action: 'payment-issue', company_id: companyId || undefined }, session.access_token);
 }
 
 // Försök igen: drar kortet direkt. Bara ett anrop, inga automatiska omförsök,
 // så att ett klick aldrig blir flera dragningar. Servern betalar bara den
 // öppna fakturan, så ett dubbelklick drar inte två gånger.
-export async function retrySubscriptionPayment(companyId = null) {
+export async function retrySubscriptionPayment(companyId: string | null = null): Promise<RetryPaymentResponse> {
   const { data: { session } = {} } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Du måste vara inloggad.');
   const { response, payload } = await fetchOnce('create-subscription-checkout', { action: 'retry-payment', company_id: companyId || undefined }, session.access_token);
   if (response.status === 429) return { ok: false, reason: 'Du har försökt flera gånger. Vänta några minuter, eller byt kort.' };
   if (!response.ok) throw new Error(payload?.error || 'Kunde inte försöka igen just nu.');
-  return payload;
+  return payload as unknown as RetryPaymentResponse;
 }
 
 /** Betalkortet i appen (2026-11-27): card-info, card-setup och card-save. */
-/**
- * @param {string} action
- * @param {string | null | undefined} [companyId]
- * @param {Record<string, unknown>} [extra]
- */
-export async function subscriptionCardAction(action, companyId = null, extra = {}) {
+export async function subscriptionCardAction<T = StripePayload>(action: string, companyId: string | null | undefined = null, extra: Record<string, unknown> = {}): Promise<T> {
   const { data: { session } = {} } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Du måste vara inloggad.');
   const { response, payload } = await fetchOnce('create-subscription-checkout', { action, company_id: companyId || undefined, ...extra }, session.access_token);
   if (response.status === 429) throw new Error('Du har försökt flera gånger. Vänta några minuter och försök igen.');
   if (!response.ok) throw new Error(payload?.error || 'Det gick inte just nu. Försök igen om en stund.');
-  return payload;
+  return payload as T;
 }

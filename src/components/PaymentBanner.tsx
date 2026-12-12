@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Lock, X, CreditCard } from './icons';
 import { fetchPaymentIssue, retrySubscriptionPayment, openBillingPortal } from '../stripeApi';
+import type { PaymentIssueResponse } from '../stripeApi';
+import type { subscriptionAccess } from '../utils/paymentAccess';
 import { t } from '../i18n';
 import { CardChangeForm, inAppCardChange } from './BillingCard';
 
@@ -11,20 +13,26 @@ import { CardChangeForm, inAppCardChange } from './BillingCard';
 //   vad som hände, Försök igen (drar kortet direkt) och Byt kort (Stripes portal).
 // Själva spärren ligger i databasen och servern (src/utils/paymentAccess.js).
 
-const fmtLong = (ms) => (ms ? new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'long' }).format(new Date(ms)) : '');
-const fmtShort = (ms) => (ms ? new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short' }).format(new Date(ms)) : '');
-const BRANDS = { visa: 'Visa', mastercard: 'Mastercard', amex: 'American Express', maestro: 'Maestro' };
+/** Läget från subscriptionAccess (utils/paymentAccess.js); tidpunkter i ms. */
+type PaymentAccess = ReturnType<typeof subscriptionAccess>;
+type BannerMessage = { tone: 'error' | 'ok'; text: string };
 
-const isFailing = (access) => Boolean(access?.failing || access?.level === 'read');
+const fmtLong = (ms: number | null) => (ms ? new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'long' }).format(new Date(ms)) : '');
+const fmtShort = (ms: number | null) => (ms ? new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short' }).format(new Date(ms)) : '');
+const BRANDS: Record<string, string> = { visa: 'Visa', mastercard: 'Mastercard', amex: 'American Express', maestro: 'Maestro' };
 
-export default function PaymentBanner({ access, companyId = null, shared = false, onOpen }) {
+const isFailing = (access: PaymentAccess | null | undefined) => Boolean(access?.failing || access?.level === 'read');
+
+interface PaymentBannerProps { access: PaymentAccess | null | undefined; companyId?: string | null; shared?: boolean; onOpen?: () => void }
+
+export default function PaymentBanner({ access, companyId = null, shared = false, onOpen }: PaymentBannerProps) {
   const today = new Date().toISOString().slice(0, 10);
   const snoozeKey = `bokix.payBanner.snooze.${companyId || 'default'}`;
   const [snoozed, setSnoozed] = useState(() => { try { return localStorage.getItem(snoozeKey) === today; } catch { return false; } });
   const snooze = () => { setSnoozed(true); try { localStorage.setItem(snoozeKey, today); } catch { /* privat läge */ } };
 
   if (!isFailing(access) || snoozed) return null;
-  const readOnly = access.level === 'read';
+  const readOnly = access!.level === 'read';
 
   if (shared) {
     return (
@@ -39,8 +47,8 @@ export default function PaymentBanner({ access, companyId = null, shared = false
   }
 
   const note = readOnly
-    ? t('payBanner.readShort', { date: fmtShort(access.lockAt) })
-    : (access.readOnlyAt ? t('payBanner.readOnlyShort', { date: fmtShort(access.readOnlyAt) }) : '');
+    ? t('payBanner.readShort', { date: fmtShort(access!.lockAt) })
+    : (access!.readOnlyAt ? t('payBanner.readOnlyShort', { date: fmtShort(access!.readOnlyAt) }) : '');
   return (
     <div className={`pay-banner${readOnly ? ' is-read' : ''}`} role="alert">
       <span className="pay-banner-ico" aria-hidden="true">{readOnly ? <Lock size={14} /> : <AlertTriangle size={14} />}</span>
@@ -56,10 +64,10 @@ export default function PaymentBanner({ access, companyId = null, shared = false
   );
 }
 
-export function PaymentFixCard({ access, companyId = null, onPaid }) {
-  const [issue, setIssue] = useState(null);
+export function PaymentFixCard({ access, companyId = null, onPaid }: { access: PaymentAccess | null | undefined; companyId?: string | null; onPaid?: () => void }) {
+  const [issue, setIssue] = useState<PaymentIssueResponse | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState(null); // { tone: 'error'|'ok', text }
+  const [message, setMessage] = useState<BannerMessage | null>(null); // { tone: 'error'|'ok', text }
   const [changing, setChanging] = useState(false);
   const failing = isFailing(access);
   useEffect(() => {
@@ -70,7 +78,7 @@ export function PaymentFixCard({ access, companyId = null, onPaid }) {
       setIssue(r || null);
       // Betalt enligt Stripe (servern har redan rättat databasen): läs om läget,
       // så försvinner rutan, notisen och den röda pricken.
-      if (r && ['active', 'trialing'].includes(r.status)) onPaid?.();
+      if (r && ['active', 'trialing'].includes(r.status!)) onPaid?.();
     }).catch(() => {});
     return () => { alive = false; };
   }, [failing, companyId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -81,7 +89,7 @@ export function PaymentFixCard({ access, companyId = null, onPaid }) {
     return () => clearTimeout(id);
   }, [message]);
   if (hidden) return null;
-  if (issue && ['active', 'trialing'].includes(issue.status) && message?.tone !== 'ok') return null;
+  if (issue && ['active', 'trialing'].includes(issue.status!) && message?.tone !== 'ok') return null;
   if (!failing && message?.tone !== 'ok') return null;
 
   const info = issue?.issue || null;
@@ -104,7 +112,7 @@ export function PaymentFixCard({ access, companyId = null, onPaid }) {
         setMessage({ tone: 'error', text: r?.reason || t('payBanner.declined') });
       }
     } catch (err) {
-      setMessage({ tone: 'error', text: err.message });
+      setMessage({ tone: 'error', text: (err as Error).message });
     } finally {
       setBusy(false);
     }
@@ -117,7 +125,7 @@ export function PaymentFixCard({ access, companyId = null, onPaid }) {
     try {
       window.location.href = await openBillingPortal(companyId);
     } catch (err) {
-      setMessage({ tone: 'error', text: err.message });
+      setMessage({ tone: 'error', text: (err as Error).message });
       setBusy(false);
     }
   };
@@ -134,7 +142,7 @@ export function PaymentFixCard({ access, companyId = null, onPaid }) {
   const reason = info?.declineReason || null;
   const title = readOnly ? t('payBanner.readTitle') : requiresAction ? t('payBanner.actionTitle') : t('payBanner.failedTitle');
   const lead = readOnly ? t('payBanner.leadRead') : requiresAction ? t('payBanner.actionText')
-    : access.readOnlyAt ? t('payBanner.leadFailedUntil', { date: fmtLong(access.readOnlyAt) }) : t('payBanner.leadFailed');
+    : access!.readOnlyAt ? t('payBanner.leadFailedUntil', { date: fmtLong(access!.readOnlyAt) }) : t('payBanner.leadFailed');
 
   return (
     <section className="pay-fix" role="alert">

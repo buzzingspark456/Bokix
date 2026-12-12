@@ -2,6 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CreditCard, Check, Lock } from './icons';
 import { subscriptionCardAction, openBillingPortal } from '../stripeApi';
 import { t } from '../i18n';
+import type { Stripe, StripeElements, StripePaymentElement } from '@stripe/stripe-js';
+
+import type { SubscriptionCard } from '../stripeApi';
+/** Svaret från card-save. */
+export interface CardSaveResult { card: SubscriptionCard | null; status: string; paid: boolean; payError: string | null }
 
 // Betalkortet i appen (2026-11-27, efter Bokios Betalningsinställningar):
 // kortet som abonnemanget dras från, och byte av kort direkt på sidan med
@@ -9,9 +14,9 @@ import { t } from '../i18n';
 // nyckel (VITE_STRIPE_PUBLISHABLE_KEY) öppnas Stripes portal som förut.
 
 const PK = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || '';
-const BRAND_NAME = { visa: 'Visa', mastercard: 'Mastercard', amex: 'American Express', maestro: 'Maestro', discover: 'Discover' };
+const BRAND_NAME: Record<string, string> = { visa: 'Visa', mastercard: 'Mastercard', amex: 'American Express', maestro: 'Maestro', discover: 'Discover' };
 
-let stripePromise = null;
+let stripePromise: Promise<Stripe | null> | null = null;
 const getStripe = () => {
   if (!PK) return null;
   stripePromise ||= import('@stripe/stripe-js').then(m => m.loadStripe(PK));
@@ -46,7 +51,7 @@ const LINK_MARK = (
 );
 
 // Märket uppe till höger: enkla ritade märken, inte de officiella logotyperna.
-function BrandMark({ brand }) {
+function BrandMark({ brand }: { brand: string }) {
   if (brand === 'visa') return <span className="bc-mk-visa">VISA</span>;
   if (brand === 'mastercard') return <span className="bc-mk-circles bc-mk-mc"><i /><i /></span>;
   if (brand === 'maestro') return <span className="bc-mk-circles bc-mk-maestro"><i /><i /></span>;
@@ -56,14 +61,14 @@ function BrandMark({ brand }) {
 }
 
 // Går kortet ut denna eller nästa månad?
-function expiresSoon(month, year) {
+function expiresSoon(month: number | undefined, year: number | undefined) {
   if (!month || !year) return false;
   const now = new Date();
   const months = (Number(year) - now.getFullYear()) * 12 + (Number(month) - (now.getMonth() + 1));
   return months <= 1;
 }
 
-export function CardTile({ card }) {
+export function CardTile({ card }: { card: SubscriptionCard | null | undefined }) {
   if (!card) return null;
   // Link (Stripes sparade betalning): ingen kortsiffra, bara maskerad e-post.
   if (card.brand === 'link') {
@@ -97,9 +102,16 @@ export function CardTile({ card }) {
 }
 
 // Formuläret med Stripes kortfält. onDone({ card, paid, payError }).
-export function CardChangeForm({ companyId = null, onDone, onCancel, payNow = false }) {
-  const boxRef = useRef(null);
-  const ctx = useRef(null);
+interface CardChangeFormProps {
+  companyId?: string | null;
+  onDone?: (r: CardSaveResult) => void;
+  onCancel?: () => void;
+  payNow?: boolean;
+}
+
+export function CardChangeForm({ companyId = null, onDone, onCancel, payNow = false }: CardChangeFormProps) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const ctx = useRef<{ stripe: Stripe; elements: StripeElements; el: StripePaymentElement } | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -108,7 +120,7 @@ export function CardChangeForm({ companyId = null, onDone, onCancel, payNow = fa
     let alive = true;
     (async () => {
       try {
-        const [stripe, setup] = await Promise.all([getStripe(), subscriptionCardAction('card-setup', companyId)]);
+        const [stripe, setup] = await Promise.all([getStripe(), subscriptionCardAction<{ clientSecret: string }>('card-setup', companyId)]);
         if (!alive || !stripe || !boxRef.current) return;
         const dark = document.documentElement.getAttribute('data-theme') === 'dark';
         const elements = stripe.elements({
@@ -125,7 +137,7 @@ export function CardChangeForm({ companyId = null, onDone, onCancel, payNow = fa
         el.mount(boxRef.current);
         ctx.current = { stripe, elements, el };
       } catch (err) {
-        if (alive) setError(err.message);
+        if (alive) setError((err as Error).message);
       }
     })();
     return () => { alive = false; try { ctx.current?.el?.destroy(); } catch { /* inget */ } };
@@ -139,10 +151,10 @@ export function CardChangeForm({ companyId = null, onDone, onCancel, payNow = fa
       const { stripe, elements } = ctx.current;
       const { error: err, setupIntent } = await stripe.confirmSetup({ elements, redirect: 'if_required', confirmParams: { return_url: window.location.href } });
       if (err) throw new Error(err.message || t('billingCard.failed'));
-      const r = await subscriptionCardAction('card-save', companyId, { setup_intent_id: setupIntent.id });
+      const r = await subscriptionCardAction<CardSaveResult>('card-save', companyId, { setup_intent_id: setupIntent!.id });
       onDone?.(r);
     } catch (err) {
-      setError(err.message);
+      setError((err as Error).message);
       setBusy(false);
     }
   };
@@ -166,15 +178,15 @@ export function CardChangeForm({ companyId = null, onDone, onCancel, payNow = fa
 }
 
 // Inställningar → Prenumeration → Betalningsuppgifter.
-export default function BillingCard({ companyId = null, onPaid }) {
-  const [card, setCard] = useState(undefined); // undefined = laddar, null = inget kort
+export default function BillingCard({ companyId = null, onPaid }: { companyId?: string | null; onPaid?: () => void }) {
+  const [card, setCard] = useState<SubscriptionCard | null | undefined>(undefined); // undefined = laddar, null = inget kort
   const [editing, setEditing] = useState(false);
-  const [note, setNote] = useState(null);
+  const [note, setNote] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    subscriptionCardAction('card-info', companyId).then(r => alive && setCard(r?.card || null)).catch(() => alive && setCard(null));
+    subscriptionCardAction<{ card: SubscriptionCard | null }>('card-info', companyId).then(r => alive && setCard(r?.card || null)).catch(() => alive && setCard(null));
     return () => { alive = false; };
   }, [companyId]);
 
@@ -182,7 +194,7 @@ export default function BillingCard({ companyId = null, onPaid }) {
     setNote(null);
     if (inAppCardChange) { setEditing(true); return; }
     setBusy(true);
-    try { window.location.href = await openBillingPortal(companyId); } catch (err) { setNote({ tone: 'error', text: err.message }); setBusy(false); }
+    try { window.location.href = await openBillingPortal(companyId); } catch (err) { setNote({ tone: 'error', text: (err as Error).message }); setBusy(false); }
   };
 
   return (

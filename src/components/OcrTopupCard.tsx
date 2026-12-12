@@ -14,7 +14,7 @@ export default function OcrTopupCard({ companyKey = '' }: { companyKey?: string 
 
   useEffect(() => {
     let alive = true;
-    subscriptionCardAction('ocr-usage', companyKey || null).then(r => alive && setInfo(r)).catch(() => alive && setInfo({ plan: null }));
+    subscriptionCardAction<OcrUsage>('ocr-usage', companyKey || null).then(r => alive && setInfo(r)).catch(() => alive && setInfo({ plan: null }));
     return () => { alive = false; };
   }, [companyKey]);
 
@@ -34,8 +34,8 @@ export default function OcrTopupCard({ companyKey = '' }: { companyKey?: string 
     setBusy(true);
     setNote(null);
     try {
-      const r = await subscriptionCardAction('ocr-topup', companyKey || null);
-      setInfo(i => ({ ...i, extra: (r as OcrUsage).extra }));
+      const r = await subscriptionCardAction<OcrUsage>('ocr-topup', companyKey || null);
+      setInfo(i => ({ ...i, extra: r.extra }));
       setNote({ ok: true, text: `Klart. ${info.reads} extra avläsningar gäller nu, ${info.price} kr läggs på nästa faktura.` });
     } catch (err) {
       setNote({ ok: false, text: (err as Error).message });

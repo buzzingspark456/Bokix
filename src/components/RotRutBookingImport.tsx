@@ -7,6 +7,29 @@ import { uploadFileToStorage } from '../utils/fileUpload';
 import { BRAND } from '../utils/brandColors';
 import { t as tr } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
+import type { BookingDay } from '../utils/bookingImport';
+import type { RotRutContact, RotRutError, RotRutInvoice, RotRutType } from '../utils/rotRutRequest';
+
+/** En inläst uppdragsfil som sparas på företaget (Väntar på utbetalning). */
+export interface RotRutImportBatch {
+  id: string; type: string; year: number; from: string; to: string; hash: string; fileName: string; createdAt: string;
+  count: number; days: number; customerPaid: number; deduction: number; fee: number;
+  payAccount: string; status: string; buyerTotals?: Record<string, number>; attachmentUrl?: string;
+  files: { name: string; fileName: string; url?: string; count: number }[];
+  [key: string]: unknown;
+}
+type XmlFile = { name: string; fileName: string; xml: string; count: number; url?: string };
+
+interface RotRutBookingImportProps {
+  type: RotRutType;
+  company?: { orgNr?: string } | null;
+  invoices: RotRutInvoice[];
+  contacts: RotRutContact[];
+  batches: RotRutImportBatch[];
+  uid?: string | null;
+  onImport: (r: { batch: RotRutImportBatch; days: BookingDay[]; payAccount: string; attachment: { url: string; name: string } | null }) => void;
+  onDone: (batchId: string) => void;
+}
 
 // Fliken "Från annan app" i ROT/RUT-fönstret: läser en export med uppdrag
 // från en annan app (bookingImport.js), bokför en verifikation per betaldag
@@ -14,22 +37,22 @@ import { numberFormat } from '../utils/intlCache';
 // XML-filerna laddas upp som underlag, så att de finns kvar i sju år och kan
 // laddas ner igen under Väntar på utbetalning.
 
-const fmt = (n) => numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(n || 0);
-const btn = { padding: '9px 16px', background: 'none', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: '6px' };
-const primaryBtn = (enabled) => ({ padding: '9px 18px', background: enabled ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: enabled ? 'pointer' : 'not-allowed', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: '6px' });
-const inp = { padding: '8px 10px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit' };
-const lbl = { fontSize: '12px', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '4px' };
-const errText = (e) => tr(`rotRut.err.${e.key}`, e.vars);
-const COLUMN_LABELS = { paidDate: 'Betaldatum', buyer: 'Personnummer', labor: 'Arbetskostnad', hours: 'Timmar' };
+const fmt = (n: number) => numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(n || 0);
+const btn: React.CSSProperties = { padding: '9px 16px', background: 'none', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: '6px' };
+const primaryBtn = (enabled: boolean): React.CSSProperties => ({ padding: '9px 18px', background: enabled ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: enabled ? 'pointer' : 'not-allowed', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: '6px' });
+const inp: React.CSSProperties = { padding: '8px 10px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit' };
+const lbl: React.CSSProperties = { fontSize: '12px', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '4px' };
+const errText = (e: RotRutError) => tr(`rotRut.err.${e.key}`, e.vars);
+const COLUMN_LABELS: Record<string, string> = { paidDate: 'Betaldatum', buyer: 'Personnummer', labor: 'Arbetskostnad', hours: 'Timmar' };
 const PAY_ACCOUNTS = ['1930', '1580'];
 
-export default function RotRutBookingImport({ type, company, invoices, contacts, batches, uid, onImport, onDone }) {
-  const fileRef = useRef(null);
+export default function RotRutBookingImport({ type, company, invoices, contacts, batches, uid, onImport, onDone }: RotRutBookingImportProps) {
+  const fileRef = useRef<HTMLInputElement>(null);
   const [workType, setWorkType] = useState(type === 'rut' ? 'Stadning' : '');
   const [payAccount, setPayAccount] = useState('1930');
-  const [file, setFile] = useState(null); // { name, text, raw }
+  const [file, setFile] = useState<{ name: string; text: string; raw: File } | null>(null); // { name, text, raw }
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState(null); // { batch, files: [{ name, xml, url }], warning }
+  const [result, setResult] = useState<{ batch: RotRutImportBatch; files: XmlFile[]; warning: string } | null>(null); // { batch, files: [{ name, xml, url }], warning }
 
   const parsed = useMemo(() => (file ? parseBookingCsv(file.text, { type, defaultWorkType: workType, company }) : null), [file, type, workType, company]);
   const rows = parsed?.rows || [];
@@ -51,30 +74,30 @@ export default function RotRutBookingImport({ type, company, invoices, contacts,
   const missing = parsed?.missingColumns || [];
   const canImport = rows.length > 0 && bad.length === 0 && missing.length === 0 && batchErrors.length === 0 && !duplicate && !busy;
 
-  const handleFile = (e) => {
+  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
     setResult(null);
     const reader = new FileReader();
-    reader.onload = (ev) => setFile({ name: f.name, text: String(ev.target.result || ''), raw: f });
+    reader.onload = (ev) => setFile({ name: f.name, text: String(ev.target!.result || ''), raw: f });
     reader.readAsText(f, 'utf-8');
   };
 
   const handleImport = async () => {
     if (!canImport) return;
     setBusy(true);
-    const year = Number(from.slice(0, 4));
+    const year = Number(from!.slice(0, 4));
     const id = `rrb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const files = fileChunks.map((chunk, i) => {
-      const name = fileChunks.length > 1 ? `${type.toUpperCase()} ${from.slice(0, 7)} ${i + 1}/${fileChunks.length}` : `${type.toUpperCase()} ${from}`;
+    const files = fileChunks.map((chunk, i): XmlFile => {
+      const name = fileChunks.length > 1 ? `${type.toUpperCase()} ${from!.slice(0, 7)} ${i + 1}/${fileChunks.length}` : `${type.toUpperCase()} ${from}`;
       return { name, fileName: `${type}-begaran-${from}-${i + 1}.xml`, xml: buildRotRutXml({ type, name, cases: chunk }), count: chunk.length };
     });
-    let attachment = null;
+    let attachment: { url: string; name: string } | null = null;
     let warning = '';
     if (uid) {
       try {
-        attachment = { url: await uploadFileToStorage(uid, file.raw, 'rotrut'), name: file.name };
+        attachment = { url: await uploadFileToStorage(uid, file!.raw, 'rotrut'), name: file!.name };
         for (const f of files) {
           f.url = await uploadFileToStorage(uid, new File([f.xml], f.fileName, { type: 'application/xml' }), 'rotrut');
         }
@@ -82,8 +105,8 @@ export default function RotRutBookingImport({ type, company, invoices, contacts,
         warning = tr('rotRut.import.uploadFailed');
       }
     }
-    const batch = {
-      id, type, year, from, to, hash: parsed.hash, fileName: file.name, createdAt: new Date().toISOString(),
+    const batch: RotRutImportBatch = {
+      id, type, year, from: from!, to: to!, hash: parsed!.hash, fileName: file!.name, createdAt: new Date().toISOString(),
       count: rows.length, days: days.length, customerPaid: totals.customerPaid, deduction: totals.deduction, fee: totals.fee,
       payAccount, status: 'booked', buyerTotals: buyerTotals(rows), attachmentUrl: attachment?.url,
       files: files.map(f => ({ name: f.name, fileName: f.fileName, url: f.url, count: f.count })),
