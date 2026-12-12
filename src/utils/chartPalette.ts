@@ -369,7 +369,7 @@ export function resolveChartPalette(prefs?: ChartColorPrefs | null, options: { d
     costWash: dark ? 'rgba(255,255,255,0.10)' : cost.wash,
     // Resultatlinjen. Familjer med en mörk huvudton (Bokix grönt, indigo,
     // grafit) får sin ljusa motsvarighet på mörk botten.
-    profit: dark && (profit.darkLine || profit.darkBase) ? (profit.darkLine || profit.darkBase) : profit.base,
+    profit: dark && (profit.darkLine || profit.darkBase) ? (profit.darkLine || profit.darkBase)! : profit.base,
     loss: LOSS_COLOR.base,
     // Marginaltrappan: ljusast överst (bruttomarginal, minst avdraget) och
     // mörkast underst (vinstmarginalen, det som faktiskt blir kvar).

@@ -1,5 +1,9 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { HelpCircle, ArrowUpRight, ArrowDownRight, Inbox, Calendar, ChevronDown, ChevronRight, Palette } from '../icons';
+import type { IconProps } from '../icons';
+import type { ChartRow, TooltipProps } from '../tremor/types';
+import type { StatementItem, BalanceLine } from '../../utils/reportCalculations';
+import type { ChartColorPrefs, AmountUnit } from '../../utils/chartPalette';
 import {
   BarChart, Bar, LabelList, LineChart, Line, Area, ComposedChart, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer,
@@ -25,6 +29,35 @@ import '../../tremor.css';
 import { useReportDisplay, PeriodHeading, fmtDateRange } from './reportDisplay';
 import { t, dateLocale } from '../../i18n';
 import { numberFormat, dateTimeFormat } from '../../utils/intlCache';
+
+type IconComponent = React.ComponentType<IconProps>;
+type ValueFormatter = (v: number) => string;
+/** Förändringen mot föregående period, se formatDelta. */
+export interface DeltaInfo { text: string; short: string | null; context: string; good: boolean | null; rising?: boolean }
+/** Ett val i ChartTypeToggle och PeriodPicker. */
+export interface ChartOption { id: string; label: string }
+/** En rörelse på ett konto när en rad i uppställningen fälls ut. */
+/** En post i tooltipen: Recharts skickar `name`, Tremor-portens städade payload `category`. */
+export interface TooltipEntry { name?: string; category?: string; dataKey?: unknown; value?: number | null; color?: string; payload?: ChartRow }
+export interface ChartTooltipProps {
+  active?: boolean; payload?: readonly TooltipEntry[]; label?: string | number;
+  valueFormatter?: ValueFormatter; showDerived?: boolean; prevKey?: string; prevName?: string;
+}
+/** En jämförelseserie i RevenueExpenseChart, t.ex. föregående år. */
+export interface ExtraSeries { key?: string; label: string; color?: string; dashed?: boolean }
+interface TooltipRow { name: string | undefined; value: number; color?: string; derived?: boolean }
+/** En period i intäkter-mot-utgifter-diagrammet; indexfältet heter `label` eller `name`. */
+export interface RevenueRow { Intäkter?: number; Utgifter?: number; [key: string]: string | number | null | undefined }
+/** Ett steg i vattenfallet från intäkter ner till resultat. */
+export interface WaterfallStep { key: string; label: string; kind: string; amount: number; range: [number, number] }
+/** Ett nyckeltal som ring: `display` är värdet färdigformaterat. */
+export interface KeyFigure { label: string; value: number | null | undefined; display: string; color: string; help?: string }
+/** En kolumn i DataTable. */
+export interface DataColumn<Row> {
+  key: string; label: React.ReactNode; align?: 'left' | 'right' | 'center'; width?: string | number; emphasize?: boolean;
+  render?: (row: Row, i: number) => React.ReactNode;
+}
+export interface LedgerMove { date?: string; description?: string; debet: number; kredit: number; verificationId?: unknown; verificationNumber?: unknown }
 
 // Delade presentationsdelar för Rapport och analys — flyttade hit oförändrade
 // från Reports.jsx (Sida 14c) när sidan byggdes om till en rapportportal
@@ -128,10 +161,10 @@ export { ReportDisplayProvider, useReportDisplay, PeriodHeading, fmtDateRange } 
  * Inställningar: det är ett val man vill göra medan man tittar på
  * diagrammet och ser skillnaden direkt, inte något man letar upp i en
  * separat vy och sedan går tillbaka för att kontrollera. */
-export function DisplaySettingsMenu({ colors, unit, onChange }) {
+export function DisplaySettingsMenu({ colors, unit, onChange }: { colors?: ChartColorPrefs | null; unit?: string; onChange: (patch: { colors?: ChartColorPrefs; unit?: AmountUnit }) => void }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-  const panelRef = useRef(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const current = { ...DEFAULT_CHART_COLORS, ...(colors || {}) };
 
   // Stäng vid klick utanför och vid Escape. Panelen ligger i en portal
@@ -140,11 +173,11 @@ export function DisplaySettingsMenu({ colors, unit, onChange }) {
   // klick utanför och menyn stängs mitt i ett färgval.
   useEffect(() => {
     if (!open) return undefined;
-    const onDown = (e) => {
-      if (panelRef.current?.contains(e.target)) return;
-      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    const onDown = (e: MouseEvent) => {
+      if (panelRef.current?.contains(e.target as Node)) return;
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
@@ -228,7 +261,7 @@ export function DisplaySettingsMenu({ colors, unit, onChange }) {
  * Under `minTkr` (100 000 kr) skrivs beloppet ut i kronor i stället — ett
  * litet bolags kostnad på 295 kr skulle annars visas som "0 tkr", vilket är
  * sämre än den långa varianten. Tröskeln, inte avrundningen, är poängen. */
-export function formatTkr(val, { minTkr = 100000 } = {}) {
+export function formatTkr(val: number | null | undefined, { minTkr = 100000 }: { minTkr?: number } = {}) {
   const n = Math.round(val || 0);
   if (Math.abs(n) < minTkr) return formatSEK(n);
   return `${numberFormat('sv-SE').format(Math.round(n / 1000))} tkr`;
@@ -238,13 +271,13 @@ export function formatTkr(val, { minTkr = 100000 } = {}) {
  * Till skillnad från formatTkr växlar den aldrig enhet efter storlek — en
  * axel vars streck stod i olika enheter ("0 kr", "150 tkr", "300 tkr") vore
  * oläsbar. Exaktheten finns i tooltipen, som behåller hela kronbeloppet. */
-export const fmtAxisTkrUnit = (v) => `${numberFormat('sv-SE').format(Math.round((v || 0) / 1000))} tkr`;
+export const fmtAxisTkrUnit = (v: number | null | undefined) => `${numberFormat('sv-SE').format(Math.round((v || 0) / 1000))} tkr`;
 
 /** Delta som en liten pillerbricka (↗ +14,2 %) i stället för en bar färgad
  * textrad — hämtat rakt ur utkastet. Brickan ger siffran en egen tyngd utan
  * att skrika, och den efterföljande kontexttexten ("mot föregående år") kan
  * vara dämpad utan att förändringen tappas bort. */
-export function DeltaPill({ delta, context }) {
+export function DeltaPill({ delta, context }: { delta?: DeltaInfo | null; context?: React.ReactNode }) {
   if (!delta) return context ? <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{context}</span> : null;
   const neutral = delta.good === null;
   const good = delta.good;
@@ -273,7 +306,7 @@ export function DeltaPill({ delta, context }) {
  * läser som en sammanhållen rapport och får plats med mer på samma yta.
  * Panelerna sätter själva sina `borderTop`/`borderLeft`, så rutnätet kan
  * varieras utan att linjerna dubbleras. */
-export function ReportSheet({ children }) {
+export function ReportSheet({ children }: { children?: React.ReactNode }) {
   return (
     <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '18px', overflow: 'hidden' }}>
       {children}
@@ -292,7 +325,7 @@ export function ReportSheet({ children }) {
  * alltid synliga, så växlingen kostar ett klick i stället för två. Den
  * aktiva bär appens gröna, resten är avfärgade — samma mönster som
  * PeriodPicker och listornas flikrader redan använder. */
-export function ChartTypeToggle({ value, onChange, options, label = 'Diagramtyp' }) {
+export function ChartTypeToggle({ value, onChange, options, label = 'Diagramtyp' }: { value: string; onChange: (id: string) => void; options: ChartOption[]; label?: string }) {
   return (
     <span role="group" aria-label={label} className="chart-toggle no-print" style={{ display: 'inline-flex', gap: '4px', flexWrap: 'wrap' }}>
       {options.map(opt => {
@@ -342,7 +375,7 @@ export const SHARE_CHART_TYPES = [
  * rubrikraden till höger, medan `legend` flyttar ner under rubriken när
  * båda finns — annars trängs tre saker på samma rad och radbryter till en
  * rörig trappa på halvbred skärm. */
-export function SheetPanel({ title, subtitle, legend, controls, children, style }) {
+export function SheetPanel({ title, subtitle, legend, controls, children, style }: { title?: React.ReactNode; subtitle?: React.ReactNode; legend?: React.ReactNode; controls?: React.ReactNode; children?: React.ReactNode; style?: React.CSSProperties }) {
   const hasHead = title || legend || controls;
   return (
     <div className="sheet-panel" style={{ padding: '20px 22px 22px', minWidth: 0, ...style }}>
@@ -363,7 +396,7 @@ export function SheetPanel({ title, subtitle, legend, controls, children, style 
 
 /** Legenden ligger i panelens rubrikrad (höger), inte inne i diagramytan —
  * som i utkastet. Diagrammen ritar därför sina egna legender avstängda. */
-export function InlineLegend({ items }) {
+export function InlineLegend({ items }: { items: { label: string; color?: string }[] }) {
   return (
     <span style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
       {items.map(i => (
@@ -386,12 +419,12 @@ export function InlineLegend({ items }) {
 /** `tone` färgar ikonchipet efter vad brickan MÄTER (in/ut/resultat), samma
  * semantik som diagrammen: en läsare ska kunna koppla ihop brickan högst upp
  * med serien i diagrammet strax under utan att jämföra siffror. */
-export function StatTile({ label, value, icon: Icon, delta, context, accent, tone }) {
+export function StatTile({ label, value, icon: Icon, delta, context, accent, tone }: { label: React.ReactNode; value: React.ReactNode; icon?: IconComponent; delta?: DeltaInfo | null; context?: React.ReactNode; accent?: string; tone?: string }) {
   return (
     <div className="stat-tile" style={{ padding: '16px 20px 18px', minWidth: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
         <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)' }}>{label}</span>
-        {false && Icon && (
+        {(false as boolean) && Icon && (
           <span style={{ width: 26, height: 26, borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, background: tone ? `color-mix(in srgb, ${tone} 12%, transparent)` : 'var(--bg-muted)', color: tone || 'var(--text-muted)' }}>
             <Icon size={14} />
           </span>
@@ -405,20 +438,20 @@ export function StatTile({ label, value, icon: Icon, delta, context, accent, ton
 
 /** Andel i procent för en legend-/listrad. Avrundar till heltal, men aldrig
  * ner till "0%" för en post som faktiskt har ett belopp — då "<1%". */
-export function formatSharePct(amount, total) {
+export function formatSharePct(amount: number, total: number) {
   if (!total) return '0%';
   const pct = (amount / total) * 100;
   if (pct > 0 && pct < 0.5) return '<1%';
   return `${Math.round(pct)}%`;
 }
 
-export function thinLabels(labels, isMobile) {
+export function thinLabels<T>(labels: T[], isMobile?: boolean) {
   if (!isMobile || labels.length <= 6) return labels;
   const interval = Math.ceil(labels.length / 6);
   return labels.map((l, i) => (i % interval === 0 ? l : ''));
 }
 
-export const formatSEK = (val) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(val || 0);
+export const formatSEK = (val: number | null | undefined) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(val || 0);
 
 /**
  * Procenttal på svenska: decimalKOMMA och hårt mellanslag före %-tecknet
@@ -430,13 +463,13 @@ export const formatSEK = (val) => numberFormat('sv-SE', { style: 'currency', cur
  * Ett hårt mellanslag ( ) så talet aldrig bryter rad mellan siffran
  * och tecknet.
  */
-export const formatPct = (val, decimals = 1) => (
+export const formatPct = (val: number | null | undefined, decimals = 1) => (
   val == null || !Number.isFinite(Number(val))
     ? '—'
     : `${numberFormat('sv-SE', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(Number(val))} %`
 );
-export const fmtDate = (d) => dateTimeFormat(dateLocale(), { day: 'numeric', month: 'short' }).format(d instanceof Date ? d : new Date(d));
-export const fmtMonthYear = (d) => dateTimeFormat(dateLocale(), { month: 'long', year: 'numeric' }).format(d);
+export const fmtDate = (d: Date | string | number) => dateTimeFormat(dateLocale(), { day: 'numeric', month: 'short' }).format(d instanceof Date ? d : new Date(d));
+export const fmtMonthYear = (d: Date | number) => dateTimeFormat(dateLocale(), { month: 'long', year: 'numeric' }).format(d);
 // Kundfeedback: "det måste visa datumet — om det är den här månaden ska
 // den visa från den första till den sista". PeriodTabs (Företagsöversikten/
 // Dashboard.jsx) bytte tidigare bara en ordetikett ("Denna månad"), utan
@@ -447,9 +480,9 @@ export const fmtMonthYear = (d) => dateTimeFormat(dateLocale(), { month: 'long',
 // (t.ex. "18 nov. 2025 – 5 sep. 2026", vilket "Senaste 6 månaderna" och
 // "Sedan start" båda kan göra) — helt automatiskt, ingen egen sträng-
 // hopslagning att hålla koll på för det specialfallet.
-export const toISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const toISO = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export function formatDelta(current, previous, invert = false) {
+export function formatDelta(current: number, previous: number, invert = false): DeltaInfo | null {
   if (previous === 0 && current === 0) return null;
   if (previous === 0) {
     // Kort med flit: den här raden sitter under ett tal i ett smalt
@@ -484,8 +517,8 @@ export function formatDelta(current, previous, invert = false) {
  * en genomskinlig (~12%) yta under linjen — en vy, aldrig ett mättat block.
  * Inga axlar/rutnät/etiketter: en sparklines enda jobb är "upp, ner eller
  * platt" — den exakta siffran är redan den stora texten ovanför. */
-export function Sparkline({ data, color = 'var(--accent)', height = 30, width = 88, surface = 'var(--bg-card)' }) {
-  const values = (data || []).filter(v => v != null && Number.isFinite(v));
+export function Sparkline({ data, color = 'var(--accent)', height = 30, width = 88, surface = 'var(--bg-card)' }: { data: (number | null | undefined)[]; color?: string; height?: number; width?: number; surface?: string }) {
+  const values = (data || []).filter(v => v != null && Number.isFinite(v)) as number[];
   if (values.length < 2) return null;
   const min = Math.min(...values);
   const max = Math.max(...values);
@@ -493,7 +526,7 @@ export function Sparkline({ data, color = 'var(--accent)', height = 30, width = 
   const stepX = width / (data.length - 1);
   const points = data
     .map((v, i) => (v == null || !Number.isFinite(v) ? null : { x: i * stepX, y: height - ((v - min) / range) * (height - 6) - 3 }))
-    .filter(Boolean);
+    .filter(Boolean) as { x: number; y: number }[];
   if (points.length < 2) return null;
   const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
   const last = points[points.length - 1];
@@ -518,7 +551,7 @@ export function Sparkline({ data, color = 'var(--accent)', height = 30, width = 
  * rakt (DataTable, axel-ticks), men på ett stort ensamt tal som det här
  * kortets `value` gör det bara texten gles/ojämn. Borttaget här (fanns
  * tidigare, aldrig avsett för just den här storleken). */
-export function KpiCard({ label, value, help, delta, accent, icon: Icon, iconBg, gradient, trend }) {
+export function KpiCard({ label, value, help, delta, accent, icon: Icon, iconBg, gradient, trend }: { label: React.ReactNode; value: React.ReactNode; help?: string; delta?: DeltaInfo | null; accent?: string; icon?: IconComponent; iconBg?: string; gradient?: string[]; trend?: (number | null | undefined)[] }) {
   const bold = !!gradient;
   return (
     <div
@@ -527,7 +560,7 @@ export function KpiCard({ label, value, help, delta, accent, icon: Icon, iconBg,
         // (vissa har delta-rad, andra inte). Utan detta blir raden ojämn i
         // underkant, vilket läser som slarv snarare än som en rad.
         height: '100%', boxSizing: 'border-box',
-        background: bold ? `linear-gradient(135deg, ${gradient[0]}, ${gradient[1]})` : 'var(--bg-card)',
+        background: bold ? `linear-gradient(135deg, ${gradient![0]}, ${gradient![1]})` : 'var(--bg-card)',
         borderRadius: '14px', border: bold ? 'none' : '1px solid var(--border)', padding: '18px 20px',
         boxShadow: bold ? '0 2px 8px rgba(0,0,0,0.12)' : '0 1px 3px rgba(0,0,0,0.04)', transition: 'all 0.2s cubic-bezier(.4,0,.2,1)',
       }}
@@ -557,13 +590,13 @@ export function KpiCard({ label, value, help, delta, accent, icon: Icon, iconBg,
             </div>
           )}
         </div>
-        {trend && <Sparkline data={trend} color={bold ? 'rgba(255,255,255,0.85)' : (accent || 'var(--accent)')} surface={bold ? gradient[1] : 'var(--bg-card)'} />}
+        {trend && <Sparkline data={trend} color={bold ? 'rgba(255,255,255,0.85)' : (accent || 'var(--accent)')} surface={bold ? gradient![1] : 'var(--bg-card)'} />}
       </div>
     </div>
   );
 }
 
-export function TabHeadline({ label, value, accent, delta }) {
+export function TabHeadline({ label, value, accent, delta }: { label: React.ReactNode; value: React.ReactNode; accent?: string; delta?: DeltaInfo | null }) {
   return (
     <div style={{ display: 'flex', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap', marginBottom: '4px' }}>
       <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)' }}>{label}</span>
@@ -578,7 +611,7 @@ export function TabHeadline({ label, value, accent, delta }) {
   );
 }
 
-export function EmptyState({ text }) {
+export function EmptyState({ text }: { text: React.ReactNode }) {
   return (
     <div style={{ padding: '48px 24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13.5px', lineHeight: 1.6 }}>
       <div style={{ width: 44, height: 44, borderRadius: '50%', background: 'var(--bg-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px', color: 'var(--text-muted)' }}>
@@ -610,13 +643,13 @@ export function EmptyState({ text }) {
  * faktiskt är ute efter när man hovrar över en månad — annars får man
  * subtrahera i huvudet, med två sexsiffriga tal.
  */
-export function ChartTooltip({ active, payload, label, valueFormatter = formatSEK, showDerived = true, prevKey, prevName }) {
+export function ChartTooltip({ active, payload, label, valueFormatter = formatSEK, showDerived = true, prevKey, prevName }: ChartTooltipProps) {
   const { palette } = useReportDisplay();
   if (!active || !payload?.length) return null;
-  const rows = payload
+  const rows: TooltipRow[] = payload
     // `UtgifterNed` är kostnaden ritad nedåt i det speglade diagrammet;
     // i tooltipen är en kostnad alltid ett positivt belopp.
-    .map(p => ({ name: p.name ?? p.category, value: p.dataKey === 'UtgifterNed' ? -p.value : p.value, color: p.color }))
+    .map(p => ({ name: p.name ?? p.category, value: p.dataKey === 'UtgifterNed' ? -p.value! : p.value!, color: p.color }))
     .filter(p => p.value != null && p.name !== undefined);
   if (!rows.length) return null;
 
@@ -630,7 +663,7 @@ export function ChartTooltip({ active, payload, label, valueFormatter = formatSE
   // Utseende efter användarens förlaga (2026-10-03): liten rubrik i versaler
   // med hela månaden och året, fyrkantiga färgrutor, beloppen högerställda,
   // och resultatraderna under ett eget streck.
-  const isResultRow = (r) => /^Resultat/.test(String(r.name));
+  const isResultRow = (r: TooltipRow) => /^Resultat/.test(String(r.name));
   const mainRows = rows.filter(r => !isResultRow(r));
   const resultRows = rows.filter(isResultRow);
   // Resultatet i samma färg som Resultat-rutan på startsidan: resultatfärgen
@@ -638,9 +671,9 @@ export function ChartTooltip({ active, payload, label, valueFormatter = formatSE
   if (derived != null) resultRows.unshift({ name: t('ui.resultat'), value: derived, color: derived >= 0 ? palette.profit : (palette.loss || palette.profit), derived: true });
   // Fjolårets resultat läses ur själva dataraden när det inte ritas som en serie.
   const prevValue = prevKey ? payload[0]?.payload?.[prevKey] : undefined;
-  if (prevValue != null) resultRows.push({ name: prevName || prevKey, value: prevValue, color: 'var(--text-muted)' });
+  if (prevValue != null) resultRows.push({ name: prevName || prevKey, value: prevValue as number, color: 'var(--text-muted)' });
   const heading = payload[0]?.payload?.title || label;
-  const Row = ({ r }) => (
+  const Row = ({ r }: { r: TooltipRow }) => (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '24px', padding: '3px 0' }}>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px', minWidth: 0 }}>
         <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: r.color, flexShrink: 0 }} />
@@ -672,7 +705,7 @@ export function ChartTooltip({ active, payload, label, valueFormatter = formatSE
     </div>
   );
 }
-export function ComparisonLegend({ currentLabel, previousLabel, currentColorSwatch, previousColorSwatch }) {
+export function ComparisonLegend({ currentLabel, previousLabel, currentColorSwatch, previousColorSwatch }: { currentLabel: React.ReactNode; previousLabel: React.ReactNode; currentColorSwatch: React.ReactNode; previousColorSwatch: React.ReactNode }) {
   return (
     <div style={{ display: 'flex', gap: '18px', marginTop: '12px', fontSize: '12.5px', fontWeight: 600, flexWrap: 'wrap' }}>
       <span style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-main)' }}>{currentColorSwatch} {currentLabel}</span>
@@ -681,14 +714,14 @@ export function ComparisonLegend({ currentLabel, previousLabel, currentColorSwat
   );
 }
 
-export const swatch = (color, dashed = false) => (
+export const swatch = (color: string, dashed = false) => (
   <span style={{
     width: '14px', height: dashed ? '2px' : '10px', borderRadius: dashed ? 0 : '3px', background: dashed ? 'none' : color,
     borderTop: dashed ? `2px dashed ${color}` : undefined, display: 'inline-block', flexShrink: 0,
   }} />
 );
 
-export function ResultBarChart({ data, isMobile }) {
+export function ResultBarChart({ data, isMobile }: { data: { label: string; resultat: number; prevResultat?: number | null }[]; isMobile?: boolean }) {
   const { palette, amount } = useReportDisplay();
   const tickData = useMemo(() => {
     const labels = thinLabels(data.map(d => d.label), isMobile);
@@ -715,7 +748,7 @@ export function ResultBarChart({ data, isMobile }) {
   );
 }
 
-export function CashflowLineChart({ data, isMobile }) {
+export function CashflowLineChart({ data, isMobile }: { data: { label: string; balance: number; prevBalance?: number | null }[]; isMobile?: boolean }) {
   const { palette, amount } = useReportDisplay();
   const tickData = useMemo(() => {
     const labels = thinLabels(data.map(d => d.label), isMobile);
@@ -763,20 +796,20 @@ export function CashflowLineChart({ data, isMobile }) {
 /** `icon` är valfri (kalender som förval) — samma väljare används numera
  * även för att välja DIAGRAMLÄGE på startsidan, och en kalenderikon på den
  * knappen hade lovat fel sak. */
-export function PeriodPicker({ value, onChange, options, icon: Icon = Calendar, ariaLabel }) {
+export function PeriodPicker({ value, onChange, options, icon: Icon = Calendar, ariaLabel }: { value: string; onChange: (id: string) => void; options: ChartOption[]; icon?: IconComponent; ariaLabel?: string }) {
   const [open, setOpen] = useState(false);
-  const rootRef = useRef(null);
-  const panelRef = useRef(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const current = options.find(o => o.id === value) || options[0];
 
   useEffect(() => {
     if (!open) return;
     // panelRef: menyn ligger i en portal, se AnchoredDropdown.
-    const onPointerDown = (e) => {
-      if (panelRef.current?.contains(e.target)) return;
-      if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false);
+    const onPointerDown = (e: MouseEvent) => {
+      if (panelRef.current?.contains(e.target as Node)) return;
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKeyDown = (e) => { if (e.key === 'Escape') setOpen(false); };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     return () => {
@@ -871,7 +904,7 @@ export const OVERVIEW_PERIODS = [
  * RevenueExpenseChart-sektionen i ReportDetail.jsx. `delta` är ett eget
  * tillägg utöver förlagan (samma "mot samma period föregående år"-rad som
  * resten av rapportportalen redan visar). */
-export function ChartSummaryList({ items }) {
+export function ChartSummaryList({ items }: { items: { label: string; value: React.ReactNode; color?: string; accent?: string; delta?: DeltaInfo | null }[] }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       {items.map((it, i) => (
@@ -921,7 +954,11 @@ export function ChartSummaryList({ items }) {
  *   t.ex. föregående år. De ritas bara i linje- och ytläget; i stapelläget
  *   får anroparen lägga dem som egna element ovanpå.
  */
-export function RevenueExpenseChart({ data, isMobile, granularity = 'month', height = 280, showLegend = false, variant = 'bar', indexKey = 'label', extraSeries = [], prevKey, prevName, partialLast = false }) {
+export function RevenueExpenseChart({ data, isMobile, granularity = 'month', height = 280, showLegend = false, variant = 'bar', indexKey = 'label', extraSeries = [], prevKey, prevName, partialLast = false }: {
+  data: RevenueRow[]; isMobile?: boolean; granularity?: string; height?: number; showLegend?: boolean; variant?: string; indexKey?: string;
+  extraSeries?: (ExtraSeries | null | undefined)[];
+  prevKey?: string; prevName?: string; partialLast?: boolean;
+}) {
   const { palette, amount } = useReportDisplay();
   // Ackumulerat: summan hittills för varje period, ritad som linjer.
   if (variant === 'cumulative') {
@@ -931,7 +968,7 @@ export function RevenueExpenseChart({ data, isMobile, granularity = 'month', hei
   }
   const tickData = useMemo(() => {
     const labels = thinLabels(data.map(d => d[indexKey]), isMobile);
-    return data.map((d, i) => ({ ...d, [indexKey]: labels[i] }));
+    return data.map((d, i): RevenueRow => ({ ...d, [indexKey]: labels[i] }));
   }, [data, isMobile, indexKey]);
 
   // Tremor Raw:s egen `h-80`-klass (fast 320px) ersätts med en explicit
@@ -947,7 +984,7 @@ export function RevenueExpenseChart({ data, isMobile, granularity = 'month', hei
   // — den FÖRSTA siffran klipptes tyst bort ("160 000" blev "l0 000").
   // Jämförelseserierna läggs sist så de ritas OVANPÅ de egna serierna men
   // under deras punkter — och alltid streckade, aldrig bara blekare.
-  const extras = extraSeries.filter(e => e && e.label);
+  const extras = extraSeries.filter(e => e && e.label) as ExtraSeries[];
   const shared = {
     data: tickData,
     index: indexKey,
@@ -957,7 +994,7 @@ export function RevenueExpenseChart({ data, isMobile, granularity = 'month', hei
     valueFormatter: amount.exact,
     tickFormatter: amount.axis,
     yAxisWidth: amount.axisWidth,
-    customTooltip: (props) => <ChartTooltip {...props} valueFormatter={amount.exact} />,
+    customTooltip: (props: TooltipProps) => <ChartTooltip {...props} valueFormatter={amount.exact} />,
     showLegend,
     style: { height },
   };
@@ -978,7 +1015,7 @@ export function RevenueExpenseChart({ data, isMobile, granularity = 'month', hei
     // Bara staplar sedan 2026-10-03 (användarens önskan): resultatlinjen och
     // den streckade fjolårslinjen är borttagna. Resultatet och fjolårets
     // resultat står i tooltipen i stället (se ChartTooltip, prevKey).
-    const divData = tickData.map(d => ({ ...d, UtgifterNed: -(d.Utgifter || 0) }));
+    const divData = tickData.map((d): RevenueRow & { UtgifterNed: number } => ({ ...d, UtgifterNed: -(d.Utgifter || 0) }));
     const last = divData.length - 1;
     const showPrev = !!prevKey && divData.some(d => d[prevKey]);
     // Egna jämna steg från datans faktiska topp och botten. Recharts egen
@@ -989,14 +1026,14 @@ export function RevenueExpenseChart({ data, isMobile, granularity = 'month', hei
     const lo = Math.min(0, ...vals);
     const raw = (hi - lo) / 5 || 1;
     const mag = 10 ** Math.floor(Math.log10(raw));
-    const step = [1, 2, 2.5, 3, 4, 5, 6, 8, 10].find(m => m * mag >= raw) * mag;
-    const yTicks = [];
+    const step = [1, 2, 2.5, 3, 4, 5, 6, 8, 10].find(m => m * mag >= raw)! * mag;
+    const yTicks: number[] = [];
     for (let v = Math.floor(lo / step) * step; v <= Math.ceil(hi / step) * step + step / 2; v += step) yTicks.push(Math.round(v));
     // Innevarande månad ritas i full färg (2026-10-03). Den var tidigare till
     // hälften genomskinlig för att visa att månaden inte är slut, men för ett
     // nytt företag med bokföring bara i den här månaden blev hela diagrammet
     // urblekt. `partialLast` finns kvar i signaturen men används inte här.
-    const fade = () => 1;
+    const fade: (i: number) => number = () => 1;
     // Staplarna har en tunn kant i kortets färg: intäkt och kostnad möts då
     // med en ren liten lucka vid nollinjen i stället för att flyta ihop.
     // Kostnaden får radius [6, 6, 0, 0] precis som intäkten, eftersom
@@ -1005,7 +1042,7 @@ export function RevenueExpenseChart({ data, isMobile, granularity = 'month', hei
     // Axeln alltid kort ("240 tkr", "−80 tkr", "0"): den är bara ett stöd för
     // ögat, och "240 000 kr" tog en sjättedel av bredden. Exakta belopp
     // finns i rutorna ovanför och i tooltipen.
-    const axisFmt = (v) => (v === 0 ? '0' : Math.abs(v) >= 1e6
+    const axisFmt = (v: number) => (v === 0 ? '0' : Math.abs(v) >= 1e6
       ? `${numberFormat('sv-SE', { maximumFractionDigits: 1 }).format(v / 1e6)} mkr`
       : Math.abs(v) >= 1000 ? `${numberFormat('sv-SE', { maximumFractionDigits: 1 }).format(v / 1000)} tkr` : `${v} kr`);
     // Bred nog för "−160 tkr" på en rad; smalare bröt Recharts etiketten i två.
@@ -1094,7 +1131,7 @@ export function RevenueExpenseChart({ data, isMobile, granularity = 'month', hei
 /** Rapportsidans huvuddiagram: resultatet ackumulerat genom perioden som en
  * linje med mjuk yta, fjolåret streckat bakom. Färgen följer tecknet på
  * slutresultatet, samma som Resultat-brickorna. */
-export function ResultPaceChart({ data, height = 260 }) {
+export function ResultPaceChart({ data, height = 260 }: { data: { label: string; resultat: number; fjol?: number | null }[]; height?: number }) {
   const { palette, amount } = useReportDisplay();
   const gradientId = React.useId();
   const last = data.length - 1;
@@ -1135,7 +1172,7 @@ export function ResultPaceChart({ data, height = 260 }) {
 /** Eget kapital och skulder staplade per månad: stapelns höjd är tillgångarna,
  * så balansräkningens två sidor syns i samma figur. Skulderna är dämpade,
  * eget kapital är det läsaren följer. */
-export function BalanceTrendChart({ data, height = 260 }) {
+export function BalanceTrendChart({ data, height = 260 }: { data: { label: string; equity: number; debts: number }[]; height?: number }) {
   const { palette, amount } = useReportDisplay();
   return (
     <ResponsiveContainer width="100%" height={height}>
@@ -1154,9 +1191,9 @@ export function BalanceTrendChart({ data, height = 260 }) {
 /** Från intäkterna ner till resultatet, en post i taget (Fortnox vattenfall).
  * Liggande, så att gruppernas namn får plats även på telefon. Varje stapel
  * börjar där den förra slutade, och beloppet står intill. */
-export function ResultWaterfallChart({ data, isMobile }) {
+export function ResultWaterfallChart({ data, isMobile }: { data: WaterfallStep[]; isMobile?: boolean }) {
   const { palette, amount } = useReportDisplay();
-  const colorOf = (d) => (d.kind === 'income' ? palette.income : d.kind === 'cost' ? palette.cost : d.amount >= 0 ? palette.profit : palette.loss);
+  const colorOf = (d: WaterfallStep) => (d.kind === 'income' ? palette.income : d.kind === 'cost' ? palette.cost : d.amount >= 0 ? palette.profit : palette.loss);
   return (
     <ResponsiveContainer width="100%" height={data.length * 46 + 12}>
       <BarChart layout="vertical" data={data} barCategoryGap="26%" margin={{ top: 6, right: isMobile ? 76 : 104, bottom: 6, left: 0 }}>
@@ -1165,7 +1202,7 @@ export function ResultWaterfallChart({ data, isMobile }) {
         <ReferenceLine x={0} stroke="var(--text-muted)" strokeOpacity={0.35} />
         <Bar dataKey="range" radius={4} isAnimationActive={false}>
           {data.map(d => <Cell key={d.key} fill={colorOf(d)} />)}
-          <LabelList dataKey="amount" position="right" formatter={amount.exact} style={{ fontSize: 12.5, fontWeight: 600, fill: 'var(--text-main)' }} />
+          <LabelList dataKey="amount" position="right" formatter={amount.exact as (v: unknown) => string} style={{ fontSize: 12.5, fontWeight: 600, fill: 'var(--text-main)' }} />
         </Bar>
       </BarChart>
     </ResponsiveContainer>
@@ -1173,7 +1210,7 @@ export function ResultWaterfallChart({ data, isMobile }) {
 }
 
 // Tom kolumn när det inte finns något att jämföra med, aldrig "∞ %".
-export function statementChange(amount, prev) {
+export function statementChange(amount: number, prev: number | null | undefined) {
   if (!prev) return '—';
   const pct = ((amount - prev) / Math.abs(prev)) * 100;
   return `${pct >= 0 ? '+' : '−'}${formatPct(Math.abs(pct), 0)}`;
@@ -1184,9 +1221,9 @@ export function statementChange(amount, prev) {
  * ofärgad med flit: om en högre kostnad är bra eller dåligt vet bara läsaren.
  * Ett klick på ett konto fäller ut transaktionerna under perioden, utan att
  * man lämnar rapporten (`ledger`: konto → huvudbokens rader). */
-export function StatementTable({ items, showPrev = false, showAccounts = true, ledger }) {
+export function StatementTable({ items, showPrev = false, showAccounts = true, ledger }: { items: StatementItem[]; showPrev?: boolean; showAccounts?: boolean; ledger?: ReadonlyMap<unknown, LedgerMove[]> }) {
   const opt = 'stm-opt';
-  const [openRow, setOpenRow] = useState(null);
+  const [openRow, setOpenRow] = useState<string | null>(null);
   const columns = showPrev ? 4 : 2;
   return (
     <div className="stm">
@@ -1217,7 +1254,7 @@ export function StatementTable({ items, showPrev = false, showAccounts = true, l
               </tr>
               {showAccounts && item.rows.map(row => {
                 const moves = !row.computed && ledger?.get(row.code);
-                const canOpen = Boolean(moves?.length);
+                const canOpen = Boolean((moves as LedgerMove[] | undefined)?.length);
                 const isOpen = canOpen && openRow === row.code;
                 return (
                   <React.Fragment key={`${row.code}${row.computed ? '-b' : ''}`}>
@@ -1240,7 +1277,7 @@ export function StatementTable({ items, showPrev = false, showAccounts = true, l
                       <tr className="stm-detail">
                         <td colSpan={columns}>
                           <div className="stm-moves">
-                            {moves.map((m, i) => (
+                            {(moves as LedgerMove[]).map((m, i) => (
                               <div key={`${m.verificationId}_${i}`} className="stm-move">
                                 <span className="stm-move-date">{m.date ? fmtDate(m.date) : ''}</span>
                                 <span className="stm-move-text">{[m.verificationNumber, m.description].filter(Boolean).join(' · ')}</span>
@@ -1303,15 +1340,20 @@ export function TrendChart({
   // ("64.4%") behöver mindre men inte NOLL extra marginal.
   yAxisWidth = 60,
   height = 220, isMobile,
+}: {
+  data: ChartRow[]; format?: string; dataKey: string; name: string; color?: string; colorBySign?: boolean;
+  prevDataKey?: string; prevName?: string; prevColor?: string;
+  yTickFormatter?: (v: number) => string; valueFormatter?: ValueFormatter;
+  yAxisWidth?: number; height?: number; isMobile?: boolean;
 }) {
   const tickData = useMemo(() => {
     const labels = thinLabels(data.map(d => d.label), isMobile);
-    return data.map((d, i) => ({ ...d, label: labels[i] }));
+    return data.map((d, i): ChartRow => ({ ...d, label: labels[i] }));
   }, [data, isMobile]);
   // Stapel-lägets per-punkt-tecken-färgning gäller bara Bar; Linje/Yta får
   // en enda stroke-färg vald efter seriens SAMMANLAGDA tecken (samma
   // förenkling som Dashboard.jsx:s Resultat-linjeformat använder).
-  const singleColor = color || (colorBySign ? (data.reduce((s, d) => s + (d[dataKey] || 0), 0) >= 0 ? REVENUE : EXPENSE) : 'var(--accent)');
+  const singleColor = color || (colorBySign ? (data.reduce((s, d) => s + ((d[dataKey] as number) || 0), 0) >= 0 ? REVENUE : EXPENSE) : 'var(--accent)');
 
   const axesAndTooltip = (
     <>
@@ -1340,7 +1382,7 @@ export function TrendChart({
               rollen, som i resten av rapportportalen), så det är bara ett
               ofarligt säkerhetsnät om någon lägger till en Legend senare. */}
           <Bar dataKey={dataKey} name={name} fill={singleColor} radius={[4, 4, 0, 0]} barSize={18}>
-            {colorBySign && tickData.map((d, i) => <Cell key={i} fill={d[dataKey] >= 0 ? REVENUE : EXPENSE} />)}
+            {colorBySign && tickData.map((d, i) => <Cell key={i} fill={(d[dataKey] as number) >= 0 ? REVENUE : EXPENSE} />)}
           </Bar>
           {prevLine}
         </BarChart>
@@ -1358,7 +1400,7 @@ export function TrendChart({
   // (showYAxis={false}, startEndOnly, fill="solid") som blocks.tremor.so:s
   // egna exempel — bara utan deras överflödiga kort runt omkring.
   if (format === 'area') {
-    const categories = prevDataKey ? [name, prevName] : [name];
+    const categories = prevDataKey ? [name, prevName!] : [name];
     const colors = prevDataKey ? [singleColor, CHART_MUTED] : [singleColor];
     // TrendChart's data har redan dataKey/prevDataKey som fältnamn (t.ex.
     // "resultat"/"prevResultat") — Tremor vill ha fältnamnet som matchar
@@ -1367,7 +1409,7 @@ export function TrendChart({
     const tremorData = tickData.map((d) => ({
       label: d.label,
       [name]: d[dataKey],
-      ...(prevDataKey ? { [prevName]: d[prevDataKey] } : {}),
+      ...(prevDataKey ? { [prevName!]: d[prevDataKey] } : {}),
     }));
     return (
       <TremorAreaChart
@@ -1416,7 +1458,7 @@ export function TrendChart({
  * `hasComparison: false`) — det finns ingen meningsfull "föregående period"
  * före företagets första bokförda dag, så grafen ritar då bara EN linje
  * istället för att jämföra mot en period som per definition alltid är 0 kr. */
-export function CashflowComparisonChart({ data, currentLabel, previousLabel, height = 320, showLegend = false, fill = 'none', variant }) {
+export function CashflowComparisonChart({ data, currentLabel, previousLabel, height = 320, showLegend = false, fill = 'none', variant }: { data: ChartRow[]; currentLabel: string; previousLabel?: string | null; height?: number; showLegend?: boolean; fill?: 'gradient' | 'solid' | 'none'; variant?: string }) {
   const { palette, amount } = useReportDisplay();
   const categories = previousLabel ? [currentLabel, previousLabel] : [currentLabel];
   const colors = previousLabel ? [palette.cash, palette.muted] : [palette.cash];
@@ -1428,7 +1470,7 @@ export function CashflowComparisonChart({ data, currentLabel, previousLabel, hei
     valueFormatter: amount.exact,
     tickFormatter: amount.axis,
     yAxisWidth: amount.axisWidth,
-    customTooltip: (props) => <ChartTooltip {...props} valueFormatter={amount.exact} />,
+    customTooltip: (props: TooltipProps) => <ChartTooltip {...props} valueFormatter={amount.exact} />,
     showLegend,
     style: { height },
   };
@@ -1479,12 +1521,12 @@ export const MARGIN_SERIES = [
 /** `series` låter anroparen visa en DELMÄNGD av trappan. Färgerna kommer
  * från paletten (resultatfamiljen) och inte från seriens egen `color`, så
  * ett byte av resultatfärg slår igenom även här. */
-export function MarginLinesChart({ data, series = MARGIN_SERIES, isMobile, height = 200, variant = 'line' }) {
+export function MarginLinesChart({ data, series = MARGIN_SERIES, isMobile, height = 200, variant = 'line' }: { data: ChartRow[]; series?: { key: string; label: string; color?: string }[]; isMobile?: boolean; height?: number; variant?: string }) {
   const { palette } = useReportDisplay();
   const chartData = useMemo(() => {
     const labels = thinLabels(data.map(d => d.label), isMobile);
     return data.map((d, i) => {
-      const row = { label: labels[i] };
+      const row: ChartRow = { label: labels[i] };
       series.forEach(s => { row[s.label] = d[s.key]; });
       return row;
     });
@@ -1494,12 +1536,12 @@ export function MarginLinesChart({ data, series = MARGIN_SERIES, isMobile, heigh
     index: 'label',
     categories: series.map(s => s.label),
     colors: series.map(s => palette.marginTones[MARGIN_SERIES.findIndex(m => m.key === s.key)] || palette.profit),
-    valueFormatter: v => formatPct(v),
-    tickFormatter: v => `${Math.round(v)} %`,
+    valueFormatter: (v: number) => formatPct(v),
+    tickFormatter: (v: number) => `${Math.round(v)} %`,
     yAxisWidth: 52,
     // Procenttal: ingen härledd resultatrad, den skulle vara meningslös
     // (skillnaden mellan två marginaler är inte ett belopp).
-    customTooltip: (props) => <ChartTooltip {...props} showDerived={false} valueFormatter={v => formatPct(v)} />,
+    customTooltip: (props: TooltipProps) => <ChartTooltip {...props} showDerived={false} valueFormatter={v => formatPct(v)} />,
     showLegend: false,
     style: { height },
   };
@@ -1518,7 +1560,7 @@ export function MarginLinesChart({ data, series = MARGIN_SERIES, isMobile, heigh
     />
   );
 }
-export function CostBreakdownDonut({ categories, total, variant = 'donut' }) {
+export function CostBreakdownDonut({ categories, total, variant = 'donut' }: { categories: { name: string; amount: number; colorIndex?: number }[]; total: number; variant?: string }) {
   const { palette, amount } = useReportDisplay();
   const data = categories.map((c, i) => ({ ...c, color: palette.categoryRamp[(c.colorIndex ?? i) % palette.categoryRamp.length] }));
   return (
@@ -1626,7 +1668,7 @@ export function CostBreakdownDonut({ categories, total, variant = 'donut' }) {
  * Återanvänder samma COST_CATEGORY_COLORS/COST_BG som donuten ovan (fanns
  * sedan tidigare, aldrig konsumerade) så de två panelerna hör ihop
  * visuellt trots att de grupperar kostnaderna helt olika. */
-export function CostRankingList({ rows, total }) {
+export function CostRankingList({ rows, total }: { rows: { code?: string; name?: string; amount: number }[]; total: number }) {
   const { palette } = useReportDisplay();
   const top = rows.slice(0, 5);
   const max = top.length ? top[0].amount : 0;
@@ -1672,8 +1714,8 @@ export function CostRankingList({ rows, total }) {
  * vara 212 %, men en ring som varvar mer än ett varv läser fel (den ser ut
  * som 12 %). Ringen visar därför "minst fullt" och den exakta siffran står
  * i mitten, där den inte kan missförstås. */
-export function KeyFigureGauge({ figures }) {
-  const rows = (figures || []).filter(f => f.value != null);
+export function KeyFigureGauge({ figures }: { figures?: KeyFigure[] | null }) {
+  const rows = (figures || []).filter(f => f.value != null) as (KeyFigure & { value: number })[];
   if (!rows.length) return <EmptyState text={t('ui.saknar_underlag_for_nyckeltal')} />;
   const size = 108;
   const center = size / 2;
@@ -1727,7 +1769,7 @@ export function KeyFigureGauge({ figures }) {
 // runt sig, ett kort inuti ett kort. `title` togs bort ur den här
 // komponenten av samma skäl — SheetPanel:s egen rubrikrad äger rubriken
 // nu, ingen anropare skickar längre in en egen.
-export function BalanceSheetTable({ rows, total }) {
+export function BalanceSheetTable({ rows, total }: { rows: BalanceLine[]; total: number }) {
   return (
     <div>
       {rows.length === 0 ? (
@@ -1767,7 +1809,7 @@ export function BalanceSheetTable({ rows, total }) {
 // Talet står i samma sans som resten, med proportionella siffror (se
 // KpiCard-kommentaren om tabular-nums) och periodetiketten som en dämpad
 // eyebrow före — aldrig i seriens färg, den identiteten bär diagrammet.
-export function ReportSection({ title, subtitle, headline, actions, children }) {
+export function ReportSection({ title, subtitle, headline, actions, children }: { title?: React.ReactNode; subtitle?: React.ReactNode; headline?: { label?: React.ReactNode; value: React.ReactNode; accent?: string } | null; actions?: React.ReactNode; children?: React.ReactNode }) {
   const hasHeader = title || actions || headline;
   return (
     <div style={{ background: 'var(--bg-cream, #faf9f5)', border: '1px solid var(--bg-cream-border, #ede9de)', borderRadius: '18px', padding: '26px 28px 28px', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
@@ -1809,7 +1851,7 @@ export function ReportSection({ title, subtitle, headline, actions, children }) 
  * OCH ett sätt att stänga av sin egen kortram — värt att göra, men en egen
  * förändring att verifiera mot alla 11 rapportvyer, inte en bieffekt av
  * den här kodgranskningen. */
-export function DataTable({ columns, rows, rowKey, footer }) {
+export function DataTable<Row>({ columns, rows, rowKey, footer }: { columns: DataColumn<Row>[]; rows: Row[]; rowKey?: (row: Row, i: number) => React.Key | null | undefined; footer?: React.ReactNode[] | null }) {
   return (
     <div style={{ overflowX: 'auto' }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13.5px' }}>
@@ -1825,7 +1867,7 @@ export function DataTable({ columns, rows, rowKey, footer }) {
             <tr key={rowKey ? rowKey(row, i) : i} style={{ borderBottom: '1px solid var(--border-light)' }}>
               {columns.map(c => (
                 <td key={c.key} style={{ textAlign: c.align || 'left', padding: '8px 10px', color: c.emphasize ? 'var(--text-main)' : 'var(--text-secondary)', fontWeight: c.emphasize ? 600 : 400, fontVariantNumeric: 'tabular-nums' }}>
-                  {c.render ? c.render(row, i) : row[c.key]}
+                  {c.render ? c.render(row, i) : (row as Record<string, React.ReactNode>)[c.key]}
                 </td>
               ))}
             </tr>

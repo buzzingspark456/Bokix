@@ -291,6 +291,10 @@ export interface CompanySettings {
   partners?: unknown[] | null;
   stockMovements?: unknown[] | null;
   isUf?: boolean;
+  /** När varje rapport senast öppnades: rapport-id → ISO-tid. */
+  reportLastOpened?: Record<string, string>;
+  /** Rapportdiagrammens färger per roll (income/cost/profit) och beloppsenhet ('auto', 'tkr', 'kr'). */
+  reportDisplay?: { colors?: Partial<Record<'income' | 'cost' | 'profit', string>>; unit?: 'auto' | 'tkr' | 'kr' };
   [key: string]: unknown;
 }
 

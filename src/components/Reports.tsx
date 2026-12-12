@@ -3,17 +3,23 @@ import { usePageWidth } from './shared/ListSettings';
 import { ChevronRight, TrendingUp, Users, Truck, BarChart3, ListChecks, Percent, ClipboardCheck, NavPayrollIcon, FileText, BookOpen } from './icons';
 
 // En lugn ikon per rapport i Fler rapporter (2026-11-20).
-const REPORT_ICONS = { cashflow: TrendingUp, receivables: Users, payables: Truck, invoices: BarChart3, payroll: NavPayrollIcon, journal: ListChecks, trialbalance: BookOpen, vat: Percent, closing: ClipboardCheck };
+const REPORT_ICONS: Record<string, React.ComponentType<IconProps>> = { cashflow: TrendingUp, receivables: Users, payables: Truck, invoices: BarChart3, payroll: NavPayrollIcon, journal: ListChecks, trialbalance: BookOpen, vat: Percent, closing: ClipboardCheck };
 import ReportDetail from './reports/ReportDetail';
 import { getPeriodBounds, companyFiscalYearSetting } from '../utils/reportCalculations';
 import { visibleReportSections } from '../utils/reportDefinitions';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { t, dateLocale } from '../i18n';
 import { dateTimeFormat } from '../utils/intlCache';
+import type { ComponentProps } from 'react';
+import type { CompanySettings, SetCompany } from '../types/domain';
+import type { IconProps } from './icons';
+
+type DetailProps = ComponentProps<typeof ReportDetail>;
+type ReportDisplay = NonNullable<CompanySettings['reportDisplay']>;
 
 // Stabil referens som förval: en ny [] per render hade gjort useMemo:n
 // nedan meningslös (nytt beroende varje gång).
-const NO_HIDDEN_REPORTS = [];
+const NO_HIDDEN_REPORTS: string[] = [];
 
 const inputSt = { padding: '9px 12px', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '14px', outline: 'none', fontFamily: 'inherit', background: 'var(--bg-card)', color: 'var(--text-main)' };
 
@@ -28,11 +34,11 @@ const inputSt = { padding: '9px 12px', border: '1px solid var(--border)', border
 // "Senast öppnad" sparas per rapport-id i company.reportLastOpened (samma
 // mönster som yearEndChecklist/ink2s i Taxes.jsx — en tidsstämpel i
 // företagsposten, inte en separat backend-tabell för detta första steg).
-function relativeOpenedLabel(iso) {
+function relativeOpenedLabel(iso: string | undefined) {
   if (!iso) return '';
   const then = new Date(iso);
   const now = new Date();
-  const days = Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(then.getFullYear(), then.getMonth(), then.getDate())) / 86400000);
+  const days = Math.floor(((new Date(now.getFullYear(), now.getMonth(), now.getDate()) as unknown as number) - (new Date(then.getFullYear(), then.getMonth(), then.getDate()) as unknown as number)) / 86400000);
   if (days <= 0) return t('ui.idag_2');
   if (days === 1) return t('ui.igar');
   if (days < 7) return t('ui.dagar_sedan', { days });
@@ -43,13 +49,18 @@ function relativeOpenedLabel(iso) {
 export default function Reports({
   accounts = [], verifications = [], invoices = [], expenses = [], documents = [], payrollRuns = [], contacts = [],
   company = {}, setCompanyInfo, onNavigate, hiddenReportIds = NO_HIDDEN_REPORTS,
+}: {
+  accounts?: DetailProps['accounts']; verifications?: DetailProps['verifications']; invoices?: DetailProps['invoices'];
+  expenses?: DetailProps['expenses']; documents?: DetailProps['documents']; payrollRuns?: DetailProps['payrollRuns'];
+  contacts?: DetailProps['contacts']; company?: CompanySettings; setCompanyInfo?: SetCompany;
+  onNavigate?: (tab: string) => void; hiddenReportIds?: string[];
 }) {
   const pageWidth = usePageWidth(); // Smal/Bred, gemensam för alla sidor
   const isMobile = useIsMobileViewport();
   const [period, setPeriod] = useState('year');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
-  const [openReportId, setOpenReportId] = useState(null);
+  const [openReportId, setOpenReportId] = useState<string | null>(null);
   // Sidan öppnar på den viktigaste rapporten, med flikar till de vanligaste
   // och Fler rapporter för resten (2026-11-20, grundarens önskan).
   const [tab, setTab] = useState('overview');
@@ -65,7 +76,7 @@ export default function Reports({
   );
   const lastOpened = company?.reportLastOpened || {};
 
-  const openReport = (reportId) => {
+  const openReport = (reportId: string) => {
     const meta = sections.flatMap(sec => sec.reports).find(r => r.id === reportId);
     if (meta?.navigate) { onNavigate?.(meta.navigate); return; }
     setOpenReportId(reportId);
@@ -112,11 +123,11 @@ export default function Reports({
   const detailProps = {
     bounds, periodControl, verifications, accounts, invoices, expenses, documents, payrollRuns, contacts, company, isMobile,
     display: company?.reportDisplay,
-    onDisplayChange: (patch) => setCompanyInfo?.(prev => ({ ...prev, reportDisplay: { ...(prev.reportDisplay || {}), ...patch } })),
+    onDisplayChange: (patch: ReportDisplay) => setCompanyInfo?.(prev => ({ ...prev, reportDisplay: { ...(prev.reportDisplay || {}), ...patch } })),
   };
   // Smal sidbredd även i rapportvyerna (2026-12-05). Huvudboken har många
   // kolumner och får gå bredare (2026-12-06).
-  const narrowWrap = (el) => (pageWidth === 'narrow'
+  const narrowWrap = (el: React.ReactNode) => (pageWidth === 'narrow'
     ? <div className={'page-narrow page-narrow--plain' + (tab === 'ledger' ? ' page-narrow--wide' : '')} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>{el}</div>
     : el);
   if (!openReportId && tab !== 'more' && visibleIds.has(tab)) {
@@ -137,7 +148,7 @@ export default function Reports({
         // intäkter menar det i hela appen, inte bara i den rapport hen råkade
         // stå i när valet gjordes. Samma mönster som reportLastOpened ovan.
         display={company?.reportDisplay}
-        onDisplayChange={(patch) => setCompanyInfo?.(prev => ({
+        onDisplayChange={(patch: ReportDisplay) => setCompanyInfo?.(prev => ({
           ...prev,
           reportDisplay: { ...(prev.reportDisplay || {}), ...patch },
         }))}

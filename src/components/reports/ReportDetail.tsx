@@ -28,10 +28,26 @@ import { neededTaxTableKeysForYear } from '../../utils/kuExport';
 import { preloadSkattetabell } from '../../utils/skattetabell';
 import { t } from '../../i18n';
 import { numberFormat } from '../../utils/intlCache';
+import type { Account, CompanySettings, Contact, Invoice, Saved, Verification } from '../../types/domain';
+import type { PayrollRun } from '../../utils/payrollTypes';
+import type { DateRange } from '../../utils/reportCalculations';
+import type { WorksheetColumn } from '../../utils/worksheet';
+import type { VatVerification } from '../../utils/vatCalculation';
+import type { Sheet } from '../../utils/excelExport';
+import type { PartyGroup } from '../../utils/reportLedgers';
+import type { ChartOption, LedgerMove } from './ReportUI';
+
+type ReportExpense = NonNullable<Parameters<typeof computePayables>[0]>[number];
+/** Rapportens period: `label` är periodens namn, `isFiscalYear` när den är hela räkenskapsåret. */
+export type ReportBounds = DateRange & { label: string; isFiscalYear?: boolean };
+interface LedgerProps { verifications: Verification[]; accounts: Account[] }
+interface RangeProps extends LedgerProps { start: Date; end: Date }
+type KeyFigures = ReturnType<typeof computeKeyFigures>;
+interface PayrollTotalsRow { employeeId: string; name: string; gross: number; tax: number; employerFee: number; runCount: number }
 
 // Procent går genom ReportUI:s formatPct (svensk decimalkomma + hårt
 // mellanslag) — samma format i varje panel, se dess kommentar.
-const fmtPct = (v) => formatPct(v);
+const fmtPct = (v: number | null | undefined) => formatPct(v);
 
 // `.sheet-grid` (index.css) ritar cellernas MELLANRUM som linjer (grid-
 // behållaren har `background: var(--border)` och `gap: 1px` — se den
@@ -41,13 +57,16 @@ const fmtPct = (v) => formatPct(v);
 // lokal konstant per rapportfunktion) sedan fler rapporter än
 // OverviewReport nu delar samma sheet-grid-mönster.
 const cellBg = { background: 'var(--bg-card)' };
+type MarginKey = 'brutto' | 'rorelse' | 'vinst';
+type ShareFigure = 'vinstmarginal' | 'soliditet' | 'kassalikviditet';
+type MoneyFigure = 'omsattning' | 'kostnader' | 'resultat' | 'egetKapital' | 'kassaOchBank' | 'kundfordringar' | 'totalaTillgangar' | 'kortfristigaSkulder';
 
 /** Genererar en kort, faktabaserad sammanfattning för Årsrapporten utifrån
  * redan beräknade, riktiga tal — INTE ett fritextfält användaren förväntas
  * fylla i själv (Sida 14c, uttryckligt krav). Rena mall-meningar med
  * verkliga siffror insatta, aldrig en påhittad slutsats. */
-function buildAnnualSummary({ omsattning, prevOmsattning, resultat, prevResultat, vinstmarginal, soliditet }) {
-  const sentences = [];
+function buildAnnualSummary({ omsattning, prevOmsattning, resultat, prevResultat, vinstmarginal, soliditet }: { omsattning: number; prevOmsattning: number; resultat: number; prevResultat: number; vinstmarginal: number | null; soliditet: number | null }) {
+  const sentences: string[] = [];
   if (prevOmsattning) {
     const pct = ((omsattning - prevOmsattning) / Math.abs(prevOmsattning)) * 100;
     sentences.push(t(pct >= 0 ? 'ui.sum_oms_okade' : 'ui.sum_oms_minskade', { pct: formatPct(Math.abs(pct), 0), from: formatSEK(prevOmsattning), to: formatSEK(omsattning) }));
@@ -75,7 +94,7 @@ function buildAnnualSummary({ omsattning, prevOmsattning, resultat, prevResultat
  * anställds skatteavdrag tyst tillbaka till 0 kr istället för att kasta
  * ett synligt fel. Här generaliserad till EN ELLER FLERA år (kvartals-/
  * månadsrapporter kan spänna över ett årsskifte), inte bara ett enda. */
-function usePayrollPreload(payrollRuns) {
+function usePayrollPreload(payrollRuns: PayrollRun[] | null | undefined) {
   const [ready, setReady] = useState(false);
   const years = useMemo(() => {
     const set = new Set((payrollRuns || []).map(r => (r.period || '').slice(0, 4)).filter(Boolean));
@@ -84,7 +103,7 @@ function usePayrollPreload(payrollRuns) {
   useEffect(() => {
     let cancelled = false;
     setReady(false);
-    const keys = new Set();
+    const keys = new Set<string>();
     years.forEach(y => neededTaxTableKeysForYear(payrollRuns, y).forEach(k => keys.add(k)));
     Promise.all([...keys].map(key => {
       const [year, tabellnr] = key.split(':');
@@ -104,13 +123,13 @@ function usePayrollPreload(payrollRuns) {
  * bruttolön, avdragen skatt och arbetsgivaravgifter. `run.period` är
  * "YYYY-MM", vilket sorterar korrekt som ren strängjämförelse mot
  * periodgränsernas YYYY-MM-prefix. */
-function aggregatePayroll(payrollRuns, start, end) {
+function aggregatePayroll(payrollRuns: PayrollRun[] | null | undefined, start: Date, end: Date) {
   const startKey = toISO(start).slice(0, 7);
   const endKey = toISO(end).slice(0, 7);
   const runs = (payrollRuns || []).filter(r =>
     r.completedSteps?.includes('booked') && r.period >= startKey && r.period <= endKey
   );
-  const byEmployee = new Map();
+  const byEmployee = new Map<string, PayrollTotalsRow>();
   for (const run of runs) {
     for (const row of run.rows || []) {
       const computed = computeEmployeePayroll(row.employeeSnapshot, row);
@@ -122,7 +141,7 @@ function aggregatePayroll(payrollRuns, start, end) {
           gross: 0, tax: 0, employerFee: 0, runCount: 0,
         });
       }
-      const e = byEmployee.get(key);
+      const e = byEmployee.get(key)!;
       e.gross += computed.gross;
       e.tax += computed.tax;
       e.employerFee += computed.employerFee;
@@ -145,13 +164,13 @@ const OWN_PERIOD_REPORTS = ['overview'];
  * skickar vidare, den äger ingenting själv. */
 // Varje person behåller sitt eget val av diagramform (2026-11-20): olika
 // människor gillar olika vyer. Sparas i webbläsaren, okända värden ger förvalet.
-function useChartChoice(key, fallback, options) {
+function useChartChoice(key: string, fallback: string, options: ChartOption[]) {
   const storageKey = `bokix.chart.${key}`;
-  const [value, setValue] = useState(() => {
-    try { const v = localStorage.getItem(storageKey); return options.some(o => o.id === v) ? v : fallback; } catch { return fallback; }
+  const [value, setValue] = useState<string>(() => {
+    try { const v = localStorage.getItem(storageKey); return options.some(o => o.id === v) ? v! : fallback; } catch { return fallback; }
   });
-  const set = (v) => { setValue(v); try { localStorage.setItem(storageKey, v); } catch { /* privat läge */ } };
-  return [value, set];
+  const set = (v: string) => { setValue(v); try { localStorage.setItem(storageKey, v); } catch { /* privat läge */ } };
+  return [value, set] as const;
 }
 
 export default function ReportDetail({
@@ -160,6 +179,11 @@ export default function ReportDetail({
   // Flikarna överst på Rapporter (2026-11-20). Då visas de i stället för
   // Alla rapporter-länken och rubriken.
   tabs = null,
+}: {
+  reportId: string; bounds: ReportBounds; verifications: Verification[]; accounts: Account[]; invoices: Saved<Invoice>[]; expenses?: Saved<ReportExpense>[];
+  documents?: ({ url?: string; linkedVerificationId?: unknown } | null | undefined)[]; payrollRuns: PayrollRun[]; contacts: Saved<Contact>[]; company: CompanySettings;
+  isMobile?: boolean; onBack?: () => void; display?: CompanySettings['reportDisplay'] | null;
+  onDisplayChange?: (patch: NonNullable<CompanySettings['reportDisplay']>) => void; periodControl?: React.ReactNode; tabs?: React.ReactNode;
 }) {
   const meta = getReportMeta(reportId);
   const { start, end, prevStart, prevEnd } = bounds;
@@ -177,8 +201,8 @@ export default function ReportDetail({
     : openItems ? () => {
       const r = reportId === 'receivables' ? computeReceivables(invoices, contacts, end, verifications) : computePayables(expenses, contacts, end, verifications);
       const items = r.parties.flatMap(p => p.items);
-      const asDate = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
-      const sheet = {
+      const asDate = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+      const sheet: Sheet<object> = {
         name: reportId === 'receivables' ? 'Kundreskontra' : 'Leverantörsreskontra',
         columns: [
           { key: 'number', label: 'Faktura', width: 12 }, { key: 'partyName', label: reportId === 'receivables' ? 'Kund' : 'Leverantör', width: 28 },
@@ -189,7 +213,7 @@ export default function ReportDetail({
       };
       return downloadXlsx(`${reportId === 'receivables' ? 'kundreskontra' : 'leverantorsreskontra'}_${r.asOf}.xlsx`, [sheet]);
     } : null;
-  const runExcel = async () => { setExcelBusy(true); try { await excelExport(); } catch (e) { console.error(e); } finally { setExcelBusy(false); } };
+  const runExcel = async () => { setExcelBusy(true); try { await excelExport!(); } catch (e) { console.error(e); } finally { setExcelBusy(false); } };
 
   return (
     <ReportDisplayProvider colors={display?.colors} unit={display?.unit}>
@@ -304,7 +328,7 @@ export default function ReportDetail({
 // kommentar — Dashboard.jsx:s "Intäkter vs Utgifter"-widget (kundönskemål:
 // "ska vara på startsidan också") delar nu EXAKT samma flikuppsättning,
 // inte en lokal, potentiellt avvikande kopia.
-function OverviewReport({ verifications, accounts, company, isMobile, periodId = 'year' }) {
+function OverviewReport({ verifications, accounts, company, isMobile, periodId = 'year' }: LedgerProps & { company: CompanySettings; isMobile?: boolean; periodId?: string }) {
   // Ett formval per panel, lokalt i vyn: det är ett sätt att TITTA på
   // siffrorna, inte en inställning som ska överleva sidbytet. Förvalen är
   // de former respektive data faktiskt läses bäst i — staplar när två
@@ -344,13 +368,13 @@ function OverviewReport({ verifications, accounts, company, isMobile, periodId =
   const visibleMargins = useMemo(() => {
     const pts = marginSeries.filter(d => d.rorelse != null);
     if (!pts.length) return { series: MARGIN_SERIES, note: null };
-    const near = (a, b) => Math.abs(a - b) < 0.05;
-    const identical = (key) => pts.every(p => p[key] != null && near(p[key], p.rorelse));
-    const alwaysFull = (key) => pts.every(p => p[key] != null && near(p[key], 100));
-    const dropped = [];
+    const near = (a: number, b: number) => Math.abs(a - b) < 0.05;
+    const identical = (key: MarginKey) => pts.every(p => p[key] != null && near(p[key]!, p.rorelse!));
+    const alwaysFull = (key: MarginKey) => pts.every(p => p[key] != null && near(p[key]!, 100));
+    const dropped: string[] = [];
     const series = MARGIN_SERIES.filter((s) => {
       if (s.key === 'rorelse') return true;
-      if (alwaysFull(s.key) || identical(s.key)) { dropped.push(s.key); return false; }
+      if (alwaysFull(s.key as MarginKey) || identical(s.key as MarginKey)) { dropped.push(s.key); return false; }
       return true;
     });
     const note = !dropped.length ? null
@@ -567,8 +591,8 @@ function OverviewReport({ verifications, accounts, company, isMobile, periodId =
                   { key: 'label', label: t('ui.post') },
                   { key: 'value', label: t('ui.rapp_perioden'), align: 'right', emphasize: true },
                   ...(comparable ? [
-                    { key: 'prev', label: t('ui.foregaende_ar_stor'), align: 'right' },
-                    { key: 'change', label: t('ui.rapp_forandring'), align: 'right' },
+                    { key: 'prev', label: t('ui.foregaende_ar_stor'), align: 'right' as const },
+                    { key: 'change', label: t('ui.rapp_forandring'), align: 'right' as const },
                   ] : []),
                 ]}
                 rows={keyFigureRows(k, prevK)}
@@ -584,10 +608,10 @@ function OverviewReport({ verifications, accounts, company, isMobile, periodId =
 
 // Kronor jämförs i procent, procenttal i procentenheter: "+12 %" om en
 // soliditet på 30 % hade läst som 42 % fast den är 33,6 %.
-function keyFigureRows(k, prev) {
-  const money = (label, key) => ({ label, value: formatSEK(k[key]), prev: formatSEK(prev[key]), change: statementChange(k[key], prev[key]) });
-  const share = (label, key) => {
-    const diff = k[key] != null && prev[key] != null ? k[key] - prev[key] : null;
+function keyFigureRows(k: KeyFigures, prev: KeyFigures) {
+  const money = (label: string, key: MoneyFigure) => ({ label, value: formatSEK(k[key]), prev: formatSEK(prev[key]), change: statementChange(k[key], prev[key]) });
+  const share = (label: string, key: ShareFigure) => {
+    const diff = k[key] != null && prev[key] != null ? k[key]! - prev[key]! : null;
     return {
       label, value: fmtPct(k[key]), prev: fmtPct(prev[key]),
       change: diff == null ? '—' : t('ui.rapp_procentenheter', { v: `${diff >= 0 ? '+' : '−'}${formatPct(Math.abs(diff)).replace(/\s*%$/, '')}` }),
@@ -620,10 +644,10 @@ function keyFigureRows(k, prev) {
 // Saldorörelserna per konto, för att kunna fälla ut ett konto i uppställningen.
 // Raderna ska summera till beloppet på kontots rad. Resultaträkningen räknar
 // inte bokslutsverifikationen, och balanskontons saldo börjar med ingående saldo.
-function useAccountLedger(verifications, accounts, start, end, { balance = false } = {}) {
+function useAccountLedger(verifications: Verification[], accounts: Account[], start: Date, end: Date, { balance = false }: { balance?: boolean } = {}) {
   return useMemo(() => {
     const source = balance ? verifications : verifications.filter(v => !isClosingEntry(v));
-    return new Map(computeLedger(source, accounts, start, end).accounts.map((a) => {
+    return new Map(computeLedger(source, accounts, start, end).accounts.map((a): [unknown, LedgerMove[]] => {
       if (!balance || Math.abs(a.openingBalance) <= 0.5) return [a.code, a.rows];
       const opening = { verificationId: 'ingaende', description: t('ui.rapp_ingaende_saldo'), debet: Math.max(a.openingBalance, 0), kredit: Math.max(-a.openingBalance, 0) };
       return [a.code, [opening, ...a.rows]];
@@ -631,7 +655,7 @@ function useAccountLedger(verifications, accounts, start, end, { balance = false
   }, [verifications, accounts, start, end, balance]);
 }
 
-function ResultReport({ verifications, accounts, bounds, isMobile, payrollRuns, company }) {
+function ResultReport({ verifications, accounts, bounds, isMobile, payrollRuns, company }: LedgerProps & { bounds: ReportBounds; isMobile?: boolean; payrollRuns: PayrollRun[]; company: CompanySettings }) {
   const { palette, amount } = useReportDisplay();
   const { start, end } = bounds;
   // Samma siffror på flera sätt, som i de svenska programmen: varje period
@@ -642,7 +666,7 @@ function ResultReport({ verifications, accounts, bounds, isMobile, payrollRuns, 
   const statement = useMemo(() => computeResultStatement(verifications, accounts, bounds), [verifications, accounts, bounds]);
   const pace = useMemo(() => buildResultPace(verifications, accounts, bounds), [verifications, accounts, bounds]);
   // En enda stapel säger ingenting: en månad delas per dag, längre perioder per månad.
-  const granularity = (end - start) / 86400000 <= 31 ? 'day' : 'month';
+  const granularity = ((end as unknown as number) - (start as unknown as number)) / 86400000 <= 31 ? 'day' : 'month';
   const series = useMemo(() => buildResultSeries(verifications, accounts, start, end, granularity), [verifications, accounts, start, end, granularity]);
   const ledger = useAccountLedger(verifications, accounts, start, end);
   const keyFigures = useMemo(() => computeKeyFigures(verifications, accounts, start, end), [verifications, accounts, start, end]);
@@ -653,7 +677,7 @@ function ResultReport({ verifications, accounts, bounds, isMobile, payrollRuns, 
   const { omsattning, kostnader, resultat, prevOmsattning, prevKostnader, prevResultat } = statement;
   const marginal = omsattning ? (resultat / omsattning) * 100 : null;
   const compare = statement.hasComparison;
-  const deltaFor = (cur, prev, invert) => (compare ? formatDelta(cur, prev, invert) : null);
+  const deltaFor = (cur: number, prev: number, invert?: boolean) => (compare ? formatDelta(cur, prev, invert) : null);
   const chartData = series.map(m => ({ label: m.label, title: m.title, Intäkter: m.intakt, Utgifter: m.kostnad }));
   const resultColor = resultat >= 0 ? palette.profit : palette.loss;
   const summary = buildAnnualSummary({ omsattning, prevOmsattning, resultat, prevResultat, vinstmarginal: keyFigures.vinstmarginal, soliditet: keyFigures.soliditet });
@@ -753,7 +777,7 @@ function ResultReport({ verifications, accounts, bounds, isMobile, payrollRuns, 
 }
 
 // ── 2. Balansräkning ────────────────────────────────────────────────────
-function BalanceReport({ verifications, accounts, bounds, isMobile }) {
+function BalanceReport({ verifications, accounts, bounds, isMobile }: LedgerProps & { bounds: ReportBounds; isMobile?: boolean }) {
   const { palette, amount } = useReportDisplay();
   const { start, end, prevEnd } = bounds;
   const [detail, setDetail] = useState('accounts');
@@ -767,7 +791,7 @@ function BalanceReport({ verifications, accounts, bounds, isMobile }) {
   // något är fel i bokföringen, till exempel en obalanserad verifikation.
   const balanced = Math.abs(balance.totalAssets - balance.totalEquityAndLiabilities) < 1;
   const compare = balance.hasComparison;
-  const deltaFor = (cur, prev, invert) => (compare ? formatDelta(cur, prev, invert) : null);
+  const deltaFor = (cur: number, prev: number, invert?: boolean) => (compare ? formatDelta(cur, prev, invert) : null);
   const solidity = balance.totalAssets ? (balance.equity / balance.totalAssets) * 100 : null;
 
   return (
@@ -820,7 +844,7 @@ function BalanceReport({ verifications, accounts, bounds, isMobile }) {
 // ── 3. Kassaflödesanalys ───────────────────────────────────────────────
 // Som Resultaträkningen: nyckeltal, utvecklingen på kassa och bank, och
 // uppställningen (computeCashflowStatement) med varje konto att fälla ut.
-function CashflowReport({ verifications, accounts, start, end, prevStart, prevEnd }) {
+function CashflowReport({ verifications, accounts, start, end, prevStart, prevEnd }: RangeProps & { prevStart: Date; prevEnd: Date; isMobile?: boolean }) {
   const { palette, amount } = useReportDisplay();
   const [chartType, setChartType] = useChartChoice('flow', 'line', FLOW_CHART_TYPES);
   const [detail, setDetail] = useState('summary');
@@ -838,7 +862,7 @@ function CashflowReport({ verifications, accounts, start, end, prevStart, prevEn
 
   if (!hasActivity) return <ReportSheet><EmptyState text={t('ui.ingen_kassaflodesdata_for_denna_period')} /></ReportSheet>;
 
-  const tone = (v) => (v >= 0 ? palette.profit : palette.loss);
+  const tone = (v: number) => (v >= 0 ? palette.profit : palette.loss);
   return (
     <ReportSheet>
       <div className="sheet-grid">
@@ -890,7 +914,7 @@ function CashflowReport({ verifications, accounts, start, end, prevStart, prevEn
 }
 
 // ── 6. Huvudbok ─────────────────────────────────────────────────────────
-function LedgerReport({ verifications, accounts, start, end }) {
+function LedgerReport({ verifications, accounts, start, end }: RangeProps) {
   const ledger = useMemo(() => computeLedger(verifications, accounts, start, end), [verifications, accounts, start, end]);
   if (ledger.accounts.length === 0) return <ReportSheet><EmptyState text={t('ui.inga_bokforda_transaktioner_for_denna_period')} /></ReportSheet>;
   // En panel per konto, i samma sheet-grid som resten av rapporterna —
@@ -928,7 +952,7 @@ function LedgerReport({ verifications, accounts, start, end }) {
 // ── Saldobalans (2026-11-20) ──
 // Varje konto på en rad: ingående saldo, periodens debet och kredit och
 // utgående saldo. Samma beräkning som huvudboken, bara summerad per konto.
-function TrialBalanceReport({ verifications, accounts, start, end }) {
+function TrialBalanceReport({ verifications, accounts, start, end }: RangeProps) {
   const ledger = useMemo(() => computeLedger(verifications, accounts, start, end), [verifications, accounts, start, end]);
   const rows = ledger.accounts.map(a => ({
     code: a.code, name: a.name, opening: a.openingBalance,
@@ -937,8 +961,8 @@ function TrialBalanceReport({ verifications, accounts, start, end }) {
     closing: a.closingBalance,
   }));
   if (rows.length === 0) return <ReportSheet><EmptyState text={t('ui.inga_bokforda_transaktioner_for_denna_period')} /></ReportSheet>;
-  const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
-  const n = (v) => (Math.abs(v) < 0.005 ? '' : formatSEK(v));
+  const sum = (k: 'opening' | 'debet' | 'kredit' | 'closing') => rows.reduce((s, r) => s + r[k], 0);
+  const n = (v: number) => (Math.abs(v) < 0.005 ? '' : formatSEK(v));
   return (
     <ReportSheet>
       <div className="sheet-grid">
@@ -968,22 +992,22 @@ function TrialBalanceReport({ verifications, accounts, start, end }) {
 // Från råbalansen till resultat- och balansräkningen, konto för konto. Grupperat
 // som rapporterna med en delsumma per grupp. Justeringskolumnerna visas bara när
 // det finns justeringar: utan dem är de bara samma siffror en gång till.
-const wsNum = (v) => (v ? numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(v) : '');
-const WS_GROUPS = [
+const wsNum = (v: number | null | undefined) => (v ? numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(v) : '');
+const WS_GROUPS: { key: WorksheetColumn; label: string }[] = [
   { key: 'raw', label: t('ui.rabalans') },
   { key: 'adjustments', label: t('ui.justeringar') },
   { key: 'adjusted', label: t('ui.justerad_rabalans') },
   { key: 'income', label: t('ui.resultatrakning') },
   { key: 'balance', label: t('ui.balansrakning') },
 ];
-const WS_GROUP_LABELS = {
+const WS_GROUP_LABELS: Record<string, string> = {
   assets: t('ui.tillgangar'),
   equityAndLiabilities: t('ui.eget_kapital_och_skulder'),
   income: t('ui.intakter'),
   costs: t('ui.kostnader'),
 };
 
-function WorksheetReport({ verifications, accounts, start, end }) {
+function WorksheetReport({ verifications, accounts, start, end }: RangeProps) {
   const { palette, amount } = useReportDisplay();
   const ws = useMemo(() => computeWorksheet(verifications, accounts, toISO(start), toISO(end)), [verifications, accounts, start, end]);
   if (ws.rows.length === 0) return <ReportSheet><EmptyState text={t('ui.inga_bokforda_transaktioner_for_denna_period')} /></ReportSheet>;
@@ -993,15 +1017,15 @@ function WorksheetReport({ verifications, accounts, start, end }) {
   const resultLabel = ws.yearResult >= 0 ? t('ui.arets_vinst') : t('ui.arets_forlust');
   const inBalance = ws.rawInBalance && ws.balanceInBalance;
   const flagged = new Set(ws.negativeReceivables.map(r => r.code));
-  const toSides = (v) => (v >= 0 ? { debet: 0, kredit: v } : { debet: -v, kredit: 0 });
+  const toSides = (v: number) => (v >= 0 ? { debet: 0, kredit: v } : { debet: -v, kredit: 0 });
 
-  const pair = (key, side) => (
+  const pair = (key: string, side: { debet: number; kredit: number } | undefined) => (
     <React.Fragment key={key}>
       <td className="ws-first">{wsNum(side?.debet)}</td>
       <td>{wsNum(side?.kredit)}</td>
     </React.Fragment>
   );
-  const resultRow = (key, label, cells) => (
+  const resultRow = (key: string, label: string, cells: Partial<Record<WorksheetColumn, { debet: number; kredit: number }>>) => (
     <tr key={key} className="ws-result">
       <td>{label}</td>
       {columns.map(c => pair(c.key, cells[c.key]))}
@@ -1092,7 +1116,7 @@ function WorksheetReport({ verifications, accounts, start, end }) {
 }
 
 // ── Förändring av eget kapital ──────────────────────────────────────────
-function EquityReport({ verifications, accounts, start, end }) {
+function EquityReport({ verifications, accounts, start, end }: RangeProps) {
   const { palette, amount } = useReportDisplay();
   const eq = useMemo(() => computeEquityStatement(verifications, accounts, toISO(start), toISO(end)), [verifications, accounts, start, end]);
   const hasData = eq.rows.some(r => !r.synthetic) || eq.yearResult !== 0;
@@ -1130,7 +1154,7 @@ function EquityReport({ verifications, accounts, start, end }) {
 }
 
 // ── 7. Fakturarapporter ─────────────────────────────────────────────────
-function InvoiceReport({ invoices, contacts, start, end }) {
+function InvoiceReport({ invoices, contacts, start, end }: { invoices: Invoice[]; contacts: Contact[]; start: Date; end: Date }) {
   const { palette, amount } = useReportDisplay();
   const report = useMemo(() => computeInvoiceReport(invoices, contacts, start, end), [invoices, contacts, start, end]);
   if (report.rows.length === 0) return <ReportSheet><EmptyState text={t('ui.inga_kundfakturor_bokforda_skickade_for_denna_pe')} /></ReportSheet>;
@@ -1157,7 +1181,7 @@ function InvoiceReport({ invoices, contacts, start, end }) {
                 { key: 'outstanding', label: t('ui.utestaende'), align: 'right', emphasize: true, render: r => formatSEK(r.outstanding) },
               ]}
               rows={report.rows}
-              rowKey={r => r.customerId || r.name}
+              rowKey={r => (r.customerId || r.name) as string}
               footer={['Summa', String(report.invoiceCount), formatSEK(report.totals.invoiced), formatSEK(report.totals.paid), formatSEK(report.totals.outstanding)]}
             />
           </SheetPanel>
@@ -1168,7 +1192,7 @@ function InvoiceReport({ invoices, contacts, start, end }) {
 }
 
 // ── 8. Lönerapporter ────────────────────────────────────────────────────
-function PayrollReport({ payrollRuns, start, end }) {
+function PayrollReport({ payrollRuns, start, end }: { payrollRuns: PayrollRun[]; start: Date; end: Date }) {
   const { palette, amount } = useReportDisplay();
   const tablesReady = usePayrollPreload(payrollRuns);
   const report = useMemo(() => tablesReady ? aggregatePayroll(payrollRuns, start, end) : null, [tablesReady, payrollRuns, start, end]);
@@ -1218,7 +1242,7 @@ function PayrollReport({ payrollRuns, start, end }) {
 // ── Kvartal ─────────────────────────────────────────────────────────────
 // Räkenskapsåret kvartal för kvartal med moms och arbetsgivaravgifter, ligger
 // sist i Resultaträkningen. Alltid innevarande räkenskapsår, oavsett vald period.
-function QuarterPanel({ verifications, accounts, payrollRuns, company }) {
+function QuarterPanel({ verifications, accounts, payrollRuns, company }: LedgerProps & { payrollRuns: PayrollRun[]; company: CompanySettings }) {
   const { fyStart, now } = useMemo(() => {
     const now = new Date();
     const { start: fyStart } = fiscalYearBounds(companyFiscalYearSetting(company), now);
@@ -1228,7 +1252,7 @@ function QuarterPanel({ verifications, accounts, payrollRuns, company }) {
   const tablesReady = usePayrollPreload(payrollRuns);
 
   const quarters = useMemo(() => {
-    const list = [];
+    const list: { label: string; omsattning: number; resultat: number; momsAttBetala: number; arbetsgivaravgifter: number }[] = [];
     for (let q = 0; q < 4; q++) {
       const qStart = new Date(fyStart.getFullYear(), fyStart.getMonth() + q * 3, fyStart.getDate());
       const qNaturalEnd = new Date(qStart.getFullYear(), qStart.getMonth() + 3, qStart.getDate() - 1);
@@ -1236,7 +1260,7 @@ function QuarterPanel({ verifications, accounts, payrollRuns, company }) {
       const qEnd = qNaturalEnd < now ? qNaturalEnd : now;
       const omsattning = sumFlowByType(verifications, accounts, 'intakt', qStart, qEnd);
       const kostnader = sumFlowByType(verifications, accounts, 'kostnad', qStart, qEnd);
-      const vat = computeVatPeriod({ verifications, periodStart: toISO(qStart), periodEnd: toISO(qEnd) });
+      const vat = computeVatPeriod({ verifications: verifications as VatVerification[], periodStart: toISO(qStart), periodEnd: toISO(qEnd) });
       const payroll = tablesReady ? aggregatePayroll(payrollRuns, qStart, qEnd) : { totals: { employerFee: 0 } };
       list.push({ label: t('ui.kvartal_2', { v0: q + 1 }), omsattning, resultat: omsattning - kostnader, momsAttBetala: vat.netToPay, arbetsgivaravgifter: payroll.totals.employerFee });
     }
@@ -1261,7 +1285,7 @@ function QuarterPanel({ verifications, accounts, payrollRuns, company }) {
 }
 
 // ── Bokslutsunderlag ────────────────────────────────────────────────────
-function ClosingReport(props) {
+function ClosingReport(props: RangeProps) {
   const [tab, setTab] = useState('worksheet');
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -1277,7 +1301,7 @@ function ClosingReport(props) {
 // ── Verifikationslista (grundbok) ───────────────────────────────────────
 // Bokföringen i datumordning, med kontroller överst: att varje verifikation
 // balanserar och att nummerserierna saknar luckor (se utils/reportLedgers.js).
-function CheckLine({ ok, children }) {
+function CheckLine({ ok, children }: { ok?: boolean; children?: React.ReactNode }) {
   return (
     <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13.5px', color: 'var(--text-main)', lineHeight: 1.5 }}>
       <span style={{ color: ok ? 'var(--status-green-text)' : 'var(--status-amber-text, #b45309)', display: 'flex', marginTop: '2px' }}>{ok ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}</span>
@@ -1286,10 +1310,10 @@ function CheckLine({ ok, children }) {
   );
 }
 
-function JournalReport({ verifications, accounts, start, end, unlinkedCount = 0 }) {
+function JournalReport({ verifications, accounts, start, end, unlinkedCount = 0 }: RangeProps & { unlinkedCount?: number }) {
   const j = useMemo(() => computeJournal(verifications, accounts, start, end), [verifications, accounts, start, end]);
   if (j.count === 0) return <ReportSheet><EmptyState text={t('ui.inga_bokforda_transaktioner_for_denna_period')} /></ReportSheet>;
-  const rows = [];
+  const rows: { key: string; head?: boolean; number?: string | number; date?: string; account?: string; text: string; debet?: number; kredit?: number }[] = [];
   for (const e of j.entries) {
     rows.push({ key: `${e.id}_h`, head: true, number: e.number, date: e.date, text: e.description });
     e.rows.forEach((r, i) => rows.push({ key: `${e.id}_${i}`, account: r.account, text: [r.name, r.text].filter(Boolean).join(' · '), debet: r.debet, kredit: r.kredit }));
@@ -1348,7 +1372,7 @@ function JournalReport({ verifications, accounts, start, end, unlinkedCount = 0 
 // förfallna, och avstämda mot 1510/2440 vid samma datum.
 const ageLabels = () => ({ notDue: t('rpt.ej_forfallet'), d30: t('rpt.d30'), d60: t('rpt.d60'), d90: t('rpt.d90'), d90plus: t('rpt.d90plus') });
 
-function OpenItemsReport({ kind, invoices, expenses, contacts, verifications, end }) {
+function OpenItemsReport({ kind, invoices, expenses, contacts, verifications, end }: { kind: string; invoices: Invoice[]; expenses: ReportExpense[]; contacts: Contact[]; verifications: Verification[]; end: Date }) {
   // Exakta belopp (inte tkr): reskontran ska gå att stämma av krona för krona.
   const { palette } = useReportDisplay();
   const customer = kind === 'receivables';
@@ -1378,11 +1402,11 @@ function OpenItemsReport({ kind, invoices, expenses, contacts, verifications, en
             context={t('rpt.saldo_konto', { name: accountName, v: formatSEK(r.ledgerBalance) })}
           />
         </div>
-        {(!matches || r.unbooked > 0) && (
+        {(!matches || r.unbooked! > 0) && (
           <div className="sheet-span-12" style={cellBg}>
             <SheetPanel title={t('rpt.avstamning')}>
               <div style={{ display: 'grid', gap: '8px' }}>
-                {r.unbooked > 0 && <CheckLine ok={false}>{t('rpt.obokforda', { v: formatSEK(r.unbooked) })}</CheckLine>}
+                {r.unbooked! > 0 && <CheckLine ok={false}>{t('rpt.obokforda', { v: formatSEK(r.unbooked) })}</CheckLine>}
                 {!matches && <CheckLine ok={false}>{t(customer ? 'rpt.diff_kund' : 'rpt.diff_lev', { diff: formatSEK(r.difference), account: r.ledgerAccount })}</CheckLine>}
               </div>
             </SheetPanel>
@@ -1397,7 +1421,7 @@ function OpenItemsReport({ kind, invoices, expenses, contacts, verifications, en
                 <DataTable
                   columns={[
                     { key: 'name', label: customer ? t('ui.kund') : t('rpt.leverantor'), emphasize: true, render: p => p.name || t('ui.okand') },
-                    ...AGE_BUCKETS.map(b => ({ key: b.key, label: labels[b.key], align: 'right', render: p => (p[b.key] ? formatSEK(p[b.key]) : '') })),
+                    ...AGE_BUCKETS.map(b => ({ key: b.key, label: labels[b.key], align: 'right' as const, render: (p: PartyGroup) => (p[b.key] ? formatSEK(p[b.key]) : '') })),
                     { key: 'total', label: t('rpt.totalt'), align: 'right', emphasize: true, render: p => formatSEK(p.total) },
                   ]}
                   rows={r.parties}
