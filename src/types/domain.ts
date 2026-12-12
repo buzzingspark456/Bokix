@@ -280,6 +280,14 @@ export interface CompanySettings {
   paymentTermsDays?: number | string;
   logoUrl?: string;
   invoiceDisplayName?: string;
+  /** Fakturans mall och utseende (InvoiceDocument). */
+  invoiceTemplateId?: string;
+  invoiceAccentColor?: string;
+  invoiceLogoSize?: string;
+  invoiceLogoPosition?: string;
+  invoiceLogoPlate?: boolean;
+  invoiceShowCompanyName?: boolean;
+  invoiceFooterText?: string;
   /** false döljer bankgiro och IBAN på fakturan. */
   showPaymentDetailsOnInvoice?: boolean;
   verificationSeriesNames?: Record<string, string>;

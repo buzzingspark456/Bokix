@@ -43,7 +43,7 @@ export interface SalesOrder {
 }
 export type OrderStatus = 'open' | 'cancelled' | 'invoiced' | 'delivered' | 'partial';
 export type OrderTone = 'cancelled' | 'invoiced' | 'late' | 'toInvoice' | 'open';
-export interface OrderStockMovement { id: string; articleId: string; type: 'out'; reason: 'sale'; date: string; qty: number; orderId?: string; note: string }
+export type OrderStockMovement = { id: string; articleId: string; type: 'out'; reason: 'sale'; date: string; qty: number; orderId?: string; note: string };
 export interface OrderInvoiceRow { description: string; qty: number; unit: string; unitPrice: number; vatRate: number; discount: number; account: string; articleNumber: string }
 export interface QuoteArticle { id?: string; articleNumber?: string; description?: string; unit?: string; account?: string }
 export interface QuoteLike {

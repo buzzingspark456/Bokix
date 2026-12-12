@@ -208,14 +208,14 @@ function forwardToApp(intent = null) {
       const parsed = JSON.parse(raw);
       session = parsed?.currentSession || parsed;
       // Förnyelsetoken får bara användas på ett ställe: den lämnar www nu.
-      getAuthStorage().removeItem(key);
+      getAuthStorage()!.removeItem(key);
       try { localStorage.removeItem(key); sessionStorage.removeItem(key); } catch { /* inget */ }
     }
   } catch { /* ingen sparad inloggning */ }
   window.location.replace(appUrl({ search: window.location.search, hash: window.location.hash, intent, session, rememberUntil: rememberUntil() }));
 }
 
-function RootRoute({ locale = 'sv' }) {
+function RootRoute({ locale = 'sv' }: { locale?: string }) {
   const location = useLocation();
   const navigate = useNavigate();
   // app.bokix.se är alltid appen.
@@ -258,7 +258,7 @@ function RootRoute({ locale = 'sv' }) {
   return (
     <LandingPage
       locale={locale}
-      onEnterApp={(mode, plan) => {
+      onEnterApp={(mode, plan?: string) => {
         // Samma state-flagga som App.jsx:s egen useEffect förväntar sig
         // (och rensar) direkt efter mount, så Auth-skärmen visas direkt
         // istället för att App.jsx skulle rendera sin EGEN LandingPage-gren
@@ -332,7 +332,7 @@ function PageviewTracker() {
 // (TRANSLATED_ROUTES i content/marketing/routes.js). Lägg till en rad här
 // när en ny sida får sitt första icke-svenska språk i Fas 2 — routen för
 // varje enskilt språk genereras sedan automatiskt av allLocalizedRoutes().
-const LOCALIZED_PAGE_COMPONENTS = {
+const LOCALIZED_PAGE_COMPONENTS: Record<string, (locale: string) => React.ReactElement> = {
   '/': (locale) => <RootRoute locale={locale} />,
   '/priser': (locale) => <Suspense fallback={<AppLoadingFallback />}><PricingPage locale={locale} /></Suspense>,
 };

@@ -17,25 +17,31 @@ import PricingToolLegacy from './PricingToolLegacy';
 import { t } from '../i18n';
 import { MobileFormMode, MobileFormBar } from './shared/MobileForm';
 import { numberFormat } from '../utils/intlCache';
+import type { ComponentProps } from 'react';
+import type { Account, Invoice, Verification } from '../types/domain';
+import type { Article } from './ArticleForm';
 
-const fmt = (val) => numberFormat('sv-SE', { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(val || 0);
+type RegisterProps = ComponentProps<typeof ArticlesRegister>;
+type ImportPreview = { fileName: string; imported: Article[]; skippedInactive: number };
 
-const inp = {
+const fmt = (val: number | string | null | undefined) => numberFormat('sv-SE', { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format((val || 0) as number);
+
+const inp: React.CSSProperties = {
   width: '100%', padding: '9px 12px', border: '1px solid var(--border)', borderRadius: '9px',
   fontSize: '14px', color: 'var(--text-main)', background: 'var(--bg-card)', outline: 'none',
   transition: 'all 0.15s', fontFamily: 'inherit', boxSizing: 'border-box',
 };
-const lbl = { display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-main)' };
+const lbl: React.CSSProperties = { display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-main)' };
 const req = <span style={{ color: 'var(--status-red-text)' }}> *</span>;
 
 // Samma kort-sektionsmönster som Contacts.jsx (CustomerForm: "Ny kund") —
 // se kommentaren vid redigeringsläget nedan för varför.
-const sectionStyle = { background: 'var(--bg-card)', borderRadius: '12px', border: '1px solid var(--border)', padding: '20px', marginBottom: '16px' };
-const sectionTitleStyle = { fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', margin: '0 0 16px', textTransform: 'uppercase', letterSpacing: '0.03em' };
+const sectionStyle: React.CSSProperties = { background: 'var(--bg-card)', borderRadius: '12px', border: '1px solid var(--border)', padding: '20px', marginBottom: '16px' };
+const sectionTitleStyle: React.CSSProperties = { fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', margin: '0 0 16px', textTransform: 'uppercase', letterSpacing: '0.03em' };
 // gridTemplateColumns lever i CSS-klassen .form-row-2 (index.css), inte här
 // — se samma kommentar i Contacts.jsx för varför (mobilens 1-kolumns-
 // överskrivning kan annars inte nå en inline style).
-const grid2 = { display: 'grid', gap: '16px' };
+const grid2: React.CSSProperties = { display: 'grid', gap: '16px' };
 
 const UNITS = ['st', 'tim', 'kr', 'm', 'm²', 'kg', 'dag'];
 const ROT_RUT_OPTIONS = [
@@ -46,7 +52,7 @@ const ROT_RUT_OPTIONS = [
 
 const newArticleId = () => (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `art_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
-const emptyArticle = () => ({
+const emptyArticle = (): Article => ({
   type: 'tjanst', articleNumber: '', description: '', descriptionEn: '',
   unitPrice: 0, purchasePrice: '', unit: 'st', vatRate: 25, account: '3001',
   ean: '', rotRut: 'none', notes: '',
@@ -83,7 +89,13 @@ const emptyArticle = () => ({
  * anta att id eller artikelnr finns — funkar därför även för gamla poster
  * som sparades innan `id` fanns.
  */
-export default function Articles({ articles = [], setArticles, accounts = [], company, verifications = [], invoices = [], expenses = [], onAddVerification, setCompanyInfo, v2 = false, tradeIncluded = true, onShopifyImport = null, channelDays = [], channelAvailable = false, marginOn = false }) {
+export default function Articles({ articles = [], setArticles, accounts = [], company, verifications = [], invoices = [], expenses = [], onAddVerification, setCompanyInfo, v2 = false, tradeIncluded = true, onShopifyImport = null, channelDays = [], channelAvailable = false, marginOn = false }: {
+  articles?: Article[]; setArticles: RegisterProps['setArticles']; accounts?: Account[]; company: RegisterProps['company'] & ComponentProps<typeof PricingToolNew>['company'];
+  verifications?: Verification[]; invoices?: Invoice[]; expenses?: ComponentProps<typeof InventoryNew>['expenses']; onAddVerification: ComponentProps<typeof InventoryNew>['onAddVerification'];
+  setCompanyInfo?: RegisterProps['setCompanyInfo'] & ComponentProps<typeof PricingToolNew>['setCompanyInfo'];
+  v2?: boolean; tradeIncluded?: boolean; onShopifyImport?: (() => Promise<{ articles?: Article[] }>) | null;
+  channelDays?: RegisterProps['channelDays']; channelAvailable?: boolean; marginOn?: boolean;
+}) {
   // Nya Lager och Prissättning bara för admin än så länge (2026-11-22).
   const Inventory = v2 ? InventoryNew : InventoryLegacy;
   const PricingTool = v2 ? PricingToolNew : PricingToolLegacy;
@@ -96,19 +108,19 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
   const [pageWidth, setPageWidth] = useState(readWidth);
   const [regSettingsOpen, setRegSettingsOpen] = useState(false);
   useEffect(() => {
-    const onPrefs = (e) => setPageWidth(e.detail?.width === 'narrow' ? 'narrow' : 'wide');
+    const onPrefs = (e: Event) => setPageWidth((e as CustomEvent<{ width?: string }>).detail?.width === 'narrow' ? 'narrow' : 'wide');
     window.addEventListener('bokix:artprefs', onPrefs);
     return () => window.removeEventListener('bokix:artprefs', onPrefs);
   }, []);
   // Smal sidbredd sätts på hela sidan (lt-page-narrow), även sidhuvudet.
   const widthClass = '';
-  const [editing, setEditing] = useState(null);
-  const [editingOriginal, setEditingOriginal] = useState(null);
+  const [editing, setEditing] = useState<Article | null>(null);
+  const [editingOriginal, setEditingOriginal] = useState<Article | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const [importMsg, setImportMsg] = useState(null);
-  const importFileRef = useRef(null);
-  const [importPreview, setImportPreview] = useState(null); // { fileName, imported, skippedInactive }
+  const [importMsg, setImportMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const importFileRef = useRef<HTMLInputElement>(null);
+  const [importPreview, setImportPreview] = useState<ImportPreview | null>(null); // { fileName, imported, skippedInactive }
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -129,7 +141,7 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
     }
     setEditing(base); setEditingOriginal(null); setMoreOpen(false);
   };
-  const startEdit = (a) => {
+  const startEdit = (a: Article) => {
     setEditing({ ...emptyArticle(), ...a });
     setEditingOriginal(a);
     setMoreOpen(Boolean((a.articleNumber || a.descriptionEn || a.purchasePrice || a.ean || (a.rotRut && a.rotRut !== 'none') || a.notes)));
@@ -148,14 +160,14 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
       if (v2) setImportPreview({ fileName: 'Shopify', imported, skippedInactive: 0 });
       else applyImport(imported);
     } catch (err) {
-      setImportMsg({ type: 'error', text: t('ui.kunde_inte_importera', { message: err.message }) });
+      setImportMsg({ type: 'error', text: t('ui.kunde_inte_importera', { message: (err as Error).message }) });
       setTimeout(() => setImportMsg(null), 6000);
     }
   } : null;
   // Uppdaterar (matchar på artikelnr, när satt) om artikeln redan finns,
   // annars läggs en ny till — rader utan artikelnr i CSV:n blir alltid nya.
-  const handleImportFile = (e) => {
-    const file = e.target.files[0];
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files![0];
     if (!file) return;
     e.target.value = '';
     const reader = new FileReader();
@@ -163,15 +175,15 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
       try {
         // UTF-8 i första hand; annars Windows-1252 (äldre export från andra program).
         let text;
-        try { text = new TextDecoder('utf-8', { fatal: true }).decode(ev.target.result); }
-        catch { text = new TextDecoder('windows-1252').decode(ev.target.result); }
+        try { text = new TextDecoder('utf-8', { fatal: true }).decode(ev.target!.result as ArrayBuffer); }
+        catch { text = new TextDecoder('windows-1252').decode(ev.target!.result as ArrayBuffer); }
         const { articles: imported, skippedInactive } = v2 ? parseArticleImport(text) : { articles: legacyCsvToArticles(text), skippedInactive: 0 };
         if (imported.length === 0) throw new Error(t('ui.inga_giltiga_rader_hittades_kraver_minst_en_bena'));
         // Först en förhandsvisning (ArticleImportPreview), inget sparas än.
         if (v2) setImportPreview({ fileName: file.name, imported, skippedInactive });
         else applyImport(imported); // kunderna: direkt som förut (förhandsvisningen bara admin än)
       } catch (err) {
-        setImportMsg({ type: 'error', text: t('ui.kunde_inte_importera', { message: err.message }) });
+        setImportMsg({ type: 'error', text: t('ui.kunde_inte_importera', { message: (err as Error).message }) });
         setTimeout(() => setImportMsg(null), 6000);
       }
     };
@@ -181,7 +193,7 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
   // Uppdaterar (matchar på artikelnr, när satt) om artikeln redan finns,
   // annars läggs en ny till. Räknas här och inte i en setArticles-funktion,
   // som körs först vid nästa rendering (antalen blev 0 i meddelandet).
-  const applyImport = (imported) => {
+  const applyImport = (imported: Article[]) => {
     const next = [...articles];
     let added = 0, updated = 0;
     imported.forEach(item => {
@@ -201,11 +213,11 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
   };
 
   const save = () => {
-    const description = (editing.description || '').trim();
+    const description = (editing!.description || '').trim();
     if (!description) return;
-    const toNum = (v) => Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')) || 0;
-    const next = { ...editing, description, articleNumber: (editing.articleNumber || '').trim(), id: editing.id || newArticleId(),
-      unitPrice: toNum(editing.unitPrice), purchasePrice: editing.purchasePrice === '' || editing.purchasePrice == null ? '' : toNum(editing.purchasePrice) };
+    const toNum = (v: unknown) => Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')) || 0;
+    const next = { ...editing, description, articleNumber: (editing!.articleNumber || '').trim(), id: editing!.id || newArticleId(),
+      unitPrice: toNum(editing!.unitPrice), purchasePrice: editing!.purchasePrice === '' || editing!.purchasePrice == null ? '' : toNum(editing!.purchasePrice) };
     setArticles(prev => {
       const idx = editingOriginal ? prev.indexOf(editingOriginal) : -1;
       if (idx !== -1) return prev.map((a, i) => i === idx ? next : a);
@@ -214,7 +226,7 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
     cancelEdit();
   };
 
-  const remove = async (a) => {
+  const remove = async (a: Article) => {
     const label = a.description || a.articleNumber || 'artikeln';
     // Tas bort direkt, med Ångra i notisen (shared/undoToast.js). Redan
     // sparade fakturor och offerter påverkas inte.
@@ -232,12 +244,12 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
   if (editing && v2) {
     return (
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: 'var(--bg-page)' }}>
-        <ArticleForm article={editing} setArticle={setEditing} isNew={!editingOriginal} articles={articles} accounts={accounts} onSave={save} onCancel={cancelEdit} />
+        <ArticleForm article={editing} setArticle={setEditing as (update: (prev: Article) => Article) => void} isNew={!editingOriginal} articles={articles} accounts={accounts} onSave={save} onCancel={cancelEdit} />
       </div>
     );
   }
   if (editing) {
-    const canSave = Boolean(editing.description.trim());
+    const canSave = Boolean(editing.description!.trim());
     return (
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: 'var(--bg-page)' }}>
         <div className="mform-page" style={{ padding: '24px' }}>
@@ -261,31 +273,31 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
               <div className="form-row-2" style={grid2}>
                 <div style={{ gridColumn: '1 / -1' }}>
                   <label style={lbl}>{t('ui.benamning')}{req}</label>
-                  <input style={inp} value={editing.description} onChange={e => setEditing(s => ({ ...s, description: e.target.value }))} placeholder={t('ui.t_ex_konsulttimme')} />
+                  <input style={inp} value={editing.description} onChange={e => setEditing(s => ({ ...s!, description: e.target.value }))} placeholder={t('ui.t_ex_konsulttimme')} />
                 </div>
                 <div>
                   <label style={lbl}>{t('ui.typ')}</label>
-                  <select style={inp} value={editing.type} onChange={e => setEditing(s => ({ ...s, type: e.target.value }))}>
+                  <select style={inp} value={editing.type} onChange={e => setEditing(s => ({ ...s!, type: e.target.value }))}>
                     <option value="vara">{t('ui.vara')}</option>
                     <option value="tjanst">{t('ui.tjanst')}</option>
                   </select>
                 </div>
                 <div>
                   <label style={lbl}>{t('ui.enhet')}</label>
-                  <select style={inp} value={editing.unit} onChange={e => setEditing(s => ({ ...s, unit: e.target.value }))}>
+                  <select style={inp} value={editing.unit} onChange={e => setEditing(s => ({ ...s!, unit: e.target.value }))}>
                     {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
                   </select>
                 </div>
                 <div>
                   <label style={lbl}>{t('ui.pris_exkl_moms')}{req}</label>
                   <div style={{ position: 'relative' }}>
-                    <input type="number" style={{ ...inp, paddingRight: '44px' }} value={editing.unitPrice} onChange={e => setEditing(s => ({ ...s, unitPrice: Number(e.target.value) }))} />
+                    <input type="number" style={{ ...inp, paddingRight: '44px' }} value={editing.unitPrice} onChange={e => setEditing(s => ({ ...s!, unitPrice: Number(e.target.value) }))} />
                     <span style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>{t('ui.sek')}</span>
                   </div>
                 </div>
                 <div>
                   <label style={lbl}>{t('ui.moms')}</label>
-                  <select style={inp} value={editing.vatRate} onChange={e => setEditing(s => ({ ...s, vatRate: Number(e.target.value) }))}>
+                  <select style={inp} value={editing.vatRate} onChange={e => setEditing(s => ({ ...s!, vatRate: Number(e.target.value) }))}>
                     {[0, 6, 12, 25].map(r => <option key={r} value={r}>{r} %</option>)}
                   </select>
                 </div>
@@ -295,7 +307,7 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
             <div style={sectionStyle}>
               <h3 style={sectionTitleStyle}>{t('ui.bokforing')}</h3>
               <label style={lbl}>{t('ui.bokforingskonto')}</label>
-              <AccountSearch value={editing.account} onChange={code => setEditing(s => ({ ...s, account: code }))} accounts={accounts} placeholder={t('ui.sok_konto')} />
+              <AccountSearch value={editing.account} onChange={code => setEditing(s => ({ ...s!, account: code }))} accounts={accounts} placeholder={t('ui.sok_konto')} />
             </div>
 
             <div style={sectionStyle}>
@@ -310,29 +322,29 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
                 <div className="form-row-2" style={grid2}>
                   <div>
                     <label style={lbl}>{t('ui.artikelnummer')}</label>
-                    <input style={inp} value={editing.articleNumber} onChange={e => setEditing(s => ({ ...s, articleNumber: e.target.value }))} placeholder={t('ui.t_ex_1001')} />
+                    <input style={inp} value={editing.articleNumber} onChange={e => setEditing(s => ({ ...s!, articleNumber: e.target.value }))} placeholder={t('ui.t_ex_1001')} />
                   </div>
                   <div>
                     <label style={lbl}>{t('ui.inkopspris')}</label>
-                    <input type="number" style={inp} value={editing.purchasePrice} onChange={e => setEditing(s => ({ ...s, purchasePrice: e.target.value === '' ? '' : Number(e.target.value) }))} />
+                    <input type="number" style={inp} value={editing.purchasePrice} onChange={e => setEditing(s => ({ ...s!, purchasePrice: e.target.value === '' ? '' : Number(e.target.value) }))} />
                   </div>
                   <div style={{ gridColumn: '1 / -1' }}>
                     <label style={lbl}>{t('ui.benamning_engelska')}</label>
-                    <input style={inp} value={editing.descriptionEn} onChange={e => setEditing(s => ({ ...s, descriptionEn: e.target.value }))} placeholder={t('ui.t_ex_consulting_hour')} />
+                    <input style={inp} value={editing.descriptionEn} onChange={e => setEditing(s => ({ ...s!, descriptionEn: e.target.value }))} placeholder={t('ui.t_ex_consulting_hour')} />
                   </div>
                   <div>
                     <label style={lbl}>{t('ui.ean_streckkod')}</label>
-                    <input style={inp} value={editing.ean} onChange={e => setEditing(s => ({ ...s, ean: e.target.value }))} placeholder={t('ui.t_ex_7350000000000')} />
+                    <input style={inp} value={editing.ean} onChange={e => setEditing(s => ({ ...s!, ean: e.target.value }))} placeholder={t('ui.t_ex_7350000000000')} />
                   </div>
                   <div>
                     <label style={lbl}>{t('ui.rot_rut')}</label>
-                    <select style={inp} value={editing.rotRut} onChange={e => setEditing(s => ({ ...s, rotRut: e.target.value }))}>
+                    <select style={inp} value={editing.rotRut} onChange={e => setEditing(s => ({ ...s!, rotRut: e.target.value }))}>
                       {ROT_RUT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                   </div>
                   <div style={{ gridColumn: '1 / -1' }}>
                     <label style={lbl}>{t('ui.anteckningar')}</label>
-                    <textarea style={{ ...inp, resize: 'vertical', minHeight: '64px' }} value={editing.notes} onChange={e => setEditing(s => ({ ...s, notes: e.target.value }))} placeholder={t('ui.interna_anteckningar_om_artikeln')} />
+                    <textarea style={{ ...inp, resize: 'vertical', minHeight: '64px' }} value={editing.notes} onChange={e => setEditing(s => ({ ...s!, notes: e.target.value }))} placeholder={t('ui.interna_anteckningar_om_artikeln')} />
                   </div>
                 </div>
               )}
@@ -402,7 +414,7 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
             channelDays={channelDays}
             articles={articles} setArticles={setArticles} company={company} setCompanyInfo={setCompanyInfo} invoices={invoices}
             onEdit={startEdit} onNew={startNew}
-            onDuplicate={(a) => { setEditing({ ...emptyArticle(), ...a, id: undefined, articleNumber: v2 ? nextArticleNumber(articles) : '', description: `${a.description} ${t('artReg.copySuffix')}` }); setEditingOriginal(null); setMoreOpen(true); }} onImport={handleImportClick} onShopifyImport={handleShopifyImport} onExport={handleExportCsv} showStock={tradeIncluded}
+            onDuplicate={(a: Article) => { setEditing({ ...emptyArticle(), ...a, id: undefined, articleNumber: v2 ? nextArticleNumber(articles) : '', description: `${a.description} ${t('artReg.copySuffix')}` }); setEditingOriginal(null); setMoreOpen(true); }} onImport={handleImportClick} onShopifyImport={handleShopifyImport} onExport={handleExportCsv} showStock={tradeIncluded}
             {...(v2 ? { settingsOpen: regSettingsOpen, onSettingsOpenChange: setRegSettingsOpen } : {})} />
         </div>
       )}
@@ -417,7 +429,7 @@ export default function Articles({ articles = [], setArticles, accounts = [], co
           Offerter/Bokföring/Bank. */}
       {tab === 'articles' && !v2 && <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
         <ListTable
-          rowKey={a => a.id || a.articleNumber}
+          rowKey={a => (a.id || a.articleNumber) as string}
           rows={filtered}
           onRowClick={startEdit}
           emptyMessage={articles.length === 0 ? t('ui.inga_artiklar_sparade_annu_lagg_till_din_forsta') : t('ui.inga_artiklar_matchar_sokningen')}

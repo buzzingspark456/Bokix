@@ -12,16 +12,19 @@ import { downloadInventoryListPdf, downloadInventoryListCsv } from '../utils/inv
 import { t as tr } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
 import './workspace.css';
+import type { Article, Invoice, Verification } from '../types/domain';
+import type { PurchaseLine } from '../utils/inventory';
+import type { Move, Good, InventorySettings, InventoryCompany, SetInventoryCompany, StockRow, MovementForm } from './Inventory';
 
-const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
-const fmtKr = (v) => `${numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(Math.round(v || 0))} kr`;
-const fmtQty = (v) => numberFormat('sv-SE', { maximumFractionDigits: 2 }).format(v || 0);
-const pad = (n) => String(n).padStart(2, '0');
+const fmt = (v: unknown) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format((v || 0) as number);
+const fmtKr = (v: number) => `${numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(Math.round(v || 0))} kr`;
+const fmtQty = (v: unknown) => numberFormat('sv-SE', { maximumFractionDigits: 2 }).format((v || 0) as number);
+const pad = (n: number) => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const newId = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `mv_${Date.now()}_${Math.random().toString(36).slice(2)}`);
 // Klara färger för staplar och prickar (statusfärgernas textvarianter blir bruna i ljust läge).
 const AMBER = '#f0a830';
-const formatShort = (iso) => { if (!iso) return ''; const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' }); };
+const formatShort = (iso: string | undefined) => { if (!iso) return ''; const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' }); };
 
 const MOVEMENT_TYPES = [
   { id: 'in', label: tr('lager.typeIn'), hint: tr('lager.typeInHint') },
@@ -31,18 +34,18 @@ const MOVEMENT_TYPES = [
 // Orsak vid uttag, som i Shopify och Stocky. Påverkar inte värderingen,
 // men syns i historiken så att svinn går att följa upp.
 const OUT_REASONS = ['sale', 'shrink', 'damaged', 'own_use', 'return_supplier', 'other'];
-const movementLabel = (m) => {
+const movementLabel = (m: Move) => {
   if (m.source === 'invoice') return m.type === 'in' ? tr('ui.retur_kreditfaktura') : tr('ui.sald_pa_faktura');
   const base = MOVEMENT_TYPES.find(t => t.id === m.type)?.label;
   return m.type === 'out' && m.reason ? `${base} · ${tr(`lager.reason_${m.reason}`)}` : base;
 };
 
 /** Saldot över tid för en vara, som punkter (datum, antal) för en liten kurva. */
-function stockHistory(movements, articleId) {
+function stockHistory(movements: Move[], articleId: string) {
   const list = movements.filter(m => m.articleId === articleId).slice()
     .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
   let qty = 0;
-  const points = [];
+  const points: { date: string | undefined; qty: number }[] = [];
   list.forEach(m => {
     const q = Number(m.qty) || 0;
     if (m.type === 'in') qty += q;
@@ -54,16 +57,16 @@ function stockHistory(movements, articleId) {
   return points;
 }
 
-function Sparkline({ points, color, min }) {
+function Sparkline({ points, color, min }: { points: { date: string | undefined; qty: number }[]; color: string; min: number }) {
   if (points.length < 2) return null;
   const w = 100, h = 40;
   const max = Math.max(1, ...points.map(p => p.qty), min || 0);
   // Trappsteg: saldot ligger kvar tills nästa händelse. Tidsaxeln är riktiga dagar.
-  const day = (iso) => new Date(iso).getTime();
+  const day = (iso: string | undefined) => new Date(iso!).getTime();
   const t0 = day(points[0].date), t1 = Math.max(day(points[points.length - 1].date), day(new Date().toISOString().slice(0, 10)));
-  const X = (iso) => (t1 > t0 ? ((day(iso) - t0) / (t1 - t0)) * w : 0);
-  const Y = (qty) => h - (qty / max) * (h - 4) - 2;
-  const xy = [];
+  const X = (iso: string | undefined) => (t1 > t0 ? ((day(iso) - t0) / (t1 - t0)) * w : 0);
+  const Y = (qty: number) => h - (qty / max) * (h - 4) - 2;
+  const xy: [number, number][] = [];
   points.forEach((p, i) => { if (i > 0) xy.push([X(p.date), Y(points[i - 1].qty)]); xy.push([X(p.date), Y(p.qty)]); });
   xy.push([w, Y(points[points.length - 1].qty)]);
   const line = xy.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
@@ -87,37 +90,43 @@ function Sparkline({ points, color, min }) {
  * Beställningspunkterna sparas i inventorySettings.reorderPoints. Räkningen
  * (FIFO/vägt genomsnitt, lägsta värdets princip) ligger i utils/inventory.js.
  */
-export default function Inventory({ articles = [], invoices = [], expenses = [], company, verifications = [], onAddVerification, setCompanyInfo, onAddArticle }) {
-  const manualMovements = useMemo(() => company?.stockMovements || [], [company?.stockMovements]);
-  const settings = { method: 'avg', accountKind: 'handelsvaror', lowestValue: true, stockFromInvoices: false, stockFromInvoicesSince: '', reorderPoints: {}, ...(company?.inventorySettings || {}) };
+export default function Inventory({ articles = [], invoices = [], expenses = [], company, verifications = [], onAddVerification, setCompanyInfo, onAddArticle }: {
+  articles?: Article[]; invoices?: Invoice[]; expenses?: NonNullable<Parameters<typeof findPurchaseLines>[0]['expenses']>;
+  company: InventoryCompany | null | undefined; verifications?: Verification[];
+  onAddVerification: (ver: NonNullable<ReturnType<typeof buildInventoryVerification>>) => void;
+  setCompanyInfo: SetInventoryCompany; onAddArticle?: () => void;
+  channelDays?: unknown; channelAvailable?: boolean; marginOn?: boolean;
+}) {
+  const manualMovements = useMemo(() => (company?.stockMovements || []) as Move[], [company?.stockMovements]);
+  const settings: InventorySettings & { method: string; accountKind: string; lowestValue: boolean; stockFromInvoices: boolean; stockFromInvoicesSince: string | null; reorderPoints: Record<string, unknown> } = { method: 'avg', accountKind: 'handelsvaror', lowestValue: true, stockFromInvoices: false, stockFromInvoicesSince: '', reorderPoints: {}, ...(company?.inventorySettings || {}) };
   // Lagerutgångar ur fakturor räknas fram här och sparas aldrig, så en ändrad
   // eller raderad faktura ger rätt saldo direkt (se deriveInvoiceMovements).
   const invoiceMovements = useMemo(
     () => (settings.stockFromInvoices ? deriveInvoiceMovements({ invoices, articles, movements: manualMovements, since: settings.stockFromInvoicesSince || null }) : []),
     [settings.stockFromInvoices, settings.stockFromInvoicesSince, invoices, articles, manualMovements],
   );
-  const movements = useMemo(() => [...manualMovements, ...invoiceMovements], [manualMovements, invoiceMovements]);
+  const movements = useMemo(() => [...manualMovements, ...invoiceMovements] as Move[], [manualMovements, invoiceMovements]);
   // Högsta saldot per vara i ett svep, inte alla händelser per rad (10 000 varor).
   const peakQty = useMemo(() => {
-    const byArticle = new Map();
+    const byArticle = new Map<string, Move[]>();
     for (const m of movements) { if (!m.articleId) continue; const l = byArticle.get(m.articleId); if (l) l.push(m); else byArticle.set(m.articleId, [m]); }
-    const peaks = new Map();
+    const peaks = new Map<string, number>();
     for (const [id, list] of byArticle) peaks.set(id, Math.max(0, ...stockHistory(list, id).map(p => p.qty)));
     return peaks;
   }, [movements]);
-  const lockedFor = (date) => lockedPeriodFor(date, company?.lockedFiscalYears);
-  const goods = articles.filter(a => a.type === 'vara' && a.id);
+  const lockedFor = (date: string) => lockedPeriodFor(date, company?.lockedFiscalYears);
+  const goods = articles.filter(a => a.type === 'vara' && a.id) as Good[];
   const palette = usePalette(company);
 
-  const [form, setForm] = useState(null);
+  const [form, setForm] = useState<MovementForm | null>(null);
   const [error, setError] = useState('');
   const [closingDate, setClosingDate] = useState(`${new Date().getFullYear()}-12-31`);
   const [message, setMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
-  const [detailId, setDetailId] = useState(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [purchaseOpen, setPurchaseOpen] = useState(false);
-  const [purchaseDraft, setPurchaseDraft] = useState({});
-  const [countSheet, setCountSheet] = useState(null);
+  const [purchaseDraft, setPurchaseDraft] = useState<Record<string, { articleId: string; qty: string }>>({});
+  const [countSheet, setCountSheet] = useState<{ date: string; counts: Record<string, string> } | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
@@ -126,15 +135,15 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
 
   useEffect(() => {
     if (!detailId) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setDetailId(null); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDetailId(null); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [detailId]);
 
-  const setSetting = (patch) => setCompanyInfo(prev => ({ ...prev, inventorySettings: { ...settings, ...(prev.inventorySettings || {}), ...patch } }));
-  const saveMovements = (next) => setCompanyInfo(prev => ({ ...prev, stockMovements: next }));
-  const toggleFromInvoices = (on) => setSetting({ stockFromInvoices: on, stockFromInvoicesSince: on ? (settings.stockFromInvoicesSince || todayIso()) : settings.stockFromInvoicesSince });
-  const setReorderPoint = (articleId, value) => {
+  const setSetting = (patch: InventorySettings) => setCompanyInfo(prev => ({ ...prev, inventorySettings: { ...settings, ...(prev.inventorySettings || {}), ...patch } }));
+  const saveMovements = (next: Move[]) => setCompanyInfo(prev => ({ ...prev, stockMovements: next }));
+  const toggleFromInvoices = (on: boolean) => setSetting({ stockFromInvoices: on, stockFromInvoicesSince: on ? (settings.stockFromInvoicesSince || todayIso()) : settings.stockFromInvoicesSince });
+  const setReorderPoint = (articleId: string, value: string) => {
     const next = { ...(settings.reorderPoints || {}) };
     if (value === '' || !(Number(value) > 0)) delete next[articleId];
     else next[articleId] = Number(value);
@@ -156,19 +165,19 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
   // Alla varor syns, även de utan lagerhändelse (saldo 0), med status mot
   // beställningspunkten: slut, lågt eller i lager.
   const lineById = new Map(valuation.lines.map(l => [l.articleId, l]));
-  const allRows = goods.map(g => {
-    const line = lineById.get(g.id) || { articleId: g.id, articleNumber: g.articleNumber || '', description: g.description, qty: 0, unitCost: Number(g.purchasePrice) || 0, costValue: 0, bookValue: 0, writeDown: 0, shortfall: 0, layers: [] };
+  const allRows = goods.map((g): StockRow => {
+    const line = (lineById.get(g.id) || { articleId: g.id, articleNumber: g.articleNumber || '', description: g.description, qty: 0, unitCost: Number(g.purchasePrice) || 0, costValue: 0, bookValue: 0, writeDown: 0, shortfall: 0, layers: [] }) as StockRow;
     const min = Number(settings.reorderPoints?.[g.id]) || 0;
     const status = line.qty <= 0 ? 'out' : min > 0 && line.qty <= min ? 'low' : 'ok';
     return { ...line, min, status, salePrice: Number(g.unitPrice) || 0, unit: g.unit || tr('ui.st') };
   });
-  const order = { low: 0, out: 1, ok: 2 };
+  const order: Record<string, number> = { low: 0, out: 1, ok: 2 };
   const q = search.trim().toLowerCase();
   const rows = allRows
     .filter(r => filter === 'all' || r.status === filter)
     .filter(r => !q || r.description.toLowerCase().includes(q) || (r.articleNumber || '').toLowerCase().includes(q))
     .sort((a, b) => order[a.status] - order[b.status] || a.description.localeCompare(b.description, 'sv'));
-  const count = (s) => allRows.filter(r => r.status === s).length;
+  const count = (s: string) => allRows.filter(r => r.status === s).length;
   const lowRows = allRows.filter(r => r.status === 'low');
   const issueRows = allRows.filter(r => r.shortfall > 0);
   // Inköp av varor ur leverantörsfakturor och kvitton som inte finns i lagret
@@ -179,9 +188,9 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
     () => (goods.length ? findPurchaseLines({ expenses, articles, movements: manualMovements, ignored: settings.ignoredPurchases || [], since: purchasesSince }) : []),
     [expenses, articles, manualMovements, settings.ignoredPurchases, purchasesSince, goods.length],
   );
-  const draftFor = (line) => purchaseDraft[line.key] || { articleId: line.suggestedArticleId || '', qty: '' };
-  const setDraft = (line, patch) => setPurchaseDraft(d => ({ ...d, [line.key]: { ...draftFor(line), ...patch } }));
-  const receivePurchase = (line) => {
+  const draftFor = (line: PurchaseLine) => purchaseDraft[line.key] || { articleId: (line.suggestedArticleId || '') as string, qty: '' };
+  const setDraft = (line: PurchaseLine, patch: Partial<{ articleId: string; qty: string }>) => setPurchaseDraft(d => ({ ...d, [line.key]: { ...draftFor(line), ...patch } }));
+  const receivePurchase = (line: PurchaseLine) => {
     const d = draftFor(line);
     const qty = Number(String(d.qty).replace(',', '.'));
     if (!d.articleId || !(qty > 0)) return;
@@ -191,19 +200,19 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
       note: [line.supplier, line.reference].filter(Boolean).join(' ') || undefined,
     }]);
   };
-  const ignorePurchase = (line) => setSetting({ ignoredPurchases: [...(settings.ignoredPurchases || []), line.key] });
+  const ignorePurchase = (line: PurchaseLine) => setSetting({ ignoredPurchases: [...(settings.ignoredPurchases || []), line.key] });
 
   // Inventering av alla varor på en gång: räknat antal per vara blir en
   // inventeringshändelse där det skiljer sig från saldot.
   const openCountSheet = () => setCountSheet({ date: todayIso(), counts: {} });
   const saveCountSheet = () => {
-    const added = [];
+    const added: Move[] = [];
     allRows.forEach(r => {
-      const raw = countSheet.counts[r.articleId];
+      const raw = countSheet!.counts[r.articleId];
       if (raw === undefined || raw === '') return;
       const counted = Number(String(raw).replace(',', '.'));
       if (!(counted >= 0) || counted === r.qty) return;
-      added.push({ id: newId(), articleId: r.articleId, type: 'count', date: countSheet.date, qty: counted, note: tr('lager.countSheetNote') });
+      added.push({ id: newId(), articleId: r.articleId, type: 'count', date: countSheet!.date, qty: counted, note: tr('lager.countSheetNote') });
     });
     if (added.length) saveMovements([...manualMovements, ...added]);
     setCountSheet(null);
@@ -221,28 +230,28 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
   const valueParts = byValue.slice(0, 4).map((r, i) => ({ id: r.articleId, name: r.description, value: r.bookValue, color: partColors[i] }));
   if (byValue.length > 4) valueParts.push({ id: '__rest', name: tr('lager.others', { n: byValue.length - 4 }), value: byValue.slice(4).reduce((sum, r) => sum + r.bookValue, 0), color: 'var(--text-muted)' });
 
-  const startMovement = (type, articleId) => {
+  const startMovement = (type: string, articleId?: string) => {
     const id = articleId || goods[0]?.id || '';
-    setForm({ articleId: id, type, date: todayIso(), qty: '', unitCost: goods.find(g => g.id === id)?.purchasePrice ?? '', reason: 'sale', note: '' });
+    setForm({ articleId: id, type, date: todayIso(), qty: '', unitCost: (goods.find(g => g.id === id)?.purchasePrice ?? '') as number | string, reason: 'sale', note: '' });
     setError('');
   };
 
-  const saveMovement = (e) => {
+  const saveMovement = (e: React.FormEvent) => {
     e.preventDefault();
-    const qty = Number(form.qty);
-    if (!form.articleId) return setError(tr('ui.valj_en_vara'));
-    if (!(form.type === 'count' ? qty >= 0 && form.qty !== '' : qty > 0)) return setError(tr('ui.ange_ett_antal'));
-    if (form.type === 'in' && !(Number(form.unitCost) >= 0 && form.unitCost !== '')) return setError(tr('ui.ange_inkopspris_per_enhet'));
+    const qty = Number(form!.qty);
+    if (!form!.articleId) return setError(tr('ui.valj_en_vara'));
+    if (!(form!.type === 'count' ? qty >= 0 && form!.qty !== '' : qty > 0)) return setError(tr('ui.ange_ett_antal'));
+    if (form!.type === 'in' && !(Number(form!.unitCost) >= 0 && form!.unitCost !== '')) return setError(tr('ui.ange_inkopspris_per_enhet'));
     saveMovements([...manualMovements, {
-      id: newId(), articleId: form.articleId, type: form.type, date: form.date, qty,
-      unitCost: form.type === 'in' ? Number(form.unitCost) : undefined,
-      reason: form.type === 'out' ? form.reason : undefined,
-      note: form.note.trim() || undefined,
+      id: newId(), articleId: form!.articleId, type: form!.type, date: form!.date, qty,
+      unitCost: form!.type === 'in' ? Number(form!.unitCost) : undefined,
+      reason: form!.type === 'out' ? form!.reason : undefined,
+      note: form!.note.trim() || undefined,
     }]);
     setForm(null); setError('');
   };
 
-  const removeMovement = async (m) => {
+  const removeMovement = async (m: Move) => {
     if (!(await confirmDialog(tr('ui.ta_bort_lagerhandelsen_varderingen_raknas_om')))) return;
     saveMovements(manualMovements.filter(x => x.id !== m.id));
   };
@@ -256,19 +265,19 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
   };
 
   const methodName = settings.method === 'fifo' ? tr('lager.methodFifo') : tr('lager.methodAvg');
-  const statusPill = (r) => (r.shortfall > 0
+  const statusPill = (r: StockRow) => (r.shortfall > 0
     ? <span className="agi-pill warn" title={tr('ui.fler_uttag_an_inleveranser_registrerade')}>{tr('lager.check')}</span>
     : r.status === 'out' ? <span className="agi-pill late">{tr('lager.outOfStock')}</span>
     : r.status === 'low' ? <span className="agi-pill warn">{tr('lager.low')}</span>
     : <span className="agi-pill ok">{tr('lager.inStockPill')}</span>);
-  const barColor = (r) => (r.status === 'out' ? palette.loss : r.status === 'low' ? AMBER : palette.profit);
+  const barColor = (r: StockRow) => (r.status === 'out' ? palette.loss : r.status === 'low' ? AMBER : palette.profit);
   // Stapeln: saldot mot beställningspunkten (två gånger den = full stapel).
   // Utan beställningspunkt mot det högsta saldot varan haft.
-  const barPct = (r) => {
+  const barPct = (r: StockRow) => {
     const top = r.min > 0 ? r.min * 2 : Math.max(r.qty, peakQty.get(r.articleId) || 0, 1); // högsta saldot, räknat i ett svep (2026-11-26)
     return Math.max(0, Math.min(100, (r.qty / top) * 100));
   };
-  const initial = (name) => (name || '?').trim().charAt(0).toUpperCase();
+  const initial = (name: string | undefined) => (name || '?').trim().charAt(0).toUpperCase();
 
   return (
     <>
@@ -592,8 +601,8 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px', flexWrap: 'wrap' }}>
               <label className="ws-label" style={{ margin: 0 }} htmlFor="lg-count-date">{tr('ui.datum')}</label>
-              <input id="lg-count-date" type="date" className="ws-input" style={{ width: 'auto' }} value={countSheet.date} onChange={ev => setCountSheet(c => ({ ...c, date: ev.target.value }))} />
-              <button type="button" className="agi-btn" style={{ marginLeft: 'auto' }} onClick={() => setCountSheet(c => ({ ...c, counts: Object.fromEntries(allRows.map(r => [r.articleId, fmtQty(r.qty).replace(/\s/g, '')])) }))}>{tr('lager.fillBook')}</button>
+              <input id="lg-count-date" type="date" className="ws-input" style={{ width: 'auto' }} value={countSheet.date} onChange={ev => setCountSheet(c => ({ ...c!, date: ev.target.value }))} />
+              <button type="button" className="agi-btn" style={{ marginLeft: 'auto' }} onClick={() => setCountSheet(c => ({ ...c!, counts: Object.fromEntries(allRows.map(r => [r.articleId, fmtQty(r.qty).replace(/\s/g, '')])) }))}>{tr('lager.fillBook')}</button>
             </div>
             <div className="lg-count-sheet">
               <div className="lg-count-row head"><span>{tr('ui.vara')}</span><span className="r">{tr('lager.booked')}</span><span className="r">{tr('lager.counted')}</span><span className="r">{tr('lager.diffShort')}</span></div>
@@ -605,8 +614,8 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
                   <div key={r.articleId} className="lg-count-row">
                     <span className="ws-name-text"><strong>{r.description}</strong>{r.articleNumber && <small>{r.articleNumber}</small>}</span>
                     <span className="r">{fmtQty(r.qty)}</span>
-                    <span className="r"><input className="ws-input" inputMode="decimal" placeholder="–" value={raw} onChange={ev => setCountSheet(c => ({ ...c, counts: { ...c.counts, [r.articleId]: ev.target.value } }))} aria-label={`${tr('lager.counted')} ${r.description}`} /></span>
-                    <span className={`r lg-diff${dlt > 0 ? ' up' : dlt < 0 ? ' down' : ''}`}>{dlt == null ? '' : dlt === 0 ? '±0' : `${dlt > 0 ? '+' : '−'}${fmtQty(Math.abs(dlt))}`}</span>
+                    <span className="r"><input className="ws-input" inputMode="decimal" placeholder="–" value={raw} onChange={ev => setCountSheet(c => ({ ...c!, counts: { ...c!.counts, [r.articleId]: ev.target.value } }))} aria-label={`${tr('lager.counted')} ${r.description}`} /></span>
+                    <span className={`r lg-diff${dlt! > 0 ? ' up' : dlt! < 0 ? ' down' : ''}`}>{dlt == null ? '' : dlt === 0 ? '±0' : `${dlt > 0 ? '+' : '−'}${fmtQty(Math.abs(dlt))}`}</span>
                   </div>
                 );
               })}
@@ -653,39 +662,39 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
             </div>
             <form className="ws-form" onSubmit={saveMovement}>
               <div className="ws-seg" style={{ alignSelf: 'flex-start' }}>
-                {MOVEMENT_TYPES.map(t => <button key={t.id} type="button" className={form.type === t.id ? 'on' : ''} onClick={() => setForm(f => ({ ...f, type: t.id }))}>{t.label}</button>)}
+                {MOVEMENT_TYPES.map(t => <button key={t.id} type="button" className={form.type === t.id ? 'on' : ''} onClick={() => setForm(f => ({ ...f!, type: t.id }))}>{t.label}</button>)}
               </div>
               <p className="ws-hint" style={{ marginTop: '-6px' }}>{MOVEMENT_TYPES.find(t => t.id === form.type)?.hint}</p>
               <div>
                 <label className="ws-label">{tr('ui.vara')}</label>
-                <select className="ws-input" value={form.articleId} onChange={e => setForm(f => ({ ...f, articleId: e.target.value, unitCost: goods.find(g => g.id === e.target.value)?.purchasePrice ?? f.unitCost }))}>
+                <select className="ws-input" value={form.articleId} onChange={e => setForm(f => ({ ...f!, articleId: e.target.value, unitCost: goods.find(g => g.id === e.target.value)?.purchasePrice ?? f!.unitCost }))}>
                   {goods.map(g => <option key={g.id} value={g.id}>{g.description}</option>)}
                 </select>
               </div>
               <div className="ws-grid2">
-                <div><label className="ws-label">{tr('ui.datum')}</label><input type="date" className="ws-input" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} /></div>
+                <div><label className="ws-label">{tr('ui.datum')}</label><input type="date" className="ws-input" value={form.date} onChange={e => setForm(f => ({ ...f!, date: e.target.value }))} /></div>
                 <div>
                   <label className="ws-label">{form.type === 'count' ? tr('lager.countedQty') : tr('ui.antal')}</label>
-                  <div className="ws-input-suffix"><input type="number" step="any" min="0" className="ws-input" value={form.qty} autoFocus onChange={e => setForm(f => ({ ...f, qty: e.target.value }))} /><span>{tr('ui.st')}</span></div>
+                  <div className="ws-input-suffix"><input type="number" step="any" min="0" className="ws-input" value={form.qty} autoFocus onChange={e => setForm(f => ({ ...f!, qty: e.target.value }))} /><span>{tr('ui.st')}</span></div>
                 </div>
               </div>
               {form.type === 'in' && (
                 <div>
                   <label className="ws-label">{tr('ui.inkopspris_per_enhet_kr_exkl_moms')}</label>
-                  <div className="ws-input-suffix"><input type="number" step="0.01" min="0" className="ws-input" value={form.unitCost} onChange={e => setForm(f => ({ ...f, unitCost: e.target.value }))} /><span>kr</span></div>
+                  <div className="ws-input-suffix"><input type="number" step="0.01" min="0" className="ws-input" value={form.unitCost} onChange={e => setForm(f => ({ ...f!, unitCost: e.target.value }))} /><span>kr</span></div>
                 </div>
               )}
               {form.type === 'out' && (
                 <div>
                   <label className="ws-label">{tr('lager.reason')}</label>
-                  <select className="ws-input" value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))}>
+                  <select className="ws-input" value={form.reason} onChange={e => setForm(f => ({ ...f!, reason: e.target.value }))}>
                     {OUT_REASONS.map(r => <option key={r} value={r}>{tr(`lager.reason_${r}`)}</option>)}
                   </select>
                 </div>
               )}
               <div>
                 <label className="ws-label">{tr('lager.note')}</label>
-                <input className="ws-input" value={form.note} placeholder={tr('lager.notePlaceholder')} onChange={e => setForm(f => ({ ...f, note: e.target.value }))} />
+                <input className="ws-input" value={form.note} placeholder={tr('lager.notePlaceholder')} onChange={e => setForm(f => ({ ...f!, note: e.target.value }))} />
               </div>
               {error && <p className="ws-hint" style={{ color: 'var(--status-red-text)' }}>{error}</p>}
               <div className="modal-footer" style={{ marginTop: 0 }}>
@@ -733,7 +742,7 @@ export default function Inventory({ articles = [], invoices = [], expenses = [],
               {settings.stockFromInvoices && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                   <span className="ws-hint">{tr('ui.rakna_fakturor_fran_och_med')}</span>
-                  <input type="date" className="ws-input" style={{ width: 'auto' }} value={settings.stockFromInvoicesSince} onChange={e => setSetting({ stockFromInvoicesSince: e.target.value })} />
+                  <input type="date" className="ws-input" style={{ width: 'auto' }} value={settings.stockFromInvoicesSince as string} onChange={e => setSetting({ stockFromInvoicesSince: e.target.value })} />
                 </div>
               )}
               <div className="modal-footer" style={{ marginTop: 0 }}>

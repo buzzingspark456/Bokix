@@ -32,7 +32,7 @@ interface PurchaseOrderModalProps {
   suppliers?: React.ComponentProps<typeof TextSuggestInput>['suggestions'];
   onSave: (po: PoDraft) => void;
   onReceive: (po: PoDraft, opts: { date: string; amounts: Record<string, number> }) => void;
-  onDelete?: (po: PoDraft) => void;
+  onDelete?: ((po: PoDraft) => void) | null;
   onClose: () => void;
 }
 

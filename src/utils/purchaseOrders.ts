@@ -22,7 +22,7 @@ export interface PurchaseOrder {
   [key: string]: unknown;
 }
 export type PoStatus = 'draft' | 'cancelled' | 'received' | 'partial' | 'ordered';
-export interface PoStockMovement { id: string; articleId: string; type: 'in'; date: string; qty: number; unitCost: number; poId?: string; note: string }
+export type PoStockMovement = { id: string; articleId: string; type: 'in'; date: string; qty: number; unitCost: number; poId?: string; note: string };
 export interface PoMatch<P> { po: P; total: number; net: number; diff: number; diffPct: number; sure: boolean }
 
 const round2 = (v: unknown): number => Math.round((Number(v) || 0) * 100) / 100;

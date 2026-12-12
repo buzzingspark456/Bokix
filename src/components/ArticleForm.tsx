@@ -6,7 +6,8 @@ import { numberFormat } from '../utils/intlCache';
 import { t } from '../i18n';
 import type { Account, Article as DomainArticle } from '../types/domain';
 
-type Article = DomainArticle & { rotRut?: string; descriptionEn?: string; notes?: string };
+/** En artikel som den redigeras i formuläret. */
+export type Article = DomainArticle & { rotRut?: string; descriptionEn?: string; notes?: string };
 
 // Artikelkortet (2026-11-24, admin): en sida i fyra delar (artikel, pris,
 // lager och bokföring) med spara uppe till höger. Täckningsgraden och

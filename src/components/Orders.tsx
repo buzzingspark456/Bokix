@@ -25,25 +25,45 @@ import { sendableEmail } from '../utils/validators';
 import DocSplit from './shared/DocSplit';
 import InvoiceDocument, { DEFAULT_INVOICE_TEMPLATE } from './InvoiceDocument';
 import './workspace.css';
+import type { Article, Contact, Invoice, CompanySettings } from '../types/domain';
+import type { SalesOrder, OrderRow } from '../utils/salesOrders';
+import type { InventoryCompany, SetInventoryCompany } from './Inventory';
+import type { RowAction } from './shared/RowActionMenu';
+import type { ChipItem } from './shared/ChipFilter';
+import type { IconProps } from './icons';
+
+/** En orderrad i formuläret: query är det som skrivs i artikelfältet. */
+type Line = OrderRow & { query?: string; qty?: number | string; unitPrice?: number | string; vatRate?: number | string; discount?: number | string; delivered?: number | string; invoiced?: number | string };
+/** Betalt direkt när ordern faktureras. */
+type Paid = { date: string; account: string };
+/** Ordern som sidan läser och sparar (company.salesOrders). */
+export interface Order extends SalesOrder {
+  id: string; number: string; date: string; rows: Line[]; isNew?: boolean;
+  customerId?: string; customerEmail?: string; customerOrgNr?: string; customerAddress?: string;
+  ourRef?: string; theirRef?: string; note?: string; paymentTermsDays?: number;
+  quoteId?: string; quoteNumber?: string; confirmationSentAt?: string; paidOnInvoice?: Record<string, Paid | null>;
+}
+type OrdersCompany = InventoryCompany & CompanySettings;
+type MenuAction = 'deliver' | 'invoice' | 'pdf' | 'mail';
 
 // Order (2026-11-24, admin; senare bara Handel-planen). En lista med det som
 // ska levereras och faktureras, och en orderruta där man levererar (helt
 // eller delvis, resten blir restorder) och fakturerar. Leveransen drar
 // lagret; fakturan från ordern drar det inte igen (inventory.js).
-const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
-const fmtKr = (v) => `${numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(Math.round(Number(v) || 0))} kr`;
-const fmtQty = (v) => numberFormat('sv-SE', { maximumFractionDigits: 2 }).format(Number(v) || 0);
+const fmt = (v: unknown) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
+const fmtKr = (v: unknown) => `${numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(Math.round(Number(v) || 0))} kr`;
+const fmtQty = (v: unknown) => numberFormat('sv-SE', { maximumFractionDigits: 2 }).format(Number(v) || 0);
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const newId = () => `so_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-const formatShort = (iso) => { if (!iso) return ''; const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' }); };
-const emptyRow = () => ({ key: newId(), articleId: '', articleNumber: '', description: '', qty: 1, unit: 'st', unitPrice: '', vatRate: 25, discount: 0, account: '3001', delivered: 0, invoiced: 0 });
-const STATUS_PILL = { open: 'info', partial: 'warn', delivered: 'ok', invoiced: 'neutral', cancelled: 'late' };
+const formatShort = (iso: string | undefined) => { if (!iso) return ''; const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' }); };
+const emptyRow = (): Line => ({ key: newId(), articleId: '', articleNumber: '', description: '', qty: 1, unit: 'st', unitPrice: '', vatRate: 25, discount: 0, account: '3001', delivered: 0, invoiced: 0 });
+const STATUS_PILL: Record<string, string> = { open: 'info', partial: 'warn', delivered: 'ok', invoiced: 'neutral', cancelled: 'late' };
 
 // Radens färg efter läge (orderTone i salesOrders.js), samma toner som fakturalistan.
-const isLate = (o, st) => ['open', 'partial'].includes(st) && o.deliveryDate && o.deliveryDate < todayIso();
-const TONE_BG = { late: getRowBg('overdue'), toInvoice: getRowBg('sent'), invoiced: getRowBg('paid'), cancelled: getRowBg('draft') };
+const isLate = (o: Order, st: string) => ['open', 'partial'].includes(st) && o.deliveryDate && o.deliveryDate < todayIso();
+const TONE_BG: Record<string, string | undefined> = { late: getRowBg('overdue'), toInvoice: getRowBg('sent'), invoiced: getRowBg('paid'), cancelled: getRowBg('draft') };
 // Statusbrickan i listan med samma utseende som i Kundfakturor (2026-11-26).
-const TONE_PILL = {
+const TONE_PILL: Record<string, React.CSSProperties> = {
   late: { background: STRONG_OVERDUE.bg, color: STRONG_OVERDUE.text },
   toInvoice: { background: STRONG_UNPAID.bg, color: STRONG_UNPAID.text },
   invoiced: { background: STRONG_PAID.bg, color: STRONG_PAID.text },
@@ -52,16 +72,24 @@ const TONE_PILL = {
   // Öppen: tunn blå kant och blå text, syns i både ljust och mörkt tema.
   open: { background: 'transparent', color: 'var(--status-blue-text)', border: '1px solid color-mix(in srgb, var(--status-blue-text) 55%, transparent)', fontWeight: 600 },
 };
-const tonePillLabel = (tone, st) => (tone === 'open' ? t(`so.status_${st}`) : t(`soTone.pill_${tone}`));
+const tonePillLabel = (tone: string, st: string) => (tone === 'open' ? t(`so.status_${st}`) : t(`soTone.pill_${tone}`));
 
-export default function Orders({ channelDays = [], activeCompanyId, onSyncBeforeServerCall, company, setCompanyInfo, articles = [], contacts = [], invoices = [], onCreateContact, onCreateInvoice, onOpenInvoice, onOpenQuote, globalAction, clearGlobalAction }) {
+export default function Orders({ channelDays = [], activeCompanyId, onSyncBeforeServerCall, company, setCompanyInfo, articles = [], contacts = [], invoices = [], onCreateContact, onCreateInvoice, onOpenInvoice, onOpenQuote, globalAction, clearGlobalAction }: {
+  channelDays?: Parameters<typeof channelStockMovements>[0]['channelDays']; activeCompanyId?: string | null; onSyncBeforeServerCall?: () => unknown;
+  company: OrdersCompany | null | undefined; setCompanyInfo: SetInventoryCompany;
+  articles?: Article[]; contacts?: Contact[]; invoices?: Invoice[];
+  onCreateContact?: (c: { name: string; email: string; orgNr: string; contactPerson: string; address: string }) => string;
+  onCreateInvoice?: (args: { id: string; order: Order; rows: ReturnType<typeof invoiceFromOrder>['rows']; paid: Paid | null }) => void;
+  onOpenInvoice?: (id: string) => void; onOpenQuote?: (id: string | undefined) => void;
+  globalAction?: { type?: string; payload?: { id?: string; fromQuote?: string } } | null; clearGlobalAction?: () => void;
+}) {
   // Fakturerat räknas från fakturorna som finns (applyInvoiceExistence).
-  const invoiceIdSet = useMemo(() => new Map((invoices || []).map(i => [i.id, i])), [invoices]);
-  const orders = useMemo(() => (company?.salesOrders || []).map(o => applyInvoiceExistence(o, invoiceIdSet)), [company?.salesOrders, invoiceIdSet]);
+  const invoiceIdSet = useMemo(() => new Map((invoices || []).map(i => [i.id!, i as { rows?: Array<{ id?: string; qty?: unknown }> }])), [invoices]);
+  const orders = useMemo(() => (company?.salesOrders || []).map(o => applyInvoiceExistence(o as Order, invoiceIdSet)), [company?.salesOrders, invoiceIdSet]);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');
   const [page, setPage] = useState(0);
-  const [open, setOpen] = useState(null); // ordern som visas i rutan
+  const [open, setOpen] = useState<Order | null>(null); // ordern som visas i rutan
   const [openNotice, setOpenNotice] = useState('');
   const [message, setMessage] = useState('');
   const [lp, setLp] = useListPrefs('bokix.orders.prefs', { number: true, customer: true, date: true, delivery: true, delivered: true, amount: true, status: true });
@@ -75,12 +103,12 @@ export default function Orders({ channelDays = [], activeCompanyId, onSyncBefore
     const fromInvoices = settings.stockFromInvoices ? deriveInvoiceMovements({ invoices, articles, movements: manual, since: settings.stockFromInvoicesSince || null }) : [];
     const movements = [...manual, ...fromInvoices, ...channelStockMovements({ company, articles, manual, channelDays })];
     const tracked = new Set(movements.map(m => m.articleId));
-    const qty = new Map();
-    if (movements.length) valuateInventory({ articles, movements, method: settings.method }).lines.forEach(l => qty.set(l.articleId, l.qty));
-    return { qty, tracked, reorder: settings.reorderPoints || {} };
+    const qty = new Map<string, number>();
+    if (movements.length) valuateInventory({ articles, movements, method: settings.method }).lines.forEach(l => qty.set(l.articleId as string, l.qty));
+    return { qty, tracked, reorder: (settings.reorderPoints || {}) as Record<string, unknown> };
   }, [company?.inventorySettings, company?.stockMovements, invoices, articles, channelDays]); // eslint-disable-line react-hooks/exhaustive-deps
   const articleById = useMemo(() => new Map(articles.map(a => [a.id, a])), [articles]);
-  const isStocked = (id) => articleById.get(id)?.type === 'vara' && (stock.tracked.has(id) || Number(stock.reorder[id]) > 0);
+  const isStocked = (id: string) => articleById.get(id)?.type === 'vara' && (stock.tracked.has(id) || Number(stock.reorder[id]) > 0);
 
   useEffect(() => {
     if (globalAction?.type === 'open_order') {
@@ -95,13 +123,13 @@ export default function Orders({ channelDays = [], activeCompanyId, onSyncBefore
 
   const startNew = () => setOpen({ id: newId(), number: nextOrderNumber(orders), date: todayIso(), deliveryDate: '', customerId: '', customerName: '', ourRef: '', theirRef: '', note: '', rows: [emptyRow()], isNew: true });
 
-  const saveOrder = (order, movements = []) => {
+  const saveOrder = (order: Order, movements: ReturnType<typeof deliverOrder>['movements'] = []): Order => {
     const { isNew, ...rest } = order;
     let clean = rest;
     // En ny kund som bara skrivits in läggs till i Kunder, så att fakturan har en kund.
     if (!clean.customerId && String(clean.customerName || '').trim() && onCreateContact) {
-      const existing = contacts.find(c => String(c.name || '').trim().toLowerCase() === clean.customerName.trim().toLowerCase());
-      const customerId = existing?.id || onCreateContact({ name: clean.customerName.trim(), email: clean.customerEmail || '', orgNr: clean.customerOrgNr || '', contactPerson: clean.theirRef || '', address: String(clean.customerAddress || '').split(String.fromCharCode(10))[0] || '' });
+      const existing = contacts.find(c => String(c.name || '').trim().toLowerCase() === clean.customerName!.trim().toLowerCase());
+      const customerId = existing?.id || onCreateContact({ name: clean.customerName!.trim(), email: clean.customerEmail || '', orgNr: clean.customerOrgNr || '', contactPerson: clean.theirRef || '', address: String(clean.customerAddress || '').split(String.fromCharCode(10))[0] || '' });
       clean = { ...clean, customerId };
     }
     setCompanyInfo(prev => {
@@ -111,17 +139,17 @@ export default function Orders({ channelDays = [], activeCompanyId, onSyncBefore
     });
     return clean;
   };
-  const deleteOrder = (order) => setCompanyInfo(prev => ({ ...prev, salesOrders: (prev.salesOrders || []).filter(x => x.id !== order.id) }));
+  const deleteOrder = (order: Order) => setCompanyInfo(prev => ({ ...prev, salesOrders: (prev.salesOrders || []).filter(x => x.id !== order.id) }));
 
   // Filtret följer radernas färger: Ej fakturerade är allt som inte är
   // fakturerat eller makulerat (även försenade och att fakturera).
-  const inGroup = (o, k) => {
+  const inGroup = (o: Order, k: string) => {
     if (k === 'all') return true;
     const tone = orderTone(o);
     if (k === 'notInvoiced') return tone !== 'invoiced' && tone !== 'cancelled';
     return tone === k;
   };
-  const count = (k) => orders.filter(o => inGroup(o, k)).length;
+  const count = (k: string) => orders.filter(o => inGroup(o, k)).length;
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
     return orders
@@ -132,8 +160,8 @@ export default function Orders({ channelDays = [], activeCompanyId, onSyncBefore
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   const current = Math.min(page, pages - 1);
 
-  const exportCsv = (list) => {
-    const esc = (v) => { const x = String(v ?? ''); return /[;"\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+  const exportCsv = (list: Order[]) => {
+    const esc = (v: unknown) => { const x = String(v ?? ''); return /[;"\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
     const head = [t('so.colNumber'), t('so.colCustomer'), t('so.colDate'), t('so.colDelivery'), t('ui.status'), t('so.net'), t('ui.moms'), t('so.total')];
     const lines = list.map(o => { const tt = orderTotals(o); return [o.number, o.customerName, o.date, o.deliveryDate || '', t(`so.status_${orderStatus(o)}`), tt.net, tt.vat, tt.total].map(v => (typeof v === 'number' ? String(v).replace('.', ',') : v)).map(esc).join(';'); });
     downloadCsv(`order_${todayIso()}.csv`, '\ufeff' + [head.join(';'), ...lines].join('\r\n'));
@@ -144,13 +172,13 @@ export default function Orders({ channelDays = [], activeCompanyId, onSyncBefore
   // ⋮-menyn på varje rad (2026-11-26), som i Offerter och Kundfakturor. Det
   // som kräver ordervyn (leverans, betalningsval, PDF) öppnar ordern och
   // startar det direkt (initialAction i OrderPage).
-  const [openAction, setOpenAction] = useState(null);
-  const openWith = (o, action = null) => { setOpenAction(action); setOpen(o); };
-  const copyOrder = (o) => openWith({ ...o, id: newId(), number: nextOrderNumber(orders), date: todayIso(), deliveryDate: '', cancelled: false, quoteId: undefined, quoteNumber: undefined, invoiceIds: [], invoiceLines: undefined, paidOnInvoice: undefined, confirmationSentAt: undefined, rows: (o.rows || []).map(r => ({ ...r, key: newId(), delivered: 0, invoiced: 0 })), isNew: true });
-  const orderMenu = (o) => {
+  const [openAction, setOpenAction] = useState<MenuAction | null>(null);
+  const openWith = (o: Order, action: MenuAction | null = null) => { setOpenAction(action); setOpen(o); };
+  const copyOrder = (o: Order) => openWith({ ...o, id: newId(), number: nextOrderNumber(orders), date: todayIso(), deliveryDate: '', cancelled: false, quoteId: undefined, quoteNumber: undefined, invoiceIds: [], invoiceLines: undefined, paidOnInvoice: undefined, confirmationSentAt: undefined, rows: (o.rows || []).map(r => ({ ...r, key: newId(), delivered: 0, invoiced: 0 })), isNew: true });
+  const orderMenu = (o: Order) => {
     const st = orderStatus(o);
     const live = st !== 'cancelled';
-    const items = [{ key: 'open', label: t('soMenu.open'), icon: Eye, onClick: () => openWith(o) }];
+    const items: RowAction[] = [{ key: 'open', label: t('soMenu.open'), icon: Eye, onClick: () => openWith(o) }];
     if (st === 'open' || st === 'partial') items.push({ key: 'deliver', label: t('so.deliver'), icon: Truck, onClick: () => openWith(o, 'deliver') });
     if (live && (o.rows || []).some(r => rowLeftToInvoice(r) > 0)) items.push({ key: 'invoice', label: t('so.invoice'), icon: FileText, onClick: () => openWith(o, 'invoice') });
     const lastInvoice = (o.invoiceIds || []).at(-1);
@@ -182,7 +210,7 @@ export default function Orders({ channelDays = [], activeCompanyId, onSyncBefore
             lockedFor={(date) => lockedPeriodFor(date, company?.lockedFiscalYears)}
             onSave={(o, movements) => saveOrder(o, movements)}
             onDelete={(o) => { deleteOrder(o); setMessage(t('so.deleted', { n: o.number })); }}
-            onInvoice={(o, paid = null) => {
+            onInvoice={(o: Order, paid: Paid | null = null) => {
               const invoiceId = `inv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
               const { rows: invRows, order: next } = invoiceFromOrder(o, invoiceId);
               if (!invRows.length) return null;
@@ -227,7 +255,7 @@ export default function Orders({ channelDays = [], activeCompanyId, onSyncBefore
                 ['toInvoice', t('soTone.toInvoice'), count('toInvoice'), 'dot-toinvoice'],
                 ['invoiced', t('soTone.invoiced'), count('invoiced'), 'dot-invoiced'],
                 ['cancelled', t('soTone.cancelled'), count('cancelled'), 'dot-cancelled'],
-              ].filter(([id, , n]) => id === 'all' || n > 0 || id === filter)} />
+              ].filter(([id, , n]) => id === 'all' || n! > 0 || id === filter) as ChipItem[]} />
           </div>
         </ListFilterBar>
       )}
@@ -290,7 +318,7 @@ export default function Orders({ channelDays = [], activeCompanyId, onSyncBefore
                               <span className="po-prog"><span className="pz-m-track"><span style={{ width: `${Math.round((got / all) * 100)}%`, background: 'var(--status-green-text)' }} /></span><small>{t('po.progress', { got: fmtQty(got), all: fmtQty(all) })}</small></span>
                             )}</td>}
                             {lp.cols.amount && <td className="r ar-price">{fmtKr(orderTotals(o).net)}</td>}
-                            {lp.cols.status && <td className="r po-status"><span style={{ ...INV_PILL, ...TONE_PILL[tone] }}>{tone === 'invoiced' && <Check size={12} />}{tonePillLabel(tone, st)}</span></td>}
+                            {lp.cols.status && <td className="r po-status"><span style={{ ...INV_PILL, ...TONE_PILL[tone] } as React.CSSProperties}>{tone === 'invoiced' && <Check size={12} />}{tonePillLabel(tone, st)}</span></td>}
                             <td className="po-menu" onClick={e => e.stopPropagation()}><RowActionMenu ariaLabel={t('soMenu.aria', { n: o.number })} items={orderMenu(o)} /></td>
                           </tr>
                         );
@@ -308,33 +336,39 @@ export default function Orders({ channelDays = [], activeCompanyId, onSyncBefore
   );
 }
 
-function OrderPage({ initial, company, articles, contacts, stockQty, reservedElsewhere, isStocked, lockedFor, onSave, onDelete, onInvoice, onOpenInvoice, onOpenQuote, onMessage, onClose, initialNotice = '', initialAction = null, activeCompanyId, onSyncBeforeServerCall }) {
-  const [o, setO] = useState(() => ({ paymentTermsDays: Number(company?.paymentTermsDays) || 30, ...initial }));
-  const [mode, setMode] = useState('view'); // 'view' | 'deliver'
+function OrderPage({ initial, company, articles, contacts, stockQty, reservedElsewhere, isStocked, lockedFor, onSave, onDelete, onInvoice, onOpenInvoice, onOpenQuote, onMessage, onClose, initialNotice = '', initialAction = null, activeCompanyId, onSyncBeforeServerCall }: {
+  initial: Order; company: OrdersCompany | null | undefined; articles: Article[]; contacts: Contact[];
+  stockQty: Map<string, number>; reservedElsewhere: Map<string, number>; isStocked: (id: string) => boolean; lockedFor: (date: string) => string | null | undefined | false;
+  onSave: (o: Order, movements?: ReturnType<typeof deliverOrder>['movements']) => Order; onDelete: (o: Order) => void; onInvoice: (o: Order, paid?: Paid | null) => Order | null;
+  onOpenInvoice?: (id: string) => void; onOpenQuote?: (id: string | undefined) => void; onMessage: (msg: string) => void; onClose: () => void;
+  initialNotice?: string; initialAction?: MenuAction | null; activeCompanyId?: string | null; onSyncBeforeServerCall?: () => unknown;
+}) {
+  const [o, setO] = useState<Order>(() => ({ paymentTermsDays: Number(company?.paymentTermsDays) || 30, ...initial }));
+  const [mode, setMode] = useState<'view' | 'deliver'>('view'); // 'view' | 'deliver'
   const [deliverDate, setDeliverDate] = useState(todayIso());
-  const [amounts, setAmounts] = useState({});
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [showPreview, setShowPreview] = useState(false);
   // Hur kunden betalar när ordern faktureras: null eller en funktion som tar valet.
-  const [payAsk, setPayAsk] = useState(null);
+  const [payAsk, setPayAsk] = useState<((paid: Paid | null) => void) | null>(null);
   const [payWay, setPayWay] = useState('invoice');
   const [payAccount, setPayAccount] = useState('1930');
   const [payDate, setPayDate] = useState(todayIso());
   const [notice, setNotice] = useState(initialNotice);
   // Mejla orderbekräftelsen (2026-11-25): samma utskick som offerter, PDF bifogad.
-  const [mail, setMail] = useState(null); // { to, message, busy, error }
+  const [mail, setMail] = useState<{ to: string; message: string; busy: boolean; error: string } | null>(null); // { to, message, busy, error }
   const openMail = () => {
     const e = validate(); if (e) return setError(e);
     setMail({ to: o.customerEmail || contact?.email || '', message: t('so.mailDefault', { n: o.number }), busy: false, error: '' });
   };
   const sendMail = async () => {
-    const to = String(mail.to || '').trim();
-    if (!sendableEmail(to)) return setMail(m => ({ ...m, error: t('so.mailBadTo') }));
-    setMail(m => ({ ...m, busy: true, error: '' }));
+    const to = String(mail!.to || '').trim();
+    if (!sendableEmail(to)) return setMail(m => ({ ...m!, error: t('so.mailBadTo') }));
+    setMail(m => ({ ...m!, busy: true, error: '' }));
     try {
-      const esc = (x) => String(x).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+      const esc = (x: unknown) => String(x).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' } as Record<string, string>)[c]);
       const sender = (company?.invoiceDisplayName || company?.name) || '';
-      const html = `<p>${esc(mail.message).replace(/\n/g, '<br/>')}</p><p>Med vänlig hälsning<br/>${esc(sender)}</p>`;
+      const html = `<p>${esc(mail!.message).replace(/\n/g, '<br/>')}</p><p>Med vänlig hälsning<br/>${esc(sender)}</p>`;
       const attachmentBase64 = await getInvoicePdfBase64(captureRef.current);
       await onSyncBeforeServerCall?.();
       await sendInvoiceEmail({ to, subject: t('so.mailSubject', { n: o.number, company: sender }), html, replyTo: company?.email || undefined, attachmentBase64, attachmentFilename: `orderbekraftelse-${o.number}.pdf`, company_id: activeCompanyId });
@@ -343,33 +377,33 @@ function OrderPage({ initial, company, articles, contacts, stockQty, reservedEls
       setMail(null);
       setNotice(t('so.mailSent', { to }));
     } catch (err) {
-      setMail(m => ({ ...m, busy: false, error: err?.message || t('so.mailFailed') }));
+      setMail(m => ({ ...m!, busy: false, error: (err as Error)?.message || t('so.mailFailed') }));
     }
   };
-  const askPay = (run) => { setPayWay('invoice'); setPayDate(todayIso()); setPayAsk(() => run); };
-  const afterInvoice = (savedAfter, paid) => {
+  const askPay = (run: (paid: Paid | null) => void) => { setPayWay('invoice'); setPayDate(todayIso()); setPayAsk(() => run); };
+  const afterInvoice = (savedAfter: Order | null, paid: Paid | null) => {
     if (!savedAfter) return;
     if (paid) { setO(savedAfter); setNotice(t('so.paidDone', { n: savedAfter.number })); }
   };
   const [pdfBusy, setPdfBusy] = useState(false);
-  const captureRef = useRef(null);
+  const captureRef = useRef<HTMLDivElement>(null);
   const status = orderStatus(o);
   const editable = orderEditable(o);
   const byId = useMemo(() => new Map(articles.map(a => [a.id, a])), [articles]);
-  const available = (id) => (stockQty.get(id) || 0) - (reservedElsewhere.get(id) || 0);
+  const available = (id: string) => (stockQty.get(id) || 0) - (reservedElsewhere.get(id) || 0);
   const lines = (o.rows || []).filter(r => r.articleId || r.description || r.query);
   const totals = orderTotals({ rows: lines });
   const leftToDeliver = lines.some(r => rowLeftToDeliver(r) > 0);
   const leftToInvoice = lines.some(r => rowLeftToInvoice(r) > 0);
   const contact = contacts.find(c => c.id === o.customerId);
 
-  const setRow = (key, patch) => setO(p => ({ ...p, rows: p.rows.map(r => (r.key === key ? { ...r, ...patch } : r)) }));
-  const pickArticle = (key, a) => setRow(key, {
+  const setRow = (key: string, patch: Partial<Line>) => setO(p => ({ ...p, rows: p.rows.map(r => (r.key === key ? { ...r, ...patch } : r)) }));
+  const pickArticle = (key: string, a: Article) => setRow(key, {
     articleId: a.id, articleNumber: a.articleNumber || '', description: a.description || '', unit: a.unit || 'st',
     unitPrice: a.unitPrice ?? '', vatRate: Number(a.vatRate ?? 25), account: a.account || '3001', query: undefined,
   });
-  const contactAddress = (c) => (c ? [c.address, [c.postalCode || c.zip, c.city].filter(Boolean).join(' ')].filter(Boolean).join('\n') : '');
-  const pickCustomer = (name) => {
+  const contactAddress = (c: Contact | undefined) => (c ? [c.address, [c.postalCode || c.zip, c.city].filter(Boolean).join(' ')].filter(Boolean).join('\n') : '');
+  const pickCustomer = (name: string) => {
     const c = contacts.find(x => String(x.name || '').trim().toLowerCase() === String(name).trim().toLowerCase());
     setO(p => ({
       ...p, customerName: name, customerId: c?.id || '',
@@ -383,9 +417,9 @@ function OrderPage({ initial, company, articles, contacts, stockQty, reservedEls
     if (lines.some(r => !String(r.description || r.query || '').trim() || !(num(r.qty) > 0))) return t('so.errRow');
     return '';
   };
-  const clean = (p) => ({
+  const clean = (p: Order): Order => ({
     ...p, customerName: String(p.customerName || '').trim(),
-    rows: lines.map(({ query, ...r }) => ({ ...r, description: r.description || query || '', qty: num(r.qty), unitPrice: num(r.unitPrice), vatRate: num(r.vatRate), discount: num(r.discount), delivered: num(r.delivered), invoiced: num(r.invoiced) })),
+    rows: lines.map(({ query, ...r }) => ({ ...r, description: (r.description || query || '') as string, qty: num(r.qty), unitPrice: num(r.unitPrice), vatRate: num(r.vatRate), discount: num(r.discount), delivered: num(r.delivered), invoiced: num(r.invoiced) })),
   });
   const save = (close = true) => {
     const e = validate(); if (e) { setError(e); return null; }
@@ -407,7 +441,7 @@ function OrderPage({ initial, company, articles, contacts, stockQty, reservedEls
     setError('');
     setMode('deliver');
   };
-  const confirmDeliver = (thenInvoice = false) => {
+  const confirmDeliver = (thenInvoice: boolean = false) => {
     if (lockedFor(deliverDate)) return setError(t('ui.rakenskapsaret_ar_last', { v0: lockedFor(deliverDate) }));
     const res = deliverOrder(clean(o), { date: deliverDate, amounts: Object.fromEntries(Object.entries(amounts).map(([k, v]) => [k, num(v)])), newId, isStocked });
     if (!res.delivered) return setError(t('so.errDeliver'));
@@ -415,7 +449,7 @@ function OrderPage({ initial, company, articles, contacts, stockQty, reservedEls
     setO(saved);
     setMode('view');
     setError('');
-    if (thenInvoice) { askPay((paid) => afterInvoice(onInvoice(saved, paid), paid)); return; }
+    if (thenInvoice) { askPay((paid: Paid | null) => afterInvoice(onInvoice(saved, paid), paid)); return; }
     setNotice(orderStatus(saved) === 'partial' ? t('so.deliveredPart', { n: saved.number }) : t('so.deliveredAll', { n: saved.number }));
     onMessage(orderStatus(saved) === 'partial' ? t('so.deliveredPart', { n: saved.number }) : t('so.deliveredAll', { n: saved.number }));
   };
@@ -426,7 +460,7 @@ function OrderPage({ initial, company, articles, contacts, stockQty, reservedEls
     const short = lines.some(r => r.articleId && isStocked(r.articleId) && rowLeftToDeliver(r) > available(r.articleId));
     if (short) { startDeliver(); setError(t('so.shortInfo')); return; }
     if (lockedFor(todayIso())) return setError(t('ui.rakenskapsaret_ar_last', { v0: lockedFor(todayIso()) }));
-    askPay((paid) => {
+    askPay((paid: Paid | null) => {
       const date = paid?.date || todayIso();
       if (lockedFor(date)) return setError(t('ui.rakenskapsaret_ar_last', { v0: lockedFor(date) }));
       const res = deliverOrder(clean(o), { date, newId, isStocked });
@@ -437,7 +471,7 @@ function OrderPage({ initial, company, articles, contacts, stockQty, reservedEls
   };
   const invoiceNow = () => {
     const e = validate(); if (e) return setError(e);
-    askPay((paid) => { const saved = save(false); if (saved) afterInvoice(onInvoice(saved, paid), paid); });
+    askPay((paid: Paid | null) => { const saved = save(false); if (saved) afterInvoice(onInvoice(saved, paid), paid); });
   };
   const confirmPay = () => {
     const run = payAsk;
@@ -545,9 +579,9 @@ function OrderPage({ initial, company, articles, contacts, stockQty, reservedEls
       </div>
       {error && <div className="so-error">{error}</div>}
       {!error && (notice || guide) && (
-        <div className={`so-guide is-${notice ? 'done' : guide.tone}`}>
-          <span className="so-guide-dot" aria-hidden="true">{notice || guide.tone === 'done' ? <Check size={13} /> : <ChevronRight size={13} />}</span>
-          <span className="so-guide-text">{notice ? <>{notice}{guide && guide.tone !== 'done' ? <> {guide.text}</> : null}</> : guide.text}</span>
+        <div className={`so-guide is-${notice ? 'done' : guide!.tone}`}>
+          <span className="so-guide-dot" aria-hidden="true">{notice || guide!.tone === 'done' ? <Check size={13} /> : <ChevronRight size={13} />}</span>
+          <span className="so-guide-text">{notice ? <>{notice}{guide && guide.tone !== 'done' ? <> {guide.text}</> : null}</> : guide!.text}</span>
           {guide?.action && <button type="button" className="so-guide-btn" onClick={guide.action[1]}>{guide.action[0]}</button>}
           {notice && <button type="button" className="so-guide-x" onClick={() => setNotice('')} aria-label={t('ui.stang')}><X size={13} /></button>}
         </div>
@@ -562,7 +596,7 @@ function OrderPage({ initial, company, articles, contacts, stockQty, reservedEls
                 <span>{t('so.customer')} <em>*</em></span>
                 {editable ? <>
                   <TextSuggestInput className="ws-input" value={o.customerName || ''} onChange={pickCustomer} placeholder={t('so.customerPh')} autoFocus={o.isNew}
-                    suggestions={contacts.filter(c => c.name && c.type !== 'supplier').map(c => ({ value: c.name, meta: c.orgNr || c.email || '' }))} />
+                    suggestions={contacts.filter(c => c.name && c.type !== 'supplier').map(c => ({ value: c.name!, meta: c.orgNr || c.email || '' }))} />
                   {o.customerName && !o.customerId && <small className="so-hint-new">{t('so.newCustomer')}</small>}
                 </> : <div className="so-static">{o.customerName}</div>}
               </label>
@@ -629,7 +663,7 @@ function OrderPage({ initial, company, articles, contacts, stockQty, reservedEls
                   {o.rows.map(r => {
                     const a = byId.get(r.articleId);
                     const stocked = r.articleId && isStocked(r.articleId);
-                    const free = stocked ? available(r.articleId) : null;
+                    const free = stocked ? available(r.articleId!) : null;
                     return (
                       <div key={r.key} className="lg-dl-row so-edit">
                         <div className="so-item">
@@ -638,7 +672,7 @@ function OrderPage({ initial, company, articles, contacts, stockQty, reservedEls
                             inputProps={{ 'aria-label': t('so.colItem') }}
                             onChange={v => setO(p => ({ ...p, rows: p.rows.map(x => (x.key === r.key ? { ...x, query: v, articleId: '', articleNumber: '', description: v } : x)) }))}
                             onPick={art => pickArticle(r.key, art)} />
-                          {stocked && <small className={num(r.qty) > free ? 'so-short' : ''}>{num(r.qty) > free ? t('so.shortRow', { free: fmtQty(Math.max(0, free)), unit: r.unit || a?.unit || 'st' }) : t('so.freeRow', { free: fmtQty(free), unit: r.unit || a?.unit || 'st' })}</small>}
+                          {stocked && <small className={num(r.qty) > free! ? 'so-short' : ''}>{num(r.qty) > free! ? t('so.shortRow', { free: fmtQty(Math.max(0, free!)), unit: r.unit || a?.unit || 'st' }) : t('so.freeRow', { free: fmtQty(free), unit: r.unit || a?.unit || 'st' })}</small>}
                         </div>
                         <div className="ws-input-suffix"><input className="ws-input" inputMode="decimal" value={r.qty} onChange={e => setRow(r.key, { qty: e.target.value })} aria-label={t('lager.colQty')} /><span>{r.unit || 'st'}</span></div>
                         <div className="ws-input-suffix"><input className="ws-input" inputMode="decimal" placeholder="0" value={r.unitPrice} onChange={e => setRow(r.key, { unitPrice: e.target.value })} aria-label={t('so.colPrice')} /><span>kr</span></div>
@@ -664,7 +698,7 @@ function OrderPage({ initial, company, articles, contacts, stockQty, reservedEls
                       <div key={r.key} className="lg-dl-row so-track-row">
                         <span className="lg-move-name" style={{ cursor: 'default' }}>
                           <strong>{r.description}</strong>
-                          <small>{[r.articleNumber, `${fmt(r.unitPrice)} kr/${r.unit || 'st'}`, mode === 'deliver' && stocked ? t('so.freeRow', { free: fmtQty(available(r.articleId)), unit: r.unit || 'st' }) : null, left > 0 && mode !== 'deliver' ? t('so.backorder', { n: fmtQty(left), unit: r.unit || 'st' }) : null].filter(Boolean).join(' · ')}</small>
+                          <small>{[r.articleNumber, `${fmt(r.unitPrice)} kr/${r.unit || 'st'}`, mode === 'deliver' && stocked ? t('so.freeRow', { free: fmtQty(available(r.articleId!)), unit: r.unit || 'st' }) : null, left > 0 && mode !== 'deliver' ? t('so.backorder', { n: fmtQty(left), unit: r.unit || 'st' }) : null].filter(Boolean).join(' · ')}</small>
                         </span>
                         <span className="r">{fmtQty(r.qty)} {r.unit || 'st'}</span>
                         <span className={`r${left === 0 ? ' po-done' : ''}`}>{left === 0 ? <><Check size={13} /> {fmtQty(r.delivered)}</> : fmtQty(r.delivered)}</span>
@@ -706,8 +740,8 @@ function OrderPage({ initial, company, articles, contacts, stockQty, reservedEls
               <button type="button" className="modal-close" onClick={() => setMail(null)} disabled={mail.busy} aria-label={t('ui.stang')}><X size={18} /></button>
             </div>
             <div className="so-grid" style={{ gridTemplateColumns: '1fr' }}>
-              <label className="af-f"><span>{t('so.mailTo')}</span><input className="ws-input" type="email" value={mail.to} onChange={e => setMail(m => ({ ...m, to: e.target.value, error: '' }))} autoFocus /></label>
-              <label className="af-f"><span>{t('ui.meddelande')}</span><textarea className="ws-input" rows={5} value={mail.message} onChange={e => setMail(m => ({ ...m, message: e.target.value }))} style={{ height: 'auto', paddingTop: '9px' }} /></label>
+              <label className="af-f"><span>{t('so.mailTo')}</span><input className="ws-input" type="email" value={mail.to} onChange={e => setMail(m => ({ ...m!, to: e.target.value, error: '' }))} autoFocus /></label>
+              <label className="af-f"><span>{t('ui.meddelande')}</span><textarea className="ws-input" rows={5} value={mail.message} onChange={e => setMail(m => ({ ...m!, message: e.target.value }))} style={{ height: 'auto', paddingTop: '9px' }} /></label>
               <small className="ws-hint">{t('so.mailPdfNote', { n: o.number })}</small>
               {mail.error && <small style={{ color: 'var(--status-red-text)', fontWeight: 600 }}>{mail.error}</small>}
             </div>
