@@ -47,7 +47,7 @@ export function KpiGrid({ children }: { children?: React.ReactNode }) {
 }
 
 /** Startsidans färger (intäkt blå, kostnad korall, resultat grönt), följer temat och företagets val. */
-export function usePalette(company: { reportDisplay?: { colors?: ChartColorPrefs | null } | null } | null | undefined) {
+export function usePalette(company?: { reportDisplay?: { colors?: ChartColorPrefs | null } | null } | null | undefined) {
   const dark = useIsDarkTheme();
   return useMemo(() => resolveChartPalette(company?.reportDisplay?.colors, { dark }), [company?.reportDisplay?.colors, dark]);
 }

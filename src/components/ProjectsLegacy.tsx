@@ -15,51 +15,72 @@ import { invoiceNetSek } from '../utils/contactTotals';
 import { t as tr, dateLocale } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
 import './workspace.css';
+import type { Contact, Invoice } from '../types/domain';
+import type { EntityItem } from './shared/SearchInputs';
 
-const formatSEK = (val) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(val || 0);
+/** En registrering i tidrapporten (personId saknas på gamla poster = kontoinnehavaren). */
+export type ProjectTimeEntry = { id: string; date: string; projectId?: string | null; personId?: string; hours: number; description?: string; [key: string]: unknown };
+/** Projektet som det sparas. */
+export type StoredProject = {
+  id: string; projectNumber?: string; name: string; customerId?: string; department?: string; color?: string; description?: string;
+  budgetHours?: number | string; hourlyRate?: number | string; startDate?: string; endDate?: string; status?: string;
+  timeSpent?: number; revenue?: number; cost?: number; [key: string]: unknown;
+};
+/** Projektet med intäkt, kostnad och tid uträknade. */
+type ProjectView = StoredProject & { revenue: number; cost: number; hours: number; budgetHours: number; customerName: string; unbilledHours: number };
+/** Attestläget för en persons tidrapport en månad. */
+export type TimeReportStatus = { id: string; personId: string; monthKey: string; customerId?: string | null; status: string };
+export type ProjectExpense = { id?: string; projectId?: string; date?: string; netAmount?: unknown; amount?: unknown; vatAmount?: unknown; supplier?: string; supplierName?: string; description?: string };
+type Person = { id: string; name: string };
+type ProjectEmployee = { id: string; firstName?: string; lastName?: string };
+type SetList<T> = (update: (prev: T[]) => T[]) => void;
+type MonthReport = { person: Person; monthKey: string; entries: ProjectTimeEntry[]; hours: number; status: string };
+type ProjectForm = { name: string; customerId: string; department: string; color: string; description: string; budgetHours: number | string; hourlyRate: number | string; startDate: string; endDate: string; status: string; [key: string]: unknown };
+
+const formatSEK = (val: number | null | undefined) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(val || 0);
 
 // ── Veckohjälpare (måndag–söndag) ──
-function getStartOfWeek(date) {
+function getStartOfWeek(date: Date) {
   const d = new Date(date);
   const day = d.getDay(), diff = d.getDate() - day + (day === 0 ? -6 : 1);
   return new Date(d.getFullYear(), d.getMonth(), diff);
 }
-function getDatesOfWeek(startDate) {
+function getDatesOfWeek(startDate: Date) {
   return Array.from({ length: 7 }).map((_, i) => {
     const d = new Date(startDate);
     d.setDate(d.getDate() + i);
     return d;
   });
 }
-function getISODate(date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; }
-function sumHours(entries) { return entries.reduce((s, t) => s + (Number(t.hours) || 0), 0); }
-function formatHours(h) { return (Math.round(h * 4) / 4).toString().replace('.', ','); }
-function parseHours(text) {
+function getISODate(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; }
+function sumHours(entries: Array<{ hours?: unknown }>) { return entries.reduce((s, t) => s + (Number(t.hours) || 0), 0); }
+function formatHours(h: number) { return (Math.round(h * 4) / 4).toString().replace('.', ','); }
+function parseHours(text: unknown) {
   const v = Number(String(text).trim().replace(',', '.'));
   return Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : 0;
 }
-function isoWeekNumber(date) {
+function isoWeekNumber(date: Date) {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
   const day = d.getUTCDay() || 7;
   d.setUTCDate(d.getUTCDate() + 4 - day);
   const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  return Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
+  return Math.ceil((((d as unknown as number) - (yearStart as unknown as number)) / 86400000 + 1) / 7);
 }
 
-function formatWeekRange(weekDates) {
+function formatWeekRange(weekDates: Date[]) {
   const start = weekDates[0], end = weekDates[6];
-  const monthName = (d) => d.toLocaleDateString(dateLocale(), { month: 'long' });
+  const monthName = (d: Date) => d.toLocaleDateString(dateLocale(), { month: 'long' });
   if (start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()) {
     return `${start.getDate()}–${end.getDate()} ${monthName(end)} ${end.getFullYear()}`;
   }
   return `${start.getDate()} ${monthName(start)} – ${end.getDate()} ${monthName(end)} ${end.getFullYear()}`;
 }
-function formatDayLong(iso) {
+function formatDayLong(iso: string) {
   const [y, m, d] = iso.split('-').map(Number);
   const text = new Date(y, m - 1, d).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
-function formatDay(iso) {
+function formatDay(iso: string | undefined) {
   if (!iso) return '';
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' });
@@ -70,7 +91,7 @@ const PROJECT_COLORS = [BRAND.green, '#1e293b', '#3b82f6', '#f59e0b', '#ef4444',
 
 // Projektnummer (P-001, P-002, ...) — tilldelas vid sparande, samma princip
 // som offert- och fakturanummer.
-const getNextProjectNumber = (list) => {
+const getNextProjectNumber = (list: StoredProject[]) => {
   const nums = list.map(p => Number(String(p.projectNumber || '').replace('P-', ''))).filter(n => !isNaN(n));
   return `P-${String((nums.length > 0 ? Math.max(...nums) : 0) + 1).padStart(3, '0')}`;
 };
@@ -81,7 +102,7 @@ const getNextProjectNumber = (list) => {
 // ══════════════════════════════════════════════════════════════════════
 const SELF_PERSON_ID = '__self__';
 
-function getPersonList(employees) {
+function getPersonList(employees: ProjectEmployee[]): Person[] {
   return [
     { id: SELF_PERSON_ID, name: tr('proj.me') },
     ...employees.map(e => ({ id: e.id, name: `${e.firstName || ''} ${e.lastName || ''}`.trim() || tr('ui.namnlos') })),
@@ -89,35 +110,35 @@ function getPersonList(employees) {
 }
 
 const TIME_REPORT_STAGES = ['pending', 'submitted', 'attested', 'approved'];
-const TIME_REPORT_STATUS = {
+const TIME_REPORT_STATUS: Record<string, { label: string; cls: string }> = {
   pending: { label: tr('ui.pagaende'), cls: 'mute' },
   submitted: { label: tr('ui.inskickad'), cls: 'warn' },
   attested: { label: tr('ui.attesterad'), cls: 'warn' },
   approved: { label: tr('ui.godkand'), cls: 'ok' },
 };
 
-function getMonthKey(dateStr) { return (dateStr || '').slice(0, 7); }
-function formatMonthLabel(monthKey) {
+function getMonthKey(dateStr: string | undefined) { return (dateStr || '').slice(0, 7); }
+function formatMonthLabel(monthKey: string) {
   const [y, m] = (monthKey || '').split('-').map(Number);
   if (!y || !m) return monthKey || '—';
   return new Date(y, m - 1, 1).toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' });
 }
-function reportKey(personId, monthKey, customerId) { return `${personId}|${monthKey}|${customerId || 'none'}`; }
-function shiftMonthKey(monthKey, delta) {
+function reportKey(personId: string, monthKey: string, customerId?: string | null) { return `${personId}|${monthKey}|${customerId || 'none'}`; }
+function shiftMonthKey(monthKey: string, delta: number) {
   const [y, m] = monthKey.split('-').map(Number);
   const d = new Date(y, m - 1 + delta, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
-function getReportStatus(timeReportStatuses, personId, monthKey, customerId) {
+function getReportStatus(timeReportStatuses: TimeReportStatus[], personId: string, monthKey: string, customerId?: string | null) {
   const key = reportKey(personId, monthKey, customerId);
   const found = (timeReportStatuses || []).find(s => reportKey(s.personId, s.monthKey, s.customerId) === key);
   return found?.status || 'pending';
 }
 
-const expenseNet = (e) => Number(e.netAmount) || ((Number(e.amount) || 0) - (Number(e.vatAmount) || 0)) || 0;
+const expenseNet = (e: ProjectExpense) => Number(e.netAmount) || ((Number(e.amount) || 0) - (Number(e.vatAmount) || 0)) || 0;
 
 /** Tid mot budget som stapel; gul från 80 %, röd över 100 %. */
-function TimeBar({ spent, budget, wide = false }) {
+function TimeBar({ spent, budget, wide = false }: { spent: number; budget: number; wide?: boolean }) {
   if (!budget) return <span style={{ fontSize: '13px', color: 'var(--text-main)' }}>{formatHours(spent)} {tr('ui.h')}</span>;
   const pct = (spent / budget) * 100;
   const cls = pct > 100 ? 'over' : pct >= 80 ? 'warn' : '';
@@ -131,14 +152,14 @@ function TimeBar({ spent, budget, wide = false }) {
   );
 }
 
-const statusPill = (p) => (p.status === 'finished'
+const statusPill = (p: { status?: string }) => (p.status === 'finished'
   ? <span className="agi-pill" style={{ background: 'var(--bg-muted)', color: 'var(--text-secondary)' }}>{tr('ui.avslutat')}</span>
   : <span className="agi-pill ok">{tr('ui.pagar')}</span>);
 
 // ── En timruta i veckorutnätet: man skriver timmarna direkt, som i
 // Harvest och Fortnox tidredovisning. Sparas när man lämnar rutan eller
 // trycker Enter; en tömd ruta tar bort registreringen. ──
-function HourCell({ hours, onCommit, label }) {
+function HourCell({ hours, onCommit, label }: { hours: number; onCommit: (hours: number) => void; label: string }) {
   const initial = hours ? formatHours(hours) : '';
   const [text, setText] = useState(initial);
   useEffect(() => { setText(initial); }, [initial]);
@@ -167,11 +188,14 @@ function HourCell({ hours, onCommit, label }) {
 
 // ── Veckans tidrapport: rader = projekt, kolumner = dagar. På telefon en
 // dag i taget med en dagrad överst. ──
-function WeekSheet({ projects, timeEntries, setTimeEntries, setProjects, personId, weekStart, onPrevWeek, onNextWeek, onThisWeek, prevWeekTotal }) {
-  const [extraProjectIds, setExtraProjectIds] = useState([]);
+function WeekSheet({ projects, timeEntries, setTimeEntries, setProjects, personId, weekStart, onPrevWeek, onNextWeek, onThisWeek, prevWeekTotal }: {
+  projects: ProjectView[]; timeEntries: ProjectTimeEntry[]; setTimeEntries: SetList<ProjectTimeEntry>; setProjects: SetList<StoredProject>;
+  personId: string; weekStart: Date; onPrevWeek: () => void; onNextWeek: () => void; onThisWeek: () => void; prevWeekTotal: number;
+}) {
+  const [extraProjectIds, setExtraProjectIds] = useState<string[]>([]);
   const [showAddRow, setShowAddRow] = useState(false);
   const isNarrow = useIsMobileViewport(640);
-  const [selectedDayIdx, setSelectedDayIdx] = useState(null);
+  const [selectedDayIdx, setSelectedDayIdx] = useState<number | null>(null);
   useEffect(() => { setExtraProjectIds([]); }, [personId]);
 
   const weekDates = getDatesOfWeek(weekStart);
@@ -186,19 +210,19 @@ function WeekSheet({ projects, timeEntries, setTimeEntries, setProjects, personI
   const weekEntries = timeEntries.filter(t => (t.personId || SELF_PERSON_ID) === personId && t.date >= weekStartStr && t.date <= weekEndStr);
   const weekTotal = sumHours(weekEntries);
 
-  const rowIds = [];
+  const rowIds: string[] = [];
   weekEntries.forEach(t => { if (t.projectId && !rowIds.includes(t.projectId)) rowIds.push(t.projectId); });
   extraProjectIds.forEach(id => { if (!rowIds.includes(id)) rowIds.push(id); });
-  const rows = rowIds.map(id => projects.find(p => p.id === id)).filter(Boolean);
+  const rows = rowIds.map(id => projects.find(p => p.id === id)).filter(Boolean) as ProjectView[];
   const addable = projects.filter(p => p.status !== 'finished' && !rowIds.includes(p.id));
 
-  const entriesFor = (projectId, dateStr) => weekEntries.filter(t => t.projectId === projectId && t.date === dateStr);
-  const dayTotal = (dateStr) => sumHours(weekEntries.filter(t => t.date === dateStr));
+  const entriesFor = (projectId: string, dateStr: string) => weekEntries.filter(t => t.projectId === projectId && t.date === dateStr);
+  const dayTotal = (dateStr: string) => sumHours(weekEntries.filter(t => t.date === dateStr));
 
   // En ruta = summan av dagens registreringar på projektet. Ändras den
   // skrivs den första om och eventuella fler slås ihop, så att rutan och
   // det sparade alltid stämmer.
-  const commitCell = (projectId, dateStr, hours) => {
+  const commitCell = (projectId: string, dateStr: string, hours: number) => {
     const existing = entriesFor(projectId, dateStr);
     const before = sumHours(existing);
     const ids = new Set(existing.map(e => e.id));
@@ -367,12 +391,15 @@ function WeekSheet({ projects, timeEntries, setTimeEntries, setProjects, personI
 }
 
 // ── Månadens tidrapporter: godkännande per person. ──
-function TimeReportsView({ timeEntries, employees, projects = [], timeReportStatuses, setTimeReportStatuses, month, onPickMonth, onPrevMonth, onNextMonth, onThisMonth }) {
+function TimeReportsView({ timeEntries, employees, projects = [], timeReportStatuses, setTimeReportStatuses, month, onPickMonth, onPrevMonth, onNextMonth, onThisMonth }: {
+  timeEntries: ProjectTimeEntry[]; employees: ProjectEmployee[]; projects?: ProjectView[]; timeReportStatuses: TimeReportStatus[]; setTimeReportStatuses: SetList<TimeReportStatus>;
+  month: string; onPickMonth: (month: string) => void; onPrevMonth: () => void; onNextMonth: () => void; onThisMonth: () => void;
+}) {
   const [calPerson, setCalPerson] = useState('');
-  const [calDay, setCalDay] = useState(null);
+  const [calDay, setCalDay] = useState<string | null>(null);
   useEffect(() => { setCalDay(null); }, [month]);
   const palette = usePalette();
-  const [openReport, setOpenReport] = useState(null);
+  const [openReport, setOpenReport] = useState<MonthReport | null>(null);
   const people = useMemo(() => getPersonList(employees), [employees]);
 
   const reports = useMemo(() => {
@@ -385,7 +412,7 @@ function TimeReportsView({ timeEntries, employees, projects = [], timeReportStat
       .filter(r => r.hours > 0 || r.status !== 'pending');
   }, [people, timeEntries, month, timeReportStatuses]);
 
-  const setStatus = (personId, monthKey, status) => {
+  const setStatus = (personId: string, monthKey: string, status: string) => {
     setTimeReportStatuses(prevList => {
       const prev = prevList || [];
       const key = reportKey(personId, monthKey);
@@ -396,14 +423,14 @@ function TimeReportsView({ timeEntries, employees, projects = [], timeReportStat
       return next;
     });
   };
-  const advance = (r) => setStatus(r.person.id, r.monthKey, TIME_REPORT_STAGES[Math.min(TIME_REPORT_STAGES.indexOf(r.status) + 1, TIME_REPORT_STAGES.length - 1)]);
-  const revert = (r) => setStatus(r.person.id, r.monthKey, TIME_REPORT_STAGES[Math.max(TIME_REPORT_STAGES.indexOf(r.status) - 1, 0)]);
+  const advance = (r: MonthReport) => setStatus(r.person.id, r.monthKey, TIME_REPORT_STAGES[Math.min(TIME_REPORT_STAGES.indexOf(r.status) + 1, TIME_REPORT_STAGES.length - 1)]);
+  const revert = (r: MonthReport) => setStatus(r.person.id, r.monthKey, TIME_REPORT_STAGES[Math.max(TIME_REPORT_STAGES.indexOf(r.status) - 1, 0)]);
 
-  const ACTION_LABEL = { pending: tr('ui.skicka_in'), submitted: tr('ui.attestera'), attested: tr('ui.godkann_slutligt') };
-  const ACTION_ICON = { pending: Send, submitted: ClipboardCheck, attested: CheckCircle2 };
+  const ACTION_LABEL: Record<string, string> = { pending: tr('ui.skicka_in'), submitted: tr('ui.attestera'), attested: tr('ui.godkann_slutligt') };
+  const ACTION_ICON: Record<string, typeof Send> = { pending: Send, submitted: ClipboardCheck, attested: CheckCircle2 };
 
   // Flytta alla i samma steg på en gång, i ett enda anrop.
-  const bulkAdvance = (fromStatus) => {
+  const bulkAdvance = (fromStatus: string) => {
     const toStatus = TIME_REPORT_STAGES[TIME_REPORT_STAGES.indexOf(fromStatus) + 1];
     const targets = reports.filter(r => r.status === fromStatus);
     if (targets.length === 0 || !toStatus) return;
@@ -428,13 +455,13 @@ function TimeReportsView({ timeEntries, employees, projects = [], timeReportStat
   const daysInMonth = new Date(cy, cm, 0).getDate();
   const lead = (new Date(cy, cm - 1, 1).getDay() + 6) % 7;
   const todayIso = getISODate(new Date());
-  const hoursByDay = {};
+  const hoursByDay: Record<string, number> = {};
   calEntries.forEach(t => { hoursByDay[t.date] = (hoursByDay[t.date] || 0) + (Number(t.hours) || 0); });
   const calMax = Math.max(8, ...Object.values(hoursByDay));
   const weekdayNames = getDatesOfWeek(new Date(2026, 9, 12)).map(d => d.toLocaleDateString(dateLocale(), { weekday: 'short' }).replace('.', ''));
   const dayEntries = calDay ? calEntries.filter(t => t.date === calDay) : [];
-  const personName = (id) => people.find(x => x.id === (id || SELF_PERSON_ID))?.name || '';
-  const projectName = (id) => projects.find(x => x.id === id)?.name || '';
+  const personName = (id: string | undefined) => people.find(x => x.id === (id || SELF_PERSON_ID))?.name || '';
+  const projectName = (id: string | null | undefined) => projects.find(x => x.id === id)?.name || '';
   const calTotal = sumHours(calEntries);
   const calDays = Object.keys(hoursByDay).length;
 
@@ -582,7 +609,11 @@ function TimeReportsView({ timeEntries, employees, projects = [], timeReportStat
 // ── Projektets egen sida: siffror överst, tiden till vänster, fakturor
 // och kostnader till höger, och knappar för att logga tid, fakturera,
 // redigera och avsluta. ──
-function ProjectDetail({ project, timeEntries, setTimeEntries, setProjects, invoices, expenses, people, onBack, onEdit, onDelete, onInvoice }) {
+function ProjectDetail({ project, timeEntries, setTimeEntries, setProjects, invoices, expenses, people, onBack, onEdit, onDelete, onInvoice }: {
+  project: ProjectView; timeEntries: ProjectTimeEntry[]; setTimeEntries: SetList<ProjectTimeEntry>; setProjects: SetList<StoredProject>;
+  invoices: Invoice[]; expenses: ProjectExpense[]; people: Person[];
+  onBack: () => void; onEdit: () => void; onDelete: () => void; onInvoice: ((p: ProjectView, hours: number) => void) | null;
+}) {
   const entries = timeEntries.filter(t => t.projectId === project.id).sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id)));
   const projInvoices = invoices
     .filter(inv => inv.projectId === project.id && (!inv.type || inv.type === 'invoice'))
@@ -594,10 +625,10 @@ function ProjectDetail({ project, timeEntries, setTimeEntries, setProjects, invo
   const rate = Number(project.hourlyRate) || 0;
   const profit = project.revenue - project.cost;
   const budgetValue = (Number(project.budgetHours) || 0) * rate;
-  const personName = (id) => people.find(p => p.id === (id || SELF_PERSON_ID))?.name || '';
+  const personName = (id: string | undefined) => people.find(p => p.id === (id || SELF_PERSON_ID))?.name || '';
 
   const [log, setLog] = useState({ date: getISODate(new Date()), hours: '', description: '' });
-  const addTime = (e) => {
+  const addTime = (e: React.FormEvent) => {
     e.preventDefault();
     const hours = parseHours(log.hours);
     if (!hours) return;
@@ -605,7 +636,7 @@ function ProjectDetail({ project, timeEntries, setTimeEntries, setProjects, invo
     setProjects(prev => prev.map(p => (p.id === project.id ? { ...p, timeSpent: (p.timeSpent || 0) + hours } : p)));
     setLog(l => ({ ...l, hours: '', description: '' }));
   };
-  const removeTime = (entry) => {
+  const removeTime = (entry: ProjectTimeEntry) => {
     setTimeEntries(prev => prev.filter(t => t.id !== entry.id));
     setProjects(prev => prev.map(p => (p.id === project.id ? { ...p, timeSpent: Math.max(0, (p.timeSpent || 0) - entry.hours) } : p)));
   };
@@ -731,12 +762,19 @@ function ProjectDetail({ project, timeEntries, setTimeEntries, setProjects, invo
   );
 }
 
-export default function Projects({ projects: storedProjects = [], invoices = [], expenses = [], setProjects, contacts = [], setContacts, timeEntries = [], setTimeEntries, employees = [], timeReportStatuses = [], setTimeReportStatuses, globalAction, clearGlobalAction, onAction }) {
+export default function Projects({ projects: storedProjects = [], invoices = [], expenses = [], setProjects, contacts = [], setContacts, timeEntries = [], setTimeEntries, employees = [], timeReportStatuses = [], setTimeReportStatuses, globalAction, clearGlobalAction, onAction }: {
+  projects?: StoredProject[]; invoices?: Invoice[]; expenses?: ProjectExpense[]; setProjects: SetList<StoredProject>;
+  contacts?: Contact[]; setContacts: (update: (prev: Contact[]) => Contact[]) => void;
+  timeEntries?: ProjectTimeEntry[]; setTimeEntries: SetList<ProjectTimeEntry>; employees?: ProjectEmployee[];
+  timeReportStatuses?: TimeReportStatus[]; setTimeReportStatuses: SetList<TimeReportStatus>;
+  globalAction?: { type?: string } | null; clearGlobalAction?: () => void;
+  onAction?: ((action: { type: string; payload: unknown }, tab: string) => void) | null;
+}) {
   const [activeTab, setActiveTab] = useState('projects');
   // Intäkt och kostnad räknas ur fakturor och kostnader som är kopplade till
   // projektet (projectId), exklusive moms. Tiden räknas ur tidrapporterna;
   // det sparade timeSpent används bara för gamla projekt utan registreringar.
-  const projects = useMemo(() => storedProjects.map(p => {
+  const projects = useMemo(() => storedProjects.map((p): ProjectView => {
     const revenue = invoices
       .filter(inv => inv.projectId === p.id && (!inv.type || inv.type === 'invoice') && inv.status !== 'draft')
       .reduce((sum, inv) => sum + invoiceNetSek(inv), 0);
@@ -762,7 +800,7 @@ export default function Projects({ projects: storedProjects = [], invoices = [],
     return () => window.removeEventListener('hashchange', handleHash);
   }, []);
 
-  const handleSetTab = (tab) => {
+  const handleSetTab = (tab: string) => {
     setActiveTab(tab);
     setOpenProjectId(null);
     if (typeof window !== 'undefined') window.history.replaceState(null, '', `#${tab}`);
@@ -771,10 +809,10 @@ export default function Projects({ projects: storedProjects = [], invoices = [],
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('active'); // 'active' | 'archived' | 'all'
   const [departmentFilter, setDepartmentFilter] = useState('');
-  const [openProjectId, setOpenProjectId] = useState(null);
+  const [openProjectId, setOpenProjectId] = useState<string | null>(null);
   // Kort eller lista. Lista är förvalet och står först; kort går att välja.
   const [view, setViewState] = useState(() => { try { return localStorage.getItem('bokix_projects_view') || 'list'; } catch { return 'list'; } });
-  const setView = (v) => { setViewState(v); try { localStorage.setItem('bokix_projects_view', v); } catch { /* privat läge */ } };
+  const setView = (v: string) => { setViewState(v); try { localStorage.setItem('bokix_projects_view', v); } catch { /* privat läge */ } };
 
   const [timeSubTab, setTimeSubTab] = useState('week');
   const [timePersonId, setTimePersonId] = useState(SELF_PERSON_ID);
@@ -788,23 +826,23 @@ export default function Projects({ projects: storedProjects = [], invoices = [],
   }, [timeEntries, timePersonId, timeWeekStart]);
 
   // ── Projektformuläret (nytt och ändra) ──
-  const blankProjectForm = { name: '', customerId: '', department: '', color: PROJECT_COLORS[0], description: '', budgetHours: '', hourlyRate: '', startDate: '', endDate: '', status: 'active' };
-  const [projectForm, setProjectForm] = useState(null); // null = stängt
-  const [editingId, setEditingId] = useState(null);
+  const blankProjectForm: ProjectForm = { name: '', customerId: '', department: '', color: PROJECT_COLORS[0], description: '', budgetHours: '', hourlyRate: '', startDate: '', endDate: '', status: 'active' };
+  const [projectForm, setProjectForm] = useState<ProjectForm | null>(null); // null = stängt
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [isAddingDepartment, setIsAddingDepartment] = useState(false);
 
   const openNewProjectForm = () => { setProjectForm(blankProjectForm); setEditingId(null); setIsAddingDepartment(false); };
-  const openEditForm = (p) => {
+  const openEditForm = (p: StoredProject) => {
     const stored = storedProjects.find(x => x.id === p.id) || p;
     setProjectForm({ ...blankProjectForm, ...stored, budgetHours: stored.budgetHours || '', hourlyRate: stored.hourlyRate || '' });
     setEditingId(p.id);
     setIsAddingDepartment(false);
   };
 
-  const handleCreateCustomerInline = (name) => {
+  const handleCreateCustomerInline = (name: string) => {
     const newContact = { id: `contact_${Date.now()}`, type: 'customer', customerType: 'se_company', name, orgNr: '', balance: 0, lastInvoiceDate: null, totalInvoicedThisYear: 0 };
     setContacts(prev => [...prev, newContact]);
-    setProjectForm(f => ({ ...f, customerId: newContact.id }));
+    setProjectForm(f => ({ ...f!, customerId: newContact.id }));
   };
 
   useEffect(() => {
@@ -815,11 +853,11 @@ export default function Projects({ projects: storedProjects = [], invoices = [],
     }
   }, [globalAction, clearGlobalAction]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleSaveProject = (e) => {
+  const handleSaveProject = (e: React.FormEvent) => {
     e.preventDefault();
     const name = (projectForm?.name || '').trim();
     if (!name) return;
-    const values = { ...projectForm, name, budgetHours: Number(projectForm.budgetHours) || 0, hourlyRate: Number(projectForm.hourlyRate) || 0 };
+    const values = { ...projectForm, name, budgetHours: Number(projectForm!.budgetHours) || 0, hourlyRate: Number(projectForm!.hourlyRate) || 0 };
     if (editingId) {
       setProjects(prev => prev.map(p => (p.id === editingId ? { ...p, ...values } : p)));
     } else {
@@ -828,7 +866,7 @@ export default function Projects({ projects: storedProjects = [], invoices = [],
     setProjectForm(null);
   };
 
-  const deleteProject = async (p) => {
+  const deleteProject = async (p: StoredProject) => {
     const hasTime = timeEntries.some(t => t.projectId === p.id);
     const ok = await confirmDialog(hasTime ? tr('proj.deleteConfirmTime', { name: p.name }) : tr('proj.deleteConfirm', { name: p.name }));
     if (!ok) return;
@@ -840,7 +878,7 @@ export default function Projects({ projects: storedProjects = [], invoices = [],
   // Fakturan öppnas förifylld med kunden, projektet och tiden sedan förra
   // fakturan (projektets timpris). Inget markeras som fakturerat förrän
   // fakturan finns: "ej fakturerat" räknas från senaste fakturans datum.
-  const invoiceTime = (p, hours) => {
+  const invoiceTime = (p: ProjectView, hours: number) => {
     onAction?.({
       type: 'new_invoice',
       payload: {
@@ -853,7 +891,7 @@ export default function Projects({ projects: storedProjects = [], invoices = [],
   };
 
   const activeProjects = projects.filter(p => p.status !== 'finished');
-  const departmentNames = Array.from(new Set(projects.map(p => p.department).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'sv'));
+  const departmentNames = Array.from(new Set(projects.map(p => p.department).filter(Boolean) as string[])).sort((a, b) => a.localeCompare(b, 'sv'));
   const visibleProjects = [...activeProjects, ...projects.filter(p => p.status === 'finished')].filter(p => {
     if (statusFilter === 'active' && p.status === 'finished') return false;
     if (statusFilter === 'archived' && p.status !== 'finished') return false;
@@ -865,7 +903,7 @@ export default function Projects({ projects: storedProjects = [], invoices = [],
     return true;
   });
   const atRisk = activeProjects.filter(p => p.budgetHours && p.hours / p.budgetHours >= 0.8);
-  const sum = (list, f) => list.reduce((s, p) => s + f(p), 0);
+  const sum = (list: ProjectView[], f: (p: ProjectView) => number) => list.reduce((s, p) => s + f(p), 0);
   const totals = {
     hours: sum(activeProjects, p => p.hours),
     budget: sum(activeProjects, p => p.budgetHours),
@@ -1080,14 +1118,14 @@ export default function Projects({ projects: storedProjects = [], invoices = [],
             <form className="ws-form" onSubmit={handleSaveProject}>
               <div>
                 <label className="ws-label">{tr('ui.namn_2')}</label>
-                <input data-tour="page-projects-field" className="ws-input" value={projectForm.name} onChange={e => setProjectForm(f => ({ ...f, name: e.target.value }))} placeholder={tr('ui.t_ex_kontorsrenovering_2026')} required autoFocus />
+                <input data-tour="page-projects-field" className="ws-input" value={projectForm.name} onChange={e => setProjectForm(f => ({ ...f!, name: e.target.value }))} placeholder={tr('ui.t_ex_kontorsrenovering_2026')} required autoFocus />
               </div>
               <div>
                 <label className="ws-label">{tr('ui.kund')}</label>
                 <EntitySearch
                   value={projectForm.customerId}
-                  onChange={id => setProjectForm(f => ({ ...f, customerId: id }))}
-                  items={contacts.filter(c => c.type === 'customer' || !c.type)}
+                  onChange={id => setProjectForm(f => ({ ...f!, customerId: id }))}
+                  items={contacts.filter(c => c.type === 'customer' || !c.type) as EntityItem[]}
                   placeholder={tr('proj.noCustomer')}
                   onCreateNew={handleCreateCustomerInline}
                   createLabel={tr('proj.createCustomer')}
@@ -1096,35 +1134,35 @@ export default function Projects({ projects: storedProjects = [], invoices = [],
               <div className="ws-grid2">
                 <div>
                   <label className="ws-label">{tr('ui.timpris_kr')}</label>
-                  <div className="ws-input-suffix"><input type="number" min="0" className="ws-input" value={projectForm.hourlyRate} onChange={e => setProjectForm(f => ({ ...f, hourlyRate: e.target.value }))} /><span>kr</span></div>
+                  <div className="ws-input-suffix"><input type="number" min="0" className="ws-input" value={projectForm.hourlyRate} onChange={e => setProjectForm(f => ({ ...f!, hourlyRate: e.target.value }))} /><span>kr</span></div>
                 </div>
                 <div>
                   <label className="ws-label">{tr('proj.budgetHours')}</label>
-                  <div className="ws-input-suffix"><input type="number" min="0" className="ws-input" value={projectForm.budgetHours} onChange={e => setProjectForm(f => ({ ...f, budgetHours: e.target.value }))} /><span>h</span></div>
+                  <div className="ws-input-suffix"><input type="number" min="0" className="ws-input" value={projectForm.budgetHours} onChange={e => setProjectForm(f => ({ ...f!, budgetHours: e.target.value }))} /><span>h</span></div>
                 </div>
               </div>
               {Number(projectForm.budgetHours) > 0 && Number(projectForm.hourlyRate) > 0 && (
                 <p className="ws-hint" style={{ marginTop: '-6px' }}>{tr('ui.budgeterat_varde')}: <strong style={{ color: 'var(--text-main)' }}>{formatSEK(Number(projectForm.budgetHours) * Number(projectForm.hourlyRate))}</strong></p>
               )}
               <div className="ws-grid2">
-                <div><label className="ws-label">{tr('ui.startdatum')}</label><input type="date" className="ws-input" value={projectForm.startDate} onChange={e => setProjectForm(f => ({ ...f, startDate: e.target.value }))} /></div>
-                <div><label className="ws-label">{tr('ui.slutdatum')}</label><input type="date" className="ws-input" value={projectForm.endDate} onChange={e => setProjectForm(f => ({ ...f, endDate: e.target.value }))} /></div>
+                <div><label className="ws-label">{tr('ui.startdatum')}</label><input type="date" className="ws-input" value={projectForm.startDate} onChange={e => setProjectForm(f => ({ ...f!, startDate: e.target.value }))} /></div>
+                <div><label className="ws-label">{tr('ui.slutdatum')}</label><input type="date" className="ws-input" value={projectForm.endDate} onChange={e => setProjectForm(f => ({ ...f!, endDate: e.target.value }))} /></div>
               </div>
               <div>
                 <label className="ws-label">{tr('ui.beskrivning')}</label>
-                <textarea className="ws-input" value={projectForm.description} onChange={e => setProjectForm(f => ({ ...f, description: e.target.value }))} placeholder={tr('ui.kort_om_vad_projektet_handlar_om_valfritt')} />
+                <textarea className="ws-input" value={projectForm.description} onChange={e => setProjectForm(f => ({ ...f!, description: e.target.value }))} placeholder={tr('ui.kort_om_vad_projektet_handlar_om_valfritt')} />
               </div>
               <div className="ws-grid2">
                 <div>
                   <label className="ws-label">{tr('ui.avdelning')}</label>
                   {isAddingDepartment ? (
                     <input className="ws-input" autoFocus value={projectForm.department} placeholder={tr('ui.namnge_avdelningen')}
-                      onChange={e => setProjectForm(f => ({ ...f, department: e.target.value }))}
+                      onChange={e => setProjectForm(f => ({ ...f!, department: e.target.value }))}
                       onBlur={() => { if (!projectForm.department) setIsAddingDepartment(false); }} />
                   ) : (
                     <select className="ws-input" value={projectForm.department} onChange={e => {
-                      if (e.target.value === '__new__') { setIsAddingDepartment(true); setProjectForm(f => ({ ...f, department: '' })); }
-                      else setProjectForm(f => ({ ...f, department: e.target.value }));
+                      if (e.target.value === '__new__') { setIsAddingDepartment(true); setProjectForm(f => ({ ...f!, department: '' })); }
+                      else setProjectForm(f => ({ ...f!, department: e.target.value }));
                     }}>
                       <option value="">{tr('ui.ingen_2')}</option>
                       {departmentNames.map(d => <option key={d} value={d}>{d}</option>)}
@@ -1136,7 +1174,7 @@ export default function Projects({ projects: storedProjects = [], invoices = [],
                   <label className="ws-label">{tr('ui.farg')}</label>
                   <div className="pj-colors" style={{ paddingTop: '6px' }}>
                     {PROJECT_COLORS.map(c => (
-                      <button key={c} type="button" className={projectForm.color === c ? 'on' : ''} style={{ background: c }} aria-label={tr('ui.valj_fargen', { c })} onClick={() => setProjectForm(f => ({ ...f, color: c }))} />
+                      <button key={c} type="button" className={projectForm.color === c ? 'on' : ''} style={{ background: c }} aria-label={tr('ui.valj_fargen', { c })} onClick={() => setProjectForm(f => ({ ...f!, color: c }))} />
                     ))}
                   </div>
                 </div>
