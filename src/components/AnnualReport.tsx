@@ -11,9 +11,30 @@ import { daysFromToday } from '../utils/declarationDeadlines';
 import { t, dateLocale } from '../i18n';
 import StepFlow, { StepNav } from './shared/StepFlow';
 import { dateTimeFormat } from '../utils/intlCache';
+import type { ArCompany, ArDetails } from '../utils/annualReport';
+import type { FiscalYearLock } from '../utils/fiscalYear';
+import type { Account, SetCompany, Verification } from '../types/domain';
 
-const fmtDate = (iso) => dateTimeFormat(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${iso}T12:00:00`));
-const daysText = (n) => (n < 0 ? t('ui.forsenad') : n === 0 ? t('ui.idag_2') : n === 1 ? t('ui.imorgon') : t('ui.om_dagar', { daysLeft: n }));
+type AnnualReportCompany = NonNullable<ArCompany> & {
+  name?: string;
+  fiscalYear?: unknown;
+  /** Det användaren fyllt i, per räkenskapsår. */
+  annualReports?: Record<string, ArDetails>;
+  taxFilings?: Record<string, { at: string }>;
+  lockedFiscalYears?: Record<string, FiscalYearLock> | null;
+};
+
+interface AnnualReportProps {
+  company: AnnualReportCompany;
+  verifications?: Verification[];
+  accounts?: Account[];
+  payrollRuns?: Parameters<typeof averageEmployees>[0];
+  setCompanyInfo?: SetCompany<AnnualReportCompany>;
+  orgType?: string | null;
+}
+
+const fmtDate = (iso: string) => dateTimeFormat(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${iso}T12:00:00`));
+const daysText = (n: number) => (n < 0 ? t('ui.forsenad') : n === 0 ? t('ui.idag_2') : n === 1 ? t('ui.imorgon') : t('ui.om_dagar', { daysLeft: n }));
 
 /**
  * Årsredovisning för aktiebolag och ekonomisk förening (K2), flik i Skatt
@@ -27,7 +48,7 @@ const daysText = (n) => (n < 0 ? t('ui.forsenad') : n === 0 ? t('ui.idag_2') : n
  * (ÅRL 2 kap. 7 §), årsstämman hålls inom sex månader (ABL 7 kap. 10 §) och
  * årsredovisningen skickas till Bolagsverket inom sju månader (ÅRL 8 kap. 3 §).
  */
-export default function AnnualReport({ company, verifications = [], accounts = [], payrollRuns = [], setCompanyInfo, orgType }) {
+export default function AnnualReport({ company, verifications = [], accounts = [], payrollRuns = [], setCompanyInfo, orgType }: AnnualReportProps) {
   const assoc = isAssociation(orgType);
   // Förvalt: det senast avslutade räkenskapsåret. Det pågående året går att
   // välja för en förhandsvisning.
@@ -35,15 +56,15 @@ export default function AnnualReport({ company, verifications = [], accounts = [
   const previous = useMemo(() => previousFiscalYear(current, company), [current, company]);
   // Förra året visas bara om det finns bokföring i det (ett nystartat bolag
   // har ingen årsredovisning för året innan det fanns).
-  const hasPrevious = verifications.some(v => v.date >= previous.start && v.date <= previous.end);
+  const hasPrevious = verifications.some(v => v.date! >= previous.start && v.date! <= previous.end);
   const years = hasPrevious ? [previous, current] : [current];
   const [yearKey, setYearKey] = useState(years[0].key);
   const fy = years.find(y => y.key === yearKey) || years[0];
 
-  const saved = company?.annualReports?.[fy.key] || {};
+  const saved: ArDetails = company?.annualReports?.[fy.key] || {};
   const suggestedEmployees = useMemo(() => averageEmployees(payrollRuns, fy), [payrollRuns, fy]);
   const details = { employeesAverage: suggestedEmployees, ...saved };
-  const setField = (field, value) => {
+  const setField = (field: keyof ArDetails & string, value: unknown) => {
     setCompanyInfo?.(prev => ({
       ...prev,
       annualReports: { ...(prev.annualReports || {}), [fy.key]: { ...(prev.annualReports?.[fy.key] || {}), [field]: value } },
@@ -65,7 +86,7 @@ export default function AnnualReport({ company, verifications = [], accounts = [
   const taxWarning = corpTax && !corpTax.done ? t('arTax.notBooked', { amount: `${formatKr(corpTax.toBook + corpTax.slp.toBook)} kr` }) : null;
   const [busy, setBusy] = useState(false);
   // Valt steg i guiden; null = första steget som inte är klart.
-  const [arStep, setArStep] = useState(null);
+  const [arStep, setArStep] = useState<string | null>(null);
   const download = async () => {
     setBusy(true);
     try {
@@ -110,7 +131,7 @@ export default function AnnualReport({ company, verifications = [], accounts = [
 
   // Ett steg i taget (StepFlow). Varningarna om styrelsen och utdelningen
   // visas inte överst längre: de syns som ett steg som inte är klart.
-  const filled = (v) => Boolean(v && String(v).trim());
+  const filled = (v: unknown) => Boolean(v && String(v).trim());
   const flow = [
     { id: 'report', title: t('yearEndUi.report'), short: t('stepFlow.short.report'), done: filled(details.business) && filled(details.seat) },
     { id: 'disposition', title: t('yearEndUi.disposition'), short: t(assoc ? 'stepFlow.short.dispositionAssoc' : 'stepFlow.short.disposition'), done: !overLimit },

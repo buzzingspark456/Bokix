@@ -14,7 +14,7 @@ import type { RotRutContact, RotRutError, RotRutInvoice, RotRutType } from '../u
 export interface RotRutImportBatch {
   id: string; type: string; year: number; from: string; to: string; hash: string; fileName: string; createdAt: string;
   count: number; days: number; customerPaid: number; deduction: number; fee: number;
-  payAccount: string; status: string; buyerTotals?: Record<string, number>; attachmentUrl?: string;
+  payAccount: string; status: string; buyerTotals?: Record<string, number>; attachmentUrl?: string; requestedAt?: string;
   files: { name: string; fileName: string; url?: string; count: number }[];
   [key: string]: unknown;
 }

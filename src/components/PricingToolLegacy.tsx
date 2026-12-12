@@ -10,12 +10,19 @@ import {
 import { t } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
 import './workspace.css';
+import type { PricingStatus } from '../utils/pricing';
+import type { Article, SetCompany } from '../types/domain';
 
-const fmt = (v) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
-const fmtPctVal = (v) => (v == null ? '—' : `${numberFormat('sv-SE', { maximumFractionDigits: 1 }).format(v)} %`);
-const num = (v) => (v === '' || v == null ? '' : v);
+/** Målmarginalen sparas på företaget (company.pricingSettings). */
+type PricingCompany = { pricingSettings?: { targetMargin?: number | '' }; reportDisplay?: { colors?: Record<string, string> | null } | null; [key: string]: unknown };
+// Fälten ger text; talen räknas om med Number() eller i utils/pricing.ts.
+type NumText = number | string;
 
-const STATUS = {
+const fmt = (v: number | string | null | undefined) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format((v || 0) as number);
+const fmtPctVal = (v: number | null | undefined) => (v == null ? '—' : `${numberFormat('sv-SE', { maximumFractionDigits: 1 }).format(v)} %`);
+const num = (v: NumText | null | undefined) => (v === '' || v == null ? '' : v);
+
+const STATUS: Record<PricingStatus['status'], { label: string; cls: string }> = {
   ok: { label: t('ui.nar_malet'), cls: 'ok' },
   below: { label: t('ui.under_malet'), cls: 'warn' },
   loss: { label: t('ui.saljs_med_forlust'), cls: 'late' },
@@ -23,7 +30,7 @@ const STATUS = {
   no_price: { label: t('ui.pris_saknas'), cls: 'mute' },
 };
 
-function Field({ label, value, onChange, suffix, step = 'any' }) {
+function Field({ label, value, onChange, suffix, step = 'any' }: { label: string; value: NumText | null | undefined; onChange: (value: string) => void; suffix?: string; step?: string }) {
   return (
     <div>
       <label className="ws-label">{label}</label>
@@ -36,7 +43,7 @@ function Field({ label, value, onChange, suffix, step = 'any' }) {
 }
 
 /** Resultatpanelen till höger i räknaren: ett stort tal och några rader under. */
-function Result({ title, value, lines = [], empty, error }) {
+function Result({ title, value, lines = [], empty, error }: { title: string; value: React.ReactNode; lines?: [string, React.ReactNode][]; empty: string; error?: string | null }) {
   return (
     <div style={{ background: 'var(--bg-muted)', borderRadius: '12px', padding: '18px 20px', alignSelf: 'stretch', display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '150px' }}>
       {error ? <p className="ws-hint" style={{ color: 'var(--status-red-text)' }}>{error}</p>
@@ -56,7 +63,7 @@ function Result({ title, value, lines = [], empty, error }) {
 }
 
 /** Marginal som en liten stapel mot målet, så man ser direkt vilka som ligger lågt. */
-function MarginBar({ margin, target }) {
+function MarginBar({ margin, target }: { margin: number | null | undefined; target: number }) {
   if (margin == null) return <span style={{ color: 'var(--text-muted)' }}>—</span>;
   const pct = Math.max(0, Math.min(100, margin));
   const cls = margin < 0 ? 'over' : margin < target ? 'warn' : '';
@@ -83,9 +90,16 @@ const TOOLS = [
  * fälten till vänster, svaret stort till höger. Räkningen ligger i
  * utils/pricing.js.
  */
-export default function PricingTool({ articles = [], setArticles, company, setCompanyInfo }) {
+interface PricingToolProps {
+  articles?: Article[];
+  setArticles: (update: (prev: Article[]) => Article[]) => void;
+  company: PricingCompany | null | undefined;
+  setCompanyInfo: SetCompany<PricingCompany>;
+}
+
+export default function PricingTool({ articles = [], setArticles, company, setCompanyInfo }: PricingToolProps) {
   const targetMargin = company?.pricingSettings?.targetMargin ?? 30;
-  const setTarget = (v) => setCompanyInfo(prev => ({ ...prev, pricingSettings: { ...(prev.pricingSettings || {}), targetMargin: v === '' ? '' : Number(v) } }));
+  const setTarget = (v: string) => setCompanyInfo(prev => ({ ...prev, pricingSettings: { ...(prev.pricingSettings || {}), targetMargin: v === '' ? '' : Number(v) } }));
 
   const rows = useMemo(() => articles
     .map(a => ({ ...a, info: pricingStatus(a, targetMargin) }))
@@ -93,7 +107,7 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
     .sort((a, b) => (a.info.margin ?? 999) - (b.info.margin ?? 999)), [articles, targetMargin]);
   const belowCount = rows.filter(a => ['below', 'loss'].includes(a.info.status)).length;
 
-  const applySuggestion = (article, price) => {
+  const applySuggestion = (article: Article, price: number) => {
     setArticles(prev => prev.map(a => ((a.id && a.id === article.id) ? { ...a, unitPrice: price } : a)));
   };
 
@@ -102,8 +116,8 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
   // ── Prisräknare ──
   const [cost, setCost] = useState('');
   const [mode, setMode] = useState('margin');
-  const [target, setTargetPct] = useState(40);
-  const [vat, setVat] = useState(25);
+  const [target, setTargetPct] = useState<NumText>(40);
+  const [vat, setVat] = useState<NumText>(25);
   const [rounding, setRounding] = useState('none');
   const raw = mode === 'margin' ? priceFromMargin(cost, target) : priceFromMarkup(cost, target);
   const price = raw == null ? null : roundPrice(raw, rounding);
@@ -111,8 +125,8 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
   // ── Rabatt ──
   const [dPrice, setDPrice] = useState('');
   const [dCost, setDCost] = useState('');
-  const [dPct, setDPct] = useState(10);
-  const [dMin, setDMin] = useState(20);
+  const [dPct, setDPct] = useState<NumText>(10);
+  const [dMin, setDMin] = useState<NumText>(20);
 
   // ── Nollpunkt ──
   const [fixed, setFixed] = useState('');
@@ -123,16 +137,16 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
   // ── Timpris ──
   const [monthlyCosts, setMonthlyCosts] = useState('');
   const [pay, setPay] = useState('');
-  const [hours, setHours] = useState(100);
-  const [buffer, setBuffer] = useState(10);
+  const [hours, setHours] = useState<NumText>(100);
+  const [buffer, setBuffer] = useState<NumText>(10);
   const rate = hourlyRate({ monthlyCosts, desiredMonthlyPay: pay, billableHoursPerMonth: hours, bufferPct: buffer });
 
   const palette = usePalette(company);
   const goal = Number(targetMargin) || 0;
   const withMargin = rows.filter(a => a.info.margin != null);
-  const avgMargin = withMargin.length ? withMargin.reduce((sum, a) => sum + a.info.margin, 0) / withMargin.length : null;
+  const avgMargin = withMargin.length ? withMargin.reduce((sum, a) => sum + a.info.margin!, 0) / withMargin.length : null;
   const [view, setViewState] = useState(() => { try { return localStorage.getItem('bokix_pricing_view') || 'cards'; } catch { return 'cards'; } });
-  const setView = (v) => { setViewState(v); try { localStorage.setItem('bokix_pricing_view', v); } catch { /* privat läge */ } };
+  const setView = (v: string) => { setViewState(v); try { localStorage.setItem('bokix_pricing_view', v); } catch { /* privat läge */ } };
 
   return (
     <div className="ws-page">
@@ -180,7 +194,7 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
                     <div><span>{t('ui.pris_exkl_moms_2')}</span><b>{fmt(a.unitPrice)} kr</b></div>
                   </div>
                   {['below', 'loss'].includes(a.info.status) && a.info.suggested && (
-                    <button type="button" className="agi-btn primary" style={{ marginTop: '12px', justifyContent: 'center' }} onClick={() => applySuggestion(a, a.info.suggested)}>{t('pris.raiseTo', { kr: fmt(a.info.suggested) })}</button>
+                    <button type="button" className="agi-btn primary" style={{ marginTop: '12px', justifyContent: 'center' }} onClick={() => applySuggestion(a, a.info.suggested!)}>{t('pris.raiseTo', { kr: fmt(a.info.suggested) })}</button>
                   )}
                 </div>
               );
@@ -190,7 +204,7 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
           <div className="wsp-flush" style={{ marginTop: '16px' }}>
           <ListTable
           bordered={false}
-          rowKey={a => a.id || a.articleNumber || a.description}
+          rowKey={a => (a.id || a.articleNumber || a.description)!}
           rows={rows}
           emptyMessage={t('ui.lagg_in_inkopspris_pa_dina_varor_under_artiklar')}
           mobileList={a => ({ primary: a.description, amount: fmtPctVal(a.info.margin), meta: t('ui.kr_label', { v0: fmt(a.unitPrice), label: STATUS[a.info.status].label }) })}
@@ -203,7 +217,7 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
             {
               key: 'suggested', label: '', align: 'right',
               render: a => (['below', 'loss'].includes(a.info.status) && a.info.suggested
-                ? <button type="button" className="agi-btn" style={{ height: '30px' }} onClick={() => applySuggestion(a, a.info.suggested)}>{t('ui.satt')} {fmt(a.info.suggested)} {t('ui.kr')}</button>
+                ? <button type="button" className="agi-btn" style={{ height: '30px' }} onClick={() => applySuggestion(a, a.info.suggested!)}>{t('ui.satt')} {fmt(a.info.suggested)} {t('ui.kr')}</button>
                 : null),
             },
           ]}
@@ -256,7 +270,8 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
                 [t('ui.pris_inkl_moms'), `${fmt(withVat(price, vat))} kr`],
                 [t('ui.marginal'), fmtPctVal(marginPct(price, cost))],
                 [t('ui.paslag'), fmtPctVal(markupPct(price, cost))],
-                [t('ui.vinst_per_enhet'), `${fmt(price - cost)} kr`],
+                // cost är fältets text; minus gör om den till tal.
+                [t('ui.vinst_per_enhet'), `${fmt(price - (cost as unknown as number))} kr`],
               ] : []}
             />
           </>}
@@ -296,7 +311,7 @@ export default function PricingTool({ articles = [], setArticles, company, setCo
               value={Number(fixed) > 0 && Number(bePrice) > 0 && units != null ? `${units} st` : null}
               empty={t('pris.breakevenEmpty')}
               error={Number(fixed) > 0 && Number(bePrice) > 0 && units == null ? t('ui.varje_sald_enhet_ger_forlust_da_gar_det_aldrig_r') : null}
-              lines={[[t('ui.tackningsbidrag_per_enhet'), `${fmt(bePrice - (Number(beVar) || 0))} kr`]]}
+              lines={[[t('ui.tackningsbidrag_per_enhet'), `${fmt((bePrice as unknown as number) - (Number(beVar) || 0))} kr`]]}
             />
           </>}
 

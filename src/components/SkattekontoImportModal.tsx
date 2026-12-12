@@ -10,6 +10,21 @@ import {
 } from '../utils/skattekontoImport';
 import { t } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
+import type { SkattekontoFile, SkvPreviewRow, SkvPreviewStatus, SkvVerificationOut } from '../utils/skattekontoImport';
+import type { FiscalYearLock } from '../utils/fiscalYear';
+import type { Account, Verification } from '../types/domain';
+
+/** En rad i förhandsgranskningen; 'locked' = datumet ligger i ett låst år. */
+type PreviewRow = Omit<SkvPreviewRow, 'status'> & { status: SkvPreviewStatus | 'locked' };
+
+interface SkattekontoImportModalProps {
+  company: { orgNr?: string; lockedFiscalYears?: Record<string, FiscalYearLock> | null } | null | undefined;
+  accounts?: Account[];
+  verifications?: Verification[];
+  onImport: (verifications: SkvVerificationOut[], newAccounts: { code: string; name: string }[], source: string) => void;
+  onClose: () => void;
+  onOpenBookkeeping?: () => void;
+}
 
 // Skattekontoutdrag → verifikationer mot 1630. Samma tre steg och samma
 // grundregel som SIE-importen: ingenting skrivs förrän användaren trycker
@@ -17,10 +32,10 @@ import { numberFormat } from '../utils/intlCache';
 // utils/skattekontoImport.js.
 const STEPS = [t('ui.steg_ladda_upp'), t('ui.steg_forhandsgranskning'), t('ui.resultat')];
 
-const fmt = (n) => numberFormat('sv-SE', { maximumFractionDigits: 2 }).format(n || 0) + ' kr';
-const normalizeOrgNr = (s) => String(s || '').replace(/\D/g, '').slice(-10);
+const fmt = (n: number) => numberFormat('sv-SE', { maximumFractionDigits: 2 }).format(n || 0) + ' kr';
+const normalizeOrgNr = (s: string | null | undefined) => String(s || '').replace(/\D/g, '').slice(-10);
 
-const STATUS = {
+const STATUS: Record<PreviewRow['status'], { label: string; bg: string; fg: string }> = {
   ready: { label: t('ui.klar'), bg: 'var(--status-green-bg)', fg: 'var(--status-green-text)' },
   check: { label: t('ui.kontrollera'), bg: 'var(--status-amber-bg)', fg: 'var(--status-amber-text)' },
   booked: { label: t('ui.redan_bokford'), bg: 'var(--bg-muted)', fg: 'var(--text-muted)' },
@@ -28,7 +43,7 @@ const STATUS = {
   locked: { label: t('ui.last_ar'), bg: 'var(--bg-muted)', fg: 'var(--text-muted)' },
 };
 
-export function StepPills({ steps, step }) {
+export function StepPills({ steps, step }: { steps: string[]; step: number }) {
   return (
     <div style={{ display: 'flex', gap: '6px', marginBottom: '18px' }}>
       {steps.map((label, i) => (
@@ -40,12 +55,12 @@ export function StepPills({ steps, step }) {
   );
 }
 
-export function Notice({ tone = 'amber', children }) {
-  const colors = {
+export function Notice({ tone = 'amber', children }: { tone?: 'amber' | 'red' | 'green'; children?: React.ReactNode }) {
+  const colors = ({
     amber: ['var(--status-amber-bg)', 'var(--status-amber-text)', AlertTriangle],
     red: ['var(--status-red-bg)', 'var(--status-red-text)', AlertCircle],
     green: ['var(--status-green-bg)', 'var(--status-green-text)', CheckCircle2],
-  }[tone];
+  } as const)[tone];
   const Icon = colors[2];
   return (
     <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', background: colors[0], color: colors[1], borderRadius: '8px', padding: '10px 12px', marginBottom: '12px', fontSize: '12.5px', lineHeight: 1.55 }}>
@@ -54,21 +69,21 @@ export function Notice({ tone = 'amber', children }) {
   );
 }
 
-const btn = { padding: '9px 16px', background: 'none', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit' };
-const primaryBtn = (enabled) => ({ padding: '9px 18px', background: enabled ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: enabled ? 'pointer' : 'not-allowed', fontFamily: 'inherit' });
+const btn: React.CSSProperties = { padding: '9px 16px', background: 'none', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit' };
+const primaryBtn = (enabled: boolean): React.CSSProperties => ({ padding: '9px 18px', background: enabled ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: enabled ? 'pointer' : 'not-allowed', fontFamily: 'inherit' });
 
-export default function SkattekontoImportModal({ company, accounts = [], verifications = [], onImport, onClose, onOpenBookkeeping }) {
+export default function SkattekontoImportModal({ company, accounts = [], verifications = [], onImport, onClose, onOpenBookkeeping }: SkattekontoImportModalProps) {
   const [step, setStep] = useState(0);
   const [error, setError] = useState('');
   const [dragging, setDragging] = useState(false);
-  const [parsed, setParsed] = useState(null);
-  const [rows, setRows] = useState([]);
-  const [result, setResult] = useState(null);
+  const [parsed, setParsed] = useState<(SkattekontoFile & { fileName: string }) | null>(null);
+  const [rows, setRows] = useState<PreviewRow[]>([]);
+  const [result, setResult] = useState<{ count: number; skipped: number; balanceAfter: number } | null>(null);
 
   const orgType = detectOrgType(company?.orgNr);
   const lockedYears = company?.lockedFiscalYears || {};
 
-  const handleFile = async (file) => {
+  const handleFile = async (file: File | undefined) => {
     if (!file) return;
     setError('');
     try {
@@ -76,23 +91,23 @@ export default function SkattekontoImportModal({ company, accounts = [], verific
       const p = parseSkattekontoFile(text);
       if (p.events.length === 0) throw new Error(t('ui.hittade_inga_kontohandelser_i_filen_kontrollera'));
       setParsed({ ...p, fileName: file.name });
-      setRows(buildSkattekontoPreview(p.events, verifications, { orgType }).map(r => (
+      setRows(buildSkattekontoPreview(p.events, verifications, { orgType }).map((r): PreviewRow => (
         lockedPeriodFor(r.date, lockedYears) && r.include ? { ...r, status: 'locked', include: false } : r
       )));
       setStep(1);
     } catch (e) {
-      setError(e.message || t('ui.kunde_inte_lasa_filen'));
+      setError((e as Error).message || t('ui.kunde_inte_lasa_filen'));
     }
   };
 
-  const update = (key, patch) => setRows(prev => prev.map(r => r.key === key ? { ...r, ...patch } : r));
-  const selectable = (r) => r.status === 'ready' || r.status === 'check';
+  const update = (key: string, patch: Partial<PreviewRow>) => setRows(prev => prev.map(r => r.key === key ? { ...r, ...patch } : r));
+  const selectable = (r: PreviewRow) => r.status === 'ready' || r.status === 'check';
   const chosen = rows.filter(r => r.include && selectable(r));
   const missingAccount = chosen.filter(r => !r.account);
   const orgMismatch = parsed?.orgNr && company?.orgNr && normalizeOrgNr(parsed.orgNr) !== normalizeOrgNr(company.orgNr);
-  const counts = useMemo(() => rows.reduce((c, r) => ({ ...c, [r.status]: (c[r.status] || 0) + 1 }), {}), [rows]);
+  const counts = useMemo(() => rows.reduce((c: Record<string, number>, r) => ({ ...c, [r.status]: (c[r.status] || 0) + 1 }), {}), [rows]);
 
-  const accountName = (code) => accounts.find(a => a.code === code)?.name || SKATTEKONTO_ACCOUNT_NAMES[code] || code;
+  const accountName = (code: string) => accounts.find(a => a.code === code)?.name || SKATTEKONTO_ACCOUNT_NAMES[code] || code;
   // Förslagens konton går att välja även om de inte finns i kontoplanen än
   // (t.ex. 2518); de läggs till när man bokför.
   const pickerAccounts = useMemo(() => {
@@ -103,12 +118,12 @@ export default function SkattekontoImportModal({ company, accounts = [], verific
 
   const handleCommit = () => {
     if (chosen.length === 0 || missingAccount.length > 0) return;
-    const newVerifications = chosen.map(r => buildSkattekontoVerification(r, accountName));
+    const newVerifications = chosen.map(r => buildSkattekontoVerification(r as PreviewRow & { account: string }, accountName));
     const existing = new Set(accounts.map(a => a.code));
     const needed = new Set(newVerifications.flatMap(v => v.rows.map(r => r.account)));
     const newAccounts = [...needed].filter(code => !existing.has(code)).map(code => ({ code, name: accountName(code) }));
     onImport(newVerifications, newAccounts, 'skattekonto_import');
-    const balanceAfter = taxAccountBalance([...verifications, ...newVerifications.map(v => ({ ...v, status: 'booked' }))], parsed.dateTo);
+    const balanceAfter = taxAccountBalance([...verifications, ...newVerifications.map(v => ({ ...v, status: 'booked' }))], parsed!.dateTo);
     setResult({ count: newVerifications.length, skipped: rows.length - newVerifications.length, balanceAfter });
     setStep(2);
   };
@@ -244,14 +259,14 @@ export default function SkattekontoImportModal({ company, accounts = [], verific
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '6px auto 16px', maxWidth: '460px', lineHeight: 1.6 }}>
               {result.skipped > 0 ? t('ui.hoppades_over', { skipped: result.skipped }) : ''}{t('ui.verifikationerna_ligger_i_bokforing_med_texten_s')}
             </p>
-            {parsed.closingBalance !== null && (
+            {parsed!.closingBalance !== null && (
               <div style={{ display: 'inline-block', textAlign: 'left', border: '1px solid var(--border)', borderRadius: '10px', padding: '12px 16px', fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.8 }}>
-                <div>{t('ui.saldo_enligt_skatteverket')} {parsed.dateTo}: <strong style={{ color: 'var(--text-main)' }}>{fmt(parsed.closingBalance)}</strong></div>
+                <div>{t('ui.saldo_enligt_skatteverket')} {parsed!.dateTo}: <strong style={{ color: 'var(--text-main)' }}>{fmt(parsed!.closingBalance)}</strong></div>
                 <div>{t('ui.konto_1630_i_bokforingen_samma_dag')} <strong style={{ color: 'var(--text-main)' }}>{fmt(result.balanceAfter)}</strong></div>
-                <div style={{ fontWeight: 700, color: Math.abs(result.balanceAfter - parsed.closingBalance) < 0.005 ? 'var(--status-green-text)' : 'var(--status-amber-text)' }}>
-                  {Math.abs(result.balanceAfter - parsed.closingBalance) < 0.005
+                <div style={{ fontWeight: 700, color: Math.abs(result.balanceAfter - parsed!.closingBalance) < 0.005 ? 'var(--status-green-text)' : 'var(--status-amber-text)' }}>
+                  {Math.abs(result.balanceAfter - parsed!.closingBalance) < 0.005
                     ? t('ui.skattekontot_stammer')
-                    : t('ui.skiljer_vanligt_om_bokforingen_borjade_efter_utd', { v0: fmt(result.balanceAfter - parsed.closingBalance) })}
+                    : t('ui.skiljer_vanligt_om_bokforingen_borjade_efter_utd', { v0: fmt(result.balanceAfter - parsed!.closingBalance) })}
                 </div>
               </div>
             )}

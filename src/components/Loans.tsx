@@ -128,7 +128,7 @@ export default function Loans({ company, accounts = [], verifications = [], onAd
         ) : (
           <ListTable
             rows={loans}
-            rowKey={l => l.id}
+            rowKey={l => l.id!}
             isExpanded={l => open === l.id}
             onRowClick={l => setOpen(o => (o === l.id ? null : l.id))}
             renderExpanded={l => (
@@ -149,7 +149,7 @@ export default function Loans({ company, accounts = [], verifications = [], onAd
             columns={[
               { key: 'lender', label: 'Långivare', render: l => <span><b>{l.lender}</b>{l.closedAt ? <span style={{ fontSize: 12, color: 'var(--text-muted)' }}> · avslutat</span> : null}</span> },
               { key: 'rate', label: 'Ränta', align: 'right', render: l => `${l.interestRate || 0} %` },
-              { key: 'amort', label: 'Amortering/mån', align: 'right', render: l => `${fmt(l.monthlyAmortization)} kr` },
+              { key: 'amort', label: 'Amortering/mån', align: 'right', render: l => `${fmt(l.monthlyAmortization as number)} kr` },
               { key: 'balance', label: 'Skuld', align: 'right', render: l => `${fmt(loanBalance(l, verifications))} kr` },
               { key: 'act', label: '', align: 'right', render: l => (
                 <span style={{ display: 'inline-flex', gap: 6 }} onClick={e => e.stopPropagation()}>

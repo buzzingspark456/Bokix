@@ -10,9 +10,41 @@ import {
 } from '../utils/patronageRefund';
 import { t } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
+import type { RefundMember } from '../utils/patronageRefund';
+import type { FiscalYearLock } from '../utils/fiscalYear';
+import type { NewVerification } from '../utils/ledgerTypes';
+import type { Account, Contact, Invoice, SetCompany, Verification } from '../types/domain';
 
-const kr = (v) => `${numberFormat('sv-SE').format(Math.round(v || 0))} kr`;
-const pad = (n) => String(n).padStart(2, '0');
+type FormMember = RefundMember & { id: string; name: string; turnover: number | string };
+/** Formuläret: beloppen som text eller tal medan de skrivs. */
+type RefundForm = {
+  id: string | null; fyKey: string; basis: string; mode: string; amount: number | ''; percent: number | '';
+  privateMembers: boolean; decidedBy: string; decisionDate: string; members: FormMember[];
+};
+/** En sparad återbäring (company.patronageRefunds). */
+type SavedRefund = RefundForm & { id: string; fyStart: string; fyEnd: string; fyLabel: string };
+type RefundCompany = {
+  patronageRefunds?: SavedRefund[];
+  lockedFiscalYears?: Record<string, FiscalYearLock> | null;
+  firstFiscalYear?: { start?: string; end?: string } | null;
+  fiscalYear?: unknown;
+  [key: string]: unknown;
+};
+
+interface PatronageRefundProps {
+  company: RefundCompany | null | undefined;
+  accounts?: Account[];
+  verifications?: Verification[];
+  invoices?: Invoice[];
+  expenses?: NonNullable<Parameters<typeof memberTurnover>[0]['expenses']>;
+  contacts?: Contact[];
+  onAddVerification: (v: NewVerification) => void;
+  setAccounts?: (update: (prev: Account[]) => Account[]) => void;
+  setCompanyInfo?: SetCompany<RefundCompany>;
+}
+
+const kr = (v: number) => `${numberFormat('sv-SE').format(Math.round(v || 0))} kr`;
+const pad = (n: number) => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const newId = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `ref_${Date.now()}_${Math.random().toString(36).slice(2)}`);
 
@@ -22,48 +54,48 @@ const newId = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto
  * beslut och utbetalning (utils/patronageRefund.js). Avdraget i INK2 och
  * förslaget i årsredovisningen räknas fram därifrån.
  */
-export default function PatronageRefund({ company, accounts = [], verifications = [], invoices = [], expenses = [], contacts = [], onAddVerification, setAccounts, setCompanyInfo }) {
+export default function PatronageRefund({ company, accounts = [], verifications = [], invoices = [], expenses = [], contacts = [], onAddVerification, setAccounts, setCompanyInfo }: PatronageRefundProps) {
   const refunds = useMemo(() => company?.patronageRefunds || [], [company?.patronageRefunds]);
-  const lockedFor = (date) => lockedPeriodFor(date, company?.lockedFiscalYears);
-  const [form, setForm] = useState(null);
+  const lockedFor = (date: string) => lockedPeriodFor(date, company?.lockedFiscalYears);
+  const [form, setForm] = useState<RefundForm | null>(null);
   const [error, setError] = useState('');
-  const [paying, setPaying] = useState(null);
+  const [paying, setPaying] = useState<SavedRefund | null>(null);
 
   const current = activeFiscalYear(company);
   const previous = previousFiscalYear(current, company);
-  const years = [previous, current].filter(y => verifications.some(v => v.date >= y.start && v.date <= y.end) || y.key === current.key);
+  const years = [previous, current].filter(y => verifications.some(v => v.date! >= y.start && v.date! <= y.end) || y.key === current.key);
 
-  const saveRefunds = (fn) => setCompanyInfo?.(prev => ({ ...prev, patronageRefunds: fn(prev.patronageRefunds || []) }));
+  const saveRefunds = (fn: (list: SavedRefund[]) => SavedRefund[]) => setCompanyInfo?.(prev => ({ ...prev, patronageRefunds: fn(prev.patronageRefunds || []) }));
 
   const startNew = () => {
     const year = years[0];
     setForm({ id: null, fyKey: year.key, basis: 'purchases', mode: 'amount', amount: '', percent: '', privateMembers: false, decidedBy: 'meeting', decisionDate: '', members: [] });
     setError('');
   };
-  const edit = (r) => { setForm({ ...r, members: (r.members || []).map(m => ({ ...m })) }); setError(''); };
+  const edit = (r: SavedRefund) => { setForm({ ...r, members: (r.members || []).map(m => ({ ...m })) }); setError(''); };
   const formYear = form ? (years.find(y => y.key === form.fyKey) || years[0]) : null;
-  const formRefund = form ? { ...form, fyEnd: formYear.end, fyLabel: formYear.label } : null;
+  const formRefund = form ? { ...form, fyEnd: formYear!.end, fyLabel: formYear!.label } : null;
   const summary = formRefund ? refundSummary(formRefund) : null;
 
-  const setMember = (i, patch) => setForm(f => ({ ...f, members: f.members.map((m, j) => (j === i ? { ...m, ...patch } : m)) }));
+  const setMember = (i: number, patch: Partial<FormMember>) => setForm(f => ({ ...f!, members: f!.members.map((m, j) => (j === i ? { ...m, ...patch } : m)) }));
   const fetchMembers = () => {
-    const list = memberTurnover({ basis: form.basis, invoices, expenses, contacts, period: { start: formYear.start, end: formYear.end } });
-    if (!list.length) return setError(form.basis === 'sales' ? t('refund.noSuppliers') : t('refund.noCustomers'));
+    const list = memberTurnover({ basis: form!.basis, invoices, expenses, contacts, period: { start: formYear!.start, end: formYear!.end } });
+    if (!list.length) return setError(form!.basis === 'sales' ? t('refund.noSuppliers') : t('refund.noCustomers'));
     setError('');
-    setForm(f => ({ ...f, members: list.map(m => ({ id: newId(), ...m })) }));
+    setForm(f => ({ ...f!, members: list.map(m => ({ id: newId(), ...m })) }));
   };
 
-  const save = (e) => {
+  const save = (e: React.FormEvent) => {
     e.preventDefault();
-    const members = form.members.filter(m => String(m.name || '').trim() || Number(m.turnover));
+    const members = form!.members.filter(m => String(m.name || '').trim() || Number(m.turnover));
     if (!members.length) return setError(t('refund.needMembers'));
     if (members.some(m => !String(m.name || '').trim())) return setError(t('refund.needNames'));
-    const draft = { ...form, members, fyStart: formYear.start, fyEnd: formYear.end, fyLabel: formYear.label };
+    const draft = { ...form!, members, fyStart: formYear!.start, fyEnd: formYear!.end, fyLabel: formYear!.label };
     if (!(computeRefund(draft).total > 0)) return setError(t('refund.needAmount'));
-    if (!form.decisionDate) return setError(t('refund.needDate'));
-    if (form.decisionDate < formYear.start) return setError(t('refund.dateBeforeYear'));
-    const saved = { ...draft, id: form.id || newId() };
-    saveRefunds(list => (form.id ? list.map(r => (r.id === form.id ? saved : r)) : [...list, saved]));
+    if (!form!.decisionDate) return setError(t('refund.needDate'));
+    if (form!.decisionDate < formYear!.start) return setError(t('refund.dateBeforeYear'));
+    const saved: SavedRefund = { ...draft, id: form!.id || newId() };
+    saveRefunds(list => (form!.id ? list.map(r => (r.id === form!.id ? saved : r)) : [...list, saved]));
     setForm(null); setError('');
   };
 
@@ -79,7 +111,7 @@ export default function PatronageRefund({ company, accounts = [], verifications 
     });
   };
 
-  const bookDecision = async (r) => {
+  const bookDecision = async (r: SavedRefund) => {
     const s = refundSummary(r);
     if (lockedFor(r.decisionDate)) return setError(t('ui.rakenskapsaret_ar_last', { v0: lockedFor(r.decisionDate) }));
     if (!(await confirmDialog(t('refund.confirmDecision', { amount: kr(s.total), date: r.decisionDate })))) return;
@@ -87,7 +119,7 @@ export default function PatronageRefund({ company, accounts = [], verifications 
     onAddVerification(buildRefundDecision(r, s.total));
     setError('');
   };
-  const pay = async (r, date) => {
+  const pay = async (r: SavedRefund, date: string) => {
     const s = refundSummary(r);
     if (lockedFor(date)) return setError(t('ui.rakenskapsaret_ar_last', { v0: lockedFor(date) }));
     if (date < r.decisionDate) return setError(t('refund.payBeforeDecision'));
@@ -95,11 +127,11 @@ export default function PatronageRefund({ company, accounts = [], verifications 
     onAddVerification(buildRefundPayment(r, s.total, { date }));
     setPaying(null); setError('');
   };
-  const remove = async (r) => {
+  const remove = async (r: SavedRefund) => {
     if (!(await confirmDialog(t('refund.confirmRemove', { label: r.fyLabel })))) return;
     saveRefunds(list => list.filter(x => x.id !== r.id));
   };
-  const downloadList = (r) => {
+  const downloadList = (r: SavedRefund) => {
     const s = computeRefund(r);
     const lines = [['Medlem', 'Omsättning', 'Återbäring'], ...s.perMember.map(m => [m.name, m.turnover, m.refund]), ['Summa', s.totalTurnover, s.total]];
     const csv = '﻿' + lines.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
@@ -113,12 +145,12 @@ export default function PatronageRefund({ company, accounts = [], verifications 
   const latest = refunds.find(r => r.fyEnd === previous.end) || refunds.find(r => r.fyEnd === current.end) || null;
   const latestSummary = latest ? refundSummary(latest) : null;
 
-  const statusPill = (r) => {
+  const statusPill = (r: SavedRefund) => {
     const s = refundStatus(r, verifications);
     if (s.paid) return <span className="agi-pill ok">{t('ui.utbetald')}</span>;
     return <span className="agi-pill warn">{s.decided ? t('ui.beslutad_ej_utbetald') : t('refund.proposal')}</span>;
   };
-  const actions = (r) => {
+  const actions = (r: SavedRefund) => {
     const s = refundStatus(r, verifications);
     return (
       <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }} onClick={e => e.stopPropagation()}>
@@ -131,7 +163,7 @@ export default function PatronageRefund({ company, accounts = [], verifications 
     );
   };
 
-  const Seg = ({ label, value, options, onChange }) => (
+  const Seg = <V,>({ label, value, options, onChange }: { label: string; value: V; options: [V, string][]; onChange: (value: V) => void }) => (
     <div className="rf-q">
       <span>{label}</span>
       <span className="rf-seg" role="group" aria-label={label}>
@@ -175,7 +207,7 @@ export default function PatronageRefund({ company, accounts = [], verifications 
       {latestSummary && (
         <div className="fp-stats">
           {[
-            [t('refund.statYear'), latest.fyLabel],
+            [t('refund.statYear'), latest!.fyLabel],
             [t('refund.statTurnover'), kr(latestSummary.totalTurnover)],
             [t('refund.statRefund'), kr(latestSummary.total)],
             [t('refund.statDeductible'), kr(latestSummary.deductible)],
@@ -191,11 +223,11 @@ export default function PatronageRefund({ company, accounts = [], verifications 
           <div className="fp-fields">
             <div style={{ maxWidth: 260 }}>
               <label className="fp-label">{t('refund.year')}</label>
-              <select className="fp-input" value={form.fyKey} onChange={e => setForm(f => ({ ...f, fyKey: e.target.value }))}>
+              <select className="fp-input" value={form.fyKey} onChange={e => setForm(f => ({ ...f!, fyKey: e.target.value }))}>
                 {years.map(y => <option key={y.key} value={y.key}>{y.label}</option>)}
               </select>
             </div>
-            <Seg label={t('refund.qBasis')} value={form.basis} options={[['purchases', t('refund.basisPurchases')], ['sales', t('refund.basisSales')]]} onChange={v => setForm(f => ({ ...f, basis: v }))} />
+            <Seg label={t('refund.qBasis')} value={form.basis} options={[['purchases', t('refund.basisPurchases')], ['sales', t('refund.basisSales')]]} onChange={v => setForm(f => ({ ...f!, basis: v }))} />
 
             <div>
               <div className="fp-label">{t('refund.members')}</div>
@@ -205,40 +237,40 @@ export default function PatronageRefund({ company, accounts = [], verifications 
                   <div key={m.id || i} className="rf-m">
                     <input className="fp-input" aria-label={t('refund.member')} value={m.name} onChange={e => setMember(i, { name: e.target.value })} />
                     <input type="number" min="0" className="fp-input" aria-label={t('refund.turnover')} value={m.turnover} onChange={e => setMember(i, { turnover: e.target.value === '' ? '' : Number(e.target.value) })} />
-                    <span className="num">{kr(summary.perMember[i]?.refund)}</span>
-                    <button type="button" className="rf-x" aria-label={t('refund.removeMember')} onClick={() => setForm(f => ({ ...f, members: f.members.filter((_, j) => j !== i) }))}>×</button>
+                    <span className="num">{kr(summary!.perMember[i]?.refund)}</span>
+                    <button type="button" className="rf-x" aria-label={t('refund.removeMember')} onClick={() => setForm(f => ({ ...f!, members: f!.members.filter((_, j) => j !== i) }))}>×</button>
                   </div>
                 ))}
                 {form.members.length === 0 && <div className="rf-m" style={{ color: 'var(--text-muted)' }}><span style={{ gridColumn: '1 / -1' }}>{t('refund.noMembersYet')}</span></div>}
               </div>
               <div className="fp-actions" style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}>
                 <button type="button" className="agi-btn" onClick={fetchMembers}>{form.basis === 'sales' ? t('refund.fetchSuppliers') : t('refund.fetchCustomers')}</button>
-                <button type="button" className="agi-btn" onClick={() => setForm(f => ({ ...f, members: [...f.members, { id: newId(), name: '', turnover: '' }] }))}><Plus size={14} /> {t('refund.addMember')}</button>
+                <button type="button" className="agi-btn" onClick={() => setForm(f => ({ ...f!, members: [...f!.members, { id: newId(), name: '', turnover: '' }] }))}><Plus size={14} /> {t('refund.addMember')}</button>
               </div>
             </div>
 
-            <Seg label={t('refund.qMode')} value={form.mode} options={[['amount', t('refund.modeAmount')], ['percent', t('refund.modePercent')]]} onChange={v => setForm(f => ({ ...f, mode: v }))} />
+            <Seg label={t('refund.qMode')} value={form.mode} options={[['amount', t('refund.modeAmount')], ['percent', t('refund.modePercent')]]} onChange={v => setForm(f => ({ ...f!, mode: v }))} />
             <div style={{ maxWidth: 260 }}>
               <label className="fp-label">{form.mode === 'percent' ? t('refund.percent') : t('refund.amount')}</label>
               <input type="number" min="0" step={form.mode === 'percent' ? '0.01' : '1'} className="fp-input"
                 value={form.mode === 'percent' ? form.percent : form.amount}
-                onChange={e => setForm(f => ({ ...f, [f.mode === 'percent' ? 'percent' : 'amount']: e.target.value === '' ? '' : Number(e.target.value) }))} />
+                onChange={e => setForm(f => ({ ...f!, [f!.mode === 'percent' ? 'percent' : 'amount']: e.target.value === '' ? '' : Number(e.target.value) }))} />
             </div>
-            <Seg label={t('refund.qPrivate')} value={form.privateMembers} options={[[true, t('ink4.yes')], [false, t('ink4.no')]]} onChange={v => setForm(f => ({ ...f, privateMembers: v }))} />
-            <Seg label={t('refund.qDecidedBy')} value={form.decidedBy} options={[['meeting', t('refund.meeting')], ['board', t('refund.board')]]} onChange={v => setForm(f => ({ ...f, decidedBy: v }))} />
+            <Seg label={t('refund.qPrivate')} value={form.privateMembers} options={[[true, t('ink4.yes')], [false, t('ink4.no')]]} onChange={v => setForm(f => ({ ...f!, privateMembers: v }))} />
+            <Seg label={t('refund.qDecidedBy')} value={form.decidedBy} options={[['meeting', t('refund.meeting')], ['board', t('refund.board')]]} onChange={v => setForm(f => ({ ...f!, decidedBy: v }))} />
             <div style={{ maxWidth: 260 }}>
               <label className="fp-label">{t('refund.decisionDate')}</label>
-              <input type="date" className="fp-input" value={form.decisionDate} onChange={e => setForm(f => ({ ...f, decisionDate: e.target.value }))} />
+              <input type="date" className="fp-input" value={form.decisionDate} onChange={e => setForm(f => ({ ...f!, decisionDate: e.target.value }))} />
             </div>
 
             <div className="rf-box">
-              <div><strong>{t('refund.total', { amount: kr(summary.total), turnover: kr(summary.totalTurnover) })}</strong></div>
+              <div><strong>{t('refund.total', { amount: kr(summary!.total), turnover: kr(summary!.totalTurnover) })}</strong></div>
               {form.decisionDate && (
-                <div>{summary.withinYear ? t('refund.timingWithin', { label: formYear.label }) : t('refund.timingAfter', { label: formYear.label })}</div>
+                <div>{summary!.withinYear ? t('refund.timingWithin', { label: formYear!.label }) : t('refund.timingAfter', { label: formYear!.label })}</div>
               )}
-              {form.privateMembers && (summary.unknownRate
+              {form.privateMembers && (summary!.unknownRate
                 ? <div>{t('refund.capUnknown')}</div>
-                : <div>{t('refund.cap', { cap: kr(summary.cap), rate: numberFormat('sv-SE').format(summary.rate) })}{summary.nonDeductible > 0 ? ` ${t('refund.capOver', { amount: kr(summary.nonDeductible) })}` : ''}</div>)}
+                : <div>{t('refund.cap', { cap: kr(summary!.cap!), rate: numberFormat('sv-SE').format(summary!.rate!) })}{summary!.nonDeductible > 0 ? ` ${t('refund.capOver', { amount: kr(summary!.nonDeductible) })}` : ''}</div>)}
             </div>
             {error && <div className="fp-hint bad" style={{ display: 'flex', gap: 8 }}><AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} /> {error}</div>}
           </div>
@@ -250,7 +282,7 @@ export default function PatronageRefund({ company, accounts = [], verifications 
       )}
 
       {!form && error && <div className="fp-section"><div className="fp-hint bad">{error}</div></div>}
-      {paying && <PayPanel refund={paying} onCancel={() => setPaying(null)} onConfirm={(date) => pay(paying, date)} />}
+      {paying && <PayPanel refund={paying} onCancel={() => setPaying(null)} onConfirm={(date: string) => pay(paying, date)} />}
 
       <ListTable
         rowKey={r => r.id}
@@ -271,7 +303,7 @@ export default function PatronageRefund({ company, accounts = [], verifications 
   );
 }
 
-function PayPanel({ refund, onCancel, onConfirm }) {
+function PayPanel({ refund, onCancel, onConfirm }: { refund: SavedRefund; onCancel: () => void; onConfirm: (date: string) => void }) {
   const [date, setDate] = useState(todayIso());
   return (
     <section className="fp-section">

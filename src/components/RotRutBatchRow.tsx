@@ -5,6 +5,7 @@ import { getSignedStorageUrl } from '../utils/signedUrls';
 import { downloadText } from '../utils/rotRutRequest';
 import { t as tr } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
+import type { RotRutImportBatch } from './RotRutBookingImport';
 
 // En import av ROT/RUT-uppdrag från en annan app (RotRutBookingImport) som
 // väntar på Skatteverket: filerna kan laddas ner igen, markeras som
@@ -31,7 +32,7 @@ async function downloadStored(f: BatchFile) {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export default function RotRutBatchRow({ batch, onRequested, onPayout }: { batch: Record<string, any> & { files?: BatchFile[] }; onRequested: (...args: any[]) => void; onPayout: (...args: any[]) => void }) {
+export default function RotRutBatchRow({ batch, onRequested, onPayout }: { batch: RotRutImportBatch; onRequested: () => void; onPayout: (date: string, amount: number) => void }) {
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState(String(batch.deduction));
   const n = Number(String(amount).replace(',', '.'));

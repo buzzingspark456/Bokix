@@ -160,7 +160,7 @@ function MoreRows({ left, onMore }: { left: number; onMore: () => void }) {
 // Med pageSize delas listan i sidor med sidfoten (ListFooter, 2026-12-05);
 // onPageSizeChange visar Rader 25/50/100/Alla i den. Utan pageSize gäller
 // standard som förut (Visa fler).
-export default function ListTable({ columns, rows, rowKey, onRowClick, emptyMessage, selectable, isExpanded, renderExpanded, rowStyle, sort, bordered = true, roundedBottom = true, mobileList, groupBy, renderGroupHeader, pageSize, onPageSizeChange }: ListTableProps) {
+export default function ListTable<Row = AnyRow>({ columns, rows, rowKey, onRowClick, emptyMessage, selectable, isExpanded, renderExpanded, rowStyle, sort, bordered = true, roundedBottom = true, mobileList, groupBy, renderGroupHeader, pageSize, onPageSizeChange }: ListTableProps<Row>) {
   const { t } = useTranslation();
   const resolvedEmptyMessage = emptyMessage ?? t('shared.listTable.emptyMessage');
   const colSpan = columns.length + (selectable ? 1 : 0);
@@ -353,7 +353,7 @@ export default function ListTable({ columns, rows, rowKey, onRowClick, emptyMess
                         fontWeight: col.fontWeight, whiteSpace: col.wrap ? 'normal' : 'nowrap',
                       }}
                     >
-                      {col.render ? col.render(row, i) : row[col.key]}
+                      {col.render ? col.render(row, i) : (row as AnyRow)[col.key]}
                     </td>
                   ))}
                 </tr>

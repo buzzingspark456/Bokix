@@ -275,12 +275,12 @@ function EnskildFirmaFlow() {
   );
 }
 
-const DIAGRAMS = {
+const DIAGRAMS: Record<string, () => React.JSX.Element> = {
   'sie-balance': BalanceEquation, 'enkel-flow': EnkelFlow, 'review-queue': ReviewQueue,
   'moms-steps': MomsSteps, 'receipt-archive': ReceiptArchive, 'pay-or-dividend': PayOrDividend, 'enskild-firma-flow': EnskildFirmaFlow,
 };
 
-export default function BlogDiagram({ id, caption }) {
+export default function BlogDiagram({ id, caption }: { id: string; caption?: React.ReactNode }) {
   const D = DIAGRAMS[id];
   if (!D) return null;
   return (

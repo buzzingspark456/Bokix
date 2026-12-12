@@ -10,6 +10,27 @@ import {
 import { BRAND } from '../utils/brandColors';
 import { t as tr } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
+import type { RotRutContact, RotRutError, RotRutInvoice, RotRutType } from '../utils/rotRutRequest';
+import type { RotRutImportBatch } from './RotRutBookingImport';
+
+/** Sparade fakturor har alltid ett id. */
+type StoredInvoice = RotRutInvoice & { id: string };
+
+interface RotRutRequestModalProps {
+  invoices: StoredInvoice[];
+  contacts: RotRutContact[];
+  company: React.ComponentProps<typeof RotRutBookingImport>['company'];
+  batches?: RotRutImportBatch[];
+  uid?: string | null;
+  initialTab?: 'new' | 'import' | 'waiting';
+  onRequested: (invoiceIds: string[], date: string) => void;
+  onPayout: (invoiceIds: string[], date: string) => void;
+  onRejected: (invoiceId: string, date: string) => void;
+  onImportBookings?: React.ComponentProps<typeof RotRutBookingImport>['onImport'];
+  onBatchRequested: (batchId: string, date: string) => void;
+  onBatchPayout: (batchId: string, date: string, amount: number) => void;
+  onClose: () => void;
+}
 
 // Begäran om utbetalning av ROT/RUT till Skatteverket. Två flikar:
 //   Att begära  betalda fakturor med avdrag som inte begärts än. Ger en
@@ -18,24 +39,24 @@ import { numberFormat } from '../utils/intlCache';
 //               (1630), avslag flyttar avdraget till kunden (App.jsx).
 // Bokix lämnar aldrig in något själv, användaren laddar upp filen.
 
-const fmt = (n) => numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(n || 0);
+const fmt = (n: number) => numberFormat('sv-SE', { maximumFractionDigits: 0 }).format(n || 0);
 const today = () => new Date().toISOString().slice(0, 10);
-const btn = { padding: '9px 16px', background: 'none', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit' };
-const primaryBtn = (enabled) => ({ padding: '9px 18px', background: enabled ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: enabled ? 'pointer' : 'not-allowed', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: '6px' });
-const inp = { padding: '8px 10px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit' };
-const rowSt = { display: 'grid', gridTemplateColumns: '24px 1fr auto', gap: '10px', alignItems: 'start', padding: '10px 4px', borderBottom: '1px solid var(--border-light)', fontSize: '13px' };
-const errText = (e) => tr(`rotRut.err.${e.key}`, e.vars);
+const btn: React.CSSProperties = { padding: '9px 16px', background: 'none', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit' };
+const primaryBtn = (enabled: boolean): React.CSSProperties => ({ padding: '9px 18px', background: enabled ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: enabled ? 'pointer' : 'not-allowed', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: '6px' });
+const inp: React.CSSProperties = { padding: '8px 10px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit' };
+const rowSt: React.CSSProperties = { display: 'grid', gridTemplateColumns: '24px 1fr auto', gap: '10px', alignItems: 'start', padding: '10px 4px', borderBottom: '1px solid var(--border-light)', fontSize: '13px' };
+const errText = (e: RotRutError) => tr(`rotRut.err.${e.key}`, e.vars);
 
-export default function RotRutRequestModal({ invoices, contacts, company, batches = [], uid, initialTab, onRequested, onPayout, onRejected, onImportBookings, onBatchRequested, onBatchPayout, onClose }) {
+export default function RotRutRequestModal({ invoices, contacts, company, batches = [], uid, initialTab, onRequested, onPayout, onRejected, onImportBookings, onBatchRequested, onBatchPayout, onClose }: RotRutRequestModalProps) {
   const [tab, setTab] = useState(initialTab || 'new');
-  const [type, setType] = useState(() => (invoices.some(i => i.rotRutType === 'rot' && !i.rotRutStatus) ? 'rot' : 'rut'));
+  const [type, setType] = useState<RotRutType>(() => (invoices.some(i => i.rotRutType === 'rot' && !i.rotRutStatus) ? 'rot' : 'rut'));
   const [name, setName] = useState(() => `${type.toUpperCase()} ${today()}`);
-  const [picked, setPicked] = useState(null); // null = alla giltiga
-  const [downloadedIds, setDownloadedIds] = useState(null);
-  const [payoutIds, setPayoutIds] = useState(new Set());
+  const [picked, setPicked] = useState<Set<string> | null>(null); // null = alla giltiga
+  const [downloadedIds, setDownloadedIds] = useState<string[] | null>(null);
+  const [payoutIds, setPayoutIds] = useState(new Set<string>());
   const [payoutDate, setPayoutDate] = useState(today());
 
-  const customerOf = (inv) => contacts.find(c => c.id === inv.customerId);
+  const customerOf = (inv: StoredInvoice) => contacts.find(c => c.id === inv.customerId);
 
   const candidates = useMemo(() => invoices
     .filter(i => i.rotRutType === type && !i.rotRutStatus && !i.creditFor && i.status !== 'draft' && (i.type || 'invoice') === 'invoice')
@@ -55,13 +76,13 @@ export default function RotRutRequestModal({ invoices, contacts, company, batche
   const waitingBatches = batches.filter(b => b.status !== 'paid');
   const waitingCount = waiting.length + waitingBatches.length;
 
-  const toggle = (id) => {
+  const toggle = (id: string) => {
     const next = new Set(selectedIds);
     if (next.has(id)) next.delete(id); else next.add(id);
     setPicked(next);
   };
 
-  const switchType = (v) => {
+  const switchType = (v: RotRutType) => {
     setType(v); setPicked(null); setDownloadedIds(null);
     setName(`${v.toUpperCase()} ${today()}`);
   };
@@ -73,7 +94,7 @@ export default function RotRutRequestModal({ invoices, contacts, company, batche
   };
 
   const handleMarkRequested = () => {
-    onRequested(downloadedIds, today());
+    onRequested(downloadedIds!, today());
     setDownloadedIds(null); setPicked(null); setTab('waiting');
   };
 
@@ -83,14 +104,14 @@ export default function RotRutRequestModal({ invoices, contacts, company, batche
     setPayoutIds(new Set());
   };
 
-  const handleReject = async (inv) => {
+  const handleReject = async (inv: StoredInvoice) => {
     const ok = await confirmDialog(tr('rotRut.rejectConfirm', { nr: inv.invoiceNumber, amount: fmt(rotRutAmounts(inv).deduction) }), { confirmLabel: tr('rotRut.reject'), danger: true });
     if (ok) onRejected(inv.id, today());
   };
 
   const typeToggle = (
     <div style={{ display: 'flex', border: '1px solid var(--border)', borderRadius: '9px', overflow: 'hidden' }}>
-      {['rot', 'rut'].map(v => (
+      {(['rot', 'rut'] as const).map(v => (
         <button key={v} type="button" onClick={() => switchType(v)} style={{
           padding: '8px 16px', border: 'none', fontSize: '13px', cursor: 'pointer', fontFamily: 'inherit',
           background: type === v ? 'var(--accent)' : 'var(--bg-card)', color: type === v ? 'white' : 'var(--text-main)', fontWeight: type === v ? 700 : 500,
@@ -99,7 +120,7 @@ export default function RotRutRequestModal({ invoices, contacts, company, batche
     </div>
   );
 
-  const tabBtn = (id, label) => (
+  const tabBtn = (id: 'new' | 'import' | 'waiting', label: string) => (
     <button type="button" onClick={() => setTab(id)} style={{
       flex: 1, padding: '8px 10px', border: 'none', fontSize: '13px', cursor: 'pointer', fontFamily: 'inherit',
       background: tab === id ? 'var(--accent)' : 'var(--bg-card)', color: tab === id ? 'white' : 'var(--text-main)', fontWeight: tab === id ? 700 : 500,
@@ -192,7 +213,7 @@ export default function RotRutRequestModal({ invoices, contacts, company, batche
               contacts={contacts}
               batches={batches}
               uid={uid}
-              onImport={onImportBookings}
+              onImport={onImportBookings!}
               onDone={(batchId) => { onBatchRequested(batchId, today()); setTab('waiting'); }}
             />
           </>
@@ -218,7 +239,7 @@ export default function RotRutRequestModal({ invoices, contacts, company, batche
                       <input type="checkbox" checked={payoutIds.has(inv.id)} onChange={() => setPayoutIds(prev => { const n = new Set(prev); if (n.has(inv.id)) n.delete(inv.id); else n.add(inv.id); return n; })} style={{ marginTop: 2 }} />
                       <div>
                         <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>
-                          {inv.rotRutType.toUpperCase()} · {tr('rotRut.invoiceLine', { nr: inv.invoiceNumber, name: customerOf(inv)?.name || '?' })}
+                          {inv.rotRutType!.toUpperCase()} · {tr('rotRut.invoiceLine', { nr: inv.invoiceNumber, name: customerOf(inv)?.name || '?' })}
                         </div>
                         <div style={{ color: 'var(--text-muted)', fontSize: '12px' }}>
                           {tr('rotRut.requestedOn', { date: inv.rotRutRequestedAt || '' })}

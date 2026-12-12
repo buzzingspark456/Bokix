@@ -26,7 +26,7 @@ type BalanceArgs = Parameters<typeof computeInk2r>;
 export type ArCompany = { firstFiscalYear?: { start?: string; end?: string } | null; patronageRefunds?: PatronageRefund[]; [key: string]: unknown } | null | undefined;
 /** Det användaren fyller i för årsredovisningen (verksamhet, styrelse, utdelning m.m.). */
 export interface ArDetails {
-  dividend?: unknown; employeesAverage?: unknown; employeesAveragePrevious?: number | string | null;
+  dividend?: number | string | null; employeesAverage?: number | string | null; employeesAveragePrevious?: number | string | null;
   business?: string | null; seat?: string | null; events?: string | null; eventsAfter?: string | null;
   pledges?: string | null; contingent?: string | null; boardMembers?: string | null;
   signPlace?: string | null; signDate?: string | null; agmDate?: string | null; certificateDate?: string | null;

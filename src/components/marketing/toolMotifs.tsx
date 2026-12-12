@@ -209,7 +209,7 @@ export function ToolMotifStyles() {
  *  och LandingPage). */
 const G_TOKEN = 'var(--mkt-accent-green-fg)';
 
-export default function ToolMotif({ kind }) {
+export default function ToolMotif({ kind }: { kind: string }) {
   switch (kind) {
     case 'bank':
       return (

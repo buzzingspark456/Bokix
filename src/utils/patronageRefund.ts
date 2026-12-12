@@ -6,7 +6,8 @@ import type { InvoiceLine } from './invoiceBooking';
 export interface RefundMember { contactId?: unknown; name?: string; turnover?: unknown; [key: string]: unknown }
 /** Ett återbäringsbeslut i en ekonomisk förening. */
 export interface PatronageRefund {
-  id?: string | number;
+  /** null i ett nytt förslag som inte sparats än. */
+  id?: string | number | null;
   fyEnd?: string;
   fyLabel?: string;
   decisionDate?: string;

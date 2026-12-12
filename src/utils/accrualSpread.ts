@@ -7,7 +7,7 @@ export type SpreadSide = 'income' | 'expense';
 /** En utspridning av en kostnad eller intäkt över flera månader. */
 export interface Spread {
   id?: string | number;
-  date?: string;
+  date: string;
   description?: string;
   /** Kan vara en sträng från formuläret; Math.abs gör om den som förut. */
   amount?: unknown;

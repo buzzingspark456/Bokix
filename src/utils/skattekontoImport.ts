@@ -205,7 +205,7 @@ export function parseSkattekontoFile(text: unknown): SkattekontoFile {
  * Tecknet avgör sidan: ett positivt belopp ökar fordran på skattekontot
  * (1630 debet), ett negativt minskar den (1630 kredit).
  */
-export function suggestCounterAccount(event: SkvEvent, { orgType }: { orgType?: string } = {}): CounterSuggestion {
+export function suggestCounterAccount(event: SkvEvent, { orgType }: { orgType?: string | null } = {}): CounterSuggestion {
   const t = event.description.toLowerCase();
   const positive = event.amount > 0;
   const soleOrPartnership = orgType === 'Enskild firma' || orgType === 'Handelsbolag / Kommanditbolag';
@@ -267,7 +267,7 @@ export function eventSourceIds(events: SkvEvent[]): string[] {
  * bokförd för hand (en 1630-rad med samma belopp på samma sida, högst tio
  * dagar ifrån). En befintlig verifikation matchas bara mot en händelse.
  */
-export function buildSkattekontoPreview(events: SkvEvent[], verifications: SkvVerification[] = [], { orgType }: { orgType?: string } = {}): SkvPreviewRow[] {
+export function buildSkattekontoPreview(events: SkvEvent[], verifications: SkvVerification[] = [], { orgType }: { orgType?: string | null } = {}): SkvPreviewRow[] {
   const ids = eventSourceIds(events);
   const importedIds = new Set(verifications.map(v => v.sourceId).filter(Boolean));
   const used = new Set<string | undefined>();

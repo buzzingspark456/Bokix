@@ -135,11 +135,11 @@ export default function Partners({ company, verifications = [], year, period, ye
         <div style={{ border: '1px solid var(--border)', borderRadius: '12px', overflow: 'hidden', background: 'var(--bg-card)' }}>
           <div style={{ padding: '16px 20px', fontWeight: 700, fontSize: '14px' }}>{t('ui.underlag_for_n3a')} {year}</div>
           <ListTable
-            rowKey={s => s.partner.id}
+            rowKey={s => s.partner.id as string}
             rows={statement}
-            mobileList={s => ({ primary: s.partner.name, amount: `${fmt(s.share)} kr`, meta: t('ui.uttag_kr', { sharePct: s.partner.sharePct, v1: fmt(s.uttag) }) })}
+            mobileList={s => ({ primary: s.partner.name as string, amount: `${fmt(s.share)} kr`, meta: t('ui.uttag_kr', { sharePct: s.partner.sharePct, v1: fmt(s.uttag) }) })}
             columns={[
-              { key: 'name', label: t('ui.delagare'), fontWeight: 600, color: 'var(--text-main)', render: s => s.partner.name },
+              { key: 'name', label: t('ui.delagare'), fontWeight: 600, color: 'var(--text-main)', render: s => s.partner.name as string },
               { key: 'sharePct', label: t('ui.andel'), align: 'right', render: s => `${s.partner.sharePct} %` },
               { key: 'share', label: locked ? t('ui.andel_av_resultatet') : t('ui.andel_av_resultatet_hittills'), align: 'right', color: 'var(--text-main)', render: s => `${fmt(s.share)} kr` },
               { key: 'insattningar', label: t('ui.insattningar'), align: 'right', render: s => `${fmt(s.insattningar)} kr` },

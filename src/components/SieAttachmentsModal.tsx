@@ -5,6 +5,16 @@ import { uploadFileToStorage } from '../utils/fileUpload';
 import { importedFiscalYears, matchAttachments, buildAttachmentUpdates, ATTACHMENT_EXTENSIONS } from '../utils/sieAttachments';
 import { StepPills, Notice } from './SkattekontoImportModal';
 import { t } from '../i18n';
+import type { AttachmentStatus, AttachmentUpdate, SieVerification, UploadedAttachment } from '../utils/sieAttachments';
+
+interface SieAttachmentsModalProps {
+  company: { fiscalYear?: unknown } | null | undefined;
+  verifications?: SieVerification[];
+  user: { id?: string } | null | undefined;
+  onAttach: (updates: AttachmentUpdate[]) => void;
+  onClose: () => void;
+  uploadFn?: (userId: string, file: File, folder: string) => Promise<string>;
+}
 
 // Underlag till SIE-importerad bokföring: filer eller en hel mapp kopplas
 // till verifikationerna via verifikatnumret i filnamnet, inom ETT
@@ -12,7 +22,7 @@ import { t } from '../i18n';
 // upp förrän användaren trycker Koppla i granskningssteget.
 const STEPS = [t('ui.valj_filer'), t('ui.granska'), t('ui.resultat')];
 
-const SKIP_REASON = {
+const SKIP_REASON: Record<Exclude<AttachmentStatus, 'match'>, string> = {
   attached: t('ui.sie_sitter_redan'),
   'no-number': t('ui.sie_inget_nummer'),
   'not-found': t('ui.sie_inget_verifikat'),
@@ -21,39 +31,39 @@ const SKIP_REASON = {
   unsupported: t('ui.sie_filtyp'),
 };
 
-const btn = { display: 'inline-flex', alignItems: 'center', gap: '7px', padding: '9px 16px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', cursor: 'pointer', fontFamily: 'inherit' };
-const primaryBtn = (enabled) => ({ padding: '9px 18px', background: enabled ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: enabled ? 'pointer' : 'not-allowed', fontFamily: 'inherit' });
+const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: '7px', padding: '9px 16px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', cursor: 'pointer', fontFamily: 'inherit' };
+const primaryBtn = (enabled: unknown): React.CSSProperties => ({ padding: '9px 18px', background: enabled ? BRAND.green : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, cursor: enabled ? 'pointer' : 'not-allowed', fontFamily: 'inherit' });
 
 /** Alla filer i det som släpptes, även inuti släppta mappar. */
-async function filesFromDrop(dataTransfer) {
+async function filesFromDrop(dataTransfer: DataTransfer): Promise<File[]> {
   const entries = [...(dataTransfer.items || [])].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
   if (entries.length === 0) return [...(dataTransfer.files || [])];
-  const out = [];
-  const walk = async (entry) => {
+  const out: File[] = [];
+  const walk = async (entry: FileSystemEntry) => {
     if (entry.isFile) {
-      out.push(await new Promise((res, rej) => entry.file(res, rej)));
+      out.push(await new Promise<File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej)));
     } else if (entry.isDirectory) {
-      const reader = entry.createReader();
+      const reader = (entry as FileSystemDirectoryEntry).createReader();
       // readEntries ger högst ~100 poster per anrop; läs tills det tar slut.
       for (;;) {
-        const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+        const batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej));
         if (batch.length === 0) break;
         for (const e of batch) await walk(e);
       }
     }
   };
-  for (const e of entries) await walk(e);
+  for (const e of entries) await walk(e!);
   return out;
 }
 
-export default function SieAttachmentsModal({ company, verifications = [], user, onAttach, onClose, uploadFn = uploadFileToStorage }) {
+export default function SieAttachmentsModal({ company, verifications = [], user, onAttach, onClose, uploadFn = uploadFileToStorage }: SieAttachmentsModalProps) {
   const years = useMemo(() => importedFiscalYears(verifications, company?.fiscalYear), [verifications, company?.fiscalYear]);
   const [yearStart, setYearStart] = useState(years.length === 1 ? years[0].start : '');
   const [step, setStep] = useState(0);
-  const [files, setFiles] = useState([]);
+  const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
-  const [progress, setProgress] = useState(null); // { done, total }
-  const [result, setResult] = useState(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null); // { done, total }
+  const [result, setResult] = useState<{ files: number; verifications: number; failed: { name: string; message: string }[] } | null>(null);
 
   const matches = useMemo(
     () => (yearStart && files.length ? matchAttachments(files, verifications, { fiscalYearStart: yearStart, companyFiscalYear: company?.fiscalYear }) : []),
@@ -63,7 +73,7 @@ export default function SieAttachmentsModal({ company, verifications = [], user,
   const skipped = matches.filter(m => m.status !== 'match');
   const year = years.find(y => y.start === yearStart);
 
-  const pickFiles = (list) => {
+  const pickFiles = (list: FileList | File[] | null) => {
     const arr = [...(list || [])];
     if (arr.length === 0) return;
     setFiles(arr);
@@ -74,20 +84,20 @@ export default function SieAttachmentsModal({ company, verifications = [], user,
     if (!user?.id || toAttach.length === 0) return;
     setStep(2);
     setProgress({ done: 0, total: toAttach.length });
-    const uploaded = [];
-    const failed = [];
+    const uploaded: (UploadedAttachment & { index: number })[] = [];
+    const failed: { name: string; message: string }[] = [];
     let next = 0;
     const worker = async () => {
       while (next < toAttach.length) {
         const index = next++;
         const m = toAttach[index];
         try {
-          const url = await uploadFn(user.id, m.file, 'verifications');
-          uploaded.push({ index, verificationId: m.verification.id, url, name: m.file.name, type: m.file.type || '' });
+          const url = await uploadFn(user!.id!, m.file, 'verifications');
+          uploaded.push({ index, verificationId: m.verification!.id!, url, name: m.file.name, type: m.file.type || '' });
         } catch (e) {
-          failed.push({ name: m.file.name, message: e.message || t('ui.okant_fel') });
+          failed.push({ name: m.file.name, message: (e as Error).message || t('ui.okant_fel') });
         }
-        setProgress(p => ({ ...p, done: p.done + 1 }));
+        setProgress(p => ({ ...p!, done: p!.done + 1 }));
       }
     };
     await Promise.all([worker(), worker(), worker()]);
@@ -180,7 +190,7 @@ export default function SieAttachmentsModal({ company, verifications = [], user,
             {toAttach.length === 0 ? (
               <Notice>{t('ui.ingen_av_filerna_gick_att_koppla_kontrollera_att')}</Notice>
             ) : (
-              <Notice tone="green">{toAttach.length === 1 ? t('ui.n1_fil_kopplas') : t('ui.filer_kopplas', { length: toAttach.length })} {t('ui.till_3')} {new Set(toAttach.map(m => m.verification.id)).size} {t('ui.verifikat')}</Notice>
+              <Notice tone="green">{toAttach.length === 1 ? t('ui.n1_fil_kopplas') : t('ui.filer_kopplas', { length: toAttach.length })} {t('ui.till_3')} {new Set(toAttach.map(m => m.verification!.id)).size} {t('ui.verifikat')}</Notice>
             )}
 
             <div style={{ border: '1px solid var(--border)', borderRadius: '10px', maxHeight: '340px', overflowY: 'auto' }}>
@@ -190,7 +200,7 @@ export default function SieAttachmentsModal({ company, verifications = [], user,
                     <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.name}</div>
                     <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
                       {m.status === 'match'
-                        ? `${m.ref} → ${m.verification.number} · ${m.verification.date} · ${m.verification.description || ''}`
+                        ? `${m.ref} → ${m.verification!.number} · ${m.verification!.date} · ${m.verification!.description || ''}`
                         : `${m.ref ? `${m.ref}: ` : ''}${SKIP_REASON[m.status]}`}
                     </div>
                   </div>
