@@ -23,15 +23,36 @@ import { t } from '../i18n';
 import { numberFormat, dateTimeFormat } from '../utils/intlCache';
 import { sendableEmail } from '../utils/validators';
 import { getNextQuoteNumber } from '../utils/quoteNumbering';
+import type { User } from '@supabase/supabase-js';
+import type { Article, CompanySettings, Contact, Invoice, InvoiceRow, Saved } from '../types/domain';
+import type { RowAction } from './shared/RowActionMenu';
+import type { ListColumn } from './shared/ListTable';
 
-const fmtSEK = (val) => numberFormat('sv-SE', { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(val || 0);
-const fmtDateSv = (d) => { if (!d) return ''; try { return dateTimeFormat('sv-SE').format(new Date(d)); } catch { return d; } };
-const escapeHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** En rad i offertformuläret: priset och momsen som de skrivs. */
+type QuoteFormRow = { description: string; price: number | string; qty: number | string; unit: string; vat: number | string; discount: number | string; deduction: string; articleId?: string; articleNumber?: string };
+/** En bilaga i mejlet: en vald fil (file) eller en äldre sparad (url). */
+type MailAttachment = { id: string; name: string; size?: number; type?: string; url?: string; file?: File; uploading?: boolean; error?: string };
+/** Mallvalet som fryses när offerten sparas första gången. */
+type TemplateSnapshot = { templateId: string; accentColor: string; logoUrl: string; logoSize: string; logoPosition: string; logoPlate: boolean; showCompanyName: boolean; footerText: string };
+/** En sparad offert (company.quotes). */
+export interface Quote extends Saved<Invoice> {
+  customerContactPerson?: string; emailMessage?: string; emailAttachments?: MailAttachment[];
+  paymentTermsDays?: number | string; lateInterestPercent?: number; invoiceTemplateSnapshot?: TemplateSnapshot;
+  acceptedAt?: string; rejectedAt?: string; invoiceId?: string; invoicedAt?: string; emailLog?: unknown;
+  rows?: Array<InvoiceRow & { deduction?: string; articleId?: string }>;
+}
+type QuoteData = Partial<Quote>;
+type QuoteProject = { id: string; name: string; [key: string]: unknown };
+type GlobalAction = { type?: string; payload?: { id?: string; [key: string]: unknown } } | null;
 
-const emptyRow = (vat = 25) => ({ description: '', price: '', qty: 1, unit: 'st', vat, discount: 0, deduction: 'none' });
+const fmtSEK = (val: number | null | undefined) => numberFormat('sv-SE', { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(val || 0);
+const fmtDateSv = (d: string | undefined) => { if (!d) return ''; try { return dateTimeFormat('sv-SE').format(new Date(d)); } catch { return d; } };
+const escapeHtml = (s: unknown) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const emptyRow = (vat: number | string = 25): QuoteFormRow => ({ description: '', price: '', qty: 1, unit: 'st', vat, discount: 0, deduction: 'none' });
 // Momssats ur en rad. Bugkritiskt: tidigare "Number(r.vat) || 25", som gjorde
 // en momsfri rad (0 %) till 25 %.
-const rowVatRate = (vat) => (vat === '' || vat == null || !Number.isFinite(Number(vat)) ? 25 : Number(vat));
+const rowVatRate = (vat: unknown) => (vat === '' || vat == null || !Number.isFinite(Number(vat)) ? 25 : Number(vat));
 
 // Sida 40: Enhet-dropdown på offertrader — vanligast förekommande enheter i
 // svensk fakturering/offerering, "st" som förval.
@@ -68,20 +89,20 @@ const DEFAULT_OTHER_TERMS = [
 /** "Förfallen" är inget en människa sätter — den räknas fram (skickad men
  * giltighetstiden har passerat) precis som förfallna fakturor i
  * Invoices.jsx, istället för att stå kvar som "Skickad" för evigt. */
-const getDisplayStatus = (q) => {
+const getDisplayStatus = (q: { status?: string; dueDate?: string }) => {
   if (q.status === 'sent' && q.dueDate && new Date(q.dueDate) < new Date()) return 'expired';
   return q.status || 'draft';
 };
 
 // Radernas bakgrund i listan, som kundfakturorna: grön för accepterad och
 // fakturerad, gul för väntar på svar, röd för avvisad och utgången.
-const QUOTE_ROW_BG = {
+const QUOTE_ROW_BG: Record<string, string> = {
   accepted: 'var(--row-paid-bg)', invoiced: 'var(--status-green-bg)',
   sent: 'var(--row-unpaid-bg)', expired: 'var(--row-overdue-bg)', rejected: 'var(--status-red-bg)',
   draft: 'var(--bg-muted)',
 };
 
-const getStatusStyle = (status) => {
+const getStatusStyle = (status: string) => {
   // Samma toner som filterraden och kundfakturorna (2026-11-20).
   switch (status) {
     case 'accepted': return { bg: STRONG_PAID.bg, color: STRONG_PAID.text, label: t('ui.accepterad') };
@@ -93,23 +114,23 @@ const getStatusStyle = (status) => {
   }
 };
 
-const buttonStyle = {
+const buttonStyle: React.CSSProperties = {
   display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 16px',
   background: 'var(--accent)', border: 'none', borderRadius: '9px', fontSize: '13px',
   fontWeight: 600, cursor: 'pointer', color: 'white', transition: 'all 0.15s'
 };
 
-const outlineBtnStyle = {
+const outlineBtnStyle: React.CSSProperties = {
   ...buttonStyle, background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-main)'
 };
 
-const inputStyle = {
+const inputStyle: React.CSSProperties = {
   width: '100%', padding: '9px 12px', border: '1px solid var(--border)', borderRadius: '9px',
   fontSize: '14px', color: 'var(--text-main)', background: 'var(--bg-card)', outline: 'none',
   transition: 'all 0.15s', fontFamily: 'inherit', boxSizing: 'border-box'
 };
 
-const toolbarBtnStyle = (active) => ({
+const toolbarBtnStyle = (active: boolean): React.CSSProperties => ({
   display: 'flex', alignItems: 'center', gap: '7px', padding: '10px 16px',
   background: active ? 'var(--status-blue-bg)' : 'var(--bg-card)', border: `1px solid ${active ? 'var(--status-blue-bg)' : 'var(--border)'}`,
   borderRadius: '9px', fontSize: '13.5px', fontWeight: 600, color: active ? 'var(--status-blue-text)' : 'var(--text-main)',
@@ -128,7 +149,13 @@ const toolbarBtnStyle = (active) => ({
  * förhandsgranskning som öppnas på begäran. Samma lösning återanvänds här
  * rakt av — samma CSS-klass, samma mönster, samma mobilanpassning.
  */
-function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], company, user, articles = [], articleSearch = false, onSave, onClose, onConvert, onMakeOrder = null, onOpenOrder = null, onOpenInvoice, onSyncBeforeServerCall, onPersist }) {
+function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], company, user, articles = [], articleSearch = false, onSave, onClose, onConvert, onMakeOrder = null, onOpenOrder = null, onOpenInvoice, onSyncBeforeServerCall, onPersist }: {
+  activeCompanyId?: string | null; quote: Quote | null | undefined; quotes: Quote[]; contacts: Saved<Contact>[]; projects?: QuoteProject[];
+  company: CompanySettings | null | undefined; user?: User | null; articles?: Article[]; articleSearch?: boolean;
+  onSave: (data: QuoteData) => void; onClose: () => void; onConvert: ((e: React.MouseEvent | null, latest?: QuoteData | null) => void) | null;
+  onMakeOrder?: ((e: React.MouseEvent | null, latest?: QuoteData | null) => void) | null; onOpenOrder?: (() => void) | null;
+  onOpenInvoice: (invoiceId: string) => void; onSyncBeforeServerCall?: () => unknown; onPersist?: ((data: QuoteData) => void) | null;
+}) {
   useMobileForm();
   const [customerId, setCustomerId] = useState(quote?.customerId || '');
   const [customerName, setCustomerName] = useState(quote?.customerName || '');
@@ -140,7 +167,7 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
   });
   // Inte momsregistrerat: offerten har ingen moms (se utils/vatRegistration.js).
   const vatExempt = isVatExempt(company);
-  const [rows, setRows] = useState(() => (quote?.rows && quote.rows.length > 0)
+  const [rows, setRows] = useState<QuoteFormRow[]>(() => (quote?.rows && quote.rows.length > 0)
     ? quote.rows.map(r => ({
         description: r.description || '', price: r.unitPrice ?? '', qty: r.qty ?? 1, unit: r.unit || 'st',
         vat: r.vatRate ?? 25, discount: r.discount ?? 0, deduction: r.deduction || 'none',
@@ -180,9 +207,9 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
   // Bilagor i mejlet (Sida 40) — se konstanterna ovan för varför de laddas
   // upp till lagring och skickas som länkar istället för riktiga
   // MIME-bilagor. Varje post: { id, name, size, type, url, uploading, error }.
-  const [attachments, setAttachments] = useState(() => (quote?.emailAttachments || []).map(a => ({ ...a, uploading: false, error: '' })));
+  const [attachments, setAttachments] = useState<MailAttachment[]>(() => (quote?.emailAttachments || []).map(a => ({ ...a, uploading: false, error: '' })));
   const [attachmentsError, setAttachmentsError] = useState('');
-  const attachmentsFileInputRef = useRef(null);
+  const attachmentsFileInputRef = useRef<HTMLInputElement>(null);
   // Konsumentverkets/juridiskt förväntade offertinnehåll (leveranstid,
   // leverans- och betalningsvillkor) — skilt från Bankgiro/IBAN, som
   // medvetet UTELÄMNAS från offerten (se InvoiceDocument.jsx: en offert är
@@ -237,7 +264,7 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
   // fakturor) — men går nu, till skillnad från tidigare, att faktiskt ändra
   // innan dess via förhandsgranskningens mallväljare istället för att bara
   // tyst ärva vad som råkar stå under Inställningar just nu.
-  const [templateSnapshot, setTemplateSnapshot] = useState(() => quote?.invoiceTemplateSnapshot || {
+  const [templateSnapshot, setTemplateSnapshot] = useState<TemplateSnapshot>(() => quote?.invoiceTemplateSnapshot || {
     templateId: company?.invoiceTemplateId || DEFAULT_INVOICE_TEMPLATE,
     accentColor: company?.invoiceAccentColor || '',
     logoUrl: company?.logoUrl || '',
@@ -263,11 +290,11 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
   const [showCompose, setShowCompose] = useState(false);
   const [emailSubject, setEmailSubject] = useState('');
 
-  const previewRef = useRef(null);
+  const previewRef = useRef<HTMLDivElement>(null);
   // Osynlig, alltid monterad kopia med fast 794px-bredd — PDF/mejl fångar
   // ALLTID denna, aldrig den synliga (ev. zoomade) förhandsgranskningen. Se
   // samma resonemang i Invoices.jsx (InvoiceForm) för varför.
-  const captureRef = useRef(null);
+  const captureRef = useRef<HTMLDivElement>(null);
 
   // Den valda kontaktens namn (om någon), annars engångskundens fritextnamn
   // — men allt annat (e-post/adress/org.nr/kontaktperson) kommer alltid från
@@ -307,7 +334,7 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
   // Momsen bryts ner per momssats (rader kan blanda 25/12/6/0%) istället för
   // att alltid rubriceras "Moms 25%" — annars blir sammanställningen
   // missvisande så fort en enda rad använder en annan sats.
-  const vatBreakdown = Object.entries(previewRows.reduce((acc, r) => {
+  const vatBreakdown = Object.entries(previewRows.reduce((acc: Record<number, number>, r) => {
     const net = r.qty * r.unitPrice * (1 - (r.discount || 0) / 100);
     if (!net) return acc;
     acc[r.vatRate] = (acc[r.vatRate] || 0) + net * (r.vatRate / 100);
@@ -315,8 +342,8 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
   }, {})).sort((a, b) => Number(b[0]) - Number(a[0]));
 
   const addRow = () => setRows(r => [...r, emptyRow(vatExempt ? 0 : 25)]);
-  const removeRow = (i) => setRows(r => r.filter((_, idx) => idx !== i));
-  const updateRow = (i, field, val) => setRows(r => r.map((row, idx) => idx === i ? { ...row, [field]: val } : row));
+  const removeRow = (i: number) => setRows(r => r.filter((_, idx) => idx !== i));
+  const updateRow = (i: number, field: string, val: unknown) => setRows(r => r.map((row, idx) => idx === i ? { ...row, [field]: val } : row));
 
   // Produktregistret (Articles.jsx, samma `articles` som Invoices.jsx redan
   // använder) — offertraderna har inget eget articleNumber-fält (annan
@@ -324,12 +351,12 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
   // BESKRIVNING istället för artikelnr. Väljs en exakt träff (blur = klart
   // att skriva, samma "aldrig mitt i inmatningen"-princip som InvoiceForm)
   // fylls pris/moms i automatiskt.
-  const findArticleByDescription = (text) => {
+  const findArticleByDescription = (text: string) => {
     const key = (text || '').trim().toLowerCase();
     if (!key) return null;
     return articles.find(a => (a.description || '').trim().toLowerCase() === key) || null;
   };
-  const applyArticleToRow = (i, article) => {
+  const applyArticleToRow = (i: number, article: Article) => {
     setRows(r => r.map((row, idx) => idx === i ? {
       ...row,
       description: article.description || row.description,
@@ -351,7 +378,7 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
 
   // Delas av "Spara offert"-knappen och auto-spara-vid-utskick nedan
   // (handleSendEmail) — samma fält, bara olika `status`-override.
-  const buildSaveData = (overrides = {}) => ({
+  const buildSaveData = (overrides: QuoteData = {}): QuoteData => ({
     customerId: isOneTimeCustomer ? '' : customerId,
     customerName: customer?.name || customerName, date, dueDate: dueDate || '',
     customerEmail, customerAddress, customerOrgNr, customerContactPerson,
@@ -367,7 +394,7 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
 
   // Status sparas direkt (2026-11-20). Tidigare ändrades den bara på skärmen
   // och försvann om man inte tryckte Spara.
-  const changeStatus = (next) => {
+  const changeStatus = (next: string) => {
     setStatus(next);
     const stamp = new Date().toISOString().slice(0, 10);
     const extra = next === 'accepted' ? { acceptedAt: stamp } : next === 'rejected' ? { rejectedAt: stamp } : {};
@@ -382,7 +409,7 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
     setShowCompose(true);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSave(buildSaveData());
   };
@@ -418,7 +445,7 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
     if (!to) { setEmailError(t('ui.ange_en_mottagaradress')); return; }
     if (!sendableEmail(to)) { setEmailError(t('ui.det_dar_ser_inte_ut_som_en_giltig_e_postadress')); return; }
     setEmailBusy(true); setEmailError(''); setEmailSent(false);
-    let tempAttachments = [];
+    let tempAttachments: Array<{ filename: string; path: string }> = [];
     try {
       const attachmentBase64 = await getInvoicePdfBase64(captureRef.current);
       // Meddelande i mejlet (Sida 40) ersätter standardstycket när
@@ -431,7 +458,7 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
       // utskicket. Bara äldre offerter har sparade filer, de skickas som länkar.
       const readyAttachments = attachments.filter(a => a.url && !a.error);
       const pendingFiles = attachments.filter(a => a.file);
-      tempAttachments = await Promise.all(pendingFiles.map(async a => ({ filename: a.name, path: await uploadTempMailFile(user.id, a.file) })));
+      tempAttachments = await Promise.all(pendingFiles.map(async a => ({ filename: a.name, path: await uploadTempMailFile(user!.id, a.file!) })));
       const attachmentsHtml = readyAttachments.length > 0
         ? `<p>Bilagor:</p><ul>${readyAttachments.map(a => `<li><a href="${a.url}">${escapeHtml(a.name)}</a></li>`).join('')}</ul>`
         : '';
@@ -485,7 +512,7 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
       console.error(err);
       // Nådde anropet aldrig servern får filerna inte bli kvar.
       tempAttachments.forEach(a => deleteTempMailFile(a.path));
-      setEmailError(err.message || t('ui.kunde_inte_skicka_e_post'));
+      setEmailError((err as Error).message || t('ui.kunde_inte_skicka_e_post'));
     } finally {
       setEmailBusy(false);
     }
@@ -494,12 +521,12 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
   // Bilagor i mejlet: typ och TOTAL storlek kontrolleras när filen väljs, eftersom
   // det är hela utskickets storlek som spelar roll (se konstanten ovan).
   const attachmentsTotalBytes = attachments.filter(a => a.file).reduce((sum, a) => sum + (a.size || 0), 0);
-  const handleAddFiles = (fileList) => {
+  const handleAddFiles = (fileList: FileList | null) => {
     const files = Array.from(fileList || []);
     if (files.length === 0) return;
-    const errors = [];
+    const errors: string[] = [];
     let runningTotal = attachmentsTotalBytes;
-    const toUpload = [];
+    const toUpload: File[] = [];
     files.forEach(f => {
       if (!ATTACHMENT_ACCEPTED_TYPES.includes(f.type)) {
         errors.push(t('ui.filformatet_stods_inte_endast_jpg_png_webp_heic', { name: f.name }));
@@ -518,7 +545,7 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
       id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, name: file.name, size: file.size, type: file.type, file,
     }))]);
   };
-  const removeAttachment = (id) => setAttachments(prev => prev.filter(a => a.id !== id));
+  const removeAttachment = (id: string) => setAttachments(prev => prev.filter(a => a.id !== id));
 
   const displayStatus = quote ? getDisplayStatus({ ...quote, status }) : 'draft';
   const statusStyle = getStatusStyle(displayStatus);
@@ -581,7 +608,7 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
       {/* ── Åtgärdsrad: statusflöde, konvertering, e-post, PDF, förhandsgranska ── */}
       <div className={`quote-toolbar doc-toolbar q-toolbar-phone${quote ? '' : ' is-new'}`} style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)', padding: '12px 24px', display: 'flex', alignItems: 'center', gap: '10px' }}>
         {quote && quote.status === 'invoiced' && quote.invoiceId && onOpenInvoice && (
-          <button type="button" className="tb-status" onClick={() => onOpenInvoice(quote.invoiceId)} style={toolbarBtnStyle(false)}><FileText size={13} /> {t('ui.visa_fakturan')}</button>
+          <button type="button" className="tb-status" onClick={() => onOpenInvoice(quote.invoiceId!)} style={toolbarBtnStyle(false)}><FileText size={13} /> {t('ui.visa_fakturan')}</button>
         )}
         {quote && quote.status !== 'invoiced' && displayStatus !== 'accepted' && onConvert && (
           <button type="button" className="tb-status" onClick={(e) => onConvert(e, buildSaveData())} style={{ ...toolbarBtnStyle(false), color: 'var(--accent-text)', borderColor: 'var(--status-green-bg)' }}><FileText size={13} /> {t('ui.konvertera_till_faktura')}</button>
@@ -639,14 +666,14 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
           {displayStatus === 'invoiced' && (
             <>
               <span className="q-status-text"><b><FileText size={15} /> {t('ui.offert_fakturerad')}</b> {t('ui.q_fakturerad_text')}</span>
-              {quote.invoiceId && onOpenInvoice && <button type="button" className="q-btn" onClick={() => onOpenInvoice(quote.invoiceId)}>{t('ui.visa_fakturan')}</button>}
+              {quote.invoiceId && onOpenInvoice && <button type="button" className="q-btn" onClick={() => onOpenInvoice(quote.invoiceId!)}>{t('ui.visa_fakturan')}</button>}
             </>
           )}
           {quote.status !== 'invoiced' && displayStatus !== 'accepted' && onConvert && (
             <button type="button" className="q-convert" onClick={(e) => onConvert(e, buildSaveData())}><FileText size={14} /> {t('ui.konvertera_till_faktura')}</button>
           )}
           {quote.status === 'invoiced' && quote.invoiceId && onOpenInvoice && (
-            <button type="button" className="q-convert" onClick={() => onOpenInvoice(quote.invoiceId)}><FileText size={14} /> {t('ui.visa_fakturan')}</button>
+            <button type="button" className="q-convert" onClick={() => onOpenInvoice(quote.invoiceId!)}><FileText size={14} /> {t('ui.visa_fakturan')}</button>
           )}
         </div>
       )}
@@ -1110,19 +1137,26 @@ function QuoteEditor({ activeCompanyId, quote, quotes, contacts, projects = [], 
   );
 }
 
-export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConvert, onMakeOrder = null, orderIds = null, contacts = [], projects = [], company, user, globalAction, clearGlobalAction, handleGlobalAction, articles = [], onSyncBeforeServerCall, articleSearch = false }) {
+export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConvert, onMakeOrder = null, orderIds = null, contacts = [], projects = [], company, user, globalAction, clearGlobalAction, handleGlobalAction, articles = [], onSyncBeforeServerCall, articleSearch = false }: {
+  activeCompanyId?: string | null; quotes?: Quote[]; setQuotes: ((update: (prev: Quote[]) => Quote[]) => void) | null;
+  onConvert?: ((quoteId: string, latest?: QuoteData | null) => { id?: string } | null | undefined) | null;
+  onMakeOrder?: ((quoteId: string, latest?: QuoteData | null) => void) | null; orderIds?: Set<string> | null;
+  contacts?: Saved<Contact>[]; projects?: QuoteProject[]; company: CompanySettings | null | undefined; user?: User | null;
+  globalAction?: GlobalAction; clearGlobalAction: () => void; handleGlobalAction?: ((action: GlobalAction, tab: string) => void) | null;
+  articles?: Article[]; onSyncBeforeServerCall?: () => unknown; articleSearch?: boolean;
+}) {
   const [searchTerm, setSearchTerm] = useState('');
   // Statusfilter som Kundfakturor (2026-11-20), anpassat till offerter.
   const [statusFilter, setStatusFilter] = useState('all');
   // Kundönskemål: "en knapp där man kan se femton, trettio, femtio" — samma
   // visa-N-åt-gången-väljare som Kunder/Fakturering (ListFilterBar).
-  const [pageSize, setPageSize] = useState(30);
+  const [pageSize, setPageSize] = useState<number | 'all'>(30);
   // Listans inställningar som i Artiklar (2026-11-24, bara admin än).
   const adminList = isAdminPreview();
   const [lp, setLp] = useListPrefs('bokix.quotes.prefs', { number: true, customer: true, date: true, validTo: false, status: true, total: true });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingId, setEditingId] = useState(null); // null = ny offert, annars id på offerten som redigeras
+  const [editingId, setEditingId] = useState<string | null>(null); // null = ny offert, annars id på offerten som redigeras
 
   useEffect(() => {
     if (globalAction?.type === 'new_quote') {
@@ -1130,8 +1164,8 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
       clearGlobalAction();
     }
     // Från en order: öppna offerten den kom från (2026-11-24).
-    if (globalAction?.type === 'open_quote' && globalAction.payload?.id && quotes.some(q => q.id === globalAction.payload.id)) {
-      openEdit(quotes.find(q => q.id === globalAction.payload.id));
+    if (globalAction?.type === 'open_quote' && globalAction.payload?.id && quotes.some(q => q.id === globalAction.payload!.id)) {
+      openEdit(quotes.find(q => q.id === globalAction.payload!.id)!);
       clearGlobalAction();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1143,9 +1177,9 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
     const customerName = contacts.find(c => c.id === q.customerId)?.name || q.customerName || '';
     return customerName.toLowerCase().includes(s) || (q.invoiceNumber || '').toLowerCase().includes(s);
   });
-  const statusCounts = searched.reduce((acc, q) => { const k = getDisplayStatus(q); acc[k] = (acc[k] || 0) + 1; return acc; }, {});
+  const statusCounts = searched.reduce((acc: Record<string, number>, q) => { const k = getDisplayStatus(q); acc[k] = (acc[k] || 0) + 1; return acc; }, {});
   const filtered = statusFilter === 'all' ? searched : searched.filter(q => getDisplayStatus(q) === statusFilter);
-  const statusOptions = [
+  const statusOptions: Array<{ value: string; label: string; bg?: string; color?: string; border?: string }> = [
     { value: 'all', label: t('ui.alla') },
     { value: 'draft', label: t('ui.utkast'), bg: STRONG_DRAFT.bg, color: STRONG_DRAFT.text, border: STRONG_DRAFT.border },
     { value: 'sent', label: t('ui.q_filter_vantar'), bg: STRONG_UNPAID.bg, color: STRONG_UNPAID.text },
@@ -1157,7 +1191,7 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
   const effPageSize = adminList ? (lp.pageSize || 'all') : pageSize;
   const visible = adminList || effPageSize === 'all' ? filtered : filtered.slice(0, effPageSize);
 
-  const handleDelete = async (id, e) => {
+  const handleDelete = async (id: string, e?: React.MouseEvent | null) => {
     e?.stopPropagation();
     // Tas bort direkt, med Ångra i notisen (shared/undoToast.js).
     if (!setQuotes) return;
@@ -1174,7 +1208,7 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
   // App.jsx skapar ett fakturautkast i `invoices` med ett RIKTIGT nästa
   // fakturanummer och märker offerten Fakturerad med länk till fakturan.
   // Utkastet bokförs först när det skapas på riktigt. Öppnar fakturan.
-  const handleConvert = async (quote, e, latest = null) => {
+  const handleConvert = async (quote: Quote, e?: React.MouseEvent | null, latest: QuoteData | null = null) => {
     e?.stopPropagation();
     if (!(await confirmDialog(t('ui.konvertera_denna_offert_till_en_faktura'), { title: t('ui.konvertera_till_faktura'), confirmLabel: t('ui.konvertera') }))) return;
     if (!onConvert) return;
@@ -1184,7 +1218,7 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
     if (handleGlobalAction) handleGlobalAction(created?.id ? { type: 'open_invoice', payload: { id: created.id } } : null, 'invoices');
   };
 
-  const openInvoice = (invoiceId) => {
+  const openInvoice = (invoiceId: string) => {
     setIsFormOpen(false);
     setEditingId(null);
     if (handleGlobalAction) handleGlobalAction({ type: 'open_invoice', payload: { id: invoiceId } }, 'invoices');
@@ -1195,7 +1229,7 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
     setIsFormOpen(true);
   };
 
-  const openEdit = (quote) => {
+  const openEdit = (quote: Quote) => {
     setEditingId(quote.id);
     setIsFormOpen(true);
   };
@@ -1207,12 +1241,12 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
 
   const editingQuote = editingId ? quotes.find(q => q.id === editingId) : null;
 
-  const handleSaveQuote = (data) => {
+  const handleSaveQuote = (data: QuoteData) => {
     if (!setQuotes) return;
     if (editingId) {
       setQuotes(prev => prev.map(q => q.id === editingId ? { ...q, ...data } : q));
     } else {
-      const newQuote = {
+      const newQuote: Quote = {
         id: `q_${Date.now()}`,
         type: 'quote',
         invoiceNumber: getNextQuoteNumber(quotes),
@@ -1225,34 +1259,34 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
   };
 
   // Tre-punktsmenyn i listan (2026-11-20), som kundfakturorna men för offerter.
-  const setQuoteStatus = (q, next, e) => {
+  const setQuoteStatus = (q: Quote, next: string, e?: React.MouseEvent | null) => {
     e?.stopPropagation?.();
     const stamp = new Date().toISOString().slice(0, 10);
     const extra = next === 'accepted' ? { acceptedAt: stamp } : next === 'rejected' ? { rejectedAt: stamp } : {};
-    setQuotes(prev => prev.map(x => (x.id === q.id ? { ...x, status: next, ...extra } : x)));
+    setQuotes!(prev => prev.map(x => (x.id === q.id ? { ...x, status: next, ...extra } : x)));
   };
-  const duplicateQuote = (q) => {
+  const duplicateQuote = (q: Quote) => {
     const today = new Date().toISOString().slice(0, 10);
     const valid = new Date(); valid.setDate(valid.getDate() + 30);
     const { id, invoiceId, invoicedAt, acceptedAt, rejectedAt, emailLog, ...rest } = q;
-    const copy = { ...rest, id: `q_${Date.now()}`, type: 'quote', invoiceNumber: getNextQuoteNumber(quotes), status: 'draft', date: today, dueDate: valid.toISOString().slice(0, 10) };
-    setQuotes(prev => [copy, ...(prev || [])]);
+    const copy: Quote = { ...rest, id: `q_${Date.now()}`, type: 'quote', invoiceNumber: getNextQuoteNumber(quotes), status: 'draft', date: today, dueDate: valid.toISOString().slice(0, 10) };
+    setQuotes!(prev => [copy, ...(prev || [])]);
     setEditingId(copy.id);
     setIsFormOpen(true);
   };
-  const exportQuotesCsv = (list) => {
-    const esc = (v) => { const x = String(v ?? ''); return /[;"\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+  const exportQuotesCsv = (list: Quote[]) => {
+    const esc = (v: unknown) => { const x = String(v ?? ''); return /[;"\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
     const head = [t('ui.offertnr'), t('ui.kund'), t('ui.datum'), t('lset.validTo'), t('ui.status'), t('ui.belopp')];
     const lines = list.map(q => [q.invoiceNumber, contacts.find(c => c.id === q.customerId)?.name || q.customerName || '', q.date, q.dueDate || '', getStatusStyle(getDisplayStatus(q)).label, String(Math.round(getTotal(q) * 100) / 100).replace('.', ',')].map(esc).join(';'));
     downloadCsv(`offerter_${new Date().toISOString().slice(0, 10)}.csv`, '\ufeff' + [head.join(';'), ...lines].join('\r\n'));
   };
 
   // Ordern räknas bara om den finns kvar (en borttagen order släpper offerten).
-  const hasOrder = (q) => Boolean(q?.orderId) && (!orderIds || orderIds.has(q.orderId));
+  const hasOrder = (q: Quote | null | undefined) => Boolean(q?.orderId) && (!orderIds || orderIds.has(q!.orderId!));
 
-  const buildQuoteMenu = (q) => {
+  const buildQuoteMenu = (q: Quote) => {
     const st = getDisplayStatus(q);
-    const items = [{ key: 'open', label: t('ui.q_menu_oppna'), icon: Eye, onClick: () => openEdit(q) }];
+    const items: RowAction[] = [{ key: 'open', label: t('ui.q_menu_oppna'), icon: Eye, onClick: () => openEdit(q) }];
     if (st !== 'invoiced') items.push({ key: 'edit', label: t('ui.redigera'), icon: Pencil, onClick: () => openEdit(q) });
     if (st === 'sent' || st === 'expired') {
       items.push({ key: 'accept', label: t('ui.q_accepterade'), icon: CheckCircle2, onClick: (e) => setQuoteStatus(q, 'accepted', e) });
@@ -1262,7 +1296,7 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
     // Order (2026-11-24): gör offerten till en order, eller öppna ordern den blev.
     if (hasOrder(q) && handleGlobalAction) items.push({ key: 'order', label: t('so.openOrder', { n: q.orderNumber || '' }), icon: ClipboardList, onClick: () => handleGlobalAction({ type: 'open_order', payload: { id: q.orderId } }, 'orders') });
     else if (onMakeOrder && st !== 'invoiced' && st !== 'rejected') items.push({ key: 'make-order', label: t('so.makeOrder'), icon: ClipboardList, onClick: (e) => { e?.stopPropagation?.(); onMakeOrder(q.id); } });
-    if (st === 'invoiced' && q.invoiceId) items.push({ key: 'invoice', label: t('ui.visa_fakturan'), icon: FileText, onClick: () => openInvoice(q.invoiceId) });
+    if (st === 'invoiced' && q.invoiceId) items.push({ key: 'invoice', label: t('ui.visa_fakturan'), icon: FileText, onClick: () => openInvoice(q.invoiceId!) });
     else if (onConvert && !hasOrder(q)) items.push({ key: 'convert', label: onMakeOrder ? t('ui.konvertera_till_faktura') : t('ui.skapa_faktura'), icon: FileText, onClick: (e) => handleConvert(q, e) });
     items.push({ key: 'copy', label: t('ui.q_kopiera'), icon: Copy, onClick: () => duplicateQuote(q) });
     if (st === 'draft') { items.push({ divider: true }); items.push({ key: 'sent', label: t('ui.markera_som_skickad'), icon: Send, onClick: (e) => setQuoteStatus(q, 'sent', e) }); }
@@ -1271,10 +1305,10 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
     return items;
   };
 
-  const getTotal = (q) => {
+  const getTotal = (q: Quote) => {
     return (q.rows || []).reduce((sum, r) => {
-      const net = (r.qty || 1) * (r.unitPrice || 0) * (1 - (r.discount || 0) / 100);
-      return sum + net + net * ((r.vatRate || 0) / 100);
+      const net = ((r.qty || 1) as number) * ((r.unitPrice || 0) as number) * (1 - ((r.discount || 0) as number) / 100);
+      return sum + net + net * (((r.vatRate || 0) as number) / 100);
     }, 0);
   };
 
@@ -1299,8 +1333,8 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
         onClose={closeForm}
         onConvert={editingQuote ? (e, latest) => handleConvert(editingQuote, e, latest) : null}
         onMakeOrder={editingQuote && onMakeOrder && !hasOrder(editingQuote) ? (e, latest) => { e?.stopPropagation(); setIsFormOpen(false); setEditingId(null); onMakeOrder(editingQuote.id, latest); } : null}
-        onOpenOrder={hasOrder(editingQuote) && handleGlobalAction ? () => { setIsFormOpen(false); setEditingId(null); handleGlobalAction({ type: 'open_order', payload: { id: editingQuote.orderId } }, 'orders'); } : null}
-        onPersist={(data) => editingId && setQuotes(prev => prev.map(q => (q.id === editingId ? { ...q, ...data } : q)))}
+        onOpenOrder={hasOrder(editingQuote) && handleGlobalAction ? () => { setIsFormOpen(false); setEditingId(null); handleGlobalAction({ type: 'open_order', payload: { id: editingQuote!.orderId } }, 'orders'); } : null}
+        onPersist={(data) => editingId && setQuotes!(prev => prev.map(q => (q.id === editingId ? { ...q, ...data } : q)))}
         onOpenInvoice={openInvoice}
         onSyncBeforeServerCall={onSyncBeforeServerCall}
       />
@@ -1451,7 +1485,7 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
           }}
           pageSize={adminList ? lp.pageSize : undefined}
           onPageSizeChange={adminList ? (n) => setLp({ pageSize: n }) : undefined}
-          columns={[
+          columns={([
             {
               key: 'invoiceNumber', label: t('ui.offertnr'), fontWeight: 600, color: 'var(--text-main)', render: q => (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1461,7 +1495,7 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
             },
             { key: 'customer', label: t('ui.kund'), fontWeight: 500, wrap: true, render: q => contacts.find(c => c.id === q.customerId)?.name || q.customerName || '—' },
             { key: 'date', label: t('ui.datum'), render: q => q.date },
-            ...(adminList && lp.cols.validTo ? [{ key: 'validTo', label: t('lset.validTo'), render: q => q.dueDate || '—' }] : []),
+            ...(adminList && lp.cols.validTo ? [{ key: 'validTo', label: t('lset.validTo'), render: (q: Quote) => q.dueDate || '—' }] : []),
             {
               key: 'status', label: t('ui.status'), render: q => {
                 const s = getStatusStyle(getDisplayStatus(q));
@@ -1474,7 +1508,7 @@ export default function Quotes({ activeCompanyId, quotes = [], setQuotes, onConv
                 <span onClick={e => e.stopPropagation()}><RowActionMenu ariaLabel={t('ui.q_menu_aria', { n: q.invoiceNumber || '' })} items={buildQuoteMenu(q)} /></span>
               ),
             },
-          ].filter(c => !adminList || c.key === 'actions' || c.key === 'validTo' || lp.cols[{ invoiceNumber: 'number', customer: 'customer', date: 'date', status: 'status', total: 'total' }[c.key]] !== false)}
+          ] as ListColumn<Quote>[]).filter(c => !adminList || c.key === 'actions' || c.key === 'validTo' || lp.cols[({ invoiceNumber: 'number', customer: 'customer', date: 'date', status: 'status', total: 'total' } as Record<string, string>)[c.key]] !== false)}
         />
         )}
       </div>
