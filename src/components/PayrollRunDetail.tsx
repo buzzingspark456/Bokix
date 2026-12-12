@@ -29,13 +29,45 @@ import { SKV_AGI_URL } from './AgiReportDetails';
 import { numberFormat } from '../utils/intlCache';
 import { confirmDialog } from './shared/ConfirmDialog';
 import { isAdminPreview } from '../utils/adminPreview';
+import type { Outlay, PayLine, PayrollCompany, PayrollRun, RunPayLine, RunRow } from '../utils/payrollTypes';
+import type { Account, Employee } from '../types/domain';
 
-const fmt = (v) => numberFormat('sv-SE').format(Math.round(v || 0));
-const fmtSigned = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${numberFormat('sv-SE').format(Math.round(Math.abs(v || 0)))} kr`;
-const panelCard = { background: 'var(--bg-card)', borderRadius: '14px', border: '1px solid var(--border)', boxShadow: 'var(--shadow-xs)' };
+// payLines innehåller inga null (de filtreras bort i payrollCalculation.js).
+type Computed = Omit<ReturnType<typeof computeEmployeePayroll>, 'payLines'> & { payLines: PayLine[] };
+type Totals = ReturnType<typeof summarizePayrollRun>;
+/** En anställds rad och det som räknats fram för den. */
+type ComputedRunRow = { row: RunRow; computed: Computed };
+type VerBlocks = ReturnType<typeof payrollVerificationBlocks>;
+type RowPatch = Partial<RunRow> & Record<string, unknown>;
 
-function StatusBadge({ status }) {
-  const map = {
+export interface PayrollRunDetailProps {
+  run: PayrollRun;
+  previousRun?: PayrollRun | null;
+  allRuns?: PayrollRun[];
+  outlays?: Outlay[];
+  onSyncBeforeServerCall?: () => Promise<unknown> | void;
+  accounts: Account[];
+  company: PayrollCompany | null | undefined;
+  companyId?: string | null;
+  onBack: () => void;
+  onAdvanceStep: (runId: string, stepId: string) => void;
+  onBookRun: (runId: string, blocks: VerBlocks) => void;
+  onMarkPaid: (runId: string, method: string) => void;
+  onDelete?: () => void;
+  onUpdateRow: (employeeId: string, patch: RowPatch) => void;
+  onUpdateRun?: (patch: Partial<PayrollRun>) => void;
+  onRefreshSnapshots?: () => void;
+  onOpenEmployee?: (employeeId: string) => void;
+  employees?: Employee[];
+  onSetIncluded?: (employee: Employee, included: boolean, opts?: { patch?: RowPatch }) => void;
+}
+
+const fmt = (v: unknown) => numberFormat('sv-SE').format(Math.round((v || 0) as number));
+const fmtSigned = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${numberFormat('sv-SE').format(Math.round(Math.abs(v || 0)))} kr`;
+const panelCard: React.CSSProperties = { background: 'var(--bg-card)', borderRadius: '14px', border: '1px solid var(--border)', boxShadow: 'var(--shadow-xs)' };
+
+function StatusBadge({ status }: { status: string }) {
+  const map: Record<string, { label: string; bg: string; color: string }> = {
     booked: { label: tr('ui.bokford'), bg: 'var(--status-green-bg)', color: 'var(--status-green-text)' },
     calculated: { label: tr('ui.beraknad_2'), bg: 'var(--status-blue-bg)', color: 'var(--status-blue-text)' },
     draft: { label: tr('ui.utkast'), bg: 'var(--border-light)', color: 'var(--text-secondary)' },
@@ -51,8 +83,8 @@ function StatusBadge({ status }) {
 // Sista steget, Klart, samlar allt. Numrerade cirklar med en linje mellan
 // gör ordningen läsbar på en blick, oavsett färgseende.
 const RUN_STAGES = [...PAYROLL_RUN_STEPS.map(s => s.id), 'done'];
-function StageNav({ stage, completedSteps, onOpen }) {
-  const labels = Object.fromEntries(PAYROLL_RUN_STEPS.map(s => [s.id, s.label]));
+function StageNav({ stage, completedSteps, onOpen }: { stage: string; completedSteps: string[]; onOpen: (id: string) => void }) {
+  const labels: Record<string, string> = Object.fromEntries(PAYROLL_RUN_STEPS.map(s => [s.id, s.label]));
   labels.done = tr('payrollStages.doneShort');
   const allDone = PAYROLL_RUN_STEPS.every(s => completedSteps.includes(s.id));
   // Det steg man kommit till: första ej klara, eller Klart.
@@ -108,7 +140,7 @@ function StageNav({ stage, completedSteps, onOpen }) {
 // Ett enda lugnt kort i stället för fyra kort och en stor grön balk
 // (kundönskemål 2026-10-07: "snyggare, syns bra"). Siffrorna står i
 // textfärg; bara totalkostnaden, den man faktiskt betalar, är framhävd.
-function SummaryCards({ totals, flat = false }) {
+function SummaryCards({ totals, flat = false }: { totals: Totals; flat?: boolean }) {
   const cells = [
     { label: tr('ui.brutto'), value: totals.gross },
     { label: tr('ui.skatt'), value: totals.tax },
@@ -151,16 +183,16 @@ function SummaryCards({ totals, flat = false }) {
  */
 /** Bilförmånen räknad efter Skatteverkets formel (utils/carBenefit.js).
  * Uppgifterna sparas på raden och månadsvärdet blir radens belopp. */
-function CarBenefitCalc({ line, year, onApply }) {
+function CarBenefitCalc({ line, year, onApply }: { line: RunPayLine; year: number; onApply: (patch: Partial<RunPayLine>) => void }) {
   const car = line.car || {};
-  const set = (patch) => {
+  const set = (patch: Partial<NonNullable<RunPayLine['car']>>) => {
     const next = { ...car, ...patch };
     const r = calcCarBenefit({ year, newCarPrice: next.price, extras: next.extras, vehicleTax: next.tax, fuel: next.fuel || 'annat' });
     onApply({ car: next, ...(r ? { rate: r.monthly, quantity: 1 } : {}) });
   };
   const r = calcCarBenefit({ year, newCarPrice: car.price, extras: car.extras, vehicleTax: car.tax, fuel: car.fuel || 'annat' });
-  const inp = { width: '100%', padding: '6px 8px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit', boxSizing: 'border-box' };
-  const lbl = { display: 'grid', gap: '3px', fontSize: '11.5px', color: 'var(--text-secondary)' };
+  const inp: React.CSSProperties = { width: '100%', padding: '6px 8px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit', boxSizing: 'border-box' };
+  const lbl: React.CSSProperties = { display: 'grid', gap: '3px', fontSize: '11.5px', color: 'var(--text-secondary)' };
   if (!CAR_BENEFIT_YEARS[year]) return <div style={{ fontSize: '11.5px', color: 'var(--status-amber-text)', marginTop: '8px' }}>{tr('payrollUi.carNoYear', { year })}</div>;
   return (
     <div style={{ marginTop: '10px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '8px' }}>
@@ -183,18 +215,18 @@ function CarBenefitCalc({ line, year, onApply }) {
 // Traktamente som räknas ut (2026-11-28): resans tider och fri mat ger det
 // skattefria beloppet enligt Skatteverket (utils/perDiem.js). Fyller i raden
 // som 1 × beloppet med en anteckning om dagarna.
-function PerDiemCalc({ line, onApply }) {
-  const trip = line.trip || {};
-  const set = (patch) => {
+function PerDiemCalc({ line, onApply }: { line: RunPayLine; onApply: (patch: Partial<RunPayLine>) => void }) {
+  const trip: NonNullable<RunPayLine['trip']> = line.trip || {};
+  const set = (patch: Partial<NonNullable<RunPayLine['trip']>>) => {
     const next = { ...trip, ...patch };
     const r = calcPerDiem(next);
     const note = r.ok ? `${r.fullDays} hela och ${r.halfDays} halva dagar${r.mealDeduction ? `, fri mat −${r.mealDeduction} kr` : ''}${r.night ? `, nattraktamente ${r.night} kr` : ''}` : line.note;
     onApply({ trip: next, ...(r.ok ? { rate: r.total, quantity: 1, note } : {}) });
   };
   const r = calcPerDiem(trip);
-  const inp = { width: '100%', padding: '6px 8px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit', boxSizing: 'border-box' };
-  const lbl = { display: 'grid', gap: '3px', fontSize: '11.5px', color: 'var(--text-secondary)' };
-  const num = (k, label) => <label style={lbl}>{label}<input type="number" min="0" value={trip[k] ?? ''} onChange={e => set({ [k]: e.target.value })} style={inp} /></label>;
+  const inp: React.CSSProperties = { width: '100%', padding: '6px 8px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '13px', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit', boxSizing: 'border-box' };
+  const lbl: React.CSSProperties = { display: 'grid', gap: '3px', fontSize: '11.5px', color: 'var(--text-secondary)' };
+  const num = (k: keyof NonNullable<RunPayLine['trip']> & string, label: string) => <label style={lbl}>{label}<input type="number" min="0" value={(trip[k] ?? '') as string | number} onChange={e => set({ [k]: e.target.value })} style={inp} /></label>;
   return (
     <div style={{ marginTop: '10px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '8px' }}>
       <label style={lbl}>Avresa<input type="date" value={trip.departDate || ''} onChange={e => set({ departDate: e.target.value })} style={inp} /></label>
@@ -216,14 +248,14 @@ function PerDiemCalc({ line, onApply }) {
   );
 }
 
-function PayLinesEditor({ row, computed, onUpdateRow, locked, pendingOutlays = [] }) {
+function PayLinesEditor({ row, computed, onUpdateRow, locked, pendingOutlays = [] }: { row: RunRow; computed: Computed; onUpdateRow: PayrollRunDetailProps['onUpdateRow']; locked: boolean; pendingOutlays?: Outlay[] }) {
   const employee = row.employeeSnapshot;
   const lines = row.lines || [];
   const [adding, setAdding] = useState('');
 
-  const updateLines = (next) => onUpdateRow(row.employeeId, { lines: next });
+  const updateLines = (next: RunPayLine[]) => onUpdateRow(row.employeeId, { lines: next });
 
-  const addLine = (payTypeId) => {
+  const addLine = (payTypeId: string) => {
     const type = getPayType(payTypeId);
     if (!type) return;
     const rate = defaultRateFor(type, employee);
@@ -246,10 +278,10 @@ function PayLinesEditor({ row, computed, onUpdateRow, locked, pendingOutlays = [
     note: [e.supplier, e.date].filter(Boolean).join(' '), expenseId: e.id,
   }))]);
 
-  const patchLine = (id, patch) => updateLines(lines.map(l => (l.id === id ? { ...l, ...patch } : l)));
-  const removeLine = (id) => updateLines(lines.filter(l => l.id !== id));
+  const patchLine = (id: string, patch: Partial<RunPayLine>) => updateLines(lines.map(l => (l.id === id ? { ...l, ...patch } : l)));
+  const removeLine = (id: string) => updateLines(lines.filter(l => l.id !== id));
 
-  const cellInput = { padding: '6px 8px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '12.5px', fontFamily: 'inherit', background: 'var(--bg-card)', color: 'var(--text-main)', width: '100%', boxSizing: 'border-box' };
+  const cellInput: React.CSSProperties = { padding: '6px 8px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '12.5px', fontFamily: 'inherit', background: 'var(--bg-card)', color: 'var(--text-main)', width: '100%', boxSizing: 'border-box' };
 
   return (
     <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px dashed var(--border)' }}>
@@ -294,7 +326,7 @@ function PayLinesEditor({ row, computed, onUpdateRow, locked, pendingOutlays = [
             const type = getPayType(line.payTypeId);
             const calc = computed.payLines?.find(c => c.payTypeId === line.payTypeId && c.quantity === (Number(line.quantity) || 0));
             if (!type) return null;
-            const kind = PAY_LINE_KINDS[type.kind];
+            const kind = PAY_LINE_KINDS[type.kind as keyof typeof PAY_LINE_KINDS];
             return (
               <div key={line.id} style={{ background: 'var(--bg-muted)', border: '1px solid var(--border-light)', borderRadius: '8px', padding: '10px 12px' }}>
                 <div className="payline-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.5fr) 78px 96px minmax(0,1fr) 90px 30px', gap: '8px', alignItems: 'center' }}>
@@ -351,7 +383,10 @@ function PayLinesEditor({ row, computed, onUpdateRow, locked, pendingOutlays = [
     </div>
   );
 }
-function EmployeeRow({ row, computed, previousComputed, onUpdateRow, locked, flat = false, defaultOpen = false, vacationLeft = null, pendingOutlays = [], onToggleIncluded = null }) {
+function EmployeeRow({ row, computed, previousComputed, onUpdateRow, locked, flat = false, defaultOpen = false, vacationLeft = null, pendingOutlays = [], onToggleIncluded = null }: {
+  row: RunRow; computed: Computed; previousComputed?: Computed | null; onUpdateRow: PayrollRunDetailProps['onUpdateRow']; locked: boolean;
+  flat?: boolean; defaultOpen?: boolean; vacationLeft?: number | null; pendingOutlays?: Outlay[]; onToggleIncluded?: (() => void) | null;
+}) {
   const [expanded, setExpanded] = useState(defaultOpen);
   const isZero = computed.gross === 0 && computed.net === 0 && computed.tax === 0;
   const diff = previousComputed ? computed.net - previousComputed.net : null;
@@ -362,8 +397,8 @@ function EmployeeRow({ row, computed, previousComputed, onUpdateRow, locked, fla
       <div
         className="payroll-emp-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: flat ? '14px 24px' : '14px 18px', cursor: 'pointer' }}
         onClick={() => setExpanded(e => !e)}
-        onMouseEnter={e => { if (flat) e.currentTarget.style.background = 'var(--bg-muted)'; else e.currentTarget.parentElement.style.boxShadow = 'var(--shadow-sm)'; }}
-        onMouseLeave={e => { if (flat) e.currentTarget.style.background = ''; else e.currentTarget.parentElement.style.boxShadow = panelCard.boxShadow; }}
+        onMouseEnter={e => { if (flat) e.currentTarget.style.background = 'var(--bg-muted)'; else e.currentTarget.parentElement!.style.boxShadow = 'var(--shadow-sm)'; }}
+        onMouseLeave={e => { if (flat) e.currentTarget.style.background = ''; else e.currentTarget.parentElement!.style.boxShadow = panelCard.boxShadow as string; }}
       >
         {onToggleIncluded && (
           <label className="pr-include" onClick={e => e.stopPropagation()} title={tr('payrollPick.remove')}>
@@ -439,7 +474,7 @@ function EmployeeRow({ row, computed, previousComputed, onUpdateRow, locked, fla
             <label style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginTop: '12px', fontSize: '13px', color: 'var(--text-main)' }}>
               {tr('payrollUi.oneTimeLabel')}
               <input
-                type="number" min="0" max="100" step="1" inputMode="decimal" disabled={locked} value={row.oneTimeTaxPercent ?? ''} placeholder={computed.oneTimeAutoPct != null ? String(computed.oneTimeAutoPct) : ''}
+                type="number" min="0" max="100" step="1" inputMode="decimal" disabled={locked} value={(row.oneTimeTaxPercent ?? '') as string | number} placeholder={computed.oneTimeAutoPct != null ? String(computed.oneTimeAutoPct) : ''}
                 onChange={e => onUpdateRow(row.employeeId, { oneTimeTaxPercent: e.target.value })}
                 style={{ width: '70px', padding: '7px 9px', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '14px', textAlign: 'right', background: 'var(--bg-card)', color: 'var(--text-main)', fontFamily: 'inherit' }}
                 aria-label={tr('payrollUi.oneTimeLabel')}
@@ -458,7 +493,7 @@ function EmployeeRow({ row, computed, previousComputed, onUpdateRow, locked, fla
 // kryssruta. En timanställd kan få timmar direkt här, då tas hen med.
 // Timmarna sparas när fältet lämnas eller med Enter, inte per tangent, så
 // att raden inte byts ut mitt i skrivandet.
-function ParkedEmployeeRow({ employee, onInclude }) {
+function ParkedEmployeeRow({ employee, onInclude }: { employee: Employee; onInclude: (patch: RowPatch) => void }) {
   const [hours, setHours] = useState('');
   const isHourly = employee.salaryForm === 'timlon';
   const name = `${employee.firstName || ''} ${employee.lastName || ''}`.trim();
@@ -490,9 +525,9 @@ function ParkedEmployeeRow({ employee, onInclude }) {
 
 // Summeringen bredvid tabellen i Granska (nya lönevyn, som Fortnox): allt en
 // ägare vill veta före godkännandet, med total kostnad framhävd.
-function RunSummaryAside({ totals, count }) {
+function RunSummaryAside({ totals, count }: { totals: Totals; count: number }) {
   const fees = totals.employerFee + totals.vacationFee - (totals.vacationUsedFee || 0);
-  const line = (label, value, strong) => (
+  const line = (label: string, value: number, strong?: boolean) => (
     <div className={`pr-sum-line${strong ? ' is-strong' : ''}`}><span>{label}</span><span>{fmt(value)} {tr('ui.kr')}</span></div>
   );
   return (
@@ -515,9 +550,9 @@ function RunSummaryAside({ totals, count }) {
 
 // En rad per anställd: brutto, skatt, netto och arbetsgivaravgift. Visas i
 // Granska och i Klart, med ett lönebesked att ladda ner per person.
-function EmployeeSummaryTable({ computedRows, onDownload }) {
-  const th = { padding: '10px 16px', fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.03em', textAlign: 'right' };
-  const td = { padding: '12px 16px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
+function EmployeeSummaryTable({ computedRows, onDownload }: { computedRows: ComputedRunRow[]; onDownload?: ((r: ComputedRunRow) => unknown) | null }) {
+  const th: React.CSSProperties = { padding: '10px 16px', fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.03em', textAlign: 'right' };
+  const td: React.CSSProperties = { padding: '12px 16px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
   return (
     <div className="pr-panel" style={{ ...panelCard, overflowX: 'auto', marginBottom: '20px' }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13.5px' }}>
@@ -556,24 +591,24 @@ function EmployeeSummaryTable({ computedRows, onDownload }) {
 
 // Lönebeskedet som det ser ut, för en anställd i taget (samma PDF som
 // laddas ner och mejlas).
-function PayslipPreview({ computedRows, payslipArgs, period, refreshKey = '' }) {
+function PayslipPreview({ computedRows, payslipArgs, period, refreshKey = '' }: { computedRows: ComputedRunRow[]; payslipArgs: (r: ComputedRunRow) => Parameters<typeof generatePayslipPdf>[0]; period: string; refreshKey?: string }) {
   const [employeeId, setEmployeeId] = useState(computedRows[0]?.row.employeeId);
   const current = computedRows.find(r => r.row.employeeId === employeeId) || computedRows[0];
   // Med många anställda: sök på namn.
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const listed = q ? computedRows.filter(r => `${r.row.employeeSnapshot.firstName} ${r.row.employeeSnapshot.lastName}`.toLowerCase().includes(q)) : computedRows;
-  const mailStatus = (r) => {
+  const mailStatus = (r: ComputedRunRow) => {
     if (r.row.payslipSentAt) return { text: tr('payslipList.sent', { date: new Date(r.row.payslipSentAt).toLocaleDateString('sv-SE') }), tone: 'green' };
     if (!String(r.row.employeeSnapshot?.email || '').includes('@')) return { text: tr('payslipList.noEmail'), tone: 'amber' };
     return { text: tr('payslipList.notSent'), tone: 'muted' };
   };
-  const download = (r) => generatePayslipPdf(payslipArgs(r)).save(`lonebesked-${r.row.employeeSnapshot.lastName}-${period}.pdf`);
-  const [url, setUrl] = useState(null);
+  const download = (r: ComputedRunRow) => generatePayslipPdf(payslipArgs(r)).save(`lonebesked-${r.row.employeeSnapshot.lastName}-${period}.pdf`);
+  const [url, setUrl] = useState<string | null>(null);
   // Sidan ritas som en bild med pdf.js (samma som kvittoavläsningen), så att
   // förhandsvisningen fungerar i alla webbläsare, även i en iPhone där en
   // PDF i en ram inte visas. Öppna som PDF ger den riktiga filen.
-  const [image, setImage] = useState(null);
+  const [image, setImage] = useState<string | null>(null);
   useEffect(() => {
     if (!current) return undefined;
     let made = null;
@@ -587,13 +622,13 @@ function PayslipPreview({ computedRows, payslipArgs, period, refreshKey = '' }) 
       (async () => {
         try {
           const pdfjsLib = await loadPdfjs();
-          const pdf = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise;
+          const pdf = await pdfjsLib.getDocument({ data, isEvalSupported: false } as Parameters<typeof pdfjsLib.getDocument>[0]).promise;
           const pdfPage = await pdf.getPage(1);
           const viewport = pdfPage.getViewport({ scale: 2 });
           const canvas = document.createElement('canvas');
           canvas.width = viewport.width;
           canvas.height = viewport.height;
-          await pdfPage.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+          await pdfPage.render({ canvasContext: canvas.getContext('2d')!, viewport } as Parameters<typeof pdfPage.render>[0]).promise;
           if (!cancelled) setImage(canvas.toDataURL('image/png'));
         } catch { /* visas då via länken Öppna som PDF */ }
       })();
@@ -601,7 +636,7 @@ function PayslipPreview({ computedRows, payslipArgs, period, refreshKey = '' }) 
     return () => { cancelled = true; if (made) URL.revokeObjectURL(String(made)); };
   }, [current?.row.employeeId, current?.computed.net, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!current) return null;
-  const toneColor = { green: 'var(--status-green-text)', amber: 'var(--status-amber-text)', muted: 'var(--text-muted)' };
+  const toneColor: Record<string, string> = { green: 'var(--status-green-text)', amber: 'var(--status-amber-text)', muted: 'var(--text-muted)' };
   return (
     <div className="pr-panel payslip-browser" style={{ ...panelCard, marginBottom: '20px', display: 'grid', gridTemplateColumns: computedRows.length > 1 ? 'minmax(240px, 320px) minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
       {computedRows.length > 1 && (
@@ -663,7 +698,7 @@ function PayslipPreview({ computedRows, payslipArgs, period, refreshKey = '' }) 
   );
 }
 
-export function VerificationBlock({ title, rows, accounts }) {
+export function VerificationBlock({ title, rows, accounts }: { title: React.ReactNode; rows: { account: string; description?: string; debet: number; kredit: number }[]; accounts: Account[] }) {
   // Lönebokföringen visas på vanlig svenska (pengar ut, kostnad, skuld ökar)
   // i stället för debet- och kreditkolumner — se utils/plainBooking.js.
   const lines = rows
@@ -703,7 +738,7 @@ export function VerificationBlock({ title, rows, accounts }) {
   );
 }
 
-export default function PayrollRunDetail({ run, previousRun, allRuns = [], outlays = [], onSyncBeforeServerCall, accounts, company, companyId, onBack, onAdvanceStep, onBookRun, onMarkPaid, onDelete, onUpdateRow, onUpdateRun, onRefreshSnapshots, onOpenEmployee, employees = [], onSetIncluded }) {
+export default function PayrollRunDetail({ run, previousRun, allRuns = [], outlays = [], onSyncBeforeServerCall, accounts, company, companyId, onBack, onAdvanceStep, onBookRun, onMarkPaid, onDelete, onUpdateRow, onUpdateRun, onRefreshSnapshots, onOpenEmployee, employees = [], onSetIncluded }: PayrollRunDetailProps) {
   const isPhone = useIsMobileViewport();
   // Fakturans logga på lönebeskeden, hämtad en gång som PNG.
   const [payslipLogo, setPayslipLogo] = useState(null);
@@ -716,21 +751,21 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
   useEffect(() => { setMessageDraft(run.payslipMessage || ''); }, [run.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [agiConfirmed, setAgiConfirmed] = useState(run.completedSteps.includes('agi'));
   // Timmar från fil (utils/payrollHoursImport.js), i stället för en rad i taget.
-  const hoursFileRef = useRef(null);
-  const [hoursResult, setHoursResult] = useState(null);
-  const handleHoursFile = (e) => {
+  const hoursFileRef = useRef<HTMLInputElement>(null);
+  const [hoursResult, setHoursResult] = useState<ReturnType<typeof parsePayrollHours> | null>(null);
+  const handleHoursFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const r = parsePayrollHours(String(ev.target.result || ''), run.rows);
-      if (!r.missingColumns.length) r.updates.forEach(u => onUpdateRow(u.employeeId, { hoursWorked: u.hours }));
+      const r = parsePayrollHours(String(ev.target!.result || ''), run.rows);
+      if (!r.missingColumns.length) r.updates.forEach(u => onUpdateRow(u.employeeId!, { hoursWorked: u.hours }));
       setHoursResult(r);
     };
     reader.readAsText(f, 'utf-8');
   };
-  const [agiFileProblems, setAgiFileProblems] = useState(null); // { errors, warnings } från senaste filförsöket
+  const [agiFileProblems, setAgiFileProblems] = useState<{ errors: string[]; warnings: string[] } | null>(null); // { errors, warnings } från senaste filförsöket
   const [showBankGuide, setShowBankGuide] = useState(false);
   // Kundfeedback ("man ska kunna göra manuellt om man vill"): Betala-steget
   // gick tidigare BARA att slutföra via en pil-knapp i sidhuvudet som blint
@@ -739,10 +774,10 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
   // en separat överföring). showManualPay slår bara på/av den mindre synliga
   // "annat sätt"-sektionen, döljs by default så Bank förblir förstahandsvalet.
   const [tablesReady, setTablesReady] = useState(false);
-  const [tablesError, setTablesError] = useState(null);
+  const [tablesError, setTablesError] = useState<string | null>(null);
   const [payFileBusy, setPayFileBusy] = useState(false);
   const [payFileError, setPayFileError] = useState('');
-  const [payFileResult, setPayFileResult] = useState(null); // { eligible, excluded } från senaste nedladdningen
+  const [payFileResult, setPayFileResult] = useState<{ eligible: number; excluded: ReturnType<typeof downloadSalaryPaymentFile>['excluded'] } | null>(null); // { eligible, excluded } från senaste nedladdningen
 
   // Skattetabellerna som behövs för körningens anställda hämtas en gång
   // (cachas därefter, se skattetabell.js) — inte per anställd/beräkning.
@@ -751,7 +786,7 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
       run.rows
         .filter(r => !r.employeeSnapshot?.secondaryIncome && r.employeeSnapshot?.taxTable?.tabellnr)
         .map(r => r.employeeSnapshot.taxTable)
-        .map(t => `${t.year}:${t.tabellnr}`)
+        .map(t => `${t!.year}:${t!.tabellnr}`)
     )];
     let cancelled = false;
     setTablesReady(false);
@@ -761,13 +796,13 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
       return preloadSkattetabell(year, tabellnr);
     }))
       .then(() => { if (!cancelled) setTablesReady(true); })
-      .catch(err => { if (!cancelled) { setTablesError(err.message); setTablesReady(true); } });
+      .catch(err => { if (!cancelled) { setTablesError((err as Error).message); setTablesReady(true); } });
     return () => { cancelled = true; };
   }, [run.id, run.rows]);
 
   const computedRows = useMemo(() => {
     if (!tablesReady) return [];
-    return run.rows.map(row => ({ row, computed: computeEmployeePayroll(row.employeeSnapshot, row) }));
+    return run.rows.map((row): ComputedRunRow => ({ row, computed: computeEmployeePayroll(row.employeeSnapshot, row) as Computed }));
   }, [run.rows, tablesReady]);
   const totals = useMemo(() => summarizePayrollRun(computedRows.map(r => r.computed)), [computedRows]);
   // Anställdas utlägg som inte ligger i någon lönekörning än (raden har expenseId).
@@ -784,7 +819,7 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
   ])), [run.rows, allRuns]);
 
   // ── Lönebesked till alla (se panelen längre ner) ──
-  const [mailState, setMailState] = useState({ busy: false, done: 0, total: 0, result: null });
+  const [mailState, setMailState] = useState<{ busy: boolean; done: number; total: number; result: { sent: number; failed: string[] } | null }>({ busy: false, done: 0, total: 0, result: null });
   // Den som står på 0 kr den här månaden får inget lönebesked: inte i mejlet,
   // inte i PDF:en med alla och inte i förhandsvisningen (se hasPayslip).
   const payslipRows = computedRows.filter(r => hasPayslip(r.computed));
@@ -794,20 +829,20 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
   // Vilka som får mejlet: kryssrutor i panelen. Förvalt är alla med e-post
   // som inte fått sitt lönebesked än (picked === null), så att ett andra
   // klick inte skickar om till dem som redan fått det.
-  const [pickState, setPickState] = useState({ runId: null, ids: null });
+  const [pickState, setPickState] = useState<{ runId: string | null; ids: string[] | null }>({ runId: null, ids: null });
   const picked = pickState.runId === run.id ? pickState.ids : null;
-  const setPicked = (ids) => setPickState({ runId: run.id, ids });
+  const setPicked = (ids: string[] | null) => setPickState({ runId: run.id, ids });
   const defaultPicked = withEmail.filter(r => !r.row.payslipSentAt).map(r => r.row.employeeId);
   const pickedIds = new Set(picked ?? defaultPicked);
   const toSend = withEmail.filter(r => pickedIds.has(r.row.employeeId));
   const allPicked = withEmail.length > 0 && toSend.length === withEmail.length;
-  const togglePick = (id) => {
+  const togglePick = (id: string) => {
     const next = new Set(pickedIds);
     if (next.has(id)) next.delete(id); else next.add(id);
     setPicked([...next]);
   };
   const togglePickAll = () => setPicked(allPicked ? [] : withEmail.map(r => r.row.employeeId));
-  const payslipArgs = ({ row, computed }) => ({
+  const payslipArgs = ({ row, computed }: ComputedRunRow) => ({
     employee: row.employeeSnapshot, computed, period: row.period || run.period, company, payDate: run.payDate,
     logo: payslipLogo, message: run.payslipMessage || '',
     vacation: (() => {
@@ -818,7 +853,7 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
     })(),
     ytd: yearToDate({
       employeeId: row.employeeId, period: run.period, runs: allRuns, current: computed,
-      computeRow: (r) => computeEmployeePayroll(r.employeeSnapshot, r),
+      computeRow: (r: RunRow) => computeEmployeePayroll(r.employeeSnapshot, r),
     }),
   });
   const handleDownloadAllPayslips = () => {
@@ -831,7 +866,7 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
     try { await onSyncBeforeServerCall?.(); } catch { /* skickar ändå, servern säger till om e-post saknas */ }
     setMailState({ busy: true, done: 0, total: toSend.length, result: null });
     let sent = 0;
-    const failed = [];
+    const failed: string[] = [];
     for (const r of toSend) {
       const name = `${r.row.employeeSnapshot.firstName} ${r.row.employeeSnapshot.lastName}`;
       try {
@@ -841,7 +876,7 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
         onUpdateRow(r.row.employeeId, { payslipSentAt: new Date().toISOString() });
         sent++;
       } catch (err) {
-        failed.push(`${name}: ${err.message}`);
+        failed.push(`${name}: ${(err as Error).message}`);
       }
       setMailState(s => ({ ...s, done: s.done + 1 }));
     }
@@ -851,8 +886,8 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
 
   const previousComputedByEmployee = useMemo(() => {
     if (!previousRun) return {};
-    const map = {};
-    previousRun.rows.forEach(row => { map[row.employeeId] = computeEmployeePayroll(row.employeeSnapshot, row); });
+    const map: Record<string, Computed> = {};
+    previousRun.rows.forEach(row => { map[row.employeeId] = computeEmployeePayroll(row.employeeSnapshot, row) as Computed; });
     return map;
   }, [previousRun]);
 
@@ -870,10 +905,10 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
   const firstOpenStage = RUN_STAGES.find(id => id !== 'done' && !run.completedSteps.includes(id)) || 'done';
   const [stage, setStage] = useState(firstOpenStage);
   useEffect(() => { setStage(firstOpenStage); }, [run.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const nextStage = (id) => RUN_STAGES[RUN_STAGES.indexOf(id) + 1] || 'done';
-  const prevStage = (id) => RUN_STAGES[RUN_STAGES.indexOf(id) - 1];
-  const markPaid = (method) => { onMarkPaid(run.id, method); setStage('payslips'); };
-  const [payMethodChoice, setPayMethodChoice] = useState(null);
+  const nextStage = (id: string) => RUN_STAGES[RUN_STAGES.indexOf(id) + 1] || 'done';
+  const prevStage = (id: string) => RUN_STAGES[RUN_STAGES.indexOf(id) - 1];
+  const markPaid = (method: string) => { onMarkPaid(run.id, method); setStage('payslips'); };
+  const [payMethodChoice, setPayMethodChoice] = useState<string | null>(null);
   const payMethod = payMethodChoice || (!debtorAccountError && missingIbanInfo.length === 0 ? 'bank' : 'manual');
 
   const handleDownloadPayFile = () => {
@@ -882,7 +917,7 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
       const result = downloadSalaryPaymentFile({ company, run, computedRows });
       setPayFileResult({ eligible: result.eligible.length, excluded: result.excluded });
     } catch (err) {
-      setPayFileError(err.message || tr('ui.kunde_inte_skapa_betalfilen'));
+      setPayFileError((err as Error).message || tr('ui.kunde_inte_skapa_betalfilen'));
     } finally {
       setPayFileBusy(false);
     }
@@ -903,8 +938,8 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
     const inRun = new Map(run.rows.map(r => [r.employeeId, r]));
     const start = `${run.period}-01`;
     const end = `${run.period}-31`;
-    const order = employees.filter(e => inRun.has(e.id) || ((!e.endDate || e.endDate >= start) && (!e.startDate || e.startDate <= end)));
-    const items = order.map(e => (inRun.has(e.id) ? { id: e.id, inRun: true } : { id: e.id, inRun: false, employee: e }));
+    const order = employees.filter(e => inRun.has(e.id!) || ((!e.endDate || e.endDate >= start) && (!e.startDate || e.startDate <= end)));
+    const items = order.map(e => (inRun.has(e.id!) ? { id: e.id!, inRun: true } : { id: e.id!, inRun: false, employee: e }));
     // Rader vars anställda inte finns i listan längre ligger kvar sist.
     run.rows.forEach(r => { if (!order.some(e => e.id === r.employeeId)) items.push({ id: r.employeeId, inRun: true }); });
     return items;
@@ -914,7 +949,7 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
   const period = run.period;
   const verBlocks = useMemo(() => payrollVerificationBlocks({ computedRows, totals, period }), [totals, period, computedRows]);
 
-  const handleAdvance = (stepId) => {
+  const handleAdvance = (stepId: string) => {
     if (stepId === 'booked') {
       onBookRun(run.id, verBlocks);
     } else if (stepId === 'paid') {
@@ -956,7 +991,7 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
   // allt som inte var 'bank' måste vara 'kort' — en binär gissning som blev
   // fel så fort 'manual' (Swish/kontant/annan överföring, se den nya
   // knappen nedan) infördes som ett riktigt tredje värde.
-  const PAYMENT_METHOD_LABELS = { bank: 'bank', card: 'kort', manual: 'manuellt' };
+  const PAYMENT_METHOD_LABELS: Record<string, string> = { bank: 'bank', card: 'kort', manual: 'manuellt' };
   if (run.paymentMethod) subtitleParts.push(`Betald via ${PAYMENT_METHOD_LABELS[run.paymentMethod] || run.paymentMethod}`);
 
   return (
@@ -1052,7 +1087,7 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
       <div style={{ margin: '0 -24px -18px', borderTop: '1px solid var(--border-light)' }}>
       {pickList ? pickList.map(item => {
         if (!item.inRun) {
-          return <ParkedEmployeeRow key={item.id} employee={item.employee} onInclude={(patch) => onSetIncluded(item.employee, true, { patch })} />;
+          return <ParkedEmployeeRow key={item.id} employee={item.employee!} onInclude={(patch) => onSetIncluded!(item.employee!, true, { patch })} />;
         }
         const cr = computedRows.find(r => r.row.employeeId === item.id);
         if (!cr) return null;
@@ -1064,9 +1099,9 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
             pendingOutlays={pendingOutlays}
             key={row.employeeId} row={row} computed={computed}
             previousComputed={previousComputedByEmployee[row.employeeId]}
-            accounts={accounts} onUpdateRow={onUpdateRow}
+            onUpdateRow={onUpdateRow}
             locked={run.completedSteps.includes('booked')}
-            onToggleIncluded={() => onSetIncluded(emp, false)}
+            onToggleIncluded={() => onSetIncluded!(emp, false)}
           />
         );
       }) : computedRows.map(({ row, computed }) => (
@@ -1077,7 +1112,7 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
           pendingOutlays={pendingOutlays}
           key={row.employeeId} row={row} computed={computed}
           previousComputed={previousComputedByEmployee[row.employeeId]}
-          accounts={accounts} onUpdateRow={onUpdateRow}
+          onUpdateRow={onUpdateRow}
           locked={run.completedSteps.includes('booked')}
         />
       ))}
@@ -1126,7 +1161,7 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
                   {tr('ui.betald')} {run.paidAt ? new Date(run.paidAt).toLocaleDateString('sv-SE') : ''}
                 </div>
                 <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-                  {tr('ui.via')} {PAYMENT_METHOD_LABELS[run.paymentMethod] || run.paymentMethod || tr('ui.okant_satt')} · {fmt(totals.net)} {tr('ui.kr_nettolon_till')} {computedRows.length} {computedRows.length === 1 ? tr('ui.anstalld_2') : tr('ui.anstallda_2')}
+                  {tr('ui.via')} {PAYMENT_METHOD_LABELS[run.paymentMethod!] || run.paymentMethod || tr('ui.okant_satt')} · {fmt(totals.net)} {tr('ui.kr_nettolon_till')} {computedRows.length} {computedRows.length === 1 ? tr('ui.anstalld_2') : tr('ui.anstallda_2')}
                 </div>
               </div>
             </div>
@@ -1401,12 +1436,12 @@ export default function PayrollRunDetail({ run, previousRun, allRuns = [], outla
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           {(() => {
             const done = stage === 'done' || run.completedSteps.includes(stage);
-            const primary = (label, onClick, disabled = false) => (
+            const primary = (label: string, onClick: () => void, disabled = false) => (
               <button type="button" onClick={onClick} disabled={disabled} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '10px 20px', background: disabled ? 'var(--gray-300)' : BRAND.green, color: 'white', border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: 700, cursor: disabled ? 'not-allowed' : 'pointer', fontFamily: 'inherit' }}>
                 {label}
               </button>
             );
-            const note = (text) => <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>{text}</span>;
+            const note = (text: React.ReactNode) => <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>{text}</span>;
             if (stage === 'done') return primary(tr('ui.tillbaka_till_lonekorningar'), onBack);
             if (done) return primary(`${tr('payrollStages.next')} →`, () => setStage(nextStage(stage)));
             switch (stage) {

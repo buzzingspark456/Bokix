@@ -232,6 +232,7 @@ export function generateAllPayslipsPdf(list) {
 }
 
 /** Summor hittills i år för en anställd: tidigare godkända körningar samma år plus den här. */
+/** @param {{ employeeId: string, period: string, runs?: object[], computeRow: (row: any) => object, current: object }} args */
 export function yearToDate({ employeeId, period, runs = [], computeRow, current }) {
   const year = String(period).slice(0, 4);
   const benefitsOf = (c) => (c.payLines || []).filter(l => l.kind === 'benefit').reduce((s, l) => s + (Number(l.amount) || 0), 0);

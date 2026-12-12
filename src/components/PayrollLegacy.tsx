@@ -17,29 +17,37 @@ import { computeEmployeePayroll, summarizePayrollRun } from '../utils/payrollCal
 import { agiDueDate, daysFromToday } from '../utils/declarationDeadlines';
 import { MobileFormMode } from './shared/MobileForm';
 import { numberFormat, dateTimeFormat } from '../utils/intlCache';
+import type { PayrollProps } from './Payroll';
+import type { EmployeeDraft } from './EmployeeForm';
+import type { PayrollRun } from '../utils/payrollTypes';
+import type { Employee as EmployeeRecord, Saved } from '../types/domain';
 
-const formatSEK = (val) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(val || 0);
-const inputSt = { width: '100%', padding: '9px 12px', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '14px', outline: 'none', boxSizing: 'border-box' };
-const labelSt = { display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px' };
-const panelCard = { background: 'var(--bg-card)', borderRadius: '14px', border: '1px solid var(--border)', boxShadow: 'var(--shadow-xs)', overflow: 'hidden' };
+type Employee = Saved<EmployeeRecord>;
+/** En rad i årslistan: en lönekörning, eller en månad utan (run saknas). */
+type RunListRow = { key: string; period: string; run?: PayrollRun | null };
+
+const formatSEK = (val: unknown) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format((val || 0) as number);
+const inputSt: React.CSSProperties = { width: '100%', padding: '9px 12px', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '14px', outline: 'none', boxSizing: 'border-box' };
+const labelSt: React.CSSProperties = { display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px' };
+const panelCard: React.CSSProperties = { background: 'var(--bg-card)', borderRadius: '14px', border: '1px solid var(--border)', boxShadow: 'var(--shadow-xs)', overflow: 'hidden' };
 
 export default function Payroll({
   company, activeCompanyId, employees = [], onSaveEmployee, onImportEmployees, onApplyFos, onSyncBeforeServerCall, accounts = [], projects = [],
   payrollRuns = [], onCreateRun, onUpdateRunRow, onUpdateRun, onSetRunIncluded, onAdvanceRunStep, onBookRun, onMarkRunPaid, onDeleteRun, onRefreshRunSnapshots, agiReports = [],
   outlays = [],
-}) {
+}: PayrollProps) {
   const [activeTab, setActiveTab] = useState('employees');
   const [search, setSearch] = useState('');
   const [runYear, setRunYear] = useState(new Date().getFullYear());
   const [viewState, setViewState] = useState('list'); // 'list' | 'new' | 'edit'
-  const [selectedEmployee, setSelectedEmployee] = useState(null);
-  const [selectedRunId, setSelectedRunId] = useState(null);
+  const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
 
   const [showNewRun, setShowNewRun] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showFos, setShowFos] = useState(false);
   // { count, missing } direkt efter en import av anställda: visar nästa steg.
-  const [afterImport, setAfterImport] = useState(null);
+  const [afterImport, setAfterImport] = useState<{ count: number; missing: number } | null>(null);
   const [newRunPeriod, setNewRunPeriod] = useState(new Date().toISOString().slice(0, 7));
   const [newRunPayDate, setNewRunPayDate] = useState('');
 
@@ -49,8 +57,8 @@ export default function Payroll({
     return `${e.firstName} ${e.lastName}`.toLowerCase().includes(s);
   });
 
-  const handleSaveEmployee = (data) => {
-    onSaveEmployee(viewState === 'edit' ? selectedEmployee.id : null, data);
+  const handleSaveEmployee = (data: EmployeeDraft) => {
+    onSaveEmployee(viewState === 'edit' ? selectedEmployee!.id : null, data);
     setViewState('list');
     setSelectedEmployee(null);
   };
@@ -64,38 +72,38 @@ export default function Payroll({
   const shownYear = runYears.includes(runYear) ? runYear : thisYear;
   const yearRuns = sortedRuns.filter(r => String(r.period).startsWith(`${shownYear}-`));
   const currentPeriod = new Date().toISOString().slice(0, 7);
-  const filteredRuns = yearRuns.map(run => ({ key: run.id, period: run.period, run }));
+  const filteredRuns: RunListRow[] = yearRuns.map(run => ({ key: run.id, period: run.period, run }));
   if (shownYear === thisYear && !yearRuns.some(r => r.period === currentPeriod)) {
     filteredRuns.push({ key: `empty-${currentPeriod}`, period: currentPeriod, run: null });
     filteredRuns.sort((a, b) => b.period.localeCompare(a.period));
   }
-  const runGross = (run) => {
+  const runGross = (run: PayrollRun) => {
     try {
       return summarizePayrollRun(run.rows.map(row => computeEmployeePayroll(row.employeeSnapshot || {}, row))).gross;
     } catch { return null; }
   };
-  const fmtShortDate = (d) => dateTimeFormat(dateLocale(), { day: 'numeric', month: 'short' }).format(d);
-  const agiInfo = (row) => {
+  const fmtShortDate = (d: Date) => dateTimeFormat(dateLocale(), { day: 'numeric', month: 'short' }).format(d);
+  const agiInfo = (row: RunListRow) => {
     const due = agiDueDate(row.period);
     const report = agiReports.find(r => r.period === row.period);
     // Inlämnad om AGI-rapporten är markerad, eller om steget bockats av i lönekörningen.
     const submitted = report?.status === 'submitted' || Boolean(row.run?.completedSteps?.includes('agi'));
     return { due, submitted, daysLeft: daysFromToday(due) };
   };
-  const monthName = (period) => {
+  const monthName = (period: string) => {
     const name = dateTimeFormat(dateLocale(), { month: 'long' }).format(new Date(`${period}-01T12:00:00`));
     return name.charAt(0).toUpperCase() + name.slice(1);
   };
-  const runStatus = (r) => r.completedSteps.includes('booked') ? t('ui.bokford') : (r.completedSteps.includes('calculated') ? t('ui.bokforda_status_berakn') : t('ui.utkast'));
-  const runTone = (status) => status === t('ui.bokford') ? { bg: 'var(--status-green-bg)', color: 'var(--status-green-text)' } : status === t('ui.bokforda_status_berakn') ? { bg: 'var(--status-blue-bg)', color: 'var(--status-blue-text)' } : { bg: 'var(--border-light)', color: 'var(--text-secondary)' };
-  const agiCell = (row) => {
+  const runStatus = (r: PayrollRun) => r.completedSteps.includes('booked') ? t('ui.bokford') : (r.completedSteps.includes('calculated') ? t('ui.bokforda_status_berakn') : t('ui.utkast'));
+  const runTone = (status: string) => status === t('ui.bokford') ? { bg: 'var(--status-green-bg)', color: 'var(--status-green-text)' } : status === t('ui.bokforda_status_berakn') ? { bg: 'var(--status-blue-bg)', color: 'var(--status-blue-text)' } : { bg: 'var(--border-light)', color: 'var(--text-secondary)' };
+  const agiCell = (row: RunListRow) => {
     if (!row.run) return <span style={{ color: 'var(--text-muted)' }}>–</span>;
     const a = agiInfo(row);
     if (a.submitted) return <span style={{ color: 'var(--status-green-text)', fontWeight: 600 }}>{t('payrollYear.submitted')}</span>;
     const color = a.daysLeft < 0 ? 'var(--status-red-text)' : a.daysLeft <= 7 ? 'var(--status-amber-text)' : 'var(--text-main)';
     return <span style={{ color, fontWeight: a.daysLeft <= 7 ? 600 : 400 }}>{t('payrollYear.due', { date: fmtShortDate(a.due) })}</span>;
   };
-  const openRow = (row) => {
+  const openRow = (row: RunListRow) => {
     if (row.run) { setSelectedRunId(row.run.id); return; }
     if (employees.length === 0) { setActiveTab('employees'); setViewState('new'); return; }
     setNewRunPeriod(row.period);
@@ -302,7 +310,7 @@ export default function Payroll({
                   );
                 },
               },
-              { key: 'chevron', label: '', align: 'right', render: () => <ChevronRight size={16} color="var(--text-muted)" /> },
+              { key: 'chevron', label: '', align: 'right' as const, render: () => <ChevronRight size={16} color="var(--text-muted)" /> },
             ]}
           />
           )}
@@ -449,20 +457,20 @@ export default function Payroll({
                   return <span style={{ display: 'inline-block', padding: '3px 10px', borderRadius: '999px', fontSize: '12px', fontWeight: 600, background: tone.bg, color: tone.color }}>{status}</span>;
                 },
               },
-              { key: 'chevron', label: '', align: 'right', render: () => <ChevronRight size={16} color="var(--text-muted)" /> },
+              { key: 'chevron', label: '', align: 'right' as const, render: () => <ChevronRight size={16} color="var(--text-muted)" /> },
             ]}
           />
         </div>
       )}
       </div>
       {showFos && (
-        <FosModal company={company} employees={employees} onApply={onApplyFos} onClose={() => setShowFos(false)} />
+        <FosModal company={company} employees={employees} onApply={onApplyFos!} onClose={() => setShowFos(false)} />
       )}
       {showImport && (
         <EmployeeImportModal
           employees={employees}
           onImport={(rows) => {
-            onImportEmployees(rows);
+            onImportEmployees!(rows);
             setShowImport(false);
             setAfterImport({ count: rows.length, missing: rows.filter(r => r.needsTaxTable || !r.employee?.taxTable?.tabellnr).length });
           }}

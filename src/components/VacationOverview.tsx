@@ -5,10 +5,10 @@ import { summarizeVacationLiability, VACATION_MODEL_NOTES, VACATION_DAYS_BEFORE_
 import { EMPLOYER_FEE_CATEGORIES } from '../utils/payrollConfig';
 import { t } from '../i18n';
 import { numberFormat } from '../utils/intlCache';
-import type { PayLine, PayrollRunRow } from '../utils/payrollTypes';
+import type { PayrollRunRow, RunPayLine } from '../utils/payrollTypes';
 
 /** De fält i en lönekörning som semesteröversikten läser. */
-type VacationRun = { period: string; completedSteps?: string[]; rows?: (PayrollRunRow & { lines?: PayLine[] })[]; [key: string]: unknown };
+type VacationRun = { period: string; completedSteps?: string[]; rows?: (PayrollRunRow & { lines?: RunPayLine[] })[]; [key: string]: unknown };
 type VacationEmployee = { id: string; firstName?: string; lastName?: string; active?: boolean; [key: string]: unknown };
 
 // Semesteröversikten (Anställda och lön → Semester): hur många dagar varje

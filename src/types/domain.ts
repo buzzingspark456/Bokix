@@ -235,6 +235,9 @@ export interface Employee {
   [key: string]: unknown;
 }
 
+/** En sparad post: alltid med id (nya poster får sitt id när de sparas). */
+export type Saved<T> = T & { id: string };
+
 // ── Kontoplan ──────────────────────────────────────────────────────────────
 
 /** Ett konto i företagets kontoplan (BAS). */

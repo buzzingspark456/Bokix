@@ -30,7 +30,7 @@ const REDUCTION: Record<string, number> = { el: 350000, laddhybrid: 140000, gas:
 
 export interface CarBenefitInput {
   year: number | string;
-  newCarPrice: number | string;
+  newCarPrice?: number | string;
   extras?: number | string;
   vehicleTax?: number | string;
   /** 'el', 'laddhybrid', 'gas' eller något annat (ingen nedsättning). */
