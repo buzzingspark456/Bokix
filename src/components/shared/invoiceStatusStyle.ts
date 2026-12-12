@@ -1,3 +1,4 @@
+import type React from 'react';
 import { BRAND } from '../../utils/brandColors';
 
 // Statusfärgerna för kund- och leverantörsfakturor. EN källa: Kundfakturor
@@ -34,13 +35,13 @@ export const STRONG_DRAFT = { bg: 'var(--invoice-draft-bg)', text: 'var(--invoic
 
 // Statusmärket i listornas statuskolumn: alla lika breda och lika höga, så de
 // hamnar rakt under varandra oavsett text.
-export const STATUS_PILL = {
+export const STATUS_PILL: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px',
   minWidth: '96px', height: '24px', padding: '0 10px', boxSizing: 'border-box',
   borderRadius: '999px', fontSize: '12px', fontWeight: 700, border: '1px solid transparent', whiteSpace: 'nowrap',
 };
 
-export function getRowBg(status) {
+export function getRowBg(status: string): string {
   // Kundfeedback ("bakgrunden är inte så gul/röd"): en HEL RADS bakgrund är
   // mycket mer yta än en liten badge — appens vanliga, medvetet bleka
   // --status-amber-bg/--status-red-bg (delade av alla andra sidors diskreta

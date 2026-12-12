@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, type ComponentProps } from 'react';
 import DateField from './shared/DateField';
 import { DocumentPane } from './shared/DocumentViewer';
 import { isReverseChargePurchaseAccount } from '../utils/reverseCharge';
@@ -22,20 +22,45 @@ import { readDocumentText } from '../utils/ocrCache';
 import { analyzeReceipt } from '../utils/receiptScan';
 import { planSupplierInvoiceFill, remainderForNewRow } from '../utils/supplierInvoiceScan';
 import { numberFormat, dateTimeFormat } from '../utils/intlCache';
+import type { User } from '@supabase/supabase-js';
+import type { Account, Contact, Saved, Verification } from '../types/domain';
+import type { SupplierInvoiceFill } from '../utils/supplierInvoiceScan';
+import type { HeaderTabs } from './shared/ListPageHeader';
 
-const formatSEK = (val) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(val || 0);
-const formatDate = (d) => {
+/** En konteringsrad på en sparad leverantörsfaktura. */
+type SupplierRow = { account?: string; description?: string; netAmount?: number; vatAmount?: number; vatRate?: number };
+/** En leverantörsfaktura (expenses med type 'supplier_invoice'). */
+export type SupplierInvoice = {
+  id: string; type?: string; status?: string; supplierId?: string; supplier?: string; invoiceNumber?: string; date?: string; dueDate?: string;
+  ocrNumber?: string; description?: string; amount?: number; roundToKrona?: boolean; roundingDiff?: number; statedTotal?: number; paymentMethod?: string; paidDate?: string; netAmount?: number; vatAmount?: number; rows?: SupplierRow[]; costAccount?: string;
+  reverseCharge?: boolean; paidByOwnerPrivately?: boolean; currency?: string; projectId?: string; costCenter?: string; deliveryDate?: string; notes?: string;
+  attachmentUrl?: string; attachmentName?: string; attachmentType?: string; receiptUrl?: string; receiptName?: string; receiptType?: string;
+  [key: string]: unknown;
+};
+/** Leverantören med betaluppgifterna som betalfilen läser. */
+type Supplier = Saved<Contact> & { bankgiro?: string; plusgiro?: string; iban?: string; swift?: string };
+type SetSuppliers = (update: (prev: Supplier[]) => Supplier[]) => void;
+/** En konteringsrad i formuläret: beloppet som det skrivs. */
+type FormRow = { id: string; account: string; description: string; netAmount: string; vatRate: number };
+type ScanState = { state: string; msg: string; plan: SupplierInvoiceFill | null };
+type FileHandlers = { file: File | null; previewUrl: string | null; onSelect: (file: File) => void; onRemove: () => void; error?: string; busy?: boolean };
+type NavigateFn = (tab: string) => void;
+/** Underlaget som visas: fakturans egen fil eller verifikationens. */
+type DocFile = { url?: string; name?: string; type?: string };
+
+const formatSEK = (val: number | null | undefined) => numberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 }).format(val || 0);
+const formatDate = (d: string | undefined) => {
   if (!d) return '—';
   try { return dateTimeFormat('sv-SE').format(new Date(d)); } catch { return d; }
 };
 // Öre-precision för konteringsradernas belopp/moms (till skillnad från
 // formatSEK ovan, som avrundar till hel krona och lägger till "kr" — de
 // visar summeringens FÄRDIGA, avrundade totalsumma, inte enskilda rader).
-const fmtNum = (n) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n || 0);
-const fmtKr = (n) => `${fmtNum(n)} kr`;
+const fmtNum = (n: number | null | undefined) => numberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n || 0);
+const fmtKr = (n: number | null | undefined) => `${fmtNum(n)} kr`;
 
 const AMOUNT_RE = /^\d*[.,]?\d{0,2}$/;
-function AmountInput({ value, onChange, style, placeholder, autoFocus }) {
+function AmountInput({ value, onChange, style, placeholder, autoFocus }: { value: string; onChange: (v: string) => void; style?: React.CSSProperties; placeholder?: string; autoFocus?: boolean }) {
   return (
     <input
       type="text" inputMode="decimal" autoFocus={autoFocus} value={value}
@@ -44,25 +69,25 @@ function AmountInput({ value, onChange, style, placeholder, autoFocus }) {
     />
   );
 }
-function parseAmount(str) {
+function parseAmount(str: unknown) {
   if (str === '' || str == null) return NaN;
   return parseFloat(String(str).replace(',', '.'));
 }
 
-const inputSt = {
+const inputSt: React.CSSProperties = {
   width: '100%', padding: '9px 12px', border: '1px solid var(--border)', borderRadius: '8px',
   fontSize: '14px', outline: 'none', boxSizing: 'border-box', fontFamily: 'inherit',
   background: 'var(--bg-card)', color: 'var(--text-main)',
 };
-function inputStErr(hasError) { return { ...inputSt, borderColor: hasError ? '#ef4444' : 'var(--border)' }; }
-const labelSt = { display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px' };
-const errSt = { fontSize: '12px', color: 'var(--status-red-text)', marginTop: '4px' };
-const helpSt = { fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px', lineHeight: 1.4 };
+function inputStErr(hasError?: unknown): React.CSSProperties { return { ...inputSt, borderColor: hasError ? '#ef4444' : 'var(--border)' }; }
+const labelSt: React.CSSProperties = { display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px' };
+const errSt: React.CSSProperties = { fontSize: '12px', color: 'var(--status-red-text)', marginTop: '4px' };
+const helpSt: React.CSSProperties = { fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px', lineHeight: 1.4 };
 
 // Statusfärgerna kommer från shared/invoiceStatusStyle.js, samma som
 // Kundfakturor, så de två sidorna läses som en produkt.
-function StatusBadge({ status }) {
-  const map = {
+function StatusBadge({ status }: { status: string }) {
+  const map: Record<string, { label: string; bg: string; color: string }> = {
     paid: { label: t('ui.betald'), bg: STRONG_PAID.bg, color: STRONG_PAID.text },
     unpaid: { label: t('ui.obetald'), bg: STRONG_UNPAID.bg, color: STRONG_UNPAID.text },
     overdue: { label: t('ui.forfallen'), bg: STRONG_OVERDUE.bg, color: STRONG_OVERDUE.text },
@@ -72,7 +97,7 @@ function StatusBadge({ status }) {
 }
 
 // ── Leverantörskombobox med inline "Lägg till ny leverantör" ────────────────
-function SupplierCombo({ value, onChange, contacts, setContacts }) {
+function SupplierCombo({ value, onChange, contacts, setContacts }: { value: string; onChange: (id: string) => void; contacts: Supplier[]; setContacts: SetSuppliers }) {
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const suppliers = contacts.filter(c => c.type === 'supplier');
@@ -118,12 +143,12 @@ const MAX_ATTACHMENT_MB = 10;
 const ACCEPTED_ATTACHMENT_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/heic', 'image/heif'];
 
 const newRowId = () => `row_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-const emptyKonteringRow = () => ({ id: newRowId(), account: '', description: '', netAmount: '', vatRate: 25 });
+const emptyKonteringRow = (): FormRow => ({ id: newRowId(), account: '', description: '', netAmount: '', vatRate: 25 });
 
 // ── Toggle-kort (Förval/Omvänd skattskyldighet/Öresavrundning) — en
 // kryssruta med rubrik + förklarande text i samma klickbara yta, istället
 // för en bar <input type=checkbox> utan sammanhang. ──
-function ToggleCard({ checked, onChange, title, description }) {
+function ToggleCard({ checked, onChange, title, description }: { checked: boolean; onChange: (checked: boolean) => void; title: React.ReactNode; description?: React.ReactNode }) {
   return (
     <label style={{
       display: 'flex', gap: '10px', alignItems: 'flex-start', padding: '12px 14px',
@@ -144,13 +169,13 @@ function ToggleCard({ checked, onChange, title, description }) {
 // Ärlig text med flit: appen läser INTE leverantör/datum/belopp automatiskt
 // än (ingen OCR-/AI-tolkning byggd) — underlaget sparas som en riktig bild/
 // PDF man kan öppna igen senare, uppgifterna nedan fylls i för hand.
-function AttachmentField({ file, previewUrl, onSelect, onRemove, error, busy }) {
+function AttachmentField({ file, previewUrl, onSelect, onRemove, error, busy }: FileHandlers) {
   const [dragOver, setDragOver] = useState(false);
-  const inputRef = useRef(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const isImage = file?.type?.startsWith('image/');
   const isPdf = file?.type === 'application/pdf';
 
-  const handleFiles = (files) => { if (files?.[0]) onSelect(files[0]); };
+  const handleFiles = (files: FileList | null) => { if (files?.[0]) onSelect(files[0]); };
 
   return (
     <div>
@@ -173,7 +198,7 @@ function AttachmentField({ file, previewUrl, onSelect, onRemove, error, busy }) 
         {file ? (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
             {isImage ? (
-              <img src={previewUrl} alt={file.name} style={{ maxWidth: '100%', maxHeight: '160px', borderRadius: '8px', objectFit: 'contain' }} />
+              <img src={previewUrl!} alt={file.name} style={{ maxWidth: '100%', maxHeight: '160px', borderRadius: '8px', objectFit: 'contain' }} />
             ) : isPdf ? (
               <FileText size={28} color="var(--text-main)" />
             ) : null}
@@ -200,15 +225,15 @@ function AttachmentField({ file, previewUrl, onSelect, onRemove, error, busy }) 
 // ── Fakturan till vänster (2026-11-27): stor yta att släppa filen på, och när
 // den ligger där syns hela fakturan, så att uppgifterna till höger skrivs av
 // rakt från dokumentet. Samma ordning som kvittovyn: dokument vänster, fält höger.
-function SifDocPanel({ file, previewUrl, onSelect, onRemove, error, busy }) {
+function SifDocPanel({ file, previewUrl, onSelect, onRemove, error, busy }: FileHandlers) {
   const [dragOver, setDragOver] = useState(false);
-  const inputRef = useRef(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const pick = () => inputRef.current?.click();
-  const handleFiles = (files) => { if (files?.[0]) onSelect(files[0]); };
+  const handleFiles = (files: FileList | null) => { if (files?.[0]) onSelect(files[0]); };
   const dropProps = {
-    onDragOver: e => { e.preventDefault(); setDragOver(true); },
-    onDragLeave: e => { e.preventDefault(); setDragOver(false); },
-    onDrop: e => { e.preventDefault(); setDragOver(false); handleFiles(e.dataTransfer.files); },
+    onDragOver: (e: React.DragEvent) => { e.preventDefault(); setDragOver(true); },
+    onDragLeave: (e: React.DragEvent) => { e.preventDefault(); setDragOver(false); },
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); setDragOver(false); handleFiles(e.dataTransfer.files); },
   };
   return (
     <div className={`sif-doc-inner${dragOver ? ' is-over' : ''}`} {...dropProps}>
@@ -237,9 +262,9 @@ function SifDocPanel({ file, previewUrl, onSelect, onRemove, error, busy }) {
 }
 
 // Raden överst i formuläret som säger vad avläsningen fyllde i.
-function ScanNote({ scan, onAddSupplier }) {
+function ScanNote({ scan, onAddSupplier }: { scan: ScanState; onAddSupplier?: (() => void) | null }) {
   if (scan.state === 'idle') return null;
-  const box = { display: 'flex', flexDirection: 'column', gap: '6px', padding: '12px 14px', borderRadius: '10px', fontSize: '13px', lineHeight: 1.45, border: '1px solid var(--border)', background: 'var(--bg-card)', color: 'var(--text-main)' };
+  const box: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: '6px', padding: '12px 14px', borderRadius: '10px', fontSize: '13px', lineHeight: 1.45, border: '1px solid var(--border)', background: 'var(--bg-card)', color: 'var(--text-main)' };
   if (scan.state === 'reading') {
     return <div style={box} role="status"><span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><RefreshCw size={13} className="spin" /> {scan.msg || t('supScan.reading')}</span></div>;
   }
@@ -268,13 +293,17 @@ function ScanNote({ scan, onAddSupplier }) {
 // sidan (ersätter listan i samma komponent) istället för att öppnas som en
 // liten modal, och lämnas via en vanlig "← Tillbaka"-knapp — ingen
 // sidnavigering, ingen route-ändring.
-function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], user, uploadFn, onSave, onClose, company = null, previousInvoices = [] }) {
+function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], user, uploadFn, onSave, onClose, company = null, previousInvoices = [] }: {
+  contacts: Supplier[]; setContacts: SetSuppliers; accounts: Account[]; projects?: Array<{ id: string; name: string; [key: string]: unknown }>; user?: User | null;
+  uploadFn: (userId: string, file: File, folder: string) => Promise<string>; onSave: (data: Omit<SupplierInvoice, 'id'>) => void; onClose: () => void;
+  company?: { orgNr?: string; vatNr?: string } | null; previousInvoices?: SupplierInvoice[];
+}) {
   useMobileForm();
   const [supplierId, setSupplierId] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [ocrNumber, setOcrNumber] = useState('');
   // Avläsningen av underlaget (räknas mot företagets avläsningar, som kvitton).
-  const [scan, setScan] = useState({ state: 'idle', msg: '', plan: null });
+  const [scan, setScan] = useState<ScanState>({ state: 'idle', msg: '', plan: null });
   const scanRunRef = useRef(0);
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [dueDate, setDueDate] = useState('');
@@ -288,10 +317,10 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
   const [projectId, setProjectId] = useState('');
   const [notes, setNotes] = useState('');
   const [statedTotal, setStatedTotal] = useState('');
-  const [errors, setErrors] = useState({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const [attachment, setAttachment] = useState(null);
-  const [attachmentPreviewUrl, setAttachmentPreviewUrl] = useState(null);
+  const [attachment, setAttachment] = useState<File | null>(null);
+  const [attachmentPreviewUrl, setAttachmentPreviewUrl] = useState<string | null>(null);
   const [attachmentError, setAttachmentError] = useState('');
   const [attachmentBusy, setAttachmentBusy] = useState(false);
 
@@ -303,12 +332,12 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
   }, [attachment]);
 
   useEffect(() => {
-    const handleEsc = (e) => { if (e.key === 'Escape') onClose(); };
+    const handleEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
   }, [onClose]);
 
-  const selectAttachment = (file) => {
+  const selectAttachment = (file: File) => {
     if (!ACCEPTED_ATTACHMENT_TYPES.includes(file.type)) { setAttachmentError(t('ui.ar_inte_en_pdf_eller_bild', { name: file.name })); return; }
     if (file.size > MAX_ATTACHMENT_MB * 1024 * 1024) { setAttachmentError(t('ui.ar_for_stor_max_mb_2', { name: file.name, MAX_ATTACHMENT_MB })); return; }
     setAttachmentError('');
@@ -318,7 +347,7 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
     runScan(file);
   };
 
-  const dueFromTerms = (id, invoiceDate) => {
+  const dueFromTerms = (id: string, invoiceDate: string) => {
     const terms = Number(contacts.find(c => c.id === id)?.paymentTerms);
     if (!invoiceDate || !(terms > 0)) return '';
     const d = new Date(`${invoiceDate}T12:00:00`);
@@ -326,7 +355,7 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
     return d.toISOString().slice(0, 10);
   };
 
-  const runScan = async (file) => {
+  const runScan = async (file: File) => {
     const run = ++scanRunRef.current;
     const current = () => run === scanRunRef.current;
     setScan({ state: 'reading', msg: t('supScan.reading'), plan: null });
@@ -334,20 +363,20 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
       const read = await readDocumentText(file, () => {});
       if (!current()) return;
       if (!String(read?.text || '').trim()) { setScan({ state: 'failed', msg: '', plan: null }); return; }
-      const res = await analyzeReceipt(read, { ownCompany: { orgNr: company?.orgNr, vatNr: company?.vatNr } });
+      const res = await analyzeReceipt(read as Parameters<typeof analyzeReceipt>[0], { ownCompany: { orgNr: company?.orgNr, vatNr: company?.vatNr } });
       if (!current()) return;
       const plan = planSupplierInvoiceFill(res, { contacts, previousInvoices });
       // Bara tomma fält fylls i; det användaren redan skrivit står kvar.
-      if (plan.supplierId) setSupplierId(v => v || plan.supplierId);
+      if (plan.supplierId) setSupplierId(v => v || plan.supplierId as string);
       if (plan.invoiceNumber) setInvoiceNumber(v => v || plan.invoiceNumber);
       if (plan.date) setDate(plan.date);
-      const due = plan.dueDate || (plan.supplierId ? dueFromTerms(plan.supplierId, plan.date || date) : '');
+      const due = plan.dueDate || (plan.supplierId ? dueFromTerms(plan.supplierId as string, plan.date || date) : '');
       if (due) setDueDate(v => v || due);
       if (plan.ocrNumber) setOcrNumber(v => v || plan.ocrNumber);
       if (plan.statedTotal != null) setStatedTotal(v => v || String(plan.statedTotal).replace('.', ','));
       if (plan.row) {
         setRows(r => (r.length === 1 && !r[0].netAmount && !r[0].account
-          ? [{ ...r[0], account: plan.row.account || '', netAmount: String(plan.row.netAmount).replace('.', ','), vatRate: VAT_RATES.includes(plan.row.vatRate) ? plan.row.vatRate : r[0].vatRate }]
+          ? [{ ...r[0], account: plan.row!.account || '', netAmount: String(plan.row!.netAmount).replace('.', ','), vatRate: VAT_RATES.includes(plan.row!.vatRate) ? plan.row!.vatRate : r[0].vatRate }]
           : r));
       }
       setScan({ state: 'done', msg: '', plan });
@@ -361,13 +390,13 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
     if (!p?.newSupplier?.name) return;
     const id = `contact_${Date.now()}`;
     setContacts(prev => [...prev, {
-      id, type: 'supplier', supplierType: 'se_company', name: p.newSupplier.name, orgNr: p.newSupplier.orgNr || '',
+      id, type: 'supplier', supplierType: 'se_company', name: p.newSupplier!.name, orgNr: p.newSupplier!.orgNr || '',
       bankgiro: p.bankgiro || '', plusgiro: p.plusgiro || '',
       contactPerson: '', email: '', phone: '', address: '', postalCode: '', city: '', country: 'Sverige',
       defaultCurrency: 'SEK', notes: '', active: true,
     }]);
     setSupplierId(id);
-    setScan(s => ({ ...s, plan: { ...s.plan, newSupplier: null, filled: [...s.plan.filled, 'supplier'] } }));
+    setScan(s => ({ ...s, plan: { ...s.plan!, newSupplier: null, filled: [...s.plan!.filled, 'supplier'] } }));
     const due = dueFromTerms(id, date);
     if (due && !dueDate) setDueDate(due);
   };
@@ -378,14 +407,14 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
     const row = emptyKonteringRow();
     return [...r, rest ? { ...row, netAmount: String(rest.netAmount).replace('.', ','), vatRate: reverseCharge ? row.vatRate : rest.vatRate } : row];
   });
-  const updateRow = (i, field, val) => setRows(r => r.map((row, idx) => idx === i ? { ...row, [field]: val } : row));
-  const removeRow = (i) => setRows(r => r.length > 1 ? r.filter((_, idx) => idx !== i) : r);
+  const updateRow = (i: number, field: string, val: unknown) => setRows(r => r.map((row, idx) => idx === i ? { ...row, [field]: val } : row));
+  const removeRow = (i: number) => setRows(r => r.length > 1 ? r.filter((_, idx) => idx !== i) : r);
 
   // Omvänd skattskyldighet: fakturan bokförs utan moms (Sida-kommentaren i
   // App.jsx: handleAddSupplierInvoice nollar momsen helt när reverseCharge
   // är satt) — så momskolumnen visas som "—" och räknas som 0 här, istället
   // för att visa ett tal som ändå aldrig bokförs.
-  const calcRow = (row) => {
+  const calcRow = (row: FormRow) => {
     const net = parseAmount(row.netAmount);
     const netSafe = isNaN(net) ? 0 : net;
     const vat = reverseCharge ? 0 : netSafe * (row.vatRate / 100);
@@ -402,7 +431,7 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
   const showTotalMismatch = statedTotal !== '' && !isNaN(statedTotalNum) && Math.abs(statedTotalNum - gross) > 1;
 
   const validate = () => {
-    const errs = {};
+    const errs: Record<string, string> = {};
     if (!supplierId) errs.supplierId = t('ui.valj_en_leverantor');
     if (!invoiceNumber.trim()) errs.invoiceNumber = t('ui.fakturanummer_kravs');
     if (!date) errs.date = t('ui.fakturadatum_kravs');
@@ -416,7 +445,7 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
   const submit = async () => {
     if (!validate()) return;
 
-    let attachmentUrl, attachmentName, attachmentType;
+    let attachmentUrl: string | undefined, attachmentName: string | undefined, attachmentType: string | undefined;
     if (attachment) {
       if (!user?.id) { setAttachmentError(t('ui.kunde_inte_ladda_upp_underlaget_inte_inloggad')); return; }
       setAttachmentBusy(true); setAttachmentError('');
@@ -426,9 +455,9 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
         attachmentType = attachment.type;
       } catch (err) {
         setAttachmentBusy(false);
-        setAttachmentError(/bucket not found/i.test(err.message || '')
+        setAttachmentError(/bucket not found/i.test((err as Error).message || '')
           ? t('ui.bildlagring_ar_inte_konfigurerad_i_supabase_proj_3')
-          : t('ui.kunde_inte_ladda_upp_underlaget', { v0: err.message || 'okänt fel' }));
+          : t('ui.kunde_inte_ladda_upp_underlaget', { v0: (err as Error).message || 'okänt fel' }));
         return;
       }
       setAttachmentBusy(false);
@@ -672,16 +701,19 @@ function SupplierInvoiceForm({ contacts, setContacts, accounts, projects = [], u
 // navigera bort. Rent läsläge (samma princip som Kundfakturans "Visa
 // faktura"): en redan bokförd faktura ändras inte i efterhand, den rättas
 // via ny kontering (Granska/"Välj konto" i listan) om den saknar sådan än.
-function SupplierInvoiceViewer({ invoice, contacts, accounts, projects, onClose, onPay, onUnmarkPaid, verifications = [], onAttach }) {
+function SupplierInvoiceViewer({ invoice, contacts, accounts, projects, onClose, onPay, onUnmarkPaid, verifications = [], onAttach }: {
+  invoice: SupplierInvoice; contacts: Supplier[]; accounts: Account[]; projects: Array<{ id: string; name: string; [key: string]: unknown }>;
+  onClose: () => void; onPay: () => void; onUnmarkPaid: () => void; verifications?: Verification[]; onAttach?: ((id: string, file: File) => Promise<unknown>) | null;
+}) {
   // Underlaget: fakturans egen fil, annars filen på verifikationen (t.ex.
   // uppladdad under Underlag → Saknas) (2026-11-20).
   const linkedVer = verifications.find(v => v.source === 'supplier_invoice' && v.sourceId === invoice.id);
-  const verFile = linkedVer?.attachmentUrl ? { url: linkedVer.attachmentUrl, name: linkedVer.attachmentName, type: linkedVer.attachmentType } : (linkedVer?.attachments?.[0] || null);
-  const file = invoice.attachmentUrl ? { url: invoice.attachmentUrl, name: invoice.attachmentName, type: invoice.attachmentType } : (invoice.receiptUrl ? { url: invoice.receiptUrl, name: invoice.receiptName, type: invoice.receiptType } : verFile);
+  const verFile: DocFile | null = linkedVer?.attachmentUrl ? { url: linkedVer.attachmentUrl, name: linkedVer.attachmentName as string, type: linkedVer.attachmentType as string } : ((linkedVer?.attachments?.[0] as DocFile | undefined) || null);
+  const file: DocFile | null = invoice.attachmentUrl ? { url: invoice.attachmentUrl, name: invoice.attachmentName, type: invoice.attachmentType } : (invoice.receiptUrl ? { url: invoice.receiptUrl, name: invoice.receiptName, type: invoice.receiptType } : verFile);
   const [attBusy, setAttBusy] = useState(false);
   const [attError, setAttError] = useState('');
-  const attInputRef = useRef(null);
-  const pickFile = async (f) => {
+  const attInputRef = useRef<HTMLInputElement>(null);
+  const pickFile = async (f: File | undefined) => {
     if (!f || !onAttach) return;
     setAttBusy(true); setAttError('');
     try { await onAttach(invoice.id, f); } catch { setAttError(t('ui.si_underlag_fel')); } finally { setAttBusy(false); }
@@ -701,7 +733,7 @@ function SupplierInvoiceViewer({ invoice, contacts, accounts, projects, onClose,
   const statusLabel = invoice.status === 'paid' ? 'paid' : (isOverdue ? 'overdue' : 'unpaid');
 
   useEffect(() => {
-    const handleEsc = (e) => { if (e.key === 'Escape') onClose(); };
+    const handleEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
   }, [onClose]);
@@ -871,22 +903,22 @@ function SupplierInvoiceViewer({ invoice, contacts, accounts, projects, onClose,
 // integration som redan finns för att TA EMOT kortbetalningar från kunder
 // — den är inte byggd, så alternativet visas ärligt inaktiverat istället
 // för att låtsas fungera eller gissa vilket Stripe-konto som skulle betala.
-function PaySupplierInvoiceModal({ invoice, contacts, onNavigate, onConfirm, onCancel }) {
+function PaySupplierInvoiceModal({ invoice, contacts, onNavigate, onConfirm, onCancel }: { invoice: SupplierInvoice; contacts: Supplier[]; onNavigate?: NavigateFn; onConfirm: (paymentMethod?: string) => void; onCancel: () => void }) {
   const supplier = contacts.find(c => c.id === invoice.supplierId);
   const reference = invoice.ocrNumber || invoice.invoiceNumber;
 
   useEffect(() => {
-    const handleEsc = (e) => { if (e.key === 'Escape') onCancel(); };
+    const handleEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
   }, [onCancel]);
 
   // Samma prioritering som SupplierForm i Contacts.jsx redan använder:
   // svenska leverantörer har Bankgiro/Plusgiro, utländska IBAN/SWIFT.
-  const bankDetails = !supplier ? [] : (supplier.bankgiro || supplier.plusgiro)
-    ? [supplier.bankgiro && ['Bankgiro', supplier.bankgiro], supplier.plusgiro && ['Plusgiro', supplier.plusgiro]].filter(Boolean)
+  const bankDetails: [string, string][] = !supplier ? [] : (supplier.bankgiro || supplier.plusgiro)
+    ? [supplier.bankgiro && ['Bankgiro', supplier.bankgiro], supplier.plusgiro && ['Plusgiro', supplier.plusgiro]].filter(Boolean) as [string, string][]
     : supplier.iban
-      ? [['IBAN', supplier.iban], supplier.swift && ['SWIFT/BIC', supplier.swift]].filter(Boolean)
+      ? [['IBAN', supplier.iban], supplier.swift && ['SWIFT/BIC', supplier.swift]].filter(Boolean) as [string, string][]
       : [];
   const hasBankDetails = bankDetails.length > 0;
 
@@ -970,28 +1002,28 @@ function PaySupplierInvoiceModal({ invoice, contacts, onNavigate, onConfirm, onC
 // respektive läsläge i SAMMA komponent — aldrig en route-navigering. ──
 // Betalfil för leverantörsfakturor (2026-11-28): välj obetalda fakturor och
 // ladda ner en fil (pain.001) att ladda upp i internetbanken.
-function SupplierPaymentFileModal({ invoices, contacts, company, onClose, onNavigate }) {
+function SupplierPaymentFileModal({ invoices, contacts, company, onClose, onNavigate }: { invoices: SupplierInvoice[]; contacts: Supplier[]; company: Parameters<typeof getDebtorAccountError>[0] & Parameters<typeof downloadSupplierPaymentFile>[0]['company']; onClose: () => void; onNavigate?: NavigateFn }) {
   const rows = invoices.map(inv => {
     const supplier = contacts.find(c => c.id === inv.supplierId) || { name: inv.supplier };
     return { inv, supplier, target: supplierPaymentTarget(supplier) };
   });
   const [picked, setPicked] = useState(() => new Set(rows.filter(r => r.target.kind).map(r => r.inv.id)));
   const [error, setError] = useState('');
-  const [done, setDone] = useState(null);
+  const [done, setDone] = useState<{ included: unknown[]; excluded: unknown[]; ctrlSum: number } | null>(null);
   const debtorError = getDebtorAccountError(company);
   const chosen = rows.filter(r => picked.has(r.inv.id));
   const sum = chosen.reduce((s, r) => s + Number(r.inv.amount || 0), 0);
-  const toggle = (id) => setPicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggle = (id: string) => setPicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const download = () => {
     setError('');
     try {
       const res = downloadSupplierPaymentFile({ company, invoices: chosen.map(r => ({ ...r.inv, supplier: r.supplier })) });
       setDone(res);
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError((e as Error).message); }
   };
-  const reasonText = (r) => (r === 'plusgiro' ? 'Plusgiro, betala i banken' : 'Bankgiro eller IBAN saknas på leverantören');
+  const reasonText = (r: string) => (r === 'plusgiro' ? 'Plusgiro, betala i banken' : 'Bankgiro eller IBAN saknas på leverantören');
   useEffect(() => {
-    const onEsc = (e) => { if (e.key === 'Escape') onClose(); };
+    const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
   }, [onClose]);
@@ -1046,18 +1078,25 @@ export default function SupplierInvoices({
   verifications = [], onAttachSupplierFile, company = null,
   globalAction, clearGlobalAction, onNavigate, headerTabs,
   uploadFn = uploadFileToStorage,
+}: {
+  expenses?: SupplierInvoice[]; accounts?: Account[]; contacts?: Supplier[]; setContacts: SetSuppliers; projects?: Array<{ id: string; name: string; [key: string]: unknown }>; user?: User | null;
+  onAddSupplierInvoice?: (data: Omit<SupplierInvoice, 'id'>) => void; onMarkSupplierInvoicePaid?: (id: string, paymentMethod: string) => void;
+  onUnmarkSupplierInvoicePaid?: (id: string) => void; onFixExpenseAccount?: (id: string, account: string) => void;
+  verifications?: Verification[]; onAttachSupplierFile?: ((id: string, meta: DocFile) => void) | null; company?: ComponentProps<typeof SupplierPaymentFileModal>['company'] | null;
+  globalAction?: { type?: string; payload?: { id?: string } } | null; clearGlobalAction?: () => void; onNavigate?: NavigateFn; headerTabs?: HeaderTabs | null;
+  uploadFn?: (userId: string, file: File, folder: string) => Promise<string>;
 }) {
   const [showForm, setShowForm] = useState(false);
   const [showPayFile, setShowPayFile] = useState(false);
-  const [viewingInvoice, setViewingInvoice] = useState(null);
+  const [viewingInvoice, setViewingInvoice] = useState<SupplierInvoice | null>(null);
   const [search, setSearch] = useState('');
-  const [optimisticPaid, setOptimisticPaid] = useState({});
-  const [payingInvoiceId, setPayingInvoiceId] = useState(null);
-  const [fixingId, setFixingId] = useState(null);
+  const [optimisticPaid, setOptimisticPaid] = useState<Record<string, boolean>>({});
+  const [payingInvoiceId, setPayingInvoiceId] = useState<string | null>(null);
+  const [fixingId, setFixingId] = useState<string | null>(null);
   const [fixAccount, setFixAccount] = useState('');
   // Samma statusfilter, sortering och "Visa N" som Kundfakturor.
   const [statusFilter, setStatusFilter] = useState('all');
-  const [pageSizeOld, setPageSize] = useState(30);
+  const [pageSizeOld, setPageSize] = useState<number | 'all'>(30);
   // Admin (2026-11-26): samma mönster som de andra listsidorna, kugghjulet vid
   // rubriken och statusfiltret bredvid sökfältet.
   const adminList = isAdminPreview();
@@ -1065,7 +1104,7 @@ export default function SupplierInvoices({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const pageSize = adminList ? (lp.pageSize || 'all') : pageSizeOld;
   const [sortKey, setSortKey] = useState('date');
-  const [sortDir, setSortDir] = useState('desc');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   // En genväg utifrån ("Ny leverantörsfaktura", en länk till en viss faktura)
   // öppnar formuläret respektive just DEN fakturans läsläge direkt här, i
@@ -1096,20 +1135,20 @@ export default function SupplierInvoices({
   // paymentMethod defaultar till 'bank' — det enda vägen som faktiskt
   // fungerar idag (Sida 35, se PaySupplierInvoiceModal ovan för varför
   // "kort" inte är ett riktigt alternativ än).
-  const handleMarkPaid = (id, paymentMethod = 'bank') => {
+  const handleMarkPaid = (id: string, paymentMethod = 'bank') => {
     setOptimisticPaid(prev => ({ ...prev, [id]: true }));
     try { onMarkSupplierInvoicePaid?.(id, paymentMethod); }
     catch { setOptimisticPaid(prev => { const n = { ...prev }; delete n[id]; return n; }); }
     setPayingInvoiceId(null);
   };
 
-  const handleUnmarkPaid = (id) => {
+  const handleUnmarkPaid = (id: string) => {
     setOptimisticPaid(prev => { const n = { ...prev }; delete n[id]; return n; });
     onUnmarkSupplierInvoicePaid?.(id);
     setViewingInvoice(null);
   };
 
-  const applyFix = (id) => {
+  const applyFix = (id: string) => {
     if (!fixAccount) return;
     onFixExpenseAccount?.(id, fixAccount);
     setFixingId(null);
@@ -1120,25 +1159,25 @@ export default function SupplierInvoices({
   // formulär eller läsläge lämnar en alltid på den här sidans lista.
   const closeForm = () => { setShowForm(false); };
 
-  const handleSave = (data) => {
+  const handleSave = (data: Omit<SupplierInvoice, 'id'>) => {
     onAddSupplierInvoice?.(data);
     closeForm();
   };
 
   // ── Listan: samma uppbyggnad som Kundfakturor (Invoices.jsx) ──────────────
-  const isPaid = (inv) => inv.status === 'paid' || Boolean(optimisticPaid[inv.id]);
-  const needsReviewOf = (inv) => !inv.costAccount && !inv.rows?.length;
-  const nameOf = (inv) => contacts.find(c => c.id === inv.supplierId)?.name || inv.supplier || '';
+  const isPaid = (inv: SupplierInvoice) => inv.status === 'paid' || Boolean(optimisticPaid[inv.id]);
+  const needsReviewOf = (inv: SupplierInvoice) => !inv.costAccount && !inv.rows?.length;
+  const nameOf = (inv: SupplierInvoice) => contacts.find(c => c.id === inv.supplierId)?.name || inv.supplier || '';
   // 'review' = saknar konto (Granska), annars paid / overdue / sent (obetald).
-  const statusOf = (inv) => {
+  const statusOf = (inv: SupplierInvoice) => {
     if (needsReviewOf(inv)) return 'review';
     if (isPaid(inv)) return 'paid';
     if (inv.dueDate && new Date(inv.dueDate) < new Date()) return 'overdue';
     return 'sent';
   };
-  const statusCounts = filtered.reduce((acc, inv) => { const k = statusOf(inv); acc[k] = (acc[k] || 0) + 1; return acc; }, {});
+  const statusCounts = filtered.reduce((acc: Record<string, number>, inv) => { const k = statusOf(inv); acc[k] = (acc[k] || 0) + 1; return acc; }, {});
   const byStatus = statusFilter === 'all' ? filtered : filtered.filter(inv => statusOf(inv) === statusFilter);
-  const sortValue = (inv) => {
+  const sortValue = (inv: SupplierInvoice) => {
     if (sortKey === 'supplier') return nameOf(inv).toLowerCase();
     if (sortKey === 'invoiceNumber') return String(inv.invoiceNumber || '').toLowerCase();
     if (sortKey === 'amount') return Number(inv.amount) || 0;
@@ -1152,11 +1191,11 @@ export default function SupplierInvoices({
   });
   const visibleRows = adminList || pageSize === 'all' ? sorted : sorted.slice(0, pageSize);
   const sumTotal = sorted.reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0);
-  const toggleSort = (key) => {
+  const toggleSort = (key: string) => {
     setSortDir(d => (sortKey === key ? (d === 'asc' ? 'desc' : 'asc') : 'asc'));
     setSortKey(key);
   };
-  const statusOptions = [
+  const statusOptions: Array<{ value: string; label: string; bg?: string; color?: string; strong?: boolean }> = [
     { value: 'all', label: t('ui.alla') },
     { value: 'review', label: t('ui.granska'), bg: STRONG_REVIEW.bg, color: STRONG_REVIEW.text, strong: true },
     { value: 'sent', label: t('ui.obetald'), bg: STRONG_UNPAID.bg, color: STRONG_UNPAID.text, strong: true },
@@ -1165,7 +1204,7 @@ export default function SupplierInvoices({
   ];
 
 
-  const statusPillButtons = (showEmpty) => statusOptions.map(opt => {
+  const statusPillButtons = (showEmpty: boolean) => statusOptions.map(opt => {
     const count = opt.value === 'all' ? filtered.length : (statusCounts[opt.value] || 0);
     // Tomma statusar visas inte, men den valda gömmer sig aldrig så
     // vägen tillbaka finns kvar.
@@ -1422,7 +1461,7 @@ export default function SupplierInvoices({
         onUnmarkPaid={() => handleUnmarkPaid(viewingInvoice.id)}
         verifications={verifications}
         onAttach={onAttachSupplierFile ? async (id, f) => {
-          const url = await uploadFn(user.id, f, 'supplier-invoices');
+          const url = await uploadFn(user!.id, f, 'supplier-invoices');
           const meta = { url, name: f.name, type: f.type || '' };
           onAttachSupplierFile(id, meta);
           setViewingInvoice(v => (v && v.id === id ? { ...v, attachmentUrl: url, attachmentName: f.name, attachmentType: f.type || '' } : v));
@@ -1447,7 +1486,7 @@ export default function SupplierInvoices({
       )}
       {payingInvoiceId && (
         <PaySupplierInvoiceModal
-          invoice={list.find(inv => inv.id === payingInvoiceId)}
+          invoice={list.find(inv => inv.id === payingInvoiceId)!}
           contacts={contacts}
           onNavigate={onNavigate}
           onConfirm={(method) => { handleMarkPaid(payingInvoiceId, method); setViewingInvoice(null); }}
