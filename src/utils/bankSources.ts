@@ -157,7 +157,7 @@ export const BANK_SOURCES: BankSource[] = [
 // kvar med flit: nästa bank som läggs till kommer sannolikt in som en rad
 // med klickväg innan någon har hittat en logotyp åt den, och då ska
 // loggväggen hoppa över den i stället för att rendera en trasig bild.
-export const BANK_LOGOS = BANK_SOURCES.filter(b => b.logo);
+export const BANK_LOGOS = BANK_SOURCES.filter(b => b.logo) as (BankSource & { logo: string })[];
 
 // Svaret på "min bank står inte med" — samma text överallt, och sant:
 // importen är en generell fil-läsare med kolumnmappning, inte en

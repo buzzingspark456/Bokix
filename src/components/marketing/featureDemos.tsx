@@ -23,8 +23,8 @@ import { BRAND } from '../../utils/brandColors';
 
 /** Går runt i `steps` steg, men bara när elementet syns. Returnerar
  *  [ref, aktivt steg]. Vid reducerad rörelse står den på sista steget. */
-function useCycle(steps, ms) {
-  const ref = useRef(null);
+function useCycle(steps: number, ms: number) {
+  const ref = useRef<HTMLDivElement>(null);
   const [i, setI] = useState(0);
   const [visible, setVisible] = useState(false);
   const [reduced, setReduced] = useState(false);
@@ -51,7 +51,7 @@ function useCycle(steps, ms) {
     return () => clearInterval(t);
   }, [visible, reduced, steps, ms]);
 
-  return [ref, i];
+  return [ref, i] as const;
 }
 
 /** Delade stilar för alla fyra demos. Renderas EN gång på sidan. */

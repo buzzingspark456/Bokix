@@ -57,8 +57,11 @@ const LEDGER_ROWS = [
 // aptitretare som ska leda vidare till /koppla-bank, och noten under
 // väggen bär redan "vilken bank som helst"-löftet i klartext där.
 // Brickan hör hemma på sidan som faktiskt ska besvara frågan.
-const OTHER_TILE = { id: 'other', name: 'Annan bank', other: true };
-const WALL_ITEMS = [...BANK_LOGOS, OTHER_TILE];
+type BankTile = (typeof BANK_LOGOS)[number];
+/** En bricka i väggen: en bank med logga, eller "Annan bank" (other). */
+type WallItem = (BankTile & { other?: undefined }) | { id: string; name: string; other: true };
+const OTHER_TILE: WallItem = { id: 'other', name: 'Annan bank', other: true };
+const WALL_ITEMS: WallItem[] = [...BANK_LOGOS, OTHER_TILE];
 
 function prefersReducedMotion() {
   if (typeof window === 'undefined' || !window.matchMedia) return false;
@@ -86,7 +89,7 @@ export default function BankFlow({ note = true, ledger = true, otherTile = true,
   // läget (alla rader klara), inte det tomma — en stillbild ska visa vad
   // man får, inte utgångsläget.
   const doneRows = still ? LEDGER_ROWS.length : tick % (LEDGER_ROWS.length + 1);
-  const wallItems = otherTile ? WALL_ITEMS : BANK_LOGOS;
+  const wallItems: WallItem[] = otherTile ? WALL_ITEMS : BANK_LOGOS;
 
   return (
     <div className="bx-bf">

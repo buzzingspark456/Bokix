@@ -113,12 +113,15 @@ export function DemoStyles() {
   );
 }
 
-export default function DemoPlayer({ steps, stepMs = 5600, label }) {
+/** Ett steg i demon: var man är, rubrik, text och scenen som spelas. */
+export interface DemoStep { where: React.ReactNode; title: string; body: React.ReactNode; scene: React.ReactNode }
+
+export default function DemoPlayer({ steps, stepMs = 5600, label }: { steps: DemoStep[]; stepMs?: number; label?: string }) {
   const [active, setActive] = useState(0);
   const [run, setRun] = useState(0);
   const [inView, setInView] = useState(false);
   const [still, setStill] = useState(false);
-  const rootRef = useRef(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (prefersReducedMotion()) { setStill(true); return undefined; }
@@ -138,7 +141,7 @@ export default function DemoPlayer({ steps, stepMs = 5600, label }) {
     return () => clearTimeout(t);
   }, [active, run, inView, still, stepMs, steps.length]);
 
-  const go = (i) => { setActive(i); setRun(r => r + 1); };
+  const go = (i: number) => { setActive(i); setRun(r => r + 1); };
   const step = steps[active];
   const playing = inView && !still;
 
@@ -180,8 +183,8 @@ export default function DemoPlayer({ steps, stepMs = 5600, label }) {
 
 /** Monterar barnen först när de syns på skärmen, så en engångsanimation
  * spelas för besökaren och inte utanför bild. */
-export function PlayOnView({ children, minHeight }) {
-  const ref = useRef(null);
+export function PlayOnView({ children, minHeight }: { children?: React.ReactNode; minHeight?: number | string }) {
+  const ref = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {
     const el = ref.current;

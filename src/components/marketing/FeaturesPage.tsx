@@ -73,7 +73,7 @@ const SCHEMA = {
   itemListElement: META.map((m, i) => ({ '@type': 'ListItem', position: i + 1, item: { '@type': 'Thing', name: FEATURES[m.key].title, description: FEATURES[m.key].desc } })),
 };
 
-function Area({ a, i }) {
+function Area({ a, i }: { a: typeof AREAS[number]; i: number }) {
   return (
     <section className={'fa-area' + (i % 2 ? ' is-rev' : '')} id={a.key}>
       <Reveal className="fa-text">

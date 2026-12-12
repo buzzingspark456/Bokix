@@ -57,7 +57,7 @@ function prefersReducedMotion() {
 
 /** step: -1 = inget läst, 0..n-1 = raden READ_ORDER[step] läses, n = bokfört. */
 function useReceiptTimeline() {
-  const ref = useRef(null);
+  const ref = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(-1);
   const [visible, setVisible] = useState(false);
   const [reduced, setReduced] = useState(false);
@@ -81,12 +81,12 @@ function useReceiptTimeline() {
     return () => clearTimeout(t);
   }, [visible, reduced, step]);
 
-  return [ref, step];
+  return [ref, step] as const;
 }
 
 export default function ReceiptFlow() {
   const [ref, step] = useReceiptTimeline();
-  const rowRefs = useRef([]);
+  const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [beamTop, setBeamTop] = useState(0);
   const done = step >= READ_ORDER.length;
   const activeRow = step >= 0 && !done ? READ_ORDER[step] : null;

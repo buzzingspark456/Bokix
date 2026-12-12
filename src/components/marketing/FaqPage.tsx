@@ -14,18 +14,20 @@ import { FAQ_GROUPS, FAQ_TOP, FAQ_SCHEMA } from './faqData';
 // svar börjar med det raka svaret, som visas i fetstil. Innehållet ligger i
 // faqData.js, som också ger startsidans FAQ-kort och FAQPage-schemat.
 
-const slug = (s) => s.toLowerCase()
+type FaqItem = { q: string; a: string; short?: string; top?: boolean };
+
+const slug = (s: string) => s.toLowerCase()
   .replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/é/g, 'e')
   .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // Första meningen i fetstil: det raka svaret.
-function Answer({ text }) {
+function Answer({ text }: { text: string }) {
   const m = text.match(/^(.+?[.?!])\s(.*)$/s);
   if (!m) return <p className="fq-a-text"><strong>{text}</strong></p>;
   return <p className="fq-a-text"><strong>{m[1]}</strong> {m[2]}</p>;
 }
 
-function Row({ item, open, onToggle }) {
+function Row({ item, open, onToggle }: { item: FaqItem; open: boolean; onToggle: (id: string) => void }) {
   const id = slug(item.q);
   return (
     <div id={id} className={`fq-row${open ? ' fq-open' : ''}`}>
@@ -105,17 +107,17 @@ const CSS = `
 
 export default function FaqPage() {
   const navigate = useNavigate();
-  const [open, setOpen] = useState(() => new Set());
+  const [open, setOpen] = useState(() => new Set<string>());
   const [query, setQuery] = useState('');
 
-  const toggle = (id) => setOpen(prev => {
+  const toggle = (id: string) => setOpen(prev => {
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
 
   // Öppna och rulla till en fråga (från "Det viktigaste" eller en länk med #fråga).
-  const reveal = (id) => {
+  const reveal = (id: string) => {
     setOpen(prev => new Set(prev).add(id));
     requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };

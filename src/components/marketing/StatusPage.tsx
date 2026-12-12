@@ -4,6 +4,7 @@ import { KitStyles } from './subpageKit';
 import { INK, INK_SOFT, MUTED } from './marketingTokens';
 import { PageMeta } from '../../utils/seo';
 import Turnstile from '../Turnstile';
+import type { CaptchaHandle } from '../Turnstile';
 
 // ── Driftstatus (/status) ───────────────────────────────────────────────
 // Om Bokix fungerar just nu, del för del, och de senaste 90 dagarna.
@@ -20,9 +21,25 @@ const OVERALL = {
 };
 const PHASE = { investigating: 'Undersöker', identified: 'Orsaken hittad', monitoring: 'Åtgärdat, bevakas', resolved: 'Löst', maintenance: 'Planerat underhåll' };
 
-const fmtTime = (iso) => (iso ? new Date(iso).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' }) : '');
-const fmtDateTime = (iso) => (iso ? new Date(iso).toLocaleString('sv-SE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' }) : '');
-const fmtDay = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' });
+// Svaret från /api/status (buildStatus i api/_status.js).
+type Overall = keyof typeof OVERALL;
+type DayStatus = keyof typeof LABEL;
+type StatusNote = {
+  id: string; title: string; body: string; status: keyof typeof PHASE; impact: Overall;
+  components: string[]; startsAt: string; resolvedAt: string | null; updatedAt: string | null;
+};
+type StatusComponent = {
+  id: string; name: string; status: Overall; checkedAt: string | null; uptime: number | null;
+  days: { date: string; status: DayStatus }[];
+};
+type StatusData = {
+  overall: Overall; checkedAt: string | null; components: StatusComponent[];
+  active: StatusNote[]; upcoming: StatusNote[]; past: StatusNote[];
+};
+
+const fmtTime = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' }) : '');
+const fmtDateTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString('sv-SE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' }) : '');
+const fmtDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' });
 
 const CSS = `
   .st { --st-ok: var(--mkt-accent-green-fg); --st-degraded: #b45309; --st-down: var(--mkt-accent-red-fg); --st-maintenance: #2563eb; --st-nodata: var(--mkt-border-soft); }
@@ -73,9 +90,9 @@ const CSS = `
   @media (min-width: 641px) { .st-range-30 { display: none; } }
 `;
 
-const color = (s) => ({ '--st-color': `var(--st-${s})` });
+const color = (s: DayStatus) => ({ '--st-color': `var(--st-${s})` });
 
-function Bars({ days }) {
+function Bars({ days }: { days: StatusComponent['days'] }) {
   return (
     <div className="st-bars" aria-hidden="true">
       {days.map(d => <span key={d.date} className="st-bar" style={color(d.status)} title={`${fmtDay(d.date)}: ${LABEL[d.status]}`} />)}
@@ -83,7 +100,7 @@ function Bars({ days }) {
   );
 }
 
-function Note({ n }) {
+function Note({ n }: { n: StatusNote }) {
   const tone = n.status === 'resolved' ? 'ok' : n.impact;
   return (
     <div className="st-note" style={color(tone)}>
@@ -102,11 +119,11 @@ function ReportForm() {
   const [form, setForm] = useState({ name: '', email: '', message: '' });
   const [state, setState] = useState('idle'); // idle | sending | sent | error
   const [error, setError] = useState('');
-  const captchaRef = useRef(null);
+  const captchaRef = useRef<CaptchaHandle>(null);
   const [captchaRound, setCaptchaRound] = useState(0);
-  const set = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }));
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm(f => ({ ...f, [k]: e.target.value }));
 
-  const submit = async (e) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (state === 'sending') return;
     setState('sending'); setError('');
@@ -124,7 +141,7 @@ function ReportForm() {
       setForm({ name: '', email: '', message: '' });
     } catch (err) {
       setState('error');
-      setError(err.message || 'Kunde inte skicka. Försök igen om en stund.');
+      setError((err as Error).message || 'Kunde inte skicka. Försök igen om en stund.');
     } finally {
       // En token gäller en gång: ny ruta inför nästa försök.
       setCaptchaRound(r => r + 1);
@@ -149,7 +166,7 @@ function ReportForm() {
 }
 
 export default function StatusPage() {
-  const [data, setData] = useState(null);
+  const [data, setData] = useState<StatusData | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {

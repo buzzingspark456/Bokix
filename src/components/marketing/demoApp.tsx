@@ -4,6 +4,7 @@ import {
   Inbox, Landmark, BookOpen, BarChart3, Shield, Briefcase, UsersRound, Settings, Search, Lock, Check,
   ChevronDown, HelpCircle, PlayCircle, X,
 } from '../icons';
+import type { IconProps } from '../icons';
 import BokixWordmark from '../shared/BokixWordmark';
 
 // ── Miniatyren av appen som demoscenerna (DemoPlayer) spelar upp i.
@@ -182,7 +183,11 @@ export function AppStyles() {
 
 // Samma grupper och namn som appens sidomeny sedan november 2026 (Pengar in,
 // Pengar ut, Koll på ekonomin). Inställningar står längst ned, som i appen.
-const NAV = [
+type Node = React.ReactNode;
+type IconC = React.ComponentType<IconProps>;
+
+/** Sidomenyns grupper: id, namn och ikon per rad. */
+const NAV: { title?: string; items: [id: string, label: string, icon: IconC][] }[] = [
   { items: [['dashboard', 'Start', LayoutDashboard]] },
   { title: 'Pengar in', items: [['contacts', 'Kunder', Users], ['quotes', 'Offerter', NavQuotesIcon], ['invoices', 'Kundfakturor', NavInvoicesIcon], ['articles', 'Artiklar och lager', Package], ['projects', 'Projekt och tid', Briefcase]] },
   { title: 'Pengar ut', items: [['expenses', 'Kvitton', NavReceiptsIcon], ['supplier', 'Leverantörsfakturor', Inbox], ['payroll', 'Anställda och lön', UsersRound]] },
@@ -190,7 +195,7 @@ const NAV = [
 ];
 
 /** Appens skal: sidomenyn med `active` markerad, och innehållet bredvid. */
-export function Shell({ active, review = 0, children }) {
+export function Shell({ active, review = 0, children }: { active?: string; review?: number; children?: Node }) {
   return (
     <div className="ax">
       <aside className="ax-side" aria-hidden>
@@ -221,7 +226,7 @@ export function Shell({ active, review = 0, children }) {
 
 /** Sidhuvud: titel (med "Se hur" om sidan har en guide), knapp till höger,
  *  valfri undertitel och flikar. */
-export function Top({ title, sub, action, tabs, on, how = false }) {
+export function Top({ title, sub, action, tabs, on, how = false }: { title: Node; sub?: Node; action?: Node; tabs?: string[]; on?: string; how?: boolean }) {
   return (
     <div className="ax-top" style={tabs ? undefined : { paddingBottom: 12 }}>
       <div className="ax-title">
@@ -238,10 +243,10 @@ export function Top({ title, sub, action, tabs, on, how = false }) {
   );
 }
 
-export const SearchBox = ({ text }) => <div className="ax-search"><Search /> {text}</div>;
+export const SearchBox = ({ text }: { text: Node }) => <div className="ax-search"><Search /> {text}</div>;
 
 /** En sida utanför Bokix (internetbanken, Skatteverket, gamla programmet). */
-export function Browser({ url, secure = true, children }) {
+export function Browser({ url, secure = true, children }: { url: Node; secure?: boolean; children?: Node }) {
   return (
     <div className="ax" style={{ flexDirection: 'column' }}>
       <div className="ax-url">
@@ -254,11 +259,11 @@ export function Browser({ url, secure = true, children }) {
 
 export const Doc = () => <span className="ax-doc" />;
 
-export function Toast({ children, delay, top = false }) {
+export function Toast({ children, delay, top = false }: { children?: Node; delay: number; top?: boolean }) {
   return <div className="ax-toast dp-in" style={{ '--d': `${delay}s`, ...(top ? { top: 12, bottom: 'auto' } : {}) }}><Check strokeWidth={3} />{children}</div>;
 }
 
-export function DownloadBar({ file, delay }) {
+export function DownloadBar({ file, delay }: { file: Node; delay: number }) {
   return (
     <div className="ax-dl dp-in" style={{ '--d': `${delay}s` }}>
       <span className="ax-m">Hämtade filer</span>
@@ -268,14 +273,14 @@ export function DownloadBar({ file, delay }) {
 }
 
 // Inställningar har en egen vänstermeny med grupper (Settings.jsx), inte flikar.
-const SETTINGS_NAV = [
+const SETTINGS_NAV: [group: string, items: string[]][] = [
   ['FÖRETAGET', ['Företag och profil', 'Användare', 'Prenumeration', 'Funktioner']],
   ['EKONOMI', ['Fakturor', 'Bokföring', 'Kopplingar', 'Import och export']],
   ['MITT KONTO', ['Utseende', 'Notiser', 'Säkerhet']],
 ];
 
 /** Inställningar med `section` vald i vänstermenyn och avsnittets rubrik. */
-export function SettingsShell({ section, review = 1, children }) {
+export function SettingsShell({ section, review = 1, children }: { section: string; review?: number; children?: Node }) {
   return (
     <Shell active="settings" review={review}>
       <Top title="Inställningar" />
@@ -298,9 +303,9 @@ export function SettingsShell({ section, review = 1, children }) {
   );
 }
 
-export const SetCap = ({ children }) => <div className="ax-set-cap">{children}</div>;
+export const SetCap = ({ children }: { children?: Node }) => <div className="ax-set-cap">{children}</div>;
 
-export function SetRow({ title, desc, children, className = '', style }) {
+export function SetRow({ title, desc, children, className = '', style }: { title: Node; desc?: Node; children?: Node; className?: string; style?: React.CSSProperties }) {
   return (
     <div className={`ax-set-row ${className}`} style={style}>
       <span className="ax-b">{title}{desc && <small>{desc}</small>}</span>
@@ -310,13 +315,23 @@ export function SetRow({ title, desc, children, className = '', style }) {
 }
 
 /** Stegchipsen överst i appens importdialoger ("1. Fil", "2. Kolumner" …). */
-export function ModalSteps({ steps, on }) {
+export function ModalSteps({ steps, on }: { steps: string[]; on: number }) {
   return <div className="ax-steps">{steps.map((s, i) => <span key={s} className={i === on ? 'on' : ''}>{i + 1}. {s}</span>)}</div>;
 }
 
 /** En rad i Granskning (ReviewQueue.jsx): kryssruta, ikon, metarad i
  *  versaler, åtgärdsmening, knappar under och etikett till höger. */
-export function ReviewItem({ icon: Icon, meta, title, badge, extra, actions, children, className = '', style }) {
+export function ReviewItem({ icon: Icon, meta, title, badge, extra, actions, children, className = '', style }: {
+  icon?: IconC;
+  meta?: Node;
+  title: Node;
+  badge?: Node;
+  extra?: Node;
+  actions?: Node;
+  children?: Node;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
   return (
     <div className={`ax-rq ${className}`} style={style}>
       <span className="ax-rq-box ax-hide-sm" />
